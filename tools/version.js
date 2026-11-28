@@ -235,7 +235,7 @@ function targets(/** @type {string} */ v) {
     if (file === 'sitio/index.html' && shown)
       out = out.replace(
         /(<ul class="news">)[\s\S]*?(<\/ul>)/,
-        (_m, a, b) => a + '\n' + newsHtml(shown) + '\n      ' + b
+        (_m, a, b) => a + '\n' + newsHtml(newsRelease(all, shown)) + '\n      ' + b
       );
     list.push({ file, actual: html, expected: out });
   }
@@ -256,6 +256,20 @@ function mdInline(/** @type {string} */ s) {
     .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+}
+
+/**
+ * De qué versión salen las novedades de la portada («Lo nuevo en WHIDER 2.2»): de la que se anuncia y, si es un parche
+ * sin «Novedades» ni «Mejoras» (2.2.1, solo correcciones), de la última estable de esa misma versión menor que las tenga.
+ */
+function newsRelease(
+  /** @type {ReturnType<typeof parseChangelog>} */ all,
+  /** @type {ReturnType<typeof parseChangelog>[number]} */ shown
+) {
+  const has = (/** @type {ReturnType<typeof parseChangelog>[number]} */ r) =>
+    r.groups.some((g) => (g.t === 'Novedades' || g.t === 'Mejoras') && g.items.length > 0);
+  if (has(shown)) return shown;
+  return all.find((r) => SEMVER.test(r.v) && !/-/.test(r.v) && minor(r.v) === minor(shown.v) && has(r)) || shown;
 }
 
 /** Las novedades de una versión para la portada: hasta 6 «Novedades» (si son menos de 4, con «Mejoras»), cada una
@@ -376,6 +390,7 @@ module.exports = {
   versionJs,
   publicar,
   newsHtml,
+  newsRelease,
   mdInline,
   minor,
   SEMVER

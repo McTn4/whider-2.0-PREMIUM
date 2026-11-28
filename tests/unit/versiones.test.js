@@ -297,6 +297,23 @@ test('portada: la versión menor y las novedades sacadas del CHANGELOG', () => {
   assert.equal(V.newsHtml(/** @type {any} */ (many)).split('\n').length, 6);
 });
 
+test('portada: un parche solo con correcciones enseña las novedades de su versión menor', () => {
+  const all = /** @type {any} */ ([
+    { v: '2.2.1', groups: [{ t: 'Correcciones', items: ['Arreglado.'] }] },
+    { v: '2.2.0', groups: [{ t: 'Novedades', items: ['Lo de la 2.2.'] }] },
+    { v: '2.1.0', groups: [{ t: 'Novedades', items: ['Lo de la 2.1.'] }] }
+  ]);
+  assert.equal(V.newsRelease(all, all[0]).v, '2.2.0');
+  assert.equal(V.newsRelease(all, all[1]).v, '2.2.0');
+  // Sin ninguna de su versión menor con novedades, la misma (no las de otra versión)
+  const sola = /** @type {any} */ ([{ v: '3.0.1', groups: [{ t: 'Correcciones', items: ['x.'] }] }, all[1]]);
+  assert.equal(V.newsRelease(sola, sola[0]).v, '3.0.1');
+  // Y la portada en español nunca se queda sin novedades
+  const es = fs.readFileSync(path.join(RAIZ, 'sitio/index.html'), 'utf8');
+  const lista = /<ul class="news">([\s\S]*?)<\/ul>/.exec(es);
+  assert.ok(lista && (lista[1].match(/<li class="rv">/g) || []).length >= 1, 'novedades en sitio/index.html');
+});
+
 test('portada: las dos páginas anuncian la misma versión que sitio/descargas.js', () => {
   const v = /version: '([^']+)'/.exec(fs.readFileSync(path.join(RAIZ, 'sitio/descargas.js'), 'utf8'))[1];
   for (const f of ['sitio/index.html', 'sitio/en/index.html']) {

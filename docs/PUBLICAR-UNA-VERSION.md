@@ -22,7 +22,7 @@ La versión de verdad está en **`package.json`**. `node tools/version.js` la co
 | `android/app/build.gradle` | `versionName` y `versionCode` = MAYOR·1.000.000 + MENOR·10.000 + PARCHE·100 + (alpha 1-29 · beta 31-59 · rc 61-89 · estable 99). Siempre sube, como exige Google Play: 1.1.0-beta.1 → 1010031, 1.1.0 → 1010099 |
 | `js/core/version.js` | La versión que enseña la app y las notas de «Novedades» (sacadas del CHANGELOG) |
 | `sitio/descargas.js` | La versión que anuncia la portada: la última **estable** del CHANGELOG |
-| `sitio/index.html` y `sitio/en/index.html` | Esa versión en la portada («WHIDER 1.2») y, en la de español, sus novedades (las primeras de «Novedades» del CHANGELOG, en su primera frase) |
+| `sitio/index.html` y `sitio/en/index.html` | Esa versión en la portada («WHIDER 1.2») y, en la de español, sus novedades (las primeras de «Novedades» del CHANGELOG, en su primera frase; en un parche solo con correcciones, las de su versión menor) |
 
 ## Pasos
 
