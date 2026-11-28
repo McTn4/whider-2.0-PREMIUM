@@ -58,6 +58,7 @@ export const GRUPOS = {
     'version-1',
     'sincronizacion',
     'tiempo-real',
+    'cuaderno-dispositivos',
     'seguridad',
     'ayuda'
   ],

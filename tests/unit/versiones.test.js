@@ -121,7 +121,8 @@ test('notas de la publicación en GitHub: CHANGELOG y cómo instalar cada archiv
   ]) {
     assert.ok(notas.includes(f), f);
   }
-  assert.ok(notas.includes('### Novedades'));
+  // Lo que dice el CHANGELOG de esa versión (un parche puede traer solo «Correcciones»)
+  assert.ok(/### (Novedades|Mejoras|Correcciones|Seguridad)/.test(notas), 'las notas del CHANGELOG');
   assert.ok(notas.includes('libfuse2'));
   if (/-/.test(PKG.version)) assert.ok(notas.startsWith('> **Versión de prueba.**'));
   assert.throws(() => V.releaseNotes('0.0.1', V.parseChangelog(CHANGELOG)), /no tiene la versión/);

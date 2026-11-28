@@ -51,6 +51,15 @@ window.Whider = window.Whider || {};
     var pageId = o.pageId, ro = !!o.readOnly;
     var root = U.el('div.bk-editor' + (ro ? '.ro' : ''), { attrs: { 'data-page': pageId } });
     var blocks = JSON.parse(JSON.stringify(P().content(pageId).blocks));
+    // Bloques que ha visto este editor: al guardar solo se pueden borrar esos (lo que llegue de otro dispositivo
+    // mientras está abierto y aún no se ha pintado no se pierde)
+    var known = {};
+    var know = function (list) { list.forEach(function (b) { known[b.id] = 1; }); };
+    know(blocks);
+    // Página vacía: un párrafo para empezar a escribir, que no se guarda mientras siga vacío (abrir una página vacía en
+    // otro dispositivo y cerrarla no le añade nada)
+    var starter = null;
+    var pristine = function () { return !!starter && blocks.length === 1 && blocks[0] === starter && starter.t === 'p' && !(starter.i || 0) && !P().plain(starter.x || '').trim() && !P().content(pageId).blocks.length; };
     var els = {};
     var saveT = null, histT = null, history = [], future = [], lastSnap = '';
     var toolbar = null, dropLine = null, dragId = null, selBlock = null, lastFocus = null;
@@ -107,7 +116,7 @@ window.Whider = window.Whider || {};
     }
     function save(now) {
       clearTimeout(saveT);
-      var run = function () { if (!destroyed && !ro) P().setBlocks(pageId, blocks, { silent: true }); if (o.onSaved) o.onSaved(); };
+      var run = function () { if (!destroyed && !ro && !pristine()) { know(blocks); P().setBlocks(pageId, blocks, { silent: true, known: known }); } if (o.onSaved) o.onSaved(); };
       if (now) run(); else saveT = setTimeout(run, 450);
       clearTimeout(histT); histT = setTimeout(function () { pushHistory(false); }, 650);
     }
@@ -770,7 +779,7 @@ window.Whider = window.Whider || {};
     };
     window.addEventListener('scroll', onScroll, true);
 
-    if (!blocks.length && !ro) blocks.push(newBlock('p'));
+    if (!blocks.length && !ro) { starter = newBlock('p'); blocks.push(starter); }
     renderAll();
     lastSnap = snapshot();
 
@@ -790,6 +799,11 @@ window.Whider = window.Whider || {};
       /** Cambios que llegan de otro dispositivo o de un compañero */
       remote: function () {
         var fresh = JSON.parse(JSON.stringify(P().content(pageId).blocks));
+        know(fresh);
+        // Llega contenido a una página que aquí estaba vacía y sin tocar: se pinta tal cual, sin el párrafo de empezar
+        if (fresh.length && starter && blocks.length === 1 && blocks[0] === starter && !P().plain(starter.x || '').trim()) {
+          starter = null; blocks = fresh; renderAll(); lastSnap = snapshot(); return;
+        }
         var a = document.activeElement, bel = a && a.closest ? a.closest('.bk') : null, focusId0 = bel && root.contains(bel) ? bel.getAttribute('data-id') : null;
         var noAt = function (list) { return JSON.stringify(list.map(function (x) { var c = Object.assign({}, x); delete c.at; return c; })); };
         if (noAt(fresh) === noAt(blocks)) return;

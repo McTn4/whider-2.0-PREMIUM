@@ -417,6 +417,8 @@ window.Whider.Screens = window.Whider.Screens || {};
     } else {
       var ed = W.Blocks.editor({ pageId: id, readOnly: ro, onOpenPage: function (pid, op) { open(pid, op); }, onFocusBlock: function (b) { if (!desk()) showKb(b); }, onBlur: hideKb });
       cur = { id: id, editor: ed };
+      // Al abrirla, lo último de la nube (si llega algo, el editor se refresca solo)
+      if (W.PageSync && W.PageSync.refresh) W.PageSync.refresh(id);
       sheet.appendChild(ed.el);
       // Página vacía: plantillas a mano
       var empty = !m.title && P().content(id).blocks.every(function (b) { return !P().plain(b.x || '').trim() && (b.t === 'p'); });

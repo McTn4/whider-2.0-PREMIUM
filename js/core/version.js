@@ -1,8 +1,23 @@
 // Generado por tools/version.js desde package.json y CHANGELOG.md: no lo edites a mano.
 // Para cambiar la versión: node tools/version.js 1.2.3 (y su entrada en CHANGELOG.md).
 window.Whider = window.Whider || {};
-window.Whider.VERSION = "2.2.0";
+window.Whider.VERSION = "2.2.1";
 window.Whider.RELEASES = [
+ {
+  "v": "2.2.1",
+  "date": "2026-11-28",
+  "summary": "Una corrección importante del Cuaderno: lo que escribes en un dispositivo llega entero a los demás de tu cuenta.",
+  "groups": [
+   {
+    "t": "Correcciones",
+    "items": [
+     "**El Cuaderno, entre tus dispositivos**: una página escrita en uno podía llegar a otro de la misma cuenta con el nombre pero vacía. Pasaba cuando había muchas páginas por subir a la vez (por ejemplo, al crearlas desde una plantilla o al entrar con páginas sin subir). Ahora todo el contenido sube sin esperar y el otro dispositivo lo trae entero. Las páginas que se te quedaron vacías se recuperan solas al abrir esta versión, y al abrir una página ves siempre lo último que hay en la nube.",
+     "**Una página abierta se actualiza sola** cuando llega su contenido de otro dispositivo, aunque lleguen varias a la vez; y al guardar, ya no se puede borrar lo que llegó de otro dispositivo mientras la tenías abierta.",
+     "Abrir una página vacía y cerrarla sin escribir ya no le añade un párrafo vacío."
+    ]
+   }
+  ]
+ },
  {
   "v": "2.2.0",
   "date": "2026-11-28",

@@ -272,7 +272,10 @@ window.Whider = window.Whider || {};
   function saveIndex() { st().write(IDX_KEY, idx); }
   function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveIndex, 120); }
   function emit(reason, id) {
-    pendingReasons[reason] = id || true;
+    // Si en el mismo instante cambian varias páginas por el mismo motivo, el aviso dice «varias» (true): con solo la
+    // última, la página abierta podía quedarse sin refrescar al traer de la nube el contenido de varias a la vez
+    var v = id || true, prev = pendingReasons[reason];
+    pendingReasons[reason] = prev && prev !== v ? true : v;
     clearTimeout(notifyTimer);
     notifyTimer = setTimeout(function () {
       var r = pendingReasons; pendingReasons = {};
@@ -716,10 +719,14 @@ window.Whider = window.Whider || {};
       if (value == null || value === '' || (Array.isArray(value) && !value.length)) delete props[propId]; else props[propId] = value;
       m.props = props; m.at = Date.now(); markDirty(rowId, 'meta'); scheduleSave(); emit('props', rowId);
     },
-    /** Guarda los bloques de una página (marca la hora de los que cambian) */
+    /**
+     * Guarda los bloques de una página (marca la hora de los que cambian). Si no cambia nada, no se toca nada (ni la
+     * versión ni lo pendiente de subir). Con `opts.known` (los bloques que ha visto el editor), lo que el editor no
+     * llegó a ver, porque llegó de otro dispositivo mientras estaba abierto, no se borra: se queda donde estaba.
+     */
     setBlocks: function (id, blocks, opts) {
       var m = meta(id); if (!m) return;
-      var c = content(id), before = {}, now = Date.now();
+      var c = content(id), before = {}, now = Date.now(), known = opts && opts.known;
       c.blocks.forEach(function (b) { before[b.id] = JSON.stringify(b); });
       var seen = {};
       var next = blocks.map(function (b) {
@@ -731,7 +738,19 @@ window.Whider = window.Whider || {};
         seen[cb.id] = 1;
         return cb;
       }).filter(Boolean);
-      Object.keys(before).forEach(function (bid) { if (!seen[bid]) c.del[bid] = now; });
+      if (known) {
+        var pos = function (bid) { for (var j = 0; j < next.length; j++) if (next[j].id === bid) return j; return -1; };
+        c.blocks.forEach(function (b, i) {
+          if (seen[b.id] || known[b.id]) return;
+          var at = 0;
+          for (var k = i - 1; k >= 0; k--) { var j = pos(c.blocks[k].id); if (j >= 0) { at = j + 1; break; } }
+          next.splice(at, 0, b); seen[b.id] = 1;
+        });
+      }
+      var gone = Object.keys(before).filter(function (bid) { return !seen[bid]; });
+      var changed = gone.length > 0 || next.length !== c.blocks.length || next.some(function (b, i) { return b.at === now || c.blocks[i].id !== b.id; });
+      if (!changed) return;
+      gone.forEach(function (bid) { c.del[bid] = now; });
       c.blocks = next;
       m.cv = now;
       writeContent(id); analyze(id);

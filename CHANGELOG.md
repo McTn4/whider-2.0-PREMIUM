@@ -8,6 +8,37 @@ Este archivo es la fuente de las notas que enseña la app (Ajustes → Ayuda →
 Las secciones «Novedades», «Mejoras», «Correcciones» y «Seguridad» se ven en la app; «Para desarrolladores», solo aquí.
 Cómo publicar una versión: [docs/PUBLICAR-UNA-VERSION.md](docs/PUBLICAR-UNA-VERSION.md).
 
+## [2.2.1] · 2026-11-28
+
+Una corrección importante del Cuaderno: lo que escribes en un dispositivo llega entero a los demás de tu cuenta.
+
+### Correcciones
+
+- **El Cuaderno, entre tus dispositivos**: una página escrita en uno podía llegar a otro de la misma cuenta con el
+  nombre pero vacía. Pasaba cuando había muchas páginas por subir a la vez (por ejemplo, al crearlas desde una
+  plantilla o al entrar con páginas sin subir). Ahora todo el contenido sube sin esperar y el otro dispositivo lo trae
+  entero. Las páginas que se te quedaron vacías se recuperan solas al abrir esta versión, y al abrir una página ves
+  siempre lo último que hay en la nube.
+- **Una página abierta se actualiza sola** cuando llega su contenido de otro dispositivo, aunque lleguen varias a la
+  vez; y al guardar, ya no se puede borrar lo que llegó de otro dispositivo mientras la tenías abierta.
+- Abrir una página vacía y cerrarla sin escribir ya no le añade un párrafo vacío.
+
+### Para desarrolladores
+
+- `js/core/pagesync.js`: el índice solo anuncia la versión de un contenido (`cv`) cuando ese contenido ya está en la
+  nube; se sube de 15 en 15 páginas, lo último primero, y si quedan se sigue enseguida; cada subida lleva una versión
+  mayor que la de la nube. Un contenido que aún no está (o está en una versión anterior a la del índice) no se da por
+  visto (`pend.miss`) y el ámbito no queda «al día» (así no se limpian los adjuntos de esas páginas). Al abrir una
+  página se trae su versión de la nube (`PageSync.refresh`) y, una vez (`pend.v = 2`), se vuelve a traer el contenido
+  de todas las páginas para reparar los dispositivos que se quedaron con páginas vacías.
+- `js/core/pages.js`: si cambian varias páginas a la vez, el aviso dice «varias» (`true`) en lugar de solo la última;
+  `setBlocks` no toca nada si no cambia nada y, con `known`, no borra los bloques que el editor no llegó a ver.
+- `js/ui/blocks.js`: el editor le dice a `setBlocks` qué bloques ha visto; el párrafo de empezar de una página vacía no
+  se guarda mientras siga vacío.
+- `tests/e2e/cuaderno-dispositivos.js` (grupo nube): 18 páginas a la vez, el índice y el contenido de la nube
+  coherentes, la página abierta mientras llega su contenido, el móvil que se quedó con páginas vacías y el editor con
+  un bloque que no había pintado.
+
 ## [2.2.0] · 2026-11-28
 
 WHIDER 2.2: en el ordenador, una barra superior más clara, con las secciones junto al logotipo; en los chats, Intro
