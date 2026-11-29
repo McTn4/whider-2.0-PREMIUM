@@ -103,9 +103,21 @@ const titulosLibres = (p) => p.evaluate(() => {
     await p.keyboard.type('Reservar el hotel', { delay: 15 });
     await p.reload();
     await sleep(2000);
-    const tras = await p.evaluate(() => { const idx = Whider.Pages.index(); const k = Object.keys(idx.items).find((x) => idx.items[x].title === 'Ideas para el viaje'); return k ? { texto: Whider.Pages.content(k).blocks.map((bl) => Whider.Pages.plain(bl.x || '')).join(' | '), porSubir: !!idx.dirty[k] } : null; });
+    const tras = await p.evaluate(() => { const idx = Whider.Pages.index(); const k = Object.keys(idx.items).find((x) => idx.items[x].title === 'Ideas para el viaje'); return k ? { id: k, texto: Whider.Pages.content(k).blocks.map((bl) => Whider.Pages.plain(bl.x || '')).join(' | '), porSubir: !!idx.dirty[k] } : null; });
     ok(!!tras && /Reservar el hotel/.test(tras.texto), 'móvil: el título y el texto escritos justo antes de cerrar la app siguen al volver a abrirla', tras);
     ok(!!tras && tras.porSubir, 'y siguen marcados para subirse a la nube (no se quedan solo en el teléfono)', tras);
+    // Al salir sin nada pendiente de guardar, el editor no escribe su copia encima de la página: lo que cambió en ella
+    // por otro camino (aquí, un bloque quitado) no vuelve
+    if (tras) {
+      await p.evaluate((k) => Whider.Notes.openPage(k), tras.id);
+      await sleep(1100);
+      await p.evaluate((k) => { const P = Whider.Pages; P.setBlocks(k, P.content(k).blocks.filter((bl) => !/Reservar el hotel/.test(P.plain(bl.x || '')))); }, tras.id);
+      await sleep(900);
+      await p.reload();
+      await sleep(2000);
+      const vuelve = await p.evaluate((k) => Whider.Pages.content(k).blocks.some((bl) => /Reservar el hotel/.test(Whider.Pages.plain(bl.x || ''))), tras.id);
+      ok(!vuelve, 'al salir sin nada por guardar, el editor no deshace lo cambiado en la página por otro camino');
+    }
     // Las plantillas de una página vacía: desaparecen al empezar a escribir (y una plantilla nunca borra lo escrito)
     const nueva = async () => {
       await p.evaluate(() => { Whider.Router.go('notes'); Whider.Notes.openPage(null); });

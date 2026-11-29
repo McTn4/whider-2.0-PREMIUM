@@ -115,8 +115,8 @@ window.Whider = window.Whider || {};
       return { id: bel.getAttribute('data-id'), off: t ? caretOffset(t) : 0 };
     }
     function save(now) {
-      clearTimeout(saveT);
-      var run = function () { if (!destroyed && !ro && !pristine()) { know(blocks); P().setBlocks(pageId, blocks, { silent: true, known: known }); } if (o.onSaved) o.onSaved(); };
+      clearTimeout(saveT); saveT = null;
+      var run = function () { saveT = null; if (!destroyed && !ro && !pristine()) { know(blocks); P().setBlocks(pageId, blocks, { silent: true, known: known }); } if (o.onSaved) o.onSaved(); };
       if (now) run(); else saveT = setTimeout(run, 450);
       clearTimeout(histT); histT = setTimeout(function () { pushHistory(false); }, 650);
     }
@@ -794,6 +794,11 @@ window.Whider = window.Whider || {};
         focusBlock(b, 'start');
       },
       save: function () { save(true); },
+      /**
+       * Guarda ya lo que se estaba escribiendo, si queda algo por guardar (al salir de la app). Si no hay nada pendiente
+       * no toca la página: así no se escribe encima de lo que haya cambiado en ella por otro camino.
+       */
+      flush: function () { if (saveT) save(true); },
       undo: undo, redo: redo,
       insertBlock: function (t) { var a = document.activeElement, bel = a && a.closest ? a.closest('.bk') : null, b = bel ? bel._b : blocks[blocks.length - 1]; if (!b) return; if (t === '/') { openSlash(b, false, caretOffset(textEl(b) || a)); document.execCommand('insertText', false, '/'); return; } if (t === '@') { document.execCommand('insertText', false, '@'); openMention(b, caretOffset(textEl(b)) - 1); return; } if (t === 'in' || t === 'out') { indent(b, t === 'in' ? 1 : -1); return; } if (t === 'todo' && b.t === 'todo') { convert(b, 'p'); focusBlock(b, 'end'); return; } convert(b, t); focusBlock(b, 'end'); },
       /** Cambios que llegan de otro dispositivo o de un compañero */

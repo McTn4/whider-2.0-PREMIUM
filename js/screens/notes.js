@@ -343,7 +343,8 @@ window.Whider.Screens = window.Whider.Screens || {};
    */
   function flushAll() {
     if (flushTitle) flushTitle();
-    if (cur && cur.editor) cur.editor.save();
+    // Solo lo pendiente de guardar (lo escrito en el último medio segundo): si no, no se toca la página
+    if (cur && cur.editor) cur.editor.flush();
     // El índice (el título y la marca de que hay algo por subir) también, ya: si no, el cambio se quedaba solo aquí
     if (P().flush) P().flush();
     if (W.State && W.State.storage && W.State.storage.flush) W.State.storage.flush();
@@ -469,7 +470,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     var tp = P().TEMPLATES.filter(function (t) { return t.id === tplId; })[0], m = P().get(id); if (!tp || !m) return;
     // Lo que se acaba de escribir, guardado antes de mirar si la página está vacía
     if (flushTitle) flushTitle();
-    if (cur && cur.id === id && cur.editor) cur.editor.save();
+    if (cur && cur.id === id && cur.editor) cur.editor.flush();
     m = P().get(id);
     var res = tp.build(m) || {};
     var blocks = P().content(id).blocks;
