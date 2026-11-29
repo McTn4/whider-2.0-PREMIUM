@@ -7,6 +7,59 @@ Todas las versiones, de la más reciente a la más antigua. El formato sigue
 Este archivo es la fuente de las notas que enseña la app (Ajustes → Ayuda → Novedades) y de cada publicación en GitHub.
 Las secciones «Novedades», «Mejoras», «Correcciones» y «Seguridad» se ven en la app; «Para desarrolladores», solo aquí.
 Cómo publicar una versión: [docs/PUBLICAR-UNA-VERSION.md](docs/PUBLICAR-UNA-VERSION.md).
+Desde el lanzamiento oficial, cada versión tiene además su número público («WHIDER 1.0» es la 2.2.2): es el que se ve en
+la app, en la web, en Google Play y en el nombre de cada publicación.
+
+## [2.2.2] · 2026-11-29
+
+WHIDER 1.0, el lanzamiento oficial: el Cuaderno se desplaza bien en el móvil hasta abajo y lo que escribes justo antes
+de cerrar la app ya no se pierde.
+
+### Novedades
+
+- **WHIDER 1.0**: esta es la versión con la que WHIDER se lanza oficialmente, y así se llama en la app, en la web y en
+  Google Play. No tienes que hacer nada: las actualizaciones automáticas siguen igual y tus datos no cambian.
+
+### Mejoras
+
+- **Botones pequeños más fáciles de tocar** en el móvil: enviar en los chats, el mes del calendario, las opciones al
+  añadir una tarea y las acciones de cada tarea responden en un área más grande, sin cambiar cómo se ven.
+- **Las plantillas de una página vacía** desaparecen en cuanto empiezas a escribir. Y una plantilla ya nunca borra lo
+  que hay: si la página tiene algo, se añade debajo (y una base de datos se crea dentro, como subpágina).
+
+### Correcciones
+
+- **El Cuaderno, hasta abajo en el móvil**: lo último de su portada (Plantillas y Papelera) se quedaba debajo de la
+  barra flotante; ahora se sube por encima, como en el resto de pantallas.
+- **Lo último que escribes en el Cuaderno ya no se pierde** si cierras la app o la pasas a segundo plano justo
+  después de escribir: el título y el texto se guardan al momento y quedan listos para llegar a tus otros
+  dispositivos.
+- **El título pequeño de la barra de arriba** ya no se monta sobre los botones al bajar por una pantalla del móvil
+  (sobre todo en inglés, donde los títulos son más largos).
+- Al cambiar de cuenta en el mismo dispositivo, lo que quedaba pendiente de la cuenta anterior (páginas por borrar o
+  por traer de la nube) ya no se aplica a la nueva.
+
+### Para desarrolladores
+
+- Número público: `package.json` → `publicVersions` (versión interna → número que se enseña). `tools/version.js` lo
+  lleva a `js/core/version.js` (`PUBLIC_VERSION` y `p` en las notas de cada versión), al `versionName` de Android (el
+  que enseña Google Play), a `desktop/package.json` (`publicVersion`, para «Acerca de WHIDER») y a la portada
+  (`publico` en `sitio/descargas.js` y `data-version`). Si no se dice otro, el de una versión nueva sale del de la
+  anterior con el mismo salto (parche 1.0.1, menor 1.1, mayor 2.0); `node tools/version.js X --public P` lo fija a
+  mano y `--public-name` lo imprime. La versión interna sigue subiendo (actualizaciones automáticas y `versionCode`):
+  la etiqueta de GitHub es `v2.2.2` y la publicación se llama «WHIDER 1.0». Las versiones anteriores al lanzamiento ya
+  no salen en Novedades; en los datos técnicos de «Enviar comentarios» va la interna entre paréntesis.
+- `js/screens/notes.js`: al ocultarse la página (`visibilitychange`, `pagehide`, `beforeunload`) se guardan ya el título
+  pendiente, el editor, el índice (`Pages.flush`, nuevo) y el almacén nativo; `applyTemplate` nunca reemplaza lo que
+  hay. `js/core/pages.js`: el índice se guarda ya al ocultarse. `js/core/pagesync.js`: `PageSync.reset()` al borrar los
+  datos locales (cambio de cuenta).
+- `css/layout.css`: la rejilla de `.nav` reserva el ancho de los botones (`minmax(max-content, 1fr)`) y el título se
+  acorta con «…». `css/cuaderno.css`: margen inferior de la portada del Cuaderno en el móvil. `css/components.css`:
+  áreas táctiles con `::before` en pantallas táctiles (`pointer: coarse`).
+- Pruebas: `tests/e2e/cuaderno-movil.js` (grupo app: con el dedo y con la rueda, la barra flotante, el título de la
+  barra en español e inglés, cerrar justo después de escribir y las plantillas) y, en `tests/e2e/cuaderno-dispositivos.js`
+  (grupo nube), «Viajes» creada desde la interfaz en el ordenador y abierta en el móvil, cerrar justo después de
+  escribir y cambiar de cuenta.
 
 ## [2.2.1] · 2026-11-28
 

@@ -134,11 +134,66 @@ test('todo el repositorio lleva la misma versión (lo que comprueba la integraci
   assert.equal(require('../../desktop/package.json').version, PKG.version);
   const gradle = fs.readFileSync(path.join(RAIZ, 'android/app/build.gradle'), 'utf8');
   assert.ok(gradle.includes('versionCode ' + V.versionCode(PKG.version)));
-  assert.ok(gradle.includes('versionName "' + PKG.version + '"'));
+  // Google Play enseña versionName: el número público («1.0»)
+  const pub = V.publicOf(PKG.version, PKG.publicVersions);
+  assert.ok(gradle.includes('versionName "' + (pub || PKG.version) + '"'));
+  if (pub) {
+    assert.ok(vjs.includes('window.Whider.PUBLIC_VERSION = ' + JSON.stringify(pub)));
+    assert.equal(require('../../desktop/package.json').publicVersion, pub);
+  }
   // La portada anuncia la última estable, no una de prueba
   const web = fs.readFileSync(path.join(RAIZ, 'sitio/descargas.js'), 'utf8');
   const estable = V.parseChangelog(CHANGELOG).find((r) => V.SEMVER.test(r.v) && !/-/.test(r.v)).v;
   assert.ok(web.includes("version: '" + estable + "'"), 'portada: ' + estable);
+  assert.ok(
+    web.includes("publico: '" + (V.publicOf(estable, PKG.publicVersions) || estable) + "'"),
+    'portada: el número público'
+  );
+});
+
+/* ---------- Número público ---------- */
+test('número público: el de package.json y, si no, el que toca por el salto desde el anterior', () => {
+  const map = { '2.2.2': '1.0' };
+  assert.equal(V.publicOf('2.2.1', map), null, 'antes del lanzamiento no tiene');
+  assert.equal(V.publicOf('2.2.2', map), '1.0');
+  assert.equal(V.publicOf('2.2.3', map), '1.0.1');
+  assert.equal(V.publicOf('2.2.5', map), '1.0.3');
+  assert.equal(V.publicOf('2.3.0', map), '1.1');
+  assert.equal(V.publicOf('2.3.0-beta.2', map), '1.1 beta 2');
+  assert.equal(V.publicOf('3.0.0', map), '2.0');
+  assert.equal(V.publicOf('2.3.1', { '2.2.2': '1.0', '2.3.0': '1.1' }), '1.1.1');
+  assert.equal(V.publicOf('2.4.0', { '2.2.2': '1.0', '2.3.0': '2.0' }), '2.1', 'sigue al último que se puso a mano');
+  assert.equal(V.publicOf('2.2.2', {}), null, 'sin números públicos, ninguno');
+});
+
+test('número público: la app enseña «1.0», no la versión interna, y solo las versiones desde el lanzamiento', () => {
+  const W = app({
+    onboarded: true,
+    seen: '2.2.1',
+    version: '2.2.2',
+    releases: [Object.assign(R('2.2.2'), { p: '1.0' })]
+  });
+  W.PUBLIC_VERSION = '1.0';
+  assert.equal(W.WhatsNew.label('2.2.2'), '1.0');
+  // Una actualización que aún no tiene notas aquí: con el mismo salto que tools/version.js
+  assert.equal(W.WhatsNew.label('2.2.3'), '1.0.1');
+  assert.equal(W.WhatsNew.label('2.3.0'), '1.1');
+  assert.equal(W.WhatsNew.label('3.0.0'), '2.0');
+  assert.equal(W.WhatsNew.label('2.3.0-beta.1'), '1.1 beta 1');
+  assert.deepEqual([...W.WhatsNew.pending().map((r) => r.v)], ['2.2.2']);
+  // Las notas de la app solo llevan las versiones con número público
+  const md =
+    '# Cambios\n\n## [2.2.2] - 2026-11-29\n\n### Mejoras\n\n- Una.\n\n## [2.2.1] - 2026-11-28\n\n### Correcciones\n\n- Otra.\n';
+  const rel = V.appReleases(V.parseChangelog(md), { '2.2.2': '1.0' });
+  assert.deepEqual(
+    rel.map((r) => [r.v, r.p]),
+    [['2.2.2', '1.0']]
+  );
+  assert.deepEqual(
+    V.appReleases(V.parseChangelog(md)).map((r) => r.v),
+    ['2.2.2', '2.2.1'],
+    'sin números públicos, todas'
+  );
 });
 
 /* ---------- Novedades en la app ---------- */
@@ -315,7 +370,8 @@ test('portada: un parche solo con correcciones enseña las novedades de su versi
 });
 
 test('portada: las dos páginas anuncian la misma versión que sitio/descargas.js', () => {
-  const v = /version: '([^']+)'/.exec(fs.readFileSync(path.join(RAIZ, 'sitio/descargas.js'), 'utf8'))[1];
+  // La que se enseña: el número público («WHIDER 1.0»)
+  const v = /publico: '([^']+)'/.exec(fs.readFileSync(path.join(RAIZ, 'sitio/descargas.js'), 'utf8'))[1];
   for (const f of ['sitio/index.html', 'sitio/en/index.html']) {
     const html = fs.readFileSync(path.join(RAIZ, f), 'utf8');
     const shown = [...html.matchAll(/<span data-version>([^<]*)<\/span>/g)].map((m) => m[1]);

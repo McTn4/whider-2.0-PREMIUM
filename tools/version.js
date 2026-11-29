@@ -9,8 +9,17 @@
  *   - js/core/version.js: la versión que enseña la app y las notas de «Novedades» (sacadas de CHANGELOG.md)
  *   - sitio/descargas.js: la versión que anuncia la portada (la última estable del CHANGELOG)
  *
+ * Número público: el que ven las personas (la app, la web, Google Play y la publicación de GitHub). WHIDER se lanzó
+ * oficialmente como 1.0 con la versión interna 2.2.2; la interna no puede bajar (las actualizaciones automáticas del
+ * ordenador y Google Play la necesitan siempre creciente), así que cada versión interna tiene su número público en
+ * package.json («publicVersions»). Si no se dice otro, el de una versión nueva sale del de la anterior con el mismo
+ * salto: un parche (2.2.2 → 2.2.3) es 1.0 → 1.0.1; una menor (→ 2.3.0), 1.1; una mayor (→ 3.0.0), 2.0. Las versiones
+ * anteriores al lanzamiento no tienen número público y la app no las enseña en Novedades.
+ *
  *   node tools/version.js               sincroniza todo con package.json
  *   node tools/version.js 1.2.0         cambia la versión (y package-lock.json) y sincroniza
+ *   node tools/version.js 1.2.0 --public 1.1   … con ese número público
+ *   node tools/version.js --public-name [v]    imprime el número público de una versión (para GitHub)
  *   node tools/version.js --check       solo comprueba (integración continua): falla si algo no coincide o si
  *                                       CHANGELOG.md no tiene una entrada para la versión
  *   node tools/version.js --notes [v]   imprime las notas de una versión para su publicación en GitHub
@@ -29,6 +38,8 @@ const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$/;
 const APP_GROUPS = ['Novedades', 'Mejoras', 'Correcciones', 'Seguridad'];
 /** Cuántas versiones caben en la pantalla de Novedades */
 const APP_RELEASES = 8;
+/** Número público: 1.0, 1.0.1, 1.1… */
+const PUBLIC = /^(\d+)\.(\d+)(?:\.(\d+))?$/;
 
 /**
  * Código de versión de Android: siempre mayor para una versión posterior.
@@ -109,25 +120,57 @@ function compare(/** @type {string} */ a, /** @type {string} */ b) {
   return ta === tb ? 0 : ta < tb ? -1 : 1;
 }
 
-/** Las notas para la app: solo lo que interesa a quien la usa, y las betas ya publicadas como estable, fuera */
-function appReleases(/** @type {ReturnType<typeof parseChangelog>} */ all) {
+/**
+ * Número público de una versión interna (ver arriba): el de package.json o, si no está, el de la última anterior que lo
+ * tiene con el mismo salto. null si es anterior al lanzamiento (o si aún no hay números públicos).
+ * @param {string} v
+ * @param {Record<string, string>} [map]
+ * @returns {string|null}
+ */
+function publicOf(v, map) {
+  const m = map || {};
+  if (m[v]) return m[v];
+  const pv = SEMVER.exec(v);
+  if (!pv) return null;
+  const base = Object.keys(m)
+    .filter((k) => SEMVER.test(k) && PUBLIC.test(m[k]) && compare(k, v) <= 0)
+    .sort(compare)
+    .pop();
+  if (!base) return null;
+  const pb = /** @type {RegExpExecArray} */ (SEMVER.exec(base)),
+    pp = /** @type {RegExpExecArray} */ (PUBLIC.exec(m[base]));
+  let maj = +pp[1],
+    min = +pp[2],
+    pat = +(pp[3] || 0);
+  if (+pv[1] > +pb[1]) ((maj += 1), (min = 0), (pat = 0));
+  else if (+pv[2] > +pb[2]) ((min += 1), (pat = 0));
+  else if (+pv[3] > +pb[3]) pat += +pv[3] - +pb[3];
+  return maj + '.' + min + (pat ? '.' + pat : '') + (pv[4] ? ' ' + pv[4] + ' ' + pv[5] : '');
+}
+
+/** Las notas para la app: solo lo que interesa a quien la usa, y las betas ya publicadas como estable, fuera; con
+ *  números públicos, solo desde el lanzamiento y con su número público («p») */
+function appReleases(/** @type {ReturnType<typeof parseChangelog>} */ all, /** @type {Record<string, string>} */ map) {
   const stable = all.filter((r) => !/-/.test(r.v)).map((r) => r.v.replace(/-.*/, ''));
+  const pub = map && Object.keys(map).length > 0;
   return all
     .filter((r) => SEMVER.test(r.v))
     .filter((r) => !/-/.test(r.v) || stable.indexOf(r.v.replace(/-.*/, '')) < 0)
+    .filter((r) => !pub || publicOf(r.v, map) !== null)
     .slice(0, APP_RELEASES)
-    .map((r) => ({
-      v: r.v,
-      date: r.date,
-      summary: r.summary,
-      groups: r.groups
-        .filter((g) => APP_GROUPS.indexOf(g.t) >= 0 && g.items.length)
-        .map((g) => ({ t: g.t, items: g.items }))
-    }));
+    .map((r) =>
+      Object.assign({ v: r.v }, pub ? { p: publicOf(r.v, map) } : {}, {
+        date: r.date,
+        summary: r.summary,
+        groups: r.groups
+          .filter((g) => APP_GROUPS.indexOf(g.t) >= 0 && g.items.length)
+          .map((g) => ({ t: g.t, items: g.items }))
+      })
+    );
 }
 
-/** js/core/version.js tal y como debe quedar */
-function versionJs(/** @type {string} */ v, /** @type {any[]} */ releases) {
+/** js/core/version.js tal y como debe quedar (VERSION, la interna; PUBLIC_VERSION, la que se enseña) */
+function versionJs(/** @type {string} */ v, /** @type {any[]} */ releases, /** @type {string|null} */ pub) {
   return (
     '// Generado por tools/version.js desde package.json y CHANGELOG.md: no lo edites a mano.\n' +
     '// Para cambiar la versión: node tools/version.js 1.2.3 (y su entrada en CHANGELOG.md).\n' +
@@ -135,6 +178,7 @@ function versionJs(/** @type {string} */ v, /** @type {any[]} */ releases) {
     'window.Whider.VERSION = ' +
     JSON.stringify(v) +
     ';\n' +
+    (pub ? 'window.Whider.PUBLIC_VERSION = ' + JSON.stringify(pub) + ';\n' : '') +
     'window.Whider.RELEASES = ' +
     JSON.stringify(releases, null, 1) +
     ';\n'
@@ -180,8 +224,9 @@ function releaseNotes(/** @type {string} */ v, /** @type {ReturnType<typeof pars
 }
 
 /** Cada archivo que depende de la versión: { file, actual, esperado } */
-function targets(/** @type {string} */ v) {
+function targets(/** @type {string} */ v, /** @type {Record<string, string>} */ map) {
   const all = parseChangelog(read('CHANGELOG.md'));
+  const pub = publicOf(v, map);
   /** @type {{ file: string, actual: string, expected: string }[]} */
   const list = [];
   const json = (/** @type {string} */ file, /** @type {(o: any) => void} */ fix) => {
@@ -196,6 +241,9 @@ function targets(/** @type {string} */ v) {
   });
   json('desktop/package.json', (o) => {
     o.version = v;
+    // El número público, para «Acerca de WHIDER» (la versión de verdad sigue siendo la de arriba)
+    if (pub) o.publicVersion = pub;
+    else delete o.publicVersion;
   });
   json('desktop/package-lock.json', (o) => {
     o.version = v;
@@ -207,31 +255,33 @@ function targets(/** @type {string} */ v) {
     actual: gradle,
     expected: gradle
       .replace(/versionCode \d+/, 'versionCode ' + versionCode(v))
-      .replace(/versionName "[^"]*"/, 'versionName "' + v + '"')
+      // Google Play enseña versionName: el número público (versionCode sigue a la versión de verdad)
+      .replace(/versionName "[^"]*"/, 'versionName "' + (pub || v) + '"')
   });
   const vjs = abs('js/core/version.js');
   list.push({
     file: 'js/core/version.js',
     actual: fs.existsSync(vjs) ? read('js/core/version.js') : '',
-    expected: versionJs(v, appReleases(all))
+    expected: versionJs(v, appReleases(all, map), pub)
   });
   // La portada ofrece la última versión estable (las de prueba no se anuncian)
   const stable = all.find((r) => SEMVER.test(r.v) && !/-/.test(r.v));
+  const shown = stable || all.find((r) => r.v === v);
+  // El número que se enseña: el público si lo hay
+  const shownName = shown ? publicOf(shown.v, map) || shown.v : pub || v;
   const web = read('sitio/descargas.js');
   list.push({
     file: 'sitio/descargas.js',
     actual: web,
-    expected: web.replace(/version: '[^']*'/, "version: '" + (stable ? stable.v : v) + "'")
+    expected: web
+      .replace(/version: '[^']*'/, "version: '" + (stable ? stable.v : v) + "'")
+      .replace(/publico: '[^']*'/, "publico: '" + shownName + "'")
   });
   // Y en sus páginas, esa versión («WHIDER 1.1») y, en la de español, sus novedades sacadas de este CHANGELOG
-  const shown = stable || all.find((r) => r.v === v);
   for (const file of SITE_PAGES) {
     if (!fs.existsSync(abs(file))) continue;
     const html = read(file);
-    let out = html.replace(
-      /(<span data-version>)[^<]*(<\/span>)/g,
-      (_m, a, b) => a + 'WHIDER ' + minor(shown ? shown.v : v) + b
-    );
+    let out = html.replace(/(<span data-version>)[^<]*(<\/span>)/g, (_m, a, b) => a + 'WHIDER ' + minor(shownName) + b);
     if (file === 'sitio/index.html' && shown)
       out = out.replace(
         /(<ul class="news">)[\s\S]*?(<\/ul>)/,
@@ -239,7 +289,7 @@ function targets(/** @type {string} */ v) {
       );
     list.push({ file, actual: html, expected: out });
   }
-  return { list, all, shown };
+  return { list, all, shown, shownName };
 }
 
 /** Páginas de la portada que dicen qué versión se descarga */
@@ -293,6 +343,14 @@ function main(/** @type {string[]} */ argv) {
   const pkgFile = abs('package.json');
   const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
 
+  /** @type {Record<string, string>} */
+  const map = pkg.publicVersions || {};
+  if (argv[0] === '--public-name') {
+    const q = argv[1] || pkg.version;
+    process.stdout.write((publicOf(q, map) || q) + '\n');
+    return 0;
+  }
+
   if (argv[0] === '--notes') {
     process.stdout.write(releaseNotes(argv[1] || pkg.version, parseChangelog(read('CHANGELOG.md'))));
     return 0;
@@ -303,7 +361,17 @@ function main(/** @type {string[]} */ argv) {
     versionCode(nueva); // valida el formato
     if (compare(nueva, pkg.version) < 0)
       throw new Error('La versión nueva (' + nueva + ') es anterior a la actual (' + pkg.version + ')');
+    const ip = argv.indexOf('--public');
+    const quiero = ip > 0 ? String(argv[ip + 1] || '') : '';
+    if (ip > 0 && !PUBLIC.test(quiero))
+      throw new Error('Número público no válido: «' + quiero + '». Usa 1.0, 1.1 o 1.0.1');
     pkg.version = nueva;
+    // Su número público: el que se pide o el que le toca después del de la anterior
+    const pub = quiero || publicOf(nueva, map);
+    if (pub) {
+      map[nueva] = pub;
+      pkg.publicVersions = map;
+    }
     fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2) + '\n');
     // Lo apuntado en «## [Sin publicar]» pasa a ser la versión nueva, con la fecha de hoy
     const cl = read('CHANGELOG.md');
@@ -315,23 +383,29 @@ function main(/** @type {string[]} */ argv) {
   }
   const v = pkg.version;
   versionCode(v);
-  const { list, all, shown } = targets(v);
-  // Las novedades de la portada en inglés se traducen a mano: avisa si son de otra versión
+  const { list, all, shown, shownName } = targets(v, map);
+  // Las novedades de la portada en inglés se traducen a mano: avisa si son de otra versión (de las que se enseñan en
+  // la portada: con número público, las de su número público)
   /** @type {string[]} */
   const english = [];
   if (shown && fs.existsSync(abs('sitio/en/index.html'))) {
+    const want = minor(shownName);
     const m = /data-news-version="([^"]+)"/.exec(read('sitio/en/index.html'));
-    if (!m || m[1] !== minor(shown.v))
+    if (!m || m[1] !== want)
       english.push(
         'sitio/en/index.html: las novedades en inglés («What’s new») son de la ' +
           (m ? m[1] : '¿?') +
           ' y la portada anuncia la ' +
-          minor(shown.v) +
+          want +
           ': tradúcelas a mano y pon data-news-version="' +
-          minor(shown.v) +
+          want +
           '"'
       );
   }
+  if (Object.keys(map).length && !map[v])
+    english.push(
+      'package.json: la versión ' + v + ' no tiene número público en «publicVersions» (node tools/version.js ' + v + ')'
+    );
 
   if (argv[0] === '--check') {
     const problems = list
@@ -348,7 +422,14 @@ function main(/** @type {string[]} */ argv) {
       console.error('Versión ' + v + ':\n  - ' + problems.join('\n  - ') + '\nArréglalo con: node tools/version.js');
       return 1;
     }
-    console.log('Versión ' + v + ' (Android ' + versionCode(v) + '): todo al día');
+    console.log(
+      'Versión ' +
+        v +
+        (publicOf(v, map) ? ' («' + publicOf(v, map) + '» para quien la usa)' : '') +
+        ' (Android ' +
+        versionCode(v) +
+        '): todo al día'
+    );
     return 0;
   }
 
@@ -391,6 +472,7 @@ module.exports = {
   publicar,
   newsHtml,
   newsRelease,
+  publicOf,
   mdInline,
   minor,
   SEMVER

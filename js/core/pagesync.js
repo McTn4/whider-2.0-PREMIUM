@@ -411,6 +411,8 @@ window.Whider = window.Whider || {};
     stop: function () { active = false; uid = null; settled = {}; clearTimeout(timer); clearInterval(poll); clearInterval(livePoll); unwatchIndexes(); },
     /** ¿Se escucha la nube? (los cambios de otros dispositivos y del equipo llegan solos) */
     live: liveAll,
+    /** Al cambiar de cuenta: se olvida lo pendiente de la anterior (borrados por subir, versiones vistas) */
+    reset: function () { pend = { v: 2, del: {}, cvs: {}, seen: {}, miss: {} }; savePend(); opened = {}; settled = {}; },
     /** ¿Las páginas de este ámbito ('me' o 't:<equipo>') están al día en esta sesión? */
     settled: function (sk) { return !!settled[sk]; },
     schedule: function () {

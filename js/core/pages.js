@@ -270,7 +270,13 @@ window.Whider = window.Whider || {};
   var subs = [], saveTimer = null, notifyTimer = null, pendingReasons = {};
 
   function saveIndex() { st().write(IDX_KEY, idx); }
-  function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveIndex, 120); }
+  function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(function () { saveTimer = null; saveIndex(); }, 120); }
+  /** Guarda ya lo pendiente del índice: títulos, fichas y qué falta por subir a la nube */
+  function flushIndex() { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; saveIndex(); } }
+  // Al salir de la app o pasarla a segundo plano no se espera: si no, lo cambiado justo antes (un título, o la marca de
+  // que hay algo por subir) se perdía y ese cambio no llegaba nunca a los demás dispositivos
+  document.addEventListener('visibilitychange', function () { if (document.hidden) flushIndex(); });
+  window.addEventListener('pagehide', flushIndex);
   function emit(reason, id) {
     // Si en el mismo instante cambian varias páginas por el mismo motivo, el aviso dice «varias» (true): con solo la
     // última, la página abierta podía quedarse sin refrescar al traer de la nube el contenido de varias a la vez
@@ -858,10 +864,13 @@ window.Whider = window.Whider || {};
     dirty: function () { return idx.dirty; },
     clean: function (id, flags) { if (!idx.dirty[id]) return; idx.dirty[id] &= ~flags; if (!idx.dirty[id]) delete idx.dirty[id]; scheduleSave(); },
     saveNow: saveIndex,
+    /** Guarda ya lo que esté pendiente de guardar (al salir de la app) */
+    flush: flushIndex,
     clearLocal: function () {
       Object.keys(idx.items).forEach(function (id) { st().remove(PAGE_KEY + id); });
       idx = cleanIndex(null); cache = {};
       st().remove(IDX_KEY);
+      if (W.PageSync && W.PageSync.reset) W.PageSync.reset();
       emit('reset');
     },
     resetAll: function () {

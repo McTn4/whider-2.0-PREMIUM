@@ -6,6 +6,8 @@
  *    interrumpe; se abre con un toque o se cierra, y desaparece sola a las dos semanas.
  *  - Siempre a mano en Ajustes → Ayuda → Novedades (todas las versiones).
  * Cada dispositivo recuerda la última versión que ha visto (no se sincroniza: cada uno se actualiza a su ritmo).
+ * Las versiones se enseñan con su número público («WHIDER 1.0»; lo pone tools/version.js): la versión de verdad sigue
+ * por debajo para las actualizaciones, y las anteriores al lanzamiento oficial no salen.
  * En otro idioma, las notas se traducen con su catálogo (la clave es el texto del CHANGELOG) y solo salen las versiones
  * que lo tienen traducido: las anteriores al inglés no se enseñan a medias.
  */
@@ -18,6 +20,7 @@ window.Whider = window.Whider || {};
   var FIRST_KEY = 'whider.updatedAt';
   var DIAS = 14;
   var SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$/;
+  var PUBLIC = /^(\d+)\.(\d+)(?:\.(\d+))?$/;
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
   function releases() {
@@ -36,8 +39,29 @@ window.Whider = window.Whider || {};
     var ra = rank(pa), rb = rank(pb);
     return ra === rb ? 0 : ra < rb ? -1 : 1;
   }
-  /** «1.1.0», «1.1.0 beta 2» */
+  /**
+   * Número público de una versión («1.0»): el de sus notas; si es la que se usa, el de esta copia; y si es más nueva
+   * (una actualización que aún no tiene notas aquí), el que le toca con el mismo salto que dice tools/version.js
+   * (un parche, 1.0.1; una menor, 1.1; una mayor, 2.0). null si no tiene (versiones anteriores al lanzamiento).
+   */
+  function publicOf(v) {
+    var cur = current(), pub = /** @type {any} */ (W).PUBLIC_VERSION;
+    if (!pub) return null;
+    if (v === cur) return String(pub);
+    var rel = (/** @type {any[]} */ (W.RELEASES || [])).filter(function (r) { return r.v === v; })[0];
+    if (rel && rel.p) return String(rel.p);
+    var pv = SEMVER.exec(String(v || '')), pc = SEMVER.exec(cur), pp = PUBLIC.exec(String(pub));
+    if (!pv || !pc || !pp || cmp(v, cur) <= 0) return null;
+    var maj = +pp[1], min = +pp[2], pat = +(pp[3] || 0);
+    if (+pv[1] > +pc[1]) { maj += 1; min = 0; pat = 0; }
+    else if (+pv[2] > +pc[2]) { min += 1; pat = 0; }
+    else if (+pv[3] > +pc[3]) pat += +pv[3] - +pc[3];
+    return maj + '.' + min + (pat ? '.' + pat : '') + (pv[4] ? ' ' + pv[4] + ' ' + pv[5] : '');
+  }
+  /** «1.0» (el número público) o, sin él, «1.1.0», «1.1.0 beta 2» */
   function label(v) {
+    var pub = publicOf(v);
+    if (pub) return pub;
     var p = SEMVER.exec(String(v || ''));
     if (!p) return String(v || '');
     return p[1] + '.' + p[2] + '.' + p[3] + (p[4] ? ' ' + p[4] + ' ' + p[5] : '');

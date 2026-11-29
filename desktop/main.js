@@ -440,6 +440,19 @@ ipcMain.on('whider:set-badge', function (_e, n) {
   if (tray) tray.setToolTip(n ? 'WHIDER · ' + n + (n === 1 ? ' tarea vencida' : ' tareas vencidas') : 'WHIDER');
 });
 
+/**
+ * «Acerca de WHIDER»: el número que ven las personas («1.0», de package.json → publicVersion, que pone
+ * tools/version.js) y, en macOS, la versión de verdad entre paréntesis (la que usan las actualizaciones).
+ */
+function aboutPanel() {
+  const real = app.getVersion();
+  let pub = real;
+  try { pub = String(require('./package.json').publicVersion || real); } catch (e) { /* sin número público */ }
+  const o = { applicationName: 'WHIDER', applicationVersion: pub, copyright: 'WHIDER' };
+  if (IS_MAC && pub !== real) o.version = real;
+  try { app.setAboutPanelOptions(o); } catch (e) { /* sin panel en este sistema */ }
+}
+
 /* ---------- Arranque ---------- */
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -448,6 +461,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(function () {
     nativeTheme.themeSource = prefs.get('themeSystem') ? 'system' : (prefs.get('theme') === 'light' ? 'light' : 'dark');
     if (IS_WIN) app.setAppUserModelId('com.whider.desktop');
+    aboutPanel();
     protocol.handle(SCHEME, serve);
     buildMenu();
     createTray();

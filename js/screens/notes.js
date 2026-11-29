@@ -40,6 +40,8 @@ window.Whider.Screens = window.Whider.Screens || {};
     return editorLoading;
   }
   var screenRoot = null, treeEl = null, paneEl = null, searchQ = '', unsub = null, titleTimer = null, kbBar = null;
+  // Guarda ya el título que se está escribiendo (si lo hay pendiente)
+  var flushTitle = null;
 
   function ui() {
     var u = S().ui;
@@ -333,7 +335,22 @@ window.Whider.Screens = window.Whider.Screens || {};
     P().content(id).blocks.forEach(function (b) { var t = P().plain(b.x || '').trim(); if (t) n += t.split(/\s+/).length; });
     return n;
   }
-  function closeEditor() { if (cur && cur.editor) { cur.editor.destroy(); } cur = null; hideKb(); }
+  function closeEditor() { if (flushTitle) flushTitle(); flushTitle = null; if (cur && cur.editor) { cur.editor.destroy(); } cur = null; hideKb(); }
+  /**
+   * Al salir de la app, pasarla a segundo plano o cerrarla: lo que se está escribiendo (título y texto) se guarda ya,
+   * sin esperar al medio segundo de siempre, y se copia al almacén del teléfono. Si no, al cerrar la app justo
+   * después de escribir se perdía lo último.
+   */
+  function flushAll() {
+    if (flushTitle) flushTitle();
+    if (cur && cur.editor) cur.editor.save();
+    // El índice (el título y la marca de que hay algo por subir) también, ya: si no, el cambio se quedaba solo aquí
+    if (P().flush) P().flush();
+    if (W.State && W.State.storage && W.State.storage.flush) W.State.storage.flush();
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) flushAll(); });
+  window.addEventListener('pagehide', flushAll);
+  window.addEventListener('beforeunload', flushAll);
   function drawPane(opts) {
     if (!paneEl) return;
     opts = opts || {};
@@ -370,12 +387,15 @@ window.Whider.Screens = window.Whider.Screens || {};
     var title = U.el('h1.pg-title', { attrs: { contenteditable: ro ? 'false' : 'true', 'data-ph': m.kind === 'db' ? W.t('Base de datos sin título') : W.t('Sin título'), spellcheck: 'true', role: 'textbox', 'aria-label': W.t('Título de la página') } });
     title.textContent = m.title || '';
     var syncTitle = function () {
-      clearTimeout(titleTimer);
+      clearTimeout(titleTimer); titleTimer = null;
+      if (!P().get(id)) return;
       var t = title.textContent.trim().slice(0, 200);
       if (t !== (P().get(id) || {}).title) P().update(id, { title: t }, { reason: 'title' });
       drawTree();
-      var c = paneEl && paneEl.querySelector('.pg-crumb.on span'); if (c) c.textContent = P().title(id);
+      // La ruta de arriba, solo si sigue abierta esta página (si ya se abrió otra, no se le pone este título)
+      var c = cur && cur.id === id && paneEl ? paneEl.querySelector('.pg-crumb.on span') : null; if (c) c.textContent = P().title(id);
     };
+    flushTitle = function () { if (titleTimer) syncTitle(); };
     title.addEventListener('input', function () {
       clearTimeout(titleTimer);
       title.classList.toggle('is-empty', !title.textContent.trim());
@@ -420,11 +440,16 @@ window.Whider.Screens = window.Whider.Screens || {};
       // Al abrirla, lo último de la nube (si llega algo, el editor se refresca solo)
       if (W.PageSync && W.PageSync.refresh) W.PageSync.refresh(id);
       sheet.appendChild(ed.el);
-      // Página vacía: plantillas a mano
+      // Página vacía: plantillas a mano. En cuanto se empieza a escribir (título o texto), desaparecen: así no se pulsa
+      // una plantilla con lo propio ya escrito
       var empty = !m.title && P().content(id).blocks.every(function (b) { return !P().plain(b.x || '').trim() && (b.t === 'p'); });
-      if (empty && !ro) sheet.appendChild(U.el('div.pg-start', [U.el('small', { text: W.t('Empieza con una plantilla') }), U.el('div.chips', P().TEMPLATES.filter(function (t) { return t.id !== 'blank'; }).slice(0, 6).map(function (t) {
-        return U.el('button.chip', { on: { click: function () { applyTemplate(id, t.id); } } }, [U.icon(t.icon, 'xs'), t.name]);
-      }))]));
+      if (empty && !ro) {
+        var start = U.el('div.pg-start', [U.el('small', { text: W.t('Empieza con una plantilla') }), U.el('div.chips', P().TEMPLATES.filter(function (t) { return t.id !== 'blank'; }).slice(0, 6).map(function (t) {
+          return U.el('button.chip', { on: { click: function () { applyTemplate(id, t.id); } } }, [U.icon(t.icon, 'xs'), t.name]);
+        }))]);
+        sheet.appendChild(start);
+        sheet.addEventListener('input', function () { if (start.parentNode) start.parentNode.removeChild(start); });
+      }
     }
     if (!cur) cur = { id: id, editor: null };
     // Enlazado desde
@@ -435,18 +460,32 @@ window.Whider.Screens = window.Whider.Screens || {};
     paneEl.appendChild(sheet);
     if (opts.focusTitle || wantFocus) { wantFocus = false; setTimeout(focusTitle, 30); }
   }
+  /**
+   * Aplica una plantilla a una página. Nunca se pierde lo que ya tiene: en una página vacía, la plantilla ocupa su
+   * lugar; si ya tiene algo (título, texto o subpáginas), la plantilla se añade debajo y, si es una base de datos, se
+   * crea dentro de la página como subpágina.
+   */
   function applyTemplate(id, tplId) {
-    var tp = P().TEMPLATES.filter(function (t) { return t.id === tplId; })[0]; if (!tp) return;
-    var m = P().get(id);
+    var tp = P().TEMPLATES.filter(function (t) { return t.id === tplId; })[0], m = P().get(id); if (!tp || !m) return;
+    // Lo que se acaba de escribir, guardado antes de mirar si la página está vacía
+    if (flushTitle) flushTitle();
+    if (cur && cur.id === id && cur.editor) cur.editor.save();
+    m = P().get(id);
     var res = tp.build(m) || {};
+    var blocks = P().content(id).blocks;
+    var has = !!m.title || blocks.some(function (b) { return b.t !== 'p' || !!P().plain(b.x || '').trim(); }) || P().children(id).length > 0;
     if (res.kind === 'db') {
-      var dbm = P().fromTemplate(tplId, { parent: m.parent, team: m.team });
-      P().forget(id, Date.now());
-      open(dbm.id);
+      if (!has) {
+        var dbm = P().fromTemplate(tplId, { parent: m.parent, team: m.team });
+        // La página vacía deja su sitio a la base de datos (también en la nube, para que no vuelva)
+        if (W.PageSync) W.PageSync.removed(m);
+        P().forget(id, Date.now());
+        open(dbm.id);
+      } else create({ template: tplId, parent: id, team: m.team });
       return;
     }
     P().update(id, { title: m.title || res.title || '', icon: m.icon || res.icon || null, cover: m.cover || res.cover || null });
-    P().setBlocks(id, res.blocks || []);
+    P().setBlocks(id, has ? blocks.concat(res.blocks || []) : res.blocks || []);
     drawPane(); drawTree();
   }
   function closePage() {

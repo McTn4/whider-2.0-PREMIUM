@@ -18,11 +18,38 @@ La versión de verdad está en **`package.json`**. `node tools/version.js` la co
 
 | Dónde | Qué |
 | --- | --- |
-| `desktop/package.json` | La app de escritorio y sus actualizaciones automáticas |
-| `android/app/build.gradle` | `versionName` y `versionCode` = MAYOR·1.000.000 + MENOR·10.000 + PARCHE·100 + (alpha 1-29 · beta 31-59 · rc 61-89 · estable 99). Siempre sube, como exige Google Play: 1.1.0-beta.1 → 1010031, 1.1.0 → 1010099 |
-| `js/core/version.js` | La versión que enseña la app y las notas de «Novedades» (sacadas del CHANGELOG) |
-| `sitio/descargas.js` | La versión que anuncia la portada: la última **estable** del CHANGELOG |
-| `sitio/index.html` y `sitio/en/index.html` | Esa versión en la portada («WHIDER 1.2») y, en la de español, sus novedades (las primeras de «Novedades» del CHANGELOG, en su primera frase; en un parche solo con correcciones, las de su versión menor) |
+| `desktop/package.json` | La app de escritorio y sus actualizaciones automáticas (y `publicVersion`, para «Acerca de WHIDER») |
+| `android/app/build.gradle` | `versionCode` = MAYOR·1.000.000 + MENOR·10.000 + PARCHE·100 + (alpha 1-29 · beta 31-59 · rc 61-89 · estable 99), de la versión de verdad: siempre sube, como exige Google Play (2.2.1 → 2020199, 2.2.2 → 2020299). `versionName`, el que enseña Google Play: el número público («1.0») |
+| `js/core/version.js` | La versión (`VERSION`), su número público (`PUBLIC_VERSION`) y las notas de «Novedades» (sacadas del CHANGELOG) |
+| `sitio/descargas.js` | La versión que anuncia la portada: la última **estable** del CHANGELOG (`version`) y su número público (`publico`) |
+| `sitio/index.html` y `sitio/en/index.html` | Ese número en la portada («WHIDER 1.0») y, en la de español, sus novedades (las primeras de «Novedades» del CHANGELOG, en su primera frase; en un parche solo con correcciones, las de su versión menor) |
+
+## Número público («WHIDER 1.0»)
+
+WHIDER se lanzó oficialmente como **1.0** con la versión de verdad **2.2.2**. La de verdad no puede bajar: las
+actualizaciones automáticas del ordenador y Google Play (`versionCode`) la necesitan siempre creciente. Por eso cada
+versión tiene además su **número público**, el que ven las personas: en la app (Novedades, tu cuenta, Ajustes), en la
+web, en Google Play (`versionName`) y en el nombre de la publicación de GitHub («WHIDER 1.0»; la etiqueta sigue siendo
+`v2.2.2`). Está en `package.json` → `publicVersions`.
+
+No hace falta escribirlo: el de una versión nueva sale del de la anterior con el mismo salto.
+
+| Versión de verdad | Número público |
+| --- | --- |
+| 2.2.2 | 1.0 |
+| 2.2.3 (parche) | 1.0.1 |
+| 2.3.0 (menor) | 1.1 |
+| 2.3.0-beta.1 | 1.1 beta 1 |
+| 3.0.0 (mayor) | 2.0 |
+
+Para poner otro: `node tools/version.js 2.3.0 --public 2.0` (a partir de ahí, los siguientes salen de ese).
+`node tools/version.js --public-name` imprime el de la versión actual. Las versiones de antes del lanzamiento no tienen
+número público y la app ya no las enseña en Novedades; en los datos técnicos de «Enviar comentarios» va la de verdad
+entre paréntesis («WHIDER 1.0 (2.2.2)»), para saber exactamente qué compilación es.
+
+> Las apps ya instaladas calculan el número de una actualización que aún no conocen con esa misma regla («Hay una
+> versión nueva: la 1.0.1»). Si pones uno a mano que no la sigue, ese aviso enseñará el calculado; el nombre de la
+> publicación y la app ya actualizada, el tuyo.
 
 ## Pasos
 
@@ -47,12 +74,13 @@ La versión de verdad está en **`package.json`**. `node tools/version.js` la co
 2. **Cambia el número** (y todo lo que depende de él):
 
    ```bash
-   node tools/version.js 1.2.0
+   node tools/version.js 2.3.0
    ```
 
-   Si es una versión **estable nueva menor o mayor** (1.2.0, 2.0.0), traduce también sus novedades en la portada
-   en inglés: la lista `<ul class="news">` de `sitio/en/index.html`, con `data-news-version="1.2"`. Hasta entonces
-   `npm run version:check` lo recuerda y falla (las de un parche, 1.2.1, valen las de la 1.2).
+   Pone también su número público (aquí, 1.1; ver arriba). Si es una versión **estable nueva menor o mayor**, traduce
+   también sus novedades en la portada en inglés: la lista `<ul class="news">` de `sitio/en/index.html`, con el
+   número público menor: `data-news-version="1.1"`. Hasta entonces `npm run version:check` lo recuerda y falla (las de
+   un parche, 1.1.1, valen las de la 1.1).
 
 3. **Comprueba** que todo está en verde:
 

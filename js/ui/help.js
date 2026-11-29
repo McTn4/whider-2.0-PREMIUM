@@ -39,7 +39,9 @@ window.Whider = window.Whider || {};
   }
 
   function tecnico(withErrors) {
-    var lines = ['WHIDER ' + (W.WhatsNew ? W.WhatsNew.label(W.VERSION) : W.VERSION), W.Errors ? W.Errors.platform() : navigator.userAgent];
+    // El número público y, para quien ayuda, la versión de verdad entre paréntesis («WHIDER 1.0 (2.2.2)»)
+    var shown = W.WhatsNew ? W.WhatsNew.label(W.VERSION) : String(W.VERSION || '');
+    var lines = ['WHIDER ' + shown + (shown !== String(W.VERSION || '') ? ' (' + W.VERSION + ')' : ''), W.Errors ? W.Errors.platform() : navigator.userAgent];
     var errs = withErrors && W.Errors ? W.Errors.report(3) : '';
     return { v: String(W.VERSION || ''), p: lines[1], text: lines.join(' · ') + (errs ? '\n\n' + W.t('Errores recientes:') + '\n' + errs : ''), errors: errs };
   }

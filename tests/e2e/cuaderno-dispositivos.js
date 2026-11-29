@@ -3,7 +3,8 @@
 // subía de 15 en 15 (y lo que quedaba esperaba a otro cambio); el otro dispositivo daba por vista la versión aunque el
 // contenido aún no estuviera y la página se le quedaba con el nombre y vacía para siempre. Aquí: muchas páginas a la
 // vez, la página abierta mientras llega su contenido, los dispositivos que ya se quedaron así (se reparan solos) y el
-// editor, que no borra lo que llegó de otro dispositivo sin haberlo pintado.
+// editor, que no borra lo que llegó de otro dispositivo sin haberlo pintado. Y, desde la interfaz: «Viajes» creada en el
+// ordenador se ve en el móvil; lo escrito justo antes de cerrar la app no se pierde; y cada cuenta ve solo sus páginas.
 const { chromium } = require('playwright');
 const { APP } = require('./_util');
 const { simular, entrar } = require('./_cuentas');
@@ -140,6 +141,56 @@ const textoEnPantalla = (p) => p.evaluate(() => Array.from(document.querySelecto
   const bloques = await B.evaluate((x) => Whider.Pages.content(x).blocks.map((bl) => bl.x), editor);
   ok(bloques.some((x) => /Llegó del ordenador/.test(x)) && bloques.some((x) => /Primera línea \(editada\)/.test(x)),
     'al guardar, el editor conserva lo que llegó de otro dispositivo y no había pintado', bloques);
+
+  /* 6. «Viajes» creada desde la interfaz en el ordenador (título, Intro y texto) se ve en el móvil, en «Mis páginas» */
+  await A.evaluate(() => { Whider.Router.go('notes'); });
+  await sleep(800);
+  await A.locator('.pt-new').first().click();
+  await sleep(400);
+  await A.locator('.menu-layer').getByText('Página en blanco').first().click();
+  await sleep(900);
+  await A.locator('.pg-title').click();
+  await A.keyboard.type('Viajes', { delay: 20 });
+  await A.keyboard.press('Enter');
+  await A.keyboard.type('Lisboa en marzo: Alfama y Belém', { delay: 10 });
+  await sleep(150);
+  await A.evaluate(() => Whider.Router.go('home'));
+  const viajes = await A.evaluate(() => { const idx = Whider.Pages.index(); return Object.keys(idx.items).find((k) => idx.items[k].title === 'Viajes') || null; });
+  ok(!!viajes, 'la página «Viajes» se crea con su nombre desde la interfaz del ordenador');
+  ok(await waitFor(B, (x) => !!Whider.Pages.get(x) && Whider.Pages.content(x).blocks.some((bl) => /Alfama/.test(bl.x || '')), viajes, 15000),
+    'llega al móvil con su contenido', await estado(B, [viajes]));
+  await B.evaluate(() => { Whider.Router.go('notes'); Whider.Notes.openPage(null); });
+  await sleep(900);
+  ok(await B.evaluate(() => Array.from(document.querySelectorAll('#screen-notes .pt-item .pt-t')).some((e) => e.textContent === 'Viajes')),
+    'y se ve en la portada del Cuaderno del móvil, en «Mis páginas»');
+  await B.locator('#screen-notes .pt-item .pt-t', { hasText: 'Viajes' }).first().click();
+  ok(await waitFor(B, () => /Alfama/.test(Array.from(document.querySelectorAll('.pg-pane .bk-text')).map((e) => e.textContent).join(' ')), null, 8000),
+    'al abrirla en el móvil se ve su texto', await textoEnPantalla(B));
+
+  /* 7. En el móvil se escribe y se cierra la app al momento: al volver sigue ahí y llega al ordenador */
+  await B.locator('.pg-pane .bk-text').last().click();
+  await B.keyboard.press('End');
+  await B.keyboard.type(' (y Oporto)', { delay: 10 });
+  await B.reload();
+  await sleep(3000);
+  ok(await waitFor(B, (x) => !!Whider.Pages.get(x) && Whider.Pages.content(x).blocks.some((bl) => /Oporto/.test(bl.x || '')), viajes, 10000),
+    'lo escrito en el móvil justo antes de cerrar la app sigue al volver a abrirla', await B.evaluate((x) => Whider.Pages.get(x) ? Whider.Pages.content(x).blocks.map((bl) => bl.x) : null, viajes));
+  ok(await waitFor(A, (x) => Whider.Pages.content(x).blocks.some((bl) => /Oporto/.test(bl.x || '')), viajes, 15000),
+    'y llega al ordenador', await A.evaluate((x) => Whider.Pages.content(x).blocks.map((bl) => bl.x), viajes));
+
+  /* 8. Las páginas son de su cuenta: con otra cuenta en el mismo móvil no se ven, y al volver a la tuya vuelven */
+  await B.evaluate(() => Whider.Auth.logout());
+  await sleep(1500);
+  await entrar(B, 'otra.persona@ejemplo.com', 'Otra'); await afterAuth(B);
+  await sleep(3000);
+  ok(await B.evaluate((x) => !Whider.Pages.get(x) && !Object.keys(Whider.Pages.index().items).length, viajes),
+    'con otra cuenta en el mismo móvil no aparece ninguna página de la anterior', await B.evaluate(() => Object.keys(Whider.Pages.index().items).length));
+  ok(await B.evaluate((x) => { const st = JSON.parse(localStorage.getItem('whider.pagesync.v1') || '{}'); return !(st.cvs || {})[x] && !(st.seen || {})[x]; }, viajes), 'y lo pendiente del Cuaderno de la otra cuenta se olvida');
+  await B.evaluate(() => Whider.Auth.logout());
+  await sleep(1500);
+  await entrar(B, 'ana.cuaderno@ejemplo.com'); await afterAuth(B);
+  ok(await waitFor(B, (x) => !!Whider.Pages.get(x) && Whider.Pages.content(x).blocks.some((bl) => /Oporto/.test(bl.x || '')), viajes, 25000),
+    'al volver a tu cuenta, «Viajes» vuelve con todo su contenido', await estado(B, [viajes]));
 
   const errs = A.errs.concat(B.errs);
   ok(!errs.length, 'sin errores en la página', errs.slice(0, 5));

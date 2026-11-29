@@ -63,7 +63,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
   }
 
   // Las secciones nuevas y lo que dice qué versión se descarga (lo mantiene tools/version.js)
-  const D = (await (async () => { const c = await b.newContext(); const p = await c.newPage(); await p.goto(URL0); const d = await p.evaluate(() => ({ v: window.WhiderDescargas.version })); await c.close(); return d; })());
+  const D = (await (async () => { const c = await b.newContext(); const p = await c.newPage(); await p.goto(URL0); const d = await p.evaluate(() => ({ v: window.WhiderDescargas.publico || window.WhiderDescargas.version })); await c.close(); return d; })());
   const minor = D.v.split(/[.-]/).slice(0, 2).join('.');
   for (const [lang, url] of [['es', URL0], ['en', URL0.replace(/\/?$/, '/') + 'en/']]) {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, userAgent: WIN, deviceScaleFactor: 1 });

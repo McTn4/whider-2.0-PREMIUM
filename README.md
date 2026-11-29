@@ -333,6 +333,20 @@ Se entra con Google, Microsoft o Apple, y los datos se guardan en tu proyecto de
 
 Todas las versiones y lo que trae cada una: [`CHANGELOG.md`](CHANGELOG.md) (también en la app: Ajustes → Ayuda → Novedades).
 
+Desde el lanzamiento oficial, cada versión tiene su **número público**, el que se ve en la app, en la web, en Google
+Play y en GitHub: **WHIDER 1.0** es la versión 2.2.2. Por dentro la numeración sigue (2.2.3, 2.3.0…) para que las
+actualizaciones automáticas funcionen; ver [`docs/PUBLICAR-UNA-VERSION.md`](docs/PUBLICAR-UNA-VERSION.md). Las de debajo
+de «WHIDER 1.0» son las versiones de antes del lanzamiento, con su número de entonces.
+
+### WHIDER 1.0 · lanzamiento oficial (2.2.2)
+
+- **El Cuaderno, fiable en el móvil**: se desplaza con el dedo hasta lo último (ya no queda debajo de la barra
+  flotante) y lo que escribes justo antes de cerrar la app se guarda al momento y llega a tus otros dispositivos.
+- **Botones pequeños más fáciles de tocar** en el móvil, sin cambiar cómo se ven, y el título de la barra de arriba
+  ya no se monta sobre los botones.
+- Una plantilla nunca borra lo que ya hay en una página, y al cambiar de cuenta lo pendiente de la anterior no se
+  aplica a la nueva.
+
 ### 2.2
 
 - **Barra superior más clara** en el ordenador: las secciones junto al logotipo (la abierta, en una píldora blanca) y, a
@@ -378,7 +392,7 @@ Detalle completo en [`CHANGELOG.md`](CHANGELOG.md).
 
 Detalle completo en [`CHANGELOG.md`](CHANGELOG.md) y el porqué de cada cambio en [`docs/EVOLUCION-1.1.md`](docs/EVOLUCION-1.1.md).
 
-### 1.0
+### 1.0.0 (antes del lanzamiento)
 
 La primera versión preparada para **Google Play**. La numeración empieza de nuevo; el historial anterior está en [`docs/HISTORIAL.md`](docs/HISTORIAL.md).
 

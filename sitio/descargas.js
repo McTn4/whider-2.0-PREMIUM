@@ -11,7 +11,9 @@
   var REL = 'https://github.com/McTn4/whider-2.0-PREMIUM/releases/latest/download/';
 
   var D = window.WhiderDescargas = {
-    version: '2.2.1',
+    // La versión de verdad (la de las descargas) y el número que se enseña («WHIDER 1.0»); los pone tools/version.js
+    version: '2.2.2',
+    publico: '1.0',
     /** Ficha de Google Play (vacío mientras no esté publicada) */
     play: '',
     /** La app en el navegador */

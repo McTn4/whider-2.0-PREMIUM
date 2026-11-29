@@ -3,7 +3,9 @@
 const { _electron: electron } = require('playwright');
 const { OUT, DESK } = require('./_util');
 const fs = require('fs'), os = require('os'), path = require('path');
-const PKG = require('../../package.json'), LABEL = PKG.version.replace(/-(alpha|beta|rc)\.(\d+)$/, ' $1 $2');
+const PKG = require('../../package.json');
+// Lo que enseña la app: el número público («1.0»; la versión de verdad, por debajo)
+const LABEL = require('../../tools/version.js').publicOf(PKG.version, PKG.publicVersions) || PKG.version.replace(/-(alpha|beta|rc)\.(\d+)$/, ' $1 $2');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++; };
 (async () => {

@@ -88,7 +88,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 /* ---------- Barra superior: transparente arriba; al bajar, translúcida con una línea fina ---------- */
 .nav {
   position: sticky; top: 0; z-index: 20;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
+  display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: center;
   height: calc(var(--nav-h) + var(--safe-t));
   padding: var(--safe-t) calc(var(--pad) - 6px) 0;
   transition: background-color .2s, box-shadow .2s;

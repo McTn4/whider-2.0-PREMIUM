@@ -608,3 +608,14 @@ html[data-theme="light"][data-contrast="high"] { --t2: #1F2933; --t3: #2F3A44; -
 .fv-spin { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid rgba(118, 118, 128, .32); border-top-color: #E7E9EA; animation: fv-spin .8s linear infinite; }
 @keyframes fv-spin { to { transform: rotate(360deg); } }
 @media (max-width: 520px) { .fv-bar { padding-left: 14px; gap: 8px; } .fv-btn { width: 40px; height: 40px; } .fv-btn.close { margin-left: 2px; } .fv-stage { padding: 4px 8px 14px; } }
+
+/* ---------- Pantallas táctiles: área cómoda para el dedo (unos 44 px) en lo pequeño, sin cambiar cómo se ve ---------- */
+@media (pointer: coarse) {
+  .cp-send, .cal-title, .pt-tw, .pt-act, .cp-opt { position: relative; }
+  .cp-send::before { content: ''; position: absolute; inset: -5px; }
+  .cp-opt::before { content: ''; position: absolute; inset: -7px 0; }
+  .cal-title::before { content: ''; position: absolute; inset: -11px -4px; }
+  .pt-list.mobile .pt-tw::before { content: ''; position: absolute; inset: -11px -3px; }
+  .pt-list.mobile .pt-acts { gap: 14px; }
+  .pt-list.mobile .pt-act::before { content: ''; position: absolute; inset: -10px -7px; }
+}

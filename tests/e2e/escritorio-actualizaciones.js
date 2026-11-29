@@ -11,7 +11,10 @@ const http = require('http'), crypto = require('crypto');
 const fs = require('fs'), os = require('os'), path = require('path');
 const PKG = require('../../package.json');
 
-const LABEL = PKG.version.replace(/-(alpha|beta|rc)\.(\d+)$/, ' $1 $2');
+// Lo que se enseña: el número público («1.0»); la 9.9.9 de las pruebas, el que le tocaría («2.0»)
+const { publicOf } = require('../../tools/version.js');
+const LABEL = publicOf(PKG.version, PKG.publicVersions) || PKG.version.replace(/-(alpha|beta|rc)\.(\d+)$/, ' $1 $2');
+const NUEVA = publicOf('9.9.9', PKG.publicVersions) || '9.9.9';
 const REL = 'https://github.com/McTn4/whider-2.0-PREMIUM/releases/download/v9.9.9/';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -94,7 +97,7 @@ const textoAjustes = async (win) => {
     await sleep(300);
     ok((await app.evaluate(() => global.__whider.externalUrls)).includes(REL + 'WHIDER-linux.deb'), '«Descargar» abre el instalador en el navegador');
     let txt = await textoAjustes(win);
-    ok(txt.includes('WHIDER ' + LABEL) && /Hay una versión nueva: la 9\.9\.9/.test(txt), 'Ajustes → App de escritorio: versión y «Hay una versión nueva»', txt.slice(0, 400));
+    ok(txt.includes('WHIDER ' + LABEL) && txt.includes('Hay una versión nueva: la ' + NUEVA), 'Ajustes → App de escritorio: versión y «Hay una versión nueva»', txt.slice(0, 400));
     await win.screenshot({ path: path.join(OUT, 'escritorio-actualizacion-aviso.png') });
 
     // Misma versión: al día

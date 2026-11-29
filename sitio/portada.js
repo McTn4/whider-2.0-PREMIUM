@@ -50,7 +50,7 @@
     // Héroe: descarga directa para este ordenador
     $('#cta-dl').setAttribute('href', mine.url);
     $('#cta-dl span').textContent = T.get + mine.nombre;
-    $('#cta-note').innerHTML = T.version + D.version + T.for + mine.nombre + T.also + '<a href="#descargar">' + join(names(keys.filter(function (k) { return k !== pl; }))) + '</a>';
+    $('#cta-note').innerHTML = T.version + (D.publico || D.version) + T.for + mine.nombre + T.also + '<a href="#descargar">' + join(names(keys.filter(function (k) { return k !== pl; }))) + '</a>';
     // Tarjeta: el suyo destacado y el resto debajo
     $('#pc-main').hidden = false;
     $('#pc-main-btn').setAttribute('href', mine.url);

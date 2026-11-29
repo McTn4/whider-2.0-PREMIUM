@@ -66,7 +66,7 @@ La versión de Google Play está firmada con la clave de Google, distinta de la 
 
 ## 6. Actualizaciones
 
-El número de versión se cambia en un solo sitio (`node tools/version.js 1.2.0`, ver [PUBLICAR-UNA-VERSION.md](PUBLICAR-UNA-VERSION.md)), que calcula el `versionCode` de [`android/app/build.gradle`](../android/app/build.gradle) para que siempre suba: MAYOR·1.000.000 + MENOR·10.000 + PARCHE·100 + (beta 31-59 · rc 61-89 · estable 99). La 1.0 era `1000`; la 1.1.0 es `1010099`. Cada versión publicada deja el AAB firmado en los artefactos de su ejecución (**Actions → Publicar versión → Android**) para subirlo a Play Console; las versiones de prueba (`-beta.N`) pueden ir a la pista de prueba cerrada.
+El número de versión se cambia en un solo sitio (`node tools/version.js 1.2.0`, ver [PUBLICAR-UNA-VERSION.md](PUBLICAR-UNA-VERSION.md)), que calcula el `versionCode` de [`android/app/build.gradle`](../android/app/build.gradle) para que siempre suba: MAYOR·1.000.000 + MENOR·10.000 + PARCHE·100 + (beta 31-59 · rc 61-89 · estable 99). La 1.0 era `1000`; la 1.1.0 es `1010099`; la 2.2.2, `2020299`. Lo que enseña Google Play es el `versionName`: el número público («1.0» para la 2.2.2, el del lanzamiento oficial; ver [PUBLICAR-UNA-VERSION.md](PUBLICAR-UNA-VERSION.md#número-público-whider-10)). Cada versión publicada deja el AAB firmado en los artefactos de su ejecución (**Actions → Publicar versión → Android**) para subirlo a Play Console; las versiones de prueba (`-beta.N`) pueden ir a la pista de prueba cerrada.
 
 ## Lo técnico ya resuelto en la 1.0
 

@@ -7,8 +7,12 @@
 const { chromium } = require('playwright');
 const { APP } = require('./_util');
 const PKG = require('../../package.json');
+const { publicOf } = require('../../tools/version.js');
 
-const LABEL = PKG.version.replace(/-(alpha|beta|rc)\.(\d+)$/, ' $1 $2');
+// Lo que ve quien usa la app: el número público («1.0»); una versión nueva, el que le toca («9.9.9» → «2.0»)
+const LABEL = publicOf(PKG.version, PKG.publicVersions) || PKG.version.replace(/-(alpha|beta|rc)\.(\d+)$/, ' $1 $2');
+const NUEVA = publicOf('9.9.9', PKG.publicVersions) || '9.9.9';
+const re = (s) => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 const API = 'https://api.github.com/repos/McTn4/whider-2.0-PREMIUM/releases/latest';
 const APK = 'https://github.com/McTn4/whider-2.0-PREMIUM/releases/download/v9.9.9/WHIDER-android.apk';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,7 +70,9 @@ const closeAll = (p) => p.evaluate(() => { for (let i = 0; i < 8 && Whider.Sheet
     await p.click('#sheetRoot .cell:has-text("Novedades")');
     await sleep(600);
     const todas = await sheetText(p);
-    ok(todas.includes('WHIDER ' + LABEL) && todas.includes('WHIDER 1.0.0'), nombre + ': Ajustes → Ayuda → Novedades enseña todas las versiones', todas.slice(0, 120));
+    ok(todas.includes('WHIDER ' + LABEL), nombre + ': Ajustes → Ayuda → Novedades enseña las versiones', todas.slice(0, 120));
+    // Las de antes del lanzamiento oficial (con su numeración de entonces) no salen
+    if (PKG.publicVersions) ok(!/WHIDER \d+\.\d+\.\d+/.test(todas), nombre + ': sin las versiones de antes del lanzamiento', todas.slice(0, 300));
     await closeAll(p);
     if (nombre === 'ordenador') {
       await p.evaluate(() => Whider.Palette.open('Novedades'));
@@ -117,13 +123,13 @@ const closeAll = (p) => p.evaluate(() => { for (let i = 0; i < 8 && Whider.Sheet
     await p.evaluate(() => Whider.Updates.check(true));
     await sleep(500);
     const toast = await p.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.innerText).join(' | '));
-    ok(/versión nueva de WHIDER: la 9\.9\.9/.test(toast), 'avisa de la 9.9.9', toast);
+    ok(re('versión nueva de WHIDER: la ' + NUEVA).test(toast), 'avisa de la versión nueva (la ' + NUEVA + ')', toast);
     await p.click('.toast-action:has-text("Descargar")');
     await sleep(300);
     ok((await p.evaluate(() => window.__abiertos)).includes(APK), '«Descargar» abre el APK de esa versión en el navegador');
     await p.evaluate(() => Whider.Settings.open());
     await sleep(600);
-    ok(/Hay una versión nueva: la 9\.9\.9/.test(await sheetText(p)), 'Ajustes → Ayuda enseña la versión y que hay una nueva');
+    ok(re('Hay una versión nueva: la ' + NUEVA).test(await sheetText(p)), 'Ajustes → Ayuda enseña la versión y que hay una nueva');
     await closeAll(p);
     const antes = hits();
     await p.evaluate(() => Whider.Updates.check(false));
