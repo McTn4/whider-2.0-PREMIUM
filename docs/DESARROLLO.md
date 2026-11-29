@@ -128,8 +128,10 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
 - **Iconos.** La colección «Índice» se genera con `python3 tools/iconos/generar.py --escribir` (actualiza
   el sprite de `index.html`) y se revisa con `node tools/iconos/muestrario.js`.
 - **Capturas de la web.** `node tools/capturas/portada.js --guardar` rehace las imágenes de `sitio/img/`,
-  `node tools/capturas/og.js` la imagen para compartir y `node tools/capturas/recorrido.js` captura todas
-  las pantallas para revisar el diseño (las tres necesitan `npm run dev` en el puerto 8642 o `WHIDER_URL`).
+  `node tools/capturas/og.js` la imagen para compartir, `node tools/capturas/readme.js` las del README
+  (`docs/capturas/`) y `node tools/capturas/recorrido.js` captura todas las pantallas para revisar el diseño
+  (todas necesitan `npm run dev` en el puerto 8642 o `WHIDER_URL`). Cuando cambie el diseño, rehaz las tres
+  primeras para que la portada, la imagen para compartir y el README enseñen la app de verdad.
 
 ## 6. Convenciones
 

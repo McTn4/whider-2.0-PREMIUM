@@ -17,7 +17,9 @@ async function seed(p) {
      ['Llamar al fontanero', td, '18:00', 'star', home.id], ['Preparar la reunión del lunes', tm, '09:30', 'purple', work.id], ['Renovar el pasaporte', U.addDays(td, 4), null, 'danger', null],
      ['Leer 20 páginas', td, '21:30', 'none', null]].forEach(x => S.addTask({ text: x[0], date: x[1], time: x[2], highlight: x[3], listId: x[4] }));
     const done = S.tasks[2]; S.setDone(done.id, true);
-    S.addHabit({ name: 'Beber agua', icon: 'leaf' }); S.addHabit({ name: 'Leer', icon: 'book' }); S.addHabit({ name: 'Caminar 30 min', icon: 'dumbbell' });
+    // Tareas de cada día (lo que antes eran hábitos)
+    S.addTask({ text: 'Beber agua', date: td, repeat: 'daily' }); S.addTask({ text: 'Leer 20 minutos', date: td, time: '22:00', repeat: 'daily' });
+    S.addTask({ text: 'Caminar 30 minutos', date: td, repeat: 'weekdays', listId: home.id });
     const P = Whider.Pages;
     const proj = P.fromTemplate('project', { title: 'Lanzamiento de la web' });
     P.fromTemplate('meeting', { title: 'Reunión con el equipo' });
@@ -39,7 +41,7 @@ async function run(label, ctxOpts, mobile) {
   await seed(p); await sleep(300);
   const shot = async name => { await sleep(650); await p.evaluate(() => { const t = document.getElementById('toastRoot'); if (t) t.innerHTML = ''; }); await p.screenshot({ path: path.join(OUT, label + '-' + name + '.png') }); };
   const go = async id => { await p.evaluate(id => Whider.Router.go(id), id); await sleep(500); };
-  for (const id of ['home', 'tasks', 'calendar', 'notes']) { await go(id); await shot(id); }
+  for (const id of ['home', 'tasks', 'calendar', 'notes', 'friends']) { await go(id); await shot(id); }
   await p.evaluate(() => Whider.Notes.openPage(window.__tourPage)); await sleep(1300);
   // Adjuntos en la página del viaje
   const has = await p.evaluate(() => Whider.Pages.content(window.__tourPage).blocks.some(b => b.f));
@@ -53,7 +55,6 @@ async function run(label, ctxOpts, mobile) {
   await shot('page');
   await p.evaluate(() => { const s = document.querySelector('#screen-notes'); s.scrollTop = 600; }); await shot('page-2');
   await p.evaluate(() => Whider.Notes.openPage(window.__projPage)); await sleep(1300); await shot('project');
-  for (const id of (mobile ? ['more', 'habits', 'focus', 'stats', 'progress'] : ['habits', 'focus', 'stats', 'progress', 'reports'])) { await go(id); await shot(id); }
   await p.evaluate(() => Whider.Settings.open()); await sleep(700); await shot('settings');
   await p.evaluate(() => Whider.Sheet.closeTop && Whider.Sheet.closeTop()); await sleep(400);
   await go('home'); await p.evaluate(() => Whider.QuickAdd.open({})); await sleep(700); await shot('quickadd');
