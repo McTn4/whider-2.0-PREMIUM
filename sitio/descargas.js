@@ -12,8 +12,8 @@
 
   var D = window.WhiderDescargas = {
     // La versión de verdad (la de las descargas) y el número que se enseña («WHIDER 1.0»); los pone tools/version.js
-    version: '2.2.2',
-    publico: '1.0',
+    version: '2.2.3',
+    publico: '1.0.1',
     /** Ficha de Google Play (vacío mientras no esté publicada) */
     play: '',
     /** La app en el navegador */

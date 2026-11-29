@@ -10,7 +10,7 @@ Cómo publicar una versión: [docs/PUBLICAR-UNA-VERSION.md](docs/PUBLICAR-UNA-VE
 Desde el lanzamiento oficial, cada versión tiene además su número público («WHIDER 1.0» es la 2.2.2): es el que se ve en
 la app, en la web, en Google Play y en el nombre de cada publicación.
 
-## [Sin publicar]
+## [2.2.3] · 2026-11-29
 
 WHIDER 1.0.1: el Cuaderno vuelve a sincronizarse entre tus dispositivos, también con tablas en tus páginas.
 

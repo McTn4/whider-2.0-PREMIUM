@@ -12,6 +12,12 @@ const { publicOf } = require('../../tools/version.js');
 // Lo que ve quien usa la app: el número público («1.0»); una versión nueva, el que le toca («9.9.9» → «2.0»)
 const LABEL = publicOf(PKG.version, PKG.publicVersions) || PKG.version.replace(/-(alpha|beta|rc)\.(\d+)$/, ' $1 $2');
 const NUEVA = publicOf('9.9.9', PKG.publicVersions) || '9.9.9';
+// Versiones de antes del lanzamiento oficial (sin número público), tal y como se llamaban
+const V = require('../../tools/version.js');
+const ANTES = V.parseChangelog(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'CHANGELOG.md'), 'utf8'))
+  .map((r) => r.v)
+  .filter((v) => V.SEMVER.test(v) && !publicOf(v, PKG.publicVersions))
+  .map((v) => v.replace(/-(alpha|beta|rc)\.(\d+)$/, ' $1 $2'));
 const re = (s) => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 const API = 'https://api.github.com/repos/McTn4/whider-2.0-PREMIUM/releases/latest';
 const APK = 'https://github.com/McTn4/whider-2.0-PREMIUM/releases/download/v9.9.9/WHIDER-android.apk';
@@ -72,7 +78,10 @@ const closeAll = (p) => p.evaluate(() => { for (let i = 0; i < 8 && Whider.Sheet
     const todas = await sheetText(p);
     ok(todas.includes('WHIDER ' + LABEL), nombre + ': Ajustes → Ayuda → Novedades enseña las versiones', todas.slice(0, 120));
     // Las de antes del lanzamiento oficial (con su numeración de entonces) no salen
-    if (PKG.publicVersions) ok(!/WHIDER \d+\.\d+\.\d+/.test(todas), nombre + ': sin las versiones de antes del lanzamiento', todas.slice(0, 300));
+    if (PKG.publicVersions) {
+      const viejas = ANTES.filter((v) => todas.includes('WHIDER ' + v + '\n'));
+      ok(!viejas.length, nombre + ': sin las versiones de antes del lanzamiento', viejas);
+    }
     await closeAll(p);
     if (nombre === 'ordenador') {
       await p.evaluate(() => Whider.Palette.open('Novedades'));

@@ -1,9 +1,24 @@
 // Generado por tools/version.js desde package.json y CHANGELOG.md: no lo edites a mano.
 // Para cambiar la versión: node tools/version.js 1.2.3 (y su entrada en CHANGELOG.md).
 window.Whider = window.Whider || {};
-window.Whider.VERSION = "2.2.2";
-window.Whider.PUBLIC_VERSION = "1.0";
+window.Whider.VERSION = "2.2.3";
+window.Whider.PUBLIC_VERSION = "1.0.1";
 window.Whider.RELEASES = [
+ {
+  "v": "2.2.3",
+  "p": "1.0.1",
+  "date": "2026-11-29",
+  "summary": "WHIDER 1.0.1: el Cuaderno vuelve a sincronizarse entre tus dispositivos, también con tablas en tus páginas.",
+  "groups": [
+   {
+    "t": "Correcciones",
+    "items": [
+     "**El Cuaderno, otra vez en todos tus dispositivos**: si una página tenía una tabla, la nube la rechazaba y, con ella, todo lo demás que ese dispositivo tenía por subir o por traer, así que las páginas nuevas y los cambios dejaban de llegar a tus otros dispositivos de la misma cuenta. Ahora las tablas se guardan en la nube sin problema y lo que se había quedado atascado se sincroniza solo al abrir esta versión. **Actualiza WHIDER en todos tus dispositivos**: en el móvil, instala la app de Android de esta versión.",
+     "**Una página que la nube no acepta ya no para el resto**: si alguna fuera demasiado grande (más de 1 MB de texto), se avisa, se queda guardada en el dispositivo y el resto del Cuaderno se sigue sincronizando. El aviso queda también en Ajustes → Ayuda → Errores recientes."
+    ]
+   }
+  ]
+ },
  {
   "v": "2.2.2",
   "p": "1.0",
