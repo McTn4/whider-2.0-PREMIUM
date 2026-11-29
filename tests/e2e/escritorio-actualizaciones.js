@@ -90,9 +90,9 @@ const textoAjustes = async (win) => {
     ok(s.mode === 'notify' && s.version === '9.9.9', 'encuentra la versión 9.9.9 en la última publicación', s);
     ok(s.url === REL + 'WHIDER-linux.deb', 'el enlace es el instalador de este sistema (.deb en Linux sin AppImage)', s.url);
     const notes = await app.evaluate(() => global.__whider.notifications || []);
-    ok(notes.some((n) => /versión nueva/.test(n.title) && /9\.9\.9/.test(n.body)), 'aviso del sistema: «Hay una versión nueva de WHIDER»', notes);
+    ok(notes.some((n) => /versión nueva/.test(n.title) && n.body.includes('La ' + NUEVA + ' ')), 'aviso del sistema: «Hay una versión nueva de WHIDER» (la ' + NUEVA + ')', notes);
     const toast = await win.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.innerText).join(' | '));
-    ok(/versión nueva de WHIDER: la 9\.9\.9/.test(toast) && /Descargar/.test(toast), 'aviso en la app con «Descargar»', toast);
+    ok(toast.includes('versión nueva de WHIDER: la ' + NUEVA) && /Descargar/.test(toast), 'aviso en la app con «Descargar»', toast);
     await win.click('.toast button:has-text("Descargar")');
     await sleep(300);
     ok((await app.evaluate(() => global.__whider.externalUrls)).includes(REL + 'WHIDER-linux.deb'), '«Descargar» abre el instalador en el navegador');
@@ -132,9 +132,9 @@ const textoAjustes = async (win) => {
     const notes = await app.evaluate(() => global.__whider.notifications || []);
     ok(notes.some((n) => /Actualización lista/.test(n.title)), 'aviso del sistema: «Actualización lista»', notes);
     const toast = await win.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.innerText).join(' | '));
-    ok(/9\.9\.9 está lista/.test(toast) && /Reiniciar ahora/.test(toast), 'aviso en la app con «Reiniciar ahora»', toast);
+    ok(toast.includes(NUEVA + ' está lista') && /Reiniciar ahora/.test(toast), 'aviso en la app con «Reiniciar ahora»', toast);
     const txt = await textoAjustes(win);
-    ok(/La 9\.9\.9 está lista: se instala al cerrar WHIDER/.test(txt) && /Reiniciar/.test(txt), 'Ajustes: «está lista» y el botón «Reiniciar»', txt.slice(0, 400));
+    ok(txt.includes('La ' + NUEVA + ' está lista: se instala al cerrar WHIDER') && /Reiniciar/.test(txt), 'Ajustes: «está lista» y el botón «Reiniciar»', txt.slice(0, 400));
     await win.screenshot({ path: path.join(OUT, 'escritorio-actualizacion-lista.png') });
     ok(fs.readFileSync(viejo, 'utf8') === 'app anterior', 'no se toca la app instalada hasta reiniciar');
     ok(!win.errs.length, 'sin errores', win.errs);

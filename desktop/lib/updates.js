@@ -31,6 +31,29 @@ function compare(a, b) {
   return ra === rb ? 0 : ra < rb ? -1 : 1;
 }
 
+/** Número público de esta copia («1.0»; lo pone tools/version.js en desktop/package.json) */
+const PUBLIC = (function () {
+  try { return String(require('../package.json').publicVersion || ''); } catch (e) { return ''; }
+})();
+/**
+ * El número que se enseña de una versión, el mismo que la app («Hay una versión nueva: la 1.0.1»): sale del número
+ * público de la versión actual con el mismo salto que tools/version.js (parche 1.0.1, menor 1.1, mayor 2.0). Sin
+ * número público, la versión tal cual.
+ */
+function shownVersion(v, current, pub) {
+  const s = String(v || '').replace(/^v/, '');
+  const pv = SEMVER.exec(s), pc = SEMVER.exec(String(current || '')), pp = /^(\d+)\.(\d+)(?:\.(\d+))?$/.exec(String(pub || ''));
+  if (!pv || !pc || !pp) return s;
+  const c = compare(s, current);
+  if (c === 0) return String(pub);
+  if (c < 0) return s;
+  let maj = +pp[1], min = +pp[2], pat = +(pp[3] || 0);
+  if (+pv[1] > +pc[1]) { maj += 1; min = 0; pat = 0; }
+  else if (+pv[2] > +pc[2]) { min += 1; pat = 0; }
+  else if (+pv[3] > +pc[3]) pat += +pv[3] - +pc[3];
+  return maj + '.' + min + (pat ? '.' + pat : '') + (pv[4] ? ' ' + pv[4] + ' ' + pv[5] : '');
+}
+
 /** Cómo se actualiza esta instalación */
 function mode(platform, env, packaged) {
   if (!packaged && env.WHIDER_UPDATE_TEST !== '1') return 'off';
@@ -103,7 +126,7 @@ function create(opts) {
     updater.on('download-progress', (p) => set({ percent: Math.round((p && p.percent) || 0) }));
     updater.on('update-downloaded', (i) => {
       set({ state: 'ready', version: i.version, percent: 100 });
-      tell(t('Actualización lista'), t('WHIDER {version} se instalará al cerrar la app.', { version: i.version }), 'ready:' + i.version);
+      tell(t('Actualización lista'), t('WHIDER {version} se instalará al cerrar la app.', { version: shownVersion(i.version, state.current, PUBLIC) }), 'ready:' + i.version);
     });
     updater.on('error', (e) => { if (state.state !== 'ready') set({ state: 'error', error: errorText(e) }); });
   }
@@ -121,7 +144,7 @@ function create(opts) {
         }
         const page = String(rel.html_url || '').indexOf('https://github.com/' + REPO + '/') === 0 ? rel.html_url : PAGE;
         set({ state: 'available', version: v, url: pickAsset(rel.assets, process.platform, process.arch) || page, checkedAt: Date.now() });
-        tell(t('Hay una versión nueva de WHIDER'), t('La {version} ya se puede descargar.', { version: v }), 'available:' + v);
+        tell(t('Hay una versión nueva de WHIDER'), t('La {version} ya se puede descargar.', { version: shownVersion(v, state.current, PUBLIC) }), 'available:' + v);
       })
       .catch((e) => set({ state: 'error', error: errorText(e) }));
   }
@@ -152,4 +175,4 @@ function create(opts) {
   return { state: snapshot, check, install, open, start };
 }
 
-module.exports = { create, compare, mode, pickAsset, errorText, PAGE };
+module.exports = { create, compare, mode, pickAsset, errorText, shownVersion, PAGE };

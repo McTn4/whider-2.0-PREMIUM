@@ -166,6 +166,18 @@ test('número público: el de package.json y, si no, el que toca por el salto de
   assert.equal(V.publicOf('2.2.2', {}), null, 'sin números públicos, ninguno');
 });
 
+test('número público: el aviso nativo del ordenador usa la misma regla que la app', () => {
+  assert.equal(UPD.shownVersion('2.2.2', '2.2.2', '1.0'), '1.0');
+  assert.equal(UPD.shownVersion('v2.2.3', '2.2.2', '1.0'), '1.0.1');
+  assert.equal(UPD.shownVersion('2.3.0', '2.2.2', '1.0'), '1.1');
+  assert.equal(UPD.shownVersion('3.0.0', '2.2.2', '1.0'), '2.0');
+  assert.equal(UPD.shownVersion('2.3.0-beta.1', '2.2.2', '1.0'), '1.1 beta 1');
+  assert.equal(UPD.shownVersion('2.2.3', '2.2.2', ''), '2.2.3', 'sin número público, tal cual');
+  // Y coincide con tools/version.js para las siguientes versiones
+  for (const v of ['2.2.3', '2.2.9', '2.3.0', '2.4.0', '3.0.0', '2.3.0-rc.2'])
+    assert.equal(UPD.shownVersion(v, '2.2.2', '1.0'), V.publicOf(v, { '2.2.2': '1.0' }), v);
+});
+
 test('número público: la app enseña «1.0», no la versión interna, y solo las versiones desde el lanzamiento', () => {
   const W = app({
     onboarded: true,

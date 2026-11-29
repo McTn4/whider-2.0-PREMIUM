@@ -48,10 +48,12 @@ de cerrar la app ya no se pierde.
   anterior con el mismo salto (parche 1.0.1, menor 1.1, mayor 2.0); `node tools/version.js X --public P` lo fija a
   mano y `--public-name` lo imprime. La versión interna sigue subiendo (actualizaciones automáticas y `versionCode`):
   la etiqueta de GitHub es `v2.2.2` y la publicación se llama «WHIDER 1.0». Las versiones anteriores al lanzamiento ya
-  no salen en Novedades; en los datos técnicos de «Enviar comentarios» va la interna entre paréntesis.
+  no salen en Novedades; en los datos técnicos de «Enviar comentarios» va la interna entre paréntesis. El aviso nativo de
+  versión nueva del ordenador (`desktop/lib/updates.js` → `shownVersion`) usa el mismo número que la app.
 - `js/screens/notes.js`: al ocultarse la página (`visibilitychange`, `pagehide`, `beforeunload`) se guardan ya el título
-  pendiente, el editor, el índice (`Pages.flush`, nuevo) y el almacén nativo; `applyTemplate` nunca reemplaza lo que
-  hay. `js/core/pages.js`: el índice se guarda ya al ocultarse. `js/core/pagesync.js`: `PageSync.reset()` al borrar los
+  pendiente, lo pendiente del editor (`editor.flush()`, nuevo en `js/ui/blocks.js`: solo si quedaba algo por guardar,
+  para no escribir encima de lo cambiado por otro camino), el índice (`Pages.flush`, nuevo) y el almacén nativo;
+  `applyTemplate` nunca reemplaza lo que hay. `js/core/pages.js`: el índice se guarda ya al ocultarse. `js/core/pagesync.js`: `PageSync.reset()` al borrar los
   datos locales (cambio de cuenta).
 - `css/layout.css`: la rejilla de `.nav` reserva el ancho de los botones (`minmax(max-content, 1fr)`) y el título se
   acorta con «…». `css/cuaderno.css`: margen inferior de la portada del Cuaderno en el móvil. `css/components.css`:
