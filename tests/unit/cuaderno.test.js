@@ -57,3 +57,75 @@ test('lo borrado no vuelve y los bloques nuevos de cada lado se colocan en su si
   assert.ok(!m.blocks.some((x) => x.id === 'b2'), 'b2 estaba borrado');
   assert.ok(m.blocks.some((x) => x.id === 'b4') && m.blocks.some((x) => x.id === 'b3'));
 });
+
+/* ---------- 1.0.1 · Tablas en la nube ---------- */
+const tabla = (id, rows, at) => ({ id, t: 'table', rows, head: true, at });
+/** ¿Hay alguna lista directamente dentro de otra? (Firestore no lo admite) */
+const anidada = (v) =>
+  Array.isArray(v)
+    ? v.some((x) => Array.isArray(x) || anidada(x))
+    : v && typeof v === 'object'
+      ? Object.values(v).some(anidada)
+      : false;
+
+test('tablas: van a la nube sin listas dentro de listas y vuelven igual', () => {
+  const blocks = [
+    blk('b1', 'Plan', 100),
+    tabla(
+      't1',
+      [
+        ['Día', 'Plan'],
+        ['1', 'Alfama'],
+        ['2', 'Belém']
+      ],
+      120
+    )
+  ];
+  const nube = W.PageSync.toCloud(blocks);
+  assert.ok(!anidada(nube), 'sin listas anidadas: ' + JSON.stringify(nube));
+  assert.deepEqual(JSON.parse(JSON.stringify(nube[1].rows[1])), { c: ['1', 'Alfama'] });
+  assert.deepEqual(JSON.parse(JSON.stringify(W.PageSync.fromCloud(nube))), blocks);
+  // Lo que ya estuviera en el formato de aquí también se lee
+  assert.deepEqual(JSON.parse(JSON.stringify(W.PageSync.fromCloud(blocks))), blocks);
+  // Los demás bloques no cambian
+  assert.equal(W.PageSync.toCloud(blocks)[0], blocks[0]);
+});
+
+test('con la misma hora de edición gana la nube (una copia mal leída aquí no pisa la buena)', () => {
+  // Un dispositivo con una versión anterior leyó la tabla sin celdas (misma hora): al fusionar, se queda la de la nube
+  const aqui = { blocks: [tabla('t1', [[], []], 500)], del: {}, cv: 500 };
+  const nube = {
+    blocks: [
+      tabla(
+        't1',
+        [
+          ['Día', 'Plan'],
+          ['1', 'Alfama']
+        ],
+        500
+      )
+    ],
+    del: {},
+    cv: 500
+  };
+  assert.deepEqual(merge(aqui, nube, 400).blocks[0].rows, [
+    ['Día', 'Plan'],
+    ['1', 'Alfama']
+  ]);
+  // Lo editado aquí después sigue ganando
+  const editado = {
+    blocks: [
+      tabla(
+        't1',
+        [
+          ['Día', 'Plan'],
+          ['1', 'Oporto']
+        ],
+        600
+      )
+    ],
+    del: {},
+    cv: 600
+  };
+  assert.deepEqual(merge(editado, nube, 550).blocks[0].rows[1], ['1', 'Oporto']);
+});

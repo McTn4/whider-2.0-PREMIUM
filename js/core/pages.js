@@ -161,7 +161,8 @@ window.Whider = window.Whider || {};
     if (t === 'bookmark') out.url = typeof b.url === 'string' && /^https?:\/\//.test(b.url) ? b.url.slice(0, 600) : '';
     if (t === 'table') {
       var rows = Array.isArray(b.rows) ? b.rows.slice(0, 60) : [['', ''], ['', '']];
-      out.rows = rows.map(function (r) { return (Array.isArray(r) ? r : []).slice(0, 12).map(function (c) { return typeof c === 'string' ? c.slice(0, 2000) : ''; }); });
+      // Cada fila, una lista de celdas (en la nube va como { c: [celdas] }: también se acepta así)
+      out.rows = rows.map(function (r) { return (Array.isArray(r) ? r : r && Array.isArray(r.c) ? r.c : []).slice(0, 12).map(function (c) { return typeof c === 'string' ? c.slice(0, 2000) : ''; }); });
       out.head = b.head !== false;
     }
     return out;

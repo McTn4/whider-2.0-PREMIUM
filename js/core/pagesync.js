@@ -16,6 +16,10 @@
  *    tiene una versión mayor que la que había: así los demás dispositivos siempre saben que hay algo nuevo.
  *  - Un contenido que aún no está en la nube (o está en una versión anterior a la que dice el índice) no se da por
  *    visto: se vuelve a traer en cuanto cambie el índice y, siempre, al abrir la página.
+ *  - Firestore no admite listas dentro de listas: las filas de una tabla van a la nube como [{ c: [celdas] }] y se
+ *    convierten de vuelta al traerlas (hasta la 1.0.1, una página con una tabla hacía fallar toda la sincronización).
+ *  - Si Firestore rechaza un contenido (no por la conexión, sino por lo que lleva), se prueba página a página: la que
+ *    falla sola se aparta, con un aviso y en «Errores recientes», y el resto del Cuaderno se sigue sincronizando.
  */
 window.Whider = window.Whider || {};
 
@@ -46,6 +50,9 @@ window.Whider = window.Whider || {};
     } catch (e) { /* vacío */ }
     return { v: 2, del: {}, cvs: {}, seen: {}, miss: {} };
   })();
+  // Páginas que Firestore rechaza por su contenido: { id: { cv, v } }. Se vuelven a probar cuando cambian (otra cv) o
+  // con otra versión de la app
+  if (!pend.bad) pend.bad = {};
   var BATCH = 15, loops = 0, opened = {};
   var TOMB_DAYS = 45 * 86400000;
 
@@ -72,16 +79,18 @@ window.Whider = window.Whider || {};
     return { id: id, t: 'callout', ic: 'alert', x: W.t('Otra versión (se editó a la vez en otro sitio):') + ' ' + (bl.x || ''), at: bl.at || 0 };
   }
   /**
-   * mergeContent(a, b, since): fusión de dos versiones de una página. `since` es cuándo vio este
-   * dispositivo la página en la nube por última vez: un bloque cambiado en los dos lados después de
-   * ese momento es una edición a la vez, y se conservan las dos versiones.
+   * mergeContent(a, b, since): fusión de dos versiones de una página (a, la de aquí; b, la de la nube). `since` es
+   * cuándo vio este dispositivo la página en la nube por última vez: un bloque cambiado en los dos lados después de
+   * ese momento es una edición a la vez, y se conservan las dos versiones. Con la misma hora de edición gana la de la
+   * nube: la de aquí puede ser una copia que este dispositivo no supo leer entera (una versión anterior de la app con
+   * una tabla, por ejemplo) y no debe pisar la buena.
    */
   function mergeContent(a, b, since) {
     a = a || { blocks: [], del: {}, cv: 0 }; b = b || { blocks: [], del: {}, cv: 0 };
     var del = {};
     [a.del || {}, b.del || {}].forEach(function (d) { Object.keys(d).forEach(function (k) { del[k] = Math.max(del[k] || 0, d[k]); }); });
     var map = {};
-    [a.blocks || [], b.blocks || []].forEach(function (list) { list.forEach(function (bl) { var c = map[bl.id]; if (!c || (bl.at || 0) > (c.at || 0)) map[bl.id] = bl; }); });
+    [b.blocks || [], a.blocks || []].forEach(function (list) { list.forEach(function (bl) { var c = map[bl.id]; if (!c || (bl.at || 0) > (c.at || 0)) map[bl.id] = bl; }); });
     Object.keys(map).forEach(function (id) { if (del[id] && del[id] >= (map[id].at || 0)) delete map[id]; });
     // Ediciones a la vez del mismo bloque de texto: además del ganador, una nota con la otra versión
     var extra = {};
@@ -135,6 +144,39 @@ window.Whider = window.Whider || {};
     Object.keys(items).forEach(function (k) { if (del[k] && del[k] >= items[k].at) delete items[k]; });
     return { items: items, del: prune(del), moved: moved };
   }
+  /* ---------- Formato en la nube ---------- */
+  /** Bloques para la nube: las filas de una tabla, como [{ c: [celdas] }] (Firestore no admite listas de listas) */
+  function toCloud(blocks) {
+    return (blocks || []).map(function (b) {
+      return b && b.t === 'table' && Array.isArray(b.rows) ? Object.assign({}, b, { rows: b.rows.map(function (r) { return { c: Array.isArray(r) ? r : r && Array.isArray(r.c) ? r.c : [] }; }) }) : b;
+    });
+  }
+  /** Bloques que llegan de la nube, en el formato de aquí (acepta también el de antes) */
+  function fromCloud(blocks) {
+    return (Array.isArray(blocks) ? blocks : []).map(function (b) {
+      return b && b.t === 'table' && Array.isArray(b.rows) ? Object.assign({}, b, { rows: b.rows.map(function (r) { return Array.isArray(r) ? r : r && Array.isArray(r.c) ? r.c : []; }) }) : b;
+    });
+  }
+  /** El contenido de una página tal y como está en la nube, en el formato de aquí */
+  function remoteOf(d) { d = d || {}; return { blocks: fromCloud(d.blocks), del: d.del || {}, cv: d.cv || 0 }; }
+  /**
+   * ¿Firestore lo ha rechazado por lo que lleva (y no por la conexión o los permisos)? Listas dentro de listas, un
+   * documento de más de 1 MB («exceeds the maximum allowed size»; en el emulador, «maximum entity size») o una
+   * transacción demasiado grande («Request payload size exceeds the limit», «Transaction too big»).
+   */
+  function dataError(e) {
+    var msg = String((e && e.message) || '');
+    return !!e && (e.code === 'invalid-argument' || /nested arrays|invalid data|maximum (allowed|entity) size|exceeds the (maximum|limit)|payload size|too big|too large/i.test(msg));
+  }
+  function isBad(m) { var x = pend.bad[m.id]; return !!x && x.cv === (m.cv || 0) && x.v === String(W.VERSION || ''); }
+  /** Una página que Firestore no acepta: se aparta (hasta que cambie) y se avisa una vez */
+  function markBad(m, e) {
+    var known = pend.bad[m.id];
+    pend.bad[m.id] = { cv: m.cv || 0, v: String(W.VERSION || '') };
+    savePend();
+    if (W.Errors) W.Errors.record('Cuaderno: la nube no acepta una página (' + ((e && e.code) || 'error') + ')', String((e && e.message) || '').slice(0, 300), 'pagesync');
+    if (!known && W.Toast) W.Toast.show({ text: W.t('No se ha podido guardar «{name}» en la nube. El resto del Cuaderno sí se sincroniza.', { name: P().title(m) }), icon: 'cloud', duration: 8000 });
+  }
   function fp(o) { return JSON.stringify(o); }
   /** Huella estable: no depende del orden de las claves (el de la nube no tiene por qué ser el de aquí) */
   function sfp(v) {
@@ -151,13 +193,17 @@ window.Whider = window.Whider || {};
   function differs(mc, r) {
     return sfp((mc.blocks || []).map(P().cleanBlock).filter(Boolean)) !== sfp((r && r.blocks) || []) || sfp(mc.del || {}) !== sfp((r && r.del) || {});
   }
-  /** Sincroniza un ámbito → true si quedan contenidos por subir (se suben de 15 en 15 y se sigue enseguida) */
-  function syncScope(team) {
+  /**
+   * Sincroniza un ámbito → true si quedan contenidos por subir (se suben de 15 en 15 y se sigue enseguida).
+   * `only`: solo esas páginas (para probarlas una a una); [] = solo el índice y lo que llegue de la nube.
+   */
+  function syncScope(team, only) {
     var I = P().index(), sk = scopeKey(team);
     var local = Object.keys(I.items).map(function (k) { return I.items[k]; }).filter(function (m) { return (m.team || null) === (team || null); });
-    // Contenidos por subir: primero lo último que se ha escrito
+    // Contenidos por subir: primero lo último que se ha escrito (sin las páginas que la nube no acepta)
     var dirtyAll = local.filter(function (m) { return (I.dirty[m.id] || 0) & 2; }).sort(function (a, b) { return (b.cv || 0) - (a.cv || 0); });
-    var dirty = dirtyAll.slice(0, BATCH), pendingC = {};
+    var cands = dirtyAll.filter(function (m) { return !isBad(m); });
+    var dirty = only ? cands.filter(function (m) { return only.indexOf(m.id) >= 0; }) : cands.slice(0, BATCH), pendingC = {};
     dirtyAll.forEach(function (m) { pendingC[m.id] = 1; });
     var deletes = Object.keys(pend.del[sk] || {});
     var result = null;
@@ -173,9 +219,9 @@ window.Whider = window.Whider || {};
           snaps.forEach(function (s, i) {
             var m = dirty[i], item = merged.items[m.id];
             if (!item) return;
-            var remoteC = s.exists() ? s.data() : null, rcv = remoteC ? remoteC.cv || 0 : 0;
+            var remoteC = s.exists() ? remoteOf(s.data()) : null, rcv = remoteC ? remoteC.cv : 0;
             var mine = clone(P().content(m.id)); mine.cv = m.cv || 0;
-            var mc = mergeContent(mine, remoteC ? { blocks: remoteC.blocks || [], del: remoteC.del || {}, cv: rcv } : null, pend.seen[m.id] || 0);
+            var mc = mergeContent(mine, remoteC, pend.seen[m.id] || 0);
             var out = { blocks: mc.blocks.map(P().cleanBlock).filter(Boolean), del: mc.del };
             if (fp(out).length > 950000) {
               out.blocks = out.blocks.map(function (b) { return b.t === 'img' && /^data:/.test(b.src || '') ? Object.assign({}, b, { src: '' }) : b; });
@@ -187,7 +233,7 @@ window.Whider = window.Whider || {};
             if (!remoteC || sfp(out.blocks) !== sfp(remoteC.blocks || []) || sfp(out.del) !== sfp(remoteC.del || {})) {
               cv = Math.max(mc.cv || 0, m.cv || 0, rcv + 1, (item.cv || 0) + 1);
               out.cv = cv; out.updatedAt = Date.now();
-              tx.set(pageRef(team, m.id), out);
+              tx.set(pageRef(team, m.id), Object.assign({}, out, { blocks: toCloud(out.blocks) }));
             }
             // Ahora sí: el índice anuncia la versión que ya está en la nube
             item.cv = Math.max(item.cv || 0, cv);
@@ -234,6 +280,7 @@ window.Whider = window.Whider || {};
       local.forEach(function (m) { if (!((P().index().dirty[m.id] || 0) & 2)) P().clean(m.id, 1); });
       delete pend.del[sk];
       Object.keys(pend.miss).forEach(function (k) { if (!P().get(k)) delete pend.miss[k]; });
+      Object.keys(pend.bad).forEach(function (k) { var x = P().get(k); if (!x || !isBad(x)) delete pend.bad[k]; });
       savePend();
       // Contenidos que han cambiado en otro dispositivo (o los cambió un compañero); no los que ya se sabe que aún no
       // han llegado a la nube con la versión que dice el índice
@@ -241,7 +288,7 @@ window.Whider = window.Whider || {};
         var loc = P().get(k), v = merged.items[k].cv || 0;
         return loc && !result.contents[k] && v > (pend.cvs[k] || 0) && pend.miss[k] !== v && !(((P().index().dirty[k] || 0) & 2));
       });
-      var more = dirtyAll.length > dirty.length && Object.keys(result.contents).length > 0;
+      var more = !only && cands.length > dirty.length && Object.keys(result.contents).length > 0;
       return fetchContents(team, need, merged.items).then(function (failed) {
         // Al día solo si todo el contenido está aquí: si no, los adjuntos de esas páginas parecerían sin usar
         var behind = Object.keys(merged.items).some(function (k) { var v = merged.items[k].cv || 0; return v > 0 && pend.miss[k] === v && !!P().get(k); });
@@ -265,8 +312,8 @@ window.Whider = window.Whider || {};
             var loc = P().get(id); if (!loc) return;
             var want = items && items[id] ? items[id].cv || 0 : 0;
             if (!s.exists()) { pend.miss[id] = want; return; }
-            var r = s.data(), rcv = r.cv || 0, mine = clone(P().content(id)); mine.cv = loc.cv || 0;
-            var mc = mergeContent(mine, { blocks: r.blocks || [], del: r.del || {}, cv: rcv }, pend.seen[id] || 0);
+            var r = remoteOf(s.data()), rcv = r.cv, mine = clone(P().content(id)); mine.cv = loc.cv || 0;
+            var mc = mergeContent(mine, r, pend.seen[id] || 0);
             P().applyContent(id, mc, mc.cv);
             pend.cvs[id] = rcv;
             if (want > rcv) pend.miss[id] = want; else delete pend.miss[id];
@@ -295,7 +342,11 @@ window.Whider = window.Whider || {};
     var again = {};
     inFlight = scopes.reduce(function (pr, team) {
       return pr.then(function () {
-        return syncScope(team).then(function (more) { if (more) again[scopeKey(team)] = team; }).catch(function (e) {
+        return syncScope(team).catch(function (e) {
+          // La nube rechaza algo por lo que lleva: página a página, para que una sola no pare todo el Cuaderno
+          if (dataError(e)) return isolate(team);
+          throw e;
+        }).then(function (more) { if (more) again[scopeKey(team)] = team; }).catch(function (e) {
           var sk = scopeKey(team);
           delete settled[sk];
           // Lo que no se ha podido sincronizar no se vuelve a pedir por la escucha hasta que vuelva a cambiar
@@ -303,6 +354,9 @@ window.Whider = window.Whider || {};
           if (e && e.code === 'not-found-team') return;
           if (e && e.code === 'permission-denied' && team) { console.warn('Cuaderno: sin acceso al equipo', team); return; }
           console.warn('Cuaderno:', e && (e.code || e.message) || e);
+          // Lo que no es de conexión queda apuntado (Ayuda → Errores recientes), para poder saber qué pasa
+          if (W.Errors && e && e.code && !/unavailable|deadline-exceeded|aborted|cancelled|failed-precondition/.test(e.code))
+            W.Errors.record('Cuaderno: no se pudo sincronizar (' + e.code + ')', String(e.message || '').slice(0, 300), 'pagesync');
         });
       });
     }, Promise.resolve()).then(function () {
@@ -318,6 +372,24 @@ window.Whider = window.Whider || {};
       if (W.Files) W.Files.maintain(1500);
     });
     return inFlight;
+  }
+
+  /**
+   * La nube ha rechazado una vuelta por lo que llevaba: primero se sube solo el índice (si falla él, se avisa del error
+   * tal cual); después cada página por separado. La que falla sola se aparta con un aviso; las demás se suben.
+   */
+  function isolate(team) {
+    return syncScope(team, []).then(function () {
+      var I = P().index();
+      var list = Object.keys(I.items).map(function (k) { return I.items[k]; })
+        .filter(function (m) { return (m.team || null) === (team || null) && ((I.dirty[m.id] || 0) & 2) && !isBad(m); })
+        .sort(function (a, b) { return (b.cv || 0) - (a.cv || 0); }).slice(0, BATCH);
+      return list.reduce(function (pr, m) {
+        return pr.then(function () {
+          return syncScope(team, [m.id]).catch(function (e) { if (dataError(e)) markBad(m, e); else throw e; });
+        });
+      }, Promise.resolve());
+    }).then(function () { return syncScope(team); });
   }
 
   /* ---------- Escuchas (W.Live) ---------- */
@@ -380,10 +452,10 @@ window.Whider = window.Whider || {};
     if (watching[scopeKey(m.team)] && W.Live && W.Live.ok(liveKey(scopeKey(m.team)))) return;
     F().getDoc(pageRef(m.team, id)).then(function (s) {
       if (!s.exists()) return;
-      var r = s.data(), loc = P().get(id); if (!loc) return;
-      if ((r.cv || 0) <= (pend.cvs[id] || 0)) return;
+      var r = remoteOf(s.data()), loc = P().get(id); if (!loc) return;
+      if (r.cv <= (pend.cvs[id] || 0)) return;
       var mine = clone(P().content(id)); mine.cv = loc.cv || 0;
-      var mc = mergeContent(mine, { blocks: r.blocks || [], del: r.del || {}, cv: r.cv || 0 }, pend.seen[id] || 0);
+      var mc = mergeContent(mine, r, pend.seen[id] || 0);
       P().applyContent(id, mc, mc.cv);
       pend.cvs[id] = r.cv || 0; pend.seen[id] = Date.now(); savePend();
     }).catch(function () { /* sin conexión */ });
@@ -412,7 +484,10 @@ window.Whider = window.Whider || {};
     /** ¿Se escucha la nube? (los cambios de otros dispositivos y del equipo llegan solos) */
     live: liveAll,
     /** Al cambiar de cuenta: se olvida lo pendiente de la anterior (borrados por subir, versiones vistas) */
-    reset: function () { pend = { v: 2, del: {}, cvs: {}, seen: {}, miss: {} }; savePend(); opened = {}; settled = {}; },
+    reset: function () { pend = { v: 2, del: {}, cvs: {}, seen: {}, miss: {}, bad: {} }; savePend(); opened = {}; settled = {}; },
+    /** Formato de la nube (para las pruebas) */
+    toCloud: toCloud,
+    fromCloud: fromCloud,
     /** ¿Las páginas de este ámbito ('me' o 't:<equipo>') están al día en esta sesión? */
     settled: function (sk) { return !!settled[sk]; },
     schedule: function () {
@@ -438,8 +513,8 @@ window.Whider = window.Whider || {};
       return F().getDoc(pageRef(m.team || null, id)).then(function (s) {
         var loc = P().get(id);
         if (!s.exists() || !loc || !active || uid !== u || ((P().index().dirty[id] || 0) & 2)) return false;
-        var r = s.data(), mine = clone(P().content(id)); mine.cv = loc.cv || 0;
-        var mc = mergeContent(mine, { blocks: r.blocks || [], del: r.del || {}, cv: r.cv || 0 }, pend.seen[id] || 0);
+        var r = remoteOf(s.data()), mine = clone(P().content(id)); mine.cv = loc.cv || 0;
+        var mc = mergeContent(mine, r, pend.seen[id] || 0);
         P().applyContent(id, mc, mc.cv);
         pend.cvs[id] = r.cv || 0; delete pend.miss[id]; pend.seen[id] = Date.now(); savePend();
         // Aquí había algo que la nube no tenía: se sube
@@ -460,7 +535,7 @@ window.Whider = window.Whider || {};
       var u = W.Auth && W.Auth.user ? W.Auth.user.uid : null;
       if (!u || !DB()) return Promise.resolve();
       PageSync.stop();
-      pend = { v: 2, del: {}, cvs: {}, seen: {}, miss: {} }; savePend();
+      pend = { v: 2, del: {}, cvs: {}, seen: {}, miss: {}, bad: {} }; savePend();
       return F().getDocs(F().collection(DB(), 'users', u, 'pages')).then(function (snap) {
         var refs = [];
         snap.forEach(function (d) { refs.push(d.ref); });

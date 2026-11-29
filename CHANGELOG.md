@@ -10,6 +10,37 @@ Cómo publicar una versión: [docs/PUBLICAR-UNA-VERSION.md](docs/PUBLICAR-UNA-VE
 Desde el lanzamiento oficial, cada versión tiene además su número público («WHIDER 1.0» es la 2.2.2): es el que se ve en
 la app, en la web, en Google Play y en el nombre de cada publicación.
 
+## [Sin publicar]
+
+WHIDER 1.0.1: el Cuaderno vuelve a sincronizarse entre tus dispositivos, también con tablas en tus páginas.
+
+### Correcciones
+
+- **El Cuaderno, otra vez en todos tus dispositivos**: si una página tenía una tabla, la nube la rechazaba y, con ella,
+  todo lo demás que ese dispositivo tenía por subir o por traer, así que las páginas nuevas y los cambios dejaban de
+  llegar a tus otros dispositivos de la misma cuenta. Ahora las tablas se guardan en la nube sin problema y lo que se
+  había quedado atascado se sincroniza solo al abrir esta versión. **Actualiza WHIDER en todos tus dispositivos**: en
+  el móvil, instala la app de Android de esta versión.
+- **Una página que la nube no acepta ya no para el resto**: si alguna fuera demasiado grande (más de 1 MB de texto), se
+  avisa, se queda guardada en el dispositivo y el resto del Cuaderno se sigue sincronizando. El aviso queda también en
+  Ajustes → Ayuda → Errores recientes.
+
+### Para desarrolladores
+
+- `js/core/pagesync.js`: Firestore no admite listas dentro de listas y el bloque `table` guardaba así sus filas
+  (`rows: [[…], […]]`). Cada transacción con una página con tabla fallaba (`invalid-argument`) y, como sube el índice y
+  hasta 15 páginas a la vez, se bloqueaba todo el Cuaderno de ese dispositivo en los dos sentidos. Ahora las filas van a
+  la nube como `[{ c: [celdas] }]` (`toCloud`) y se convierten al leer (`fromCloud`, `remoteOf`; `cleanBlock` acepta
+  los dos formatos). Si la nube rechaza una vuelta por lo que lleva (`dataError`), se sube primero solo el índice y
+  después cada página por separado: la que falla sola se aparta (`pend.bad`, hasta que cambie o haya otra versión de la
+  app) con un aviso y un registro en `W.Errors`. Los errores que no son de conexión también quedan en `W.Errors`. En la
+  fusión, con la misma hora de edición gana la versión de la nube: un dispositivo con una versión anterior lee las
+  tablas nuevas sin celdas y no debe pisar las buenas cuando se actualice.
+- Pruebas: `tests/e2e/cuaderno-dispositivos.js` (grupo nube): una tabla llega con sus celdas, lo que se escribe
+  después también, en la nube cada fila va como `{ c }` y una celda cambiada en el móvil llega al ordenador; una
+  página de más de 1 MB no para el resto y se avisa. `tests/unit/cuaderno.test.js` y `tests/unit/tablas.test.js`: el
+  formato de la nube y el empate.
+
 ## [2.2.2] · 2026-11-29
 
 WHIDER 1.0, el lanzamiento oficial: el Cuaderno se desplaza bien en el móvil hasta abajo y lo que escribes justo antes

@@ -192,6 +192,31 @@ const textoEnPantalla = (p) => p.evaluate(() => Array.from(document.querySelecto
   ok(await waitFor(B, (x) => !!Whider.Pages.get(x) && Whider.Pages.content(x).blocks.some((bl) => /Oporto/.test(bl.x || '')), viajes, 25000),
     'al volver a tu cuenta, «Viajes» vuelve con todo su contenido', await estado(B, [viajes]));
 
+  /* 9. 1.0.1 · Una tabla ya no para el Cuaderno: Firestore no admite listas dentro de listas, y una página con una tabla
+     hacía fallar cada vuelta de sincronización de ese dispositivo (ni subía ni bajaba nada más) */
+  await waitFor(A, () => Whider.PageSync.live(), null, 20000);
+  const conTabla = await A.evaluate(() => { const P = Whider.Pages; return P.create({ title: 'Presupuesto del viaje', blocks: [P.block('h2', 'Gastos'), P.block('table', '', { rows: [['Concepto', 'Euros'], ['Hotel', '320'], ['Tren', '85']] })] }).id; });
+  await sleep(2500);
+  const trasTabla = await A.evaluate(() => { const P = Whider.Pages; return P.create({ title: 'Escrita después', blocks: [P.block('p', 'Esto se escribió después de la tabla')] }).id; });
+  ok(await waitFor(B, (x) => { const t = Whider.Pages.get(x) && Whider.Pages.content(x).blocks.find((bl) => bl.t === 'table'); return !!t && t.rows.length === 3 && t.rows[1][1] === '320'; }, conTabla, 20000),
+    'una página con una tabla llega al móvil, con sus celdas', await B.evaluate((x) => Whider.Pages.get(x) ? JSON.stringify(Whider.Pages.content(x).blocks) : 'falta', conTabla));
+  ok(await waitFor(B, (x) => !!Whider.Pages.get(x) && Whider.Pages.content(x).blocks.length > 0, trasTabla, 20000), 'y lo que se escribe después de la tabla también llega');
+  const tablaNube = await doc(`users/${uid}/pages/${conTabla}`);
+  const filas = tablaNube && tablaNube.fields.blocks.arrayValue.values.map((v) => v.mapValue.fields).find((f) => f.t.stringValue === 'table');
+  ok(!!filas && filas.rows.arrayValue.values.every((r) => !!r.mapValue), 'en la nube, cada fila de la tabla va como { c: [celdas] }');
+  // Editar una celda en el móvil llega al ordenador
+  await B.evaluate((x) => { const P = Whider.Pages, bl = P.content(x).blocks.map((y) => Object.assign({}, y)); const t = bl.find((y) => y.t === 'table'); t.rows = t.rows.map((r) => r.slice()); t.rows[2][1] = '90'; P.setBlocks(x, bl); }, conTabla);
+  ok(await waitFor(A, (x) => { const t = Whider.Pages.content(x).blocks.find((bl) => bl.t === 'table'); return !!t && t.rows[2][1] === '90'; }, conTabla, 20000), 'una celda cambiada en el móvil llega al ordenador');
+
+  /* 10. Una página que la nube no acepta (más de 1 MB de texto) no para el resto: se aparta, se avisa y lo demás sigue */
+  const enorme = await A.evaluate(() => { const P = Whider.Pages, bl = []; for (let i = 0; i < 60; i++) bl.push(P.block('p', 'x'.repeat(19000) + ' ' + i)); return P.create({ title: 'Página enorme', blocks: bl }).id; });
+  await sleep(1500);
+  const normalTras = await A.evaluate(() => { const P = Whider.Pages; return P.create({ title: 'Normal tras la enorme', blocks: [P.block('p', 'Llega aunque la otra no quepa')] }).id; });
+  ok(await waitFor(B, (x) => !!Whider.Pages.get(x) && Whider.Pages.content(x).blocks.length > 0, normalTras, 30000), 'con una página que la nube no acepta, las demás siguen llegando al móvil');
+  ok(await waitFor(A, () => Array.from(document.querySelectorAll('.toast')).some((t) => /No se ha podido guardar «Página enorme» en la nube/.test(t.textContent)) || Whider.Errors.list().some((e) => /la nube no acepta una página/.test(e.msg)), null, 15000),
+    'y se avisa de la que no se ha podido guardar (también en Errores recientes)', await A.evaluate(() => Whider.Errors.list().map((e) => e.msg)));
+  ok(await A.evaluate((x) => !!Whider.Pages.get(x) && Whider.Pages.content(x).blocks.length === 60 && !!(Whider.Pages.dirty()[x] & 2), enorme), 'la página enorme sigue entera en el ordenador, pendiente de subir');
+
   const errs = A.errs.concat(B.errs);
   ok(!errs.length, 'sin errores en la página', errs.slice(0, 5));
   await b.close();
