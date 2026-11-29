@@ -45,20 +45,28 @@ GitHub lo compila solo con cada cambio de la app, o a mano: **Actions → Compil
 4. Sube `whider-play.aab` a la pista elegida. La primera vez, acepta la **Firma de apps de Google Play**.
 5. Completa **Contenido de la app**:
    - **Política de privacidad**: `https://whider-red.vercel.app/privacidad/`
-   - **Acceso a la app**: indica que todo se puede probar con «Continuar sin cuenta» (o facilita una cuenta de prueba con correo y contraseña).
+   - **Acceso a la app**: WHIDER solo se usa con una cuenta (Google, Microsoft o Apple; ya no hay «Continuar sin
+     cuenta»), así que marca que **parte o toda la funcionalidad está restringida** y da a los revisores una forma de
+     entrar. Lo más sencillo: crea una cuenta de Google solo para la revisión (sin verificación en dos pasos), entra
+     una vez con ella en WHIDER para comprobar que funciona y pon en Play Console su correo y su contraseña con la
+     instrucción «Pulsa *Continuar con Google* y entra con esta cuenta». Si Google no puede entrar, rechaza la
+     revisión. Antes de enviarla, haz el paso 5.1 (la huella SHA‑1 de la firma de Google en Firebase): sin ella,
+     «Continuar con Google» falla en la versión de la tienda y los revisores no podrían entrar.
    - **Anuncios**: no contiene anuncios.
    - **Seguridad de los datos** (resumen fiel de lo que hace la app):
-     - Datos recogidos: *Información personal* → nombre y dirección de correo; *Fotos* → foto de perfil (opcional); *Mensajes* → mensajes de los chats; *Archivos y documentos* → adjuntos del Cuaderno; *Actividad en la app* → contenido generado por el usuario (tareas, notas, hábitos).
+     - Datos recogidos: *Información personal* → nombre y dirección de correo; *Fotos* → foto de perfil (opcional); *Mensajes* → mensajes de los chats; *Archivos y documentos* → adjuntos del Cuaderno; *Actividad en la app* → contenido generado por el usuario (tareas y páginas del Cuaderno) y, si alguien escribe desde Ayuda → «Enviar comentarios», ese texto (opcional); *Información y rendimiento de la app* → registros de fallos (opcional: solo si se activa «Enviar informes de errores» en Ajustes → Privacidad; van sin nombre ni cuenta).
      - Finalidad: *Funcionalidad de la app* y *Gestión de la cuenta*. No se comparten con terceros (Firebase es proveedor de servicios, no cuenta como compartir).
      - Cifrados en tránsito: sí. Se pueden eliminar: sí.
-     - **Eliminación de la cuenta**: dentro de la app (Ajustes → Cuenta → Eliminar la cuenta) y en la web: `https://whider-red.vercel.app/app#cuenta`.
+     - **Eliminación de la cuenta**: dentro de la app (toca tu foto, después tu nombre → Eliminar la cuenta) y en la web: `https://whider-red.vercel.app/app#cuenta`.
    - **Clasificación de contenido**: rellena el cuestionario (app de productividad; tiene chats entre usuarios, así que marca que permite la interacción entre usuarios).
    - **Público objetivo**: mayores de 14 años (la política lo indica así).
 6. **Ficha de Play Store**: los textos (nombre, descripción breve y completa), el icono de 512 × 512, el gráfico de funciones de 1024 × 500, ocho capturas del móvil de 1080 × 1920 y cuatro de tablet de 2560 × 1440, en español y en inglés, están listos en [`docs/play/`](play/FICHA.md), con el orden de las capturas y una lista de comprobación antes de enviarla a revisión. El **correo de contacto del desarrollador** que pongas aquí es el que la política de privacidad indica para consultas.
 
 ## 5. Después de la primera subida (imprescindible para Google)
 
-La versión de Google Play está firmada con la clave de Google, distinta de la de los APK de pruebas. Copia sus huellas de **Play Console → Prueba y publica → Configuración de la app → Integridad de la app → Firma de apps**:
+**Hazlo antes de enviar nada a revisión** (también la prueba cerrada): los revisores entran con «Continuar con
+Google» y, sin la huella SHA‑1, en la versión de la tienda no funciona. La versión de Google Play está firmada con la
+clave de Google, distinta de la de los APK de pruebas. Copia sus huellas de **Play Console → Prueba y publica → Configuración de la app → Integridad de la app → Firma de apps**:
 
 1. **SHA‑1** → Firebase → Configuración del proyecto → tu app Android `com.whider.app` → *Agregar huella digital*. Sin esto, **«Continuar con Google» falla** en la versión de la tienda.
 2. **SHA‑256** → añádela a la lista de [`.well-known/assetlinks.json`](../.well-known/assetlinks.json) (junto a la que ya hay) para que los enlaces de invitación abran la app directamente.

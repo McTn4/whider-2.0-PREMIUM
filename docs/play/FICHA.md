@@ -168,11 +168,14 @@ Las de tablet: Inicio, Tareas, la semana del calendario y el Cuaderno, con el di
 - [ ] Cuenta de desarrollador creada y verificada (pago único de 25 USD).
 - [ ] Secretos de la clave de subida en GitHub; el resumen de «Compilar APK» dice «firmado con tu clave de subida».
 - [ ] Prueba cerrada con al menos 12 personas durante 14 días seguidos (cuentas personales nuevas).
-- [ ] Contenido de la app: política de privacidad, acceso a la app, anuncios (no), seguridad de los datos,
-      clasificación de contenido (interacción entre usuarios: sí, por los chats) y público objetivo (+14).
+- [ ] Contenido de la app: política de privacidad, acceso a la app (una cuenta de Google solo para los revisores:
+      sin ella no pueden entrar), anuncios (no), seguridad de los datos, clasificación de contenido (interacción
+      entre usuarios: sí, por los chats) y público objetivo (+14).
+- [ ] Huella SHA-1 de la firma de Google en Firebase **antes** de enviar a revisión: si no, «Continuar con Google»
+      falla en la versión de la tienda y los revisores no pueden entrar.
 - [ ] Permiso de alarmas exactas justificado si Play lo pide (recordatorios de tareas a la hora elegida).
 - [ ] Ficha con los textos y las imágenes de esta página.
-- [ ] Tras la primera subida: huellas SHA-1 (Firebase) y SHA-256 (`.well-known/assetlinks.json`) de la firma de
-      Google, y el enlace de la ficha en `play` dentro de `sitio/descargas.js`.
+- [ ] Tras la primera subida: huella SHA-256 (`.well-known/assetlinks.json`) de la firma de Google y, cuando la
+      ficha esté publicada, su enlace en `play` dentro de `sitio/descargas.js`.
 
 Pasos detallados: [PUBLICAR-EN-GOOGLE-PLAY.md](../PUBLICAR-EN-GOOGLE-PLAY.md).
