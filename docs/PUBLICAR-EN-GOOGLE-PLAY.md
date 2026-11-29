@@ -50,8 +50,9 @@ GitHub lo compila solo con cada cambio de la app, o a mano: **Actions → Compil
      entrar. Lo más sencillo: crea una cuenta de Google solo para la revisión (sin verificación en dos pasos), entra
      una vez con ella en WHIDER para comprobar que funciona y pon en Play Console su correo y su contraseña con la
      instrucción «Pulsa *Continuar con Google* y entra con esta cuenta». Si Google no puede entrar, rechaza la
-     revisión. Antes de enviarla, haz el paso 5.1 (la huella SHA‑1 de la firma de Google en Firebase): sin ella,
-     «Continuar con Google» falla en la versión de la tienda y los revisores no podrían entrar.
+     revisión. Antes de enviarla, haz los pasos 5.1 y 5.3 (la huella SHA‑1 de la firma de Google en Firebase y el
+     acceso con Google «En producción»): sin ellos, «Continuar con Google» falla en la versión de la tienda o solo deja
+     entrar a los usuarios de prueba, y los revisores no podrían entrar.
    - **Anuncios**: no contiene anuncios.
    - **Seguridad de los datos** (resumen fiel de lo que hace la app):
      - Datos recogidos: *Información personal* → nombre y dirección de correo; *Fotos* → foto de perfil (opcional); *Mensajes* → mensajes de los chats; *Archivos y documentos* → adjuntos del Cuaderno; *Actividad en la app* → contenido generado por el usuario (tareas y páginas del Cuaderno) y, si alguien escribe desde Ayuda → «Enviar comentarios», ese texto (opcional); *Información y rendimiento de la app* → registros de fallos (opcional: solo si se activa «Enviar informes de errores» en Ajustes → Privacidad; van sin nombre ni cuenta).
@@ -70,7 +71,12 @@ clave de Google, distinta de la de los APK de pruebas. Copia sus huellas de **Pl
 
 1. **SHA‑1** → Firebase → Configuración del proyecto → tu app Android `com.whider.app` → *Agregar huella digital*. Sin esto, **«Continuar con Google» falla** en la versión de la tienda.
 2. **SHA‑256** → añádela a la lista de [`.well-known/assetlinks.json`](../.well-known/assetlinks.json) (junto a la que ya hay) para que los enlaces de invitación abran la app directamente.
-3. Cuando la ficha esté publicada, pon `https://play.google.com/store/apps/details?id=com.whider.app` en `play` dentro de [`sitio/descargas.js`](../sitio/descargas.js). La portada y las invitaciones mostrarán entonces **Google Play** en lugar de «Próximamente», y en Android las invitaciones llevarán a la ficha cuando la app no esté instalada.
+3. **Entrar con Google para todo el mundo**: en Google Cloud Console (el proyecto de Firebase) → *Google Auth Platform*
+   (antes «Pantalla de consentimiento de OAuth») → *Público*, el estado de publicación tiene que ser **En producción**.
+   Mientras está en *Prueba*, con Google solo pueden entrar los usuarios de prueba de esa lista: los revisores y el
+   resto de personas verían «Acceso bloqueado». WHIDER solo pide el nombre, el correo y la foto (permisos básicos), así
+   que pasar a producción no necesita la verificación de Google.
+4. Cuando la ficha esté publicada, pon `https://play.google.com/store/apps/details?id=com.whider.app` en `play` dentro de [`sitio/descargas.js`](../sitio/descargas.js). La portada y las invitaciones mostrarán entonces **Google Play** en lugar de «Próximamente», y en Android las invitaciones llevarán a la ficha cuando la app no esté instalada.
 
 ## 6. Actualizaciones
 

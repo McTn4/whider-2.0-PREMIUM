@@ -173,6 +173,8 @@ Las de tablet: Inicio, Tareas, la semana del calendario y el Cuaderno, con el di
       entre usuarios: sí, por los chats) y público objetivo (+14).
 - [ ] Huella SHA-1 de la firma de Google en Firebase **antes** de enviar a revisión: si no, «Continuar con Google»
       falla en la versión de la tienda y los revisores no pueden entrar.
+- [ ] El acceso con Google, «En producción» (Google Cloud → Google Auth Platform → Público): en «Prueba» solo entran
+      los usuarios de prueba de esa lista.
 - [ ] Permiso de alarmas exactas justificado si Play lo pide (recordatorios de tareas a la hora elegida).
 - [ ] Ficha con los textos y las imágenes de esta página.
 - [ ] Tras la primera subida: huella SHA-256 (`.well-known/assetlinks.json`) de la firma de Google y, cuando la
