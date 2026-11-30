@@ -1,9 +1,32 @@
 // Generado por tools/version.js desde package.json y CHANGELOG.md: no lo edites a mano.
 // Para cambiar la versión: node tools/version.js 1.2.3 (y su entrada en CHANGELOG.md).
 window.Whider = window.Whider || {};
-window.Whider.VERSION = "2.2.3";
-window.Whider.PUBLIC_VERSION = "1.0.1";
+window.Whider.VERSION = "2.2.4";
+window.Whider.PUBLIC_VERSION = "1.0.2";
 window.Whider.RELEASES = [
+ {
+  "v": "2.2.4",
+  "p": "1.0.2",
+  "date": "2026-11-30",
+  "summary": "WHIDER 1.0.2: la misma página del Cuaderno, editable desde todos tus dispositivos; tablas con cuentas y deshacer.",
+  "groups": [
+   {
+    "t": "Correcciones",
+    "items": [
+     "**Editar la misma página en el móvil y en el ordenador**: con una página abierta en un dispositivo, al ir a otra sección y volver, ese dispositivo guardaba su copia vieja encima de lo que se había escrito en el otro (y lo deshacía en los dos). Ahora solo se guarda lo que cambias en cada dispositivo y lo demás llega solo. Actualiza WHIDER en todos tus dispositivos.",
+     "Al volver a la app, el Cuaderno comprueba siempre la nube, y con el Cuaderno abierto, cada minuto."
+    ]
+   },
+   {
+    "t": "Mejoras",
+    "items": [
+     "**Sincronización a la vista**: en cada página se ve si todo está en la nube, si falta algo por subir o si ha fallado algo; al tocarlo, «Sincronizar ahora», «Volver a traer todo», tu cuenta y la versión de la app.",
+     "**Deshacer y rehacer** (Ctrl Z, Ctrl Y): paso a paso, también en las tablas y sin el cursor en el texto. En el móvil, «Deshacer» y «Rehacer» en la barra del teclado; al borrar un bloque, «Deshacer» en el aviso.",
+     "**Tablas con cuentas**: fila de totales (suma, promedio, mínimo, máximo), fórmulas con «=» (=B2-C2, =SUMA(B2:B9)…), insertar, mover, ordenar, vaciar y borrar filas y columnas, pegar celdas de una hoja de cálculo y «/cuentas» para una tabla de ingresos, gastos y saldo. Las bases de datos suman solas sus columnas de números."
+    ]
+   }
+  ]
+ },
  {
   "v": "2.2.3",
   "p": "1.0.1",

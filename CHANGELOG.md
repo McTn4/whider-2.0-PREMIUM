@@ -10,6 +10,37 @@ Cómo publicar una versión: [docs/PUBLICAR-UNA-VERSION.md](docs/PUBLICAR-UNA-VE
 Desde el lanzamiento oficial, cada versión tiene además su número público («WHIDER 1.0» es la 2.2.2): es el que se ve en
 la app, en la web, en Google Play y en el nombre de cada publicación.
 
+## [2.2.4] · 2026-11-30
+
+WHIDER 1.0.2: la misma página del Cuaderno, editable desde todos tus dispositivos; tablas con cuentas y deshacer.
+
+### Correcciones
+
+- **Editar la misma página en el móvil y en el ordenador**: con una página abierta en un dispositivo, al ir a otra
+  sección y volver, ese dispositivo guardaba su copia vieja encima de lo que se había escrito en el otro (y lo deshacía
+  en los dos). Ahora solo se guarda lo que cambias en cada dispositivo y lo demás llega solo. Actualiza WHIDER en todos
+  tus dispositivos.
+- Al volver a la app, el Cuaderno comprueba siempre la nube, y con el Cuaderno abierto, cada minuto.
+
+### Mejoras
+
+- **Sincronización a la vista**: en cada página se ve si todo está en la nube, si falta algo por subir o si ha fallado
+  algo; al tocarlo, «Sincronizar ahora», «Volver a traer todo», tu cuenta y la versión de la app.
+- **Deshacer y rehacer** (Ctrl Z, Ctrl Y): paso a paso, también en las tablas y sin el cursor en el texto. En el
+  móvil, «Deshacer» y «Rehacer» en la barra del teclado; al borrar un bloque, «Deshacer» en el aviso.
+- **Tablas con cuentas**: fila de totales (suma, promedio, mínimo, máximo), fórmulas con «=» (=B2-C2, =SUMA(B2:B9)…),
+  insertar, mover, ordenar, vaciar y borrar filas y columnas, pegar celdas de una hoja de cálculo y «/cuentas» para
+  una tabla de ingresos, gastos y saldo. Las bases de datos suman solas sus columnas de números.
+
+### Para desarrolladores
+
+- `js/ui/blocks.js`: el editor guarda solo los bloques que ha cambiado (huella de lo guardado por bloque, `base`); de lo
+  demás manda lo guardado. `remote()` repinta solo lo que cambia (`reconcile`) y el historial se rehace con los cambios
+  de fuera (`rebaseHistory`). `js/core/pagesync.js`: `status()`, `repair()`, comprobación forzada al volver y cada
+  minuto en el Cuaderno. `js/ui/tablecalc.js`: números, fórmulas, totales y referencias.
+- Pruebas: `tests/e2e/cuaderno-coedicion.js` (nube; falla con la 1.0.1), `tests/e2e/cuaderno-tablas.js` (app) y
+  `tests/unit/tablas.test.js`.
+
 ## [2.2.3] · 2026-11-29
 
 WHIDER 1.0.1: el Cuaderno vuelve a sincronizarse entre tus dispositivos, también con tablas en tus páginas.

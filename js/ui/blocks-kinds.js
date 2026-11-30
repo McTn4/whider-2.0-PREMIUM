@@ -254,48 +254,402 @@ window.Whider = window.Whider || {};
       titleEl.innerHTML = b.x || '';
       return U.el('div.bk-bookmark', [U.el('span.bk-bm-ic', [U.icon('link')]), U.el('span.bk-bm-main', [titleEl, U.el('a.bk-bm-url', { attrs: { href: b.url, target: '_blank', rel: 'noopener noreferrer' }, text: b.url })])]);
     }
+    /*
+     * Tablas: celdas editables, filas y columnas (insertar, mover, ordenar, vaciar y borrar), fila de totales y
+     * fórmulas con «=» (js/ui/tablecalc.js). Ctrl Z deshace también aquí. Celdas copiadas de una hoja de cálculo se
+     * reparten al pegarlas.
+     */
+    var MAXR = 60, MAXC = 12;
     function tableBlock(b) {
+      var T = W.TableCalc, lang = W.I18n ? W.I18n.lang : 'es';
+      if (!Array.isArray(b.rows) || !b.rows.length) b.rows = [['', '', ''], ['', '', ''], ['', '', '']];
       var wrap = U.el('div.bk-table-wrap', { attrs: { contenteditable: 'false' } });
-      var draw = function () {
-        U.clear(wrap);
-        var table = U.el('table.bk-table' + (b.head ? '.head' : ''));
-        (b.rows || []).forEach(function (r, ri) {
-          var tr = U.el('tr');
-          r.forEach(function (c, ci) {
-            var td = U.el(ri === 0 && b.head ? 'th' : 'td', [U.el('div.bk-cell', { attrs: { contenteditable: ro ? 'false' : 'true', 'data-r': ri, 'data-c': ci }, html: c })]);
-            tr.appendChild(td);
-          });
-          table.appendChild(tr);
-        });
-        wrap.appendChild(table);
-        if (!ro) wrap.appendChild(U.el('div.bk-table-acts', [
-          U.el('button.btn.xs.ghost', { on: { click: function () { structural(); b.rows.push(b.rows[0].map(function () { return ''; })); draw(); save(); } } }, [U.icon('plus', 'sm'), W.t('Fila')]),
-          U.el('button.btn.xs.ghost', { on: { click: function () { if (b.rows[0].length >= 12) return; structural(); b.rows.forEach(function (r) { r.push(''); }); draw(); save(); } } }, [U.icon('plus', 'sm'), W.t('Columna')]),
-          U.el('button.btn.xs.ghost', { text: b.head ? W.t('Sin encabezado') : W.t('Con encabezado'), on: { click: function () { structural(); b.head = !b.head; draw(); save(); } } }),
-          U.el('button.btn.xs.ghost', { attrs: { 'aria-label': W.t('Quitar la última fila') }, on: { click: function () { if (b.rows.length < 2) return; structural(); b.rows.pop(); draw(); save(); } } }, [U.icon('trash', 'sm'), W.t('Fila')]),
-          U.el('button.btn.xs.ghost', { attrs: { 'aria-label': W.t('Quitar la última columna') }, on: { click: function () { if (b.rows[0].length < 2) return; structural(); b.rows.forEach(function (r) { r.pop(); }); draw(); save(); } } }, [U.icon('trash', 'sm'), W.t('Columna')])
-        ]));
+      var scroller = U.el('div.bk-tscroll');
+      var bar = null, grid = [], last = null, editStart = null;
+      var cols = function () { return Math.max(1, b.rows.reduce(function (m, r) { return Math.max(m, r.length); }, 0)); };
+      var square = function () { var n = cols(); b.rows.forEach(function (r) { while (r.length < n) r.push(''); }); };
+      var blankRow = function () { var n = cols(), r = []; for (var i = 0; i < n; i++) r.push(''); return r; };
+      var cellOf = function (el) { var c = el && el.closest ? el.closest('.bk-cell') : null; return c && wrap.contains(c) ? c : null; };
+      var pos = function (c) { return { r: +c.getAttribute('data-r'), c: +c.getAttribute('data-c') }; };
+      var cellAt = function (r, c) { return scroller.querySelector('.bk-cell[data-r="' + r + '"][data-c="' + c + '"]'); };
+      var ERR = {
+        ref: ['#REF!', W.t('La fórmula usa una celda que no existe')],
+        div0: ['#DIV/0!', W.t('División entre cero')],
+        value: [W.t('#VALOR!'), W.t('La fórmula usa una celda con texto')],
+        cycle: [W.t('#CICLO!'), W.t('La fórmula se usa a sí misma')],
+        name: [W.t('#¿NOMBRE?'), W.t('Función desconocida. Puedes usar SUMA, PROMEDIO, MIN, MAX, CONTAR, REDONDEAR y ABS')],
+        syntax: [W.t('#ERROR!'), W.t('La fórmula no se entiende')]
       };
-      wrap.addEventListener('input', function (ev) {
-        var c = ev.target.closest && ev.target.closest('.bk-cell'); if (!c) return;
-        b.rows[+c.getAttribute('data-r')][+c.getAttribute('data-c')] = P().sanitize(c.innerHTML);
-        save();
-      });
-      wrap.addEventListener('keydown', function (ev) {
-        var c = ev.target.closest && ev.target.closest('.bk-cell'); if (!c) return;
-        if (ev.key === 'Tab') {
-          ev.preventDefault();
-          var cells = U.$$('.bk-cell', wrap), i = cells.indexOf(c) + (ev.shiftKey ? -1 : 1);
-          if (i >= cells.length) { structural(); b.rows.push(b.rows[0].map(function () { return ''; })); draw(); save(); cells = U.$$('.bk-cell', wrap); }
-          if (cells[i]) { cells[i].focus(); setCaret(cells[i], 'end'); }
-        } else if (ev.key === 'Enter' && !ev.shiftKey) {
-          ev.preventDefault();
-          var below = wrap.querySelector('.bk-cell[data-r="' + (+c.getAttribute('data-r') + 1) + '"][data-c="' + c.getAttribute('data-c') + '"]');
-          if (below) { below.focus(); setCaret(below, 'end'); }
+      var errText = function (code) { return (ERR[code] || ERR.syntax)[0]; };
+      var shown = function (v) { return v.e ? errText(v.e) : T.formatNumber(v.n, v.f, lang); };
+      var FN = { sum: W.t('Suma'), avg: W.t('Promedio'), min: W.t('Mínimo'), max: W.t('Máximo'), count: W.t('Cuántas'), none: W.t('Nada') };
+
+      /* -- Pintado -- */
+      function paint(cell, soft) {
+        var p = pos(cell), raw = (b.rows[p.r] || [])[p.c] || '', v = (grid[p.r] || [])[p.c] || {};
+        var editing = document.activeElement === cell, head = p.r === 0 && b.head;
+        cell.classList.toggle('calc', !!v.formula);
+        cell.classList.toggle('num', !head && (typeof v.n === 'number' || !!v.e));
+        cell.classList.toggle('err', !!v.e);
+        if (v.formula) {
+          cell.title = T.text(raw) + (v.e ? ' · ' + (ERR[v.e] || ERR.syntax)[1] : '');
+          if (!editing) cell.textContent = shown(v);
+        } else {
+          if (cell.title) cell.removeAttribute('title');
+          if (!soft && !editing) cell.innerHTML = raw;
         }
-        ev.stopPropagation();
-      });
-      draw();
+      }
+      /** Vuelve a calcular (al escribir en una celda): las fórmulas y los totales, sin tocar lo demás */
+      function recalc() {
+        grid = T.compute(b.rows, lang);
+        U.$$('.bk-cell', scroller).forEach(function (cell) { paint(cell, true); });
+        var f = scroller.querySelector('tfoot');
+        if (f) f.parentNode.replaceChild(foot(), f);
+      }
+      function draw(focus) {
+        square();
+        grid = T.compute(b.rows, lang);
+        U.clear(scroller);
+        var table = U.el('table.bk-table' + (b.head ? '.head' : '') + (b.tot ? '.tot' : ''));
+        var body = U.el('tbody');
+        b.rows.forEach(function (row, ri) {
+          var tr = U.el('tr');
+          row.forEach(function (raw, ci) {
+            var ref = T.refName(ri, ci);
+            var cell = U.el('div.bk-cell', { attrs: { contenteditable: ro ? 'false' : 'true', 'data-r': ri, 'data-c': ci, 'data-ref': ref, role: 'textbox', 'aria-label': W.t('Celda {ref}', { ref: ref }) } });
+            tr.appendChild(U.el(ri === 0 && b.head ? 'th' : 'td', [cell]));
+            paint(cell, false);
+          });
+          body.appendChild(tr);
+        });
+        table.appendChild(body);
+        if (b.tot) table.appendChild(foot());
+        scroller.appendChild(table);
+        drawBar();
+        if (focus) go(focus.r, focus.c, focus.at);
+      }
+      /** Fila de totales: lo que se calcula en cada columna (se elige tocándolo) */
+      function foot() {
+        var res = T.totals(b.rows, { head: b.head, fns: b.fn || [], lang: lang }), tr = U.el('tr.bk-tot');
+        for (var c = 0; c < cols(); c++) {
+          (function (c) {
+            var t = res[c] || { kind: 'empty', fn: '' };
+            var inner = t.kind === 'label' ? [U.el('strong', { text: W.t('Total') })]
+              : t.kind === 'value' ? [U.el('small', { text: FN[t.fn] || '' }), U.el('strong', { text: t.e ? errText(t.e) : t.n == null ? '—' : T.formatNumber(t.n, t.f, lang) })]
+              : [U.el('small.bk-tot-add', { text: ro ? '' : W.t('Calcular') })];
+            var btn = ro ? U.el('span.bk-totc', inner) : U.el('button.bk-totc' + (t.kind === 'value' ? '.on' : ''), { attrs: { type: 'button', title: W.t('Qué se calcula en la columna {col}', { col: T.LETTERS.charAt(c) }) }, on: { click: function (e) { totalMenu(c, e.currentTarget); } } }, inner);
+            tr.appendChild(U.el('td', [btn]));
+          })(c);
+        }
+        return U.el('tfoot', [tr]);
+      }
+      function totalMenu(c, anchor) {
+        var cur = (b.fn || [])[c] || '';
+        var items = T.TOTALS.map(function (k) { return { value: k, label: FN[k], on: cur === k }; });
+        items.unshift({ value: 'auto', label: W.t('Automático (suma si hay números)'), on: !cur });
+        W.Menu.open(anchor, items, { title: W.t('Columna {col}', { col: T.LETTERS.charAt(c) }) }).then(function (v) {
+          if (!v) return;
+          structural();
+          var fn = (b.fn || []).slice(0, cols());
+          while (fn.length < cols()) fn.push('');
+          fn[c] = v === 'auto' ? '' : v;
+          b.fn = fn.some(Boolean) ? fn : [];
+          recalc(); save();
+        });
+      }
+      /** Barra de la tabla: añadir, la fila y la columna de la celda en la que estás y las opciones de la tabla */
+      function drawBar() {
+        if (ro) return;
+        var at = last && last.r < b.rows.length && last.c < cols() ? last : null;
+        var btn = function (cls, label, icon, fn, title) {
+          return U.el('button.btn.xs.ghost' + (cls ? '.' + cls : ''), { attrs: { type: 'button', title: title || label }, on: { mousedown: function (e) { e.preventDefault(); }, click: function (e) { e.preventDefault(); fn(e.currentTarget); } } }, [icon ? U.icon(icon, 'sm') : null, label]);
+        };
+        var next = U.el('div.bk-table-acts', [
+          btn('', W.t('Fila'), 'plus', function () { op('row-below', b.rows.length - 1, at ? at.c : 0); }, W.t('Añadir una fila al final')),
+          btn('', W.t('Columna'), 'plus', function () { op('col-right', at ? at.r : 0, cols() - 1); }, W.t('Añadir una columna al final')),
+          at ? btn('bk-tb-pick', W.t('Fila {n}', { n: at.r + 1 }), 'down', function (a) { rowMenu(at.r, a); }, W.t('Insertar, mover o borrar esta fila')) : null,
+          at ? btn('bk-tb-pick', W.t('Columna {col}', { col: T.LETTERS.charAt(at.c) }), 'down', function (a) { colMenu(at.c, a); }, W.t('Insertar, mover, ordenar o borrar esta columna')) : null,
+          btn(b.tot ? 'on' : '', W.t('Totales'), 'hash', function () { structural(); b.tot = !b.tot; draw(at); save(); }, b.tot ? W.t('Quitar la fila de totales') : W.t('Sumar cada columna al final de la tabla')),
+          btn('', '', 'dots', function (a) { tableMenu(a); }, W.t('Opciones de la tabla'))
+        ]);
+        if (bar && bar.parentNode) bar.parentNode.replaceChild(next, bar); else wrap.appendChild(next);
+        bar = next;
+      }
+
+      /* -- Filas y columnas -- */
+      function rowMenu(r, anchor) {
+        var R = b.rows.length;
+        W.Menu.open(anchor, [
+          { value: 'row-above', label: W.t('Insertar fila encima'), icon: 'up' },
+          { value: 'row-below', label: W.t('Insertar fila debajo'), icon: 'down' },
+          { value: 'row-dup', label: W.t('Duplicar fila'), icon: 'copy' },
+          { value: 'row-up', label: W.t('Subir fila'), icon: 'up', gap: true, disabled: r === 0 },
+          { value: 'row-down', label: W.t('Bajar fila'), icon: 'down', disabled: r >= R - 1 },
+          { value: 'row-clear', label: W.t('Vaciar fila'), icon: 'reset', gap: true },
+          { value: 'row-del', label: W.t('Eliminar fila'), icon: 'trash', destructive: true, disabled: R < 2 }
+        ].filter(function (x) { return !x.disabled; }), { title: W.t('Fila {n}', { n: r + 1 }) }).then(function (v) { if (v) op(v, r, last ? last.c : 0); });
+      }
+      function colMenu(c, anchor) {
+        var Cn = cols();
+        W.Menu.open(anchor, [
+          { value: 'col-left', label: W.t('Insertar columna a la izquierda'), icon: 'left' },
+          { value: 'col-right', label: W.t('Insertar columna a la derecha'), icon: 'right' },
+          { value: 'col-mleft', label: W.t('Mover a la izquierda'), icon: 'left', gap: true, disabled: c === 0 },
+          { value: 'col-mright', label: W.t('Mover a la derecha'), icon: 'right', disabled: c >= Cn - 1 },
+          { value: 'sort-asc', label: W.t('Ordenar de menor a mayor'), icon: 'sort', gap: true },
+          { value: 'sort-desc', label: W.t('Ordenar de mayor a menor'), icon: 'sort' },
+          { value: 'col-clear', label: W.t('Vaciar columna'), icon: 'reset', gap: true },
+          { value: 'col-del', label: W.t('Eliminar columna'), icon: 'trash', destructive: true, disabled: Cn < 2 }
+        ].filter(function (x) { return !x.disabled; }), { title: W.t('Columna {col}', { col: T.LETTERS.charAt(c) }) }).then(function (v) { if (v) op(v, last ? last.r : 0, c); });
+      }
+      function tableMenu(anchor) {
+        W.Menu.open(anchor, [
+          { value: 'head', label: b.head ? W.t('Quitar el encabezado') : W.t('Primera fila como encabezado'), icon: 'type' },
+          { value: 'tot', label: b.tot ? W.t('Quitar la fila de totales') : W.t('Fila de totales'), icon: 'hash' },
+          { value: 'copy', label: W.t('Copiar la tabla'), icon: 'copy', desc: W.t('Para pegarla en una hoja de cálculo'), gap: true },
+          { value: 'help', label: W.t('Cómo hacer cuentas'), icon: 'info' }
+        ], { title: W.t('Tabla') }).then(function (v) {
+          if (v === 'head' || v === 'tot') { structural(); b[v] = !b[v]; draw(last); save(); }
+          else if (v === 'copy') copyTable();
+          else if (v === 'help') help();
+        });
+      }
+      function help() {
+        W.Sheet.open({ title: W.t('Cuentas en las tablas'), body: [U.el('div.bk-calc-help', [
+          U.el('p', { text: W.t('Escribe números como quieras: 1.250,50 €, -30 o 15 %. Con «Totales», cada columna con números se suma sola al final; toca el total para elegir otra cuenta (promedio, mínimo, máximo…).') }),
+          U.el('p', { text: W.t('Para calcular en una celda, empieza por «=». Las columnas son letras y las filas, números: B2 es la segunda fila de la columna B.') }),
+          U.el('ul', [
+            U.el('li', [U.el('code', { text: '=B2-C2' }), ' ', W.t('resta (ingresos menos gastos)')]),
+            U.el('li', [U.el('code', { text: '=B2*C2' }), ' ', W.t('multiplica (precio por unidades)')]),
+            U.el('li', [U.el('code', { text: W.t('=SUMA(B2:B9)') }), ' ', W.t('suma de la B2 a la B9')]),
+            U.el('li', [U.el('code', { text: '=B2*21%' }), ' ', W.t('el 21 % de B2')]),
+            U.el('li', [U.el('code', { text: W.t('=PROMEDIO(B2:B9)') }), ' ', W.t('también MIN, MAX, CONTAR, REDONDEAR y ABS')])
+          ]),
+          U.el('p', { text: W.t('Mientras escribes una fórmula, toca otra celda para añadirla. Al mover, insertar u ordenar filas y columnas, las fórmulas siguen apuntando a las mismas celdas.') })
+        ])] });
+      }
+      function copyTable() {
+        var txt = b.rows.map(function (row, r) { return row.map(function (raw, c) { var v = (grid[r] || [])[c] || {}; return v.formula ? shown(v) : T.text(raw); }).join('\t'); }).join('\n');
+        if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function () { W.Toast.show({ text: W.t('Tabla copiada'), icon: 'check' }); }).catch(function () {});
+      }
+      var full = function (what) { W.Toast.show({ text: what === 'r' ? W.t('Una tabla tiene como mucho {n} filas', { n: MAXR }) : W.t('Una tabla tiene como mucho {n} columnas', { n: MAXC }), icon: 'alert' }); };
+      /**
+       * Una fila nueva hereda las fórmulas de la de al lado (como al arrastrar una fórmula hacia abajo en una hoja de
+       * cálculo): en una tabla de cuentas, el saldo de la fila nueva ya se calcula solo
+       */
+      function inherit(at) {
+        var from = b.head ? 1 : 0, nb = at - 1 >= from ? at - 1 : at + 1 < b.rows.length ? at + 1 : -1;
+        if (nb < from || !b.rows[nb] || !b.rows[at]) return;
+        b.rows[nb].forEach(function (cell, ci) {
+          if (!T.isFormula(cell) || T.text(b.rows[at][ci])) return;
+          b.rows[at][ci] = T.escape('=' + T.rewrite(T.text(cell).slice(1), function (x) { return x + (at - nb); }));
+        });
+      }
+      /** Cambia filas o columnas; las fórmulas siguen apuntando a las mismas celdas */
+      function op(kind, r, c) {
+        if (ro) return;
+        square();
+        var R = b.rows.length, Cn = cols(), mr = null, mc = null, keep = false, focus = { r: r, c: c };
+        var fns = (b.fn || []).slice(0, Cn);
+        while (fns.length < Cn) fns.push('');
+        if ((kind === 'row-above' || kind === 'row-below' || kind === 'row-dup') && R >= MAXR) { full('r'); return; }
+        if ((kind === 'col-left' || kind === 'col-right') && Cn >= MAXC) { full('c'); return; }
+        structural();
+        var swap = function (i, j) { return function (x) { return x === i ? j : x === j ? i : x; }; };
+        if (kind === 'row-above' || kind === 'row-below') {
+          var at = kind === 'row-above' ? r : r + 1;
+          b.rows.splice(at, 0, blankRow());
+          mr = function (x) { return x >= at ? x + 1 : x; }; focus = { r: at, c: c };
+        } else if (kind === 'row-dup') {
+          b.rows.splice(r + 1, 0, b.rows[r].slice());
+          mr = function (x) { return x > r ? x + 1 : x; }; focus = { r: r + 1, c: c };
+        } else if (kind === 'row-up' || kind === 'row-down') {
+          var to = kind === 'row-up' ? r - 1 : r + 1;
+          var tmp = b.rows[r]; b.rows[r] = b.rows[to]; b.rows[to] = tmp;
+          mr = swap(r, to); keep = true; focus = { r: to, c: c };
+        } else if (kind === 'row-clear') {
+          b.rows[r] = blankRow();
+        } else if (kind === 'row-del') {
+          b.rows.splice(r, 1);
+          mr = function (x) { return x === r ? -1 : x > r ? x - 1 : x; }; focus = { r: Math.min(r, b.rows.length - 1), c: c };
+        } else if (kind === 'col-left' || kind === 'col-right') {
+          var ca = kind === 'col-left' ? c : c + 1;
+          b.rows.forEach(function (row) { row.splice(ca, 0, ''); });
+          fns.splice(ca, 0, '');
+          mc = function (x) { return x >= ca ? x + 1 : x; }; focus = { r: r, c: ca };
+        } else if (kind === 'col-mleft' || kind === 'col-mright') {
+          var cb = kind === 'col-mleft' ? c - 1 : c + 1;
+          b.rows.forEach(function (row) { var t2 = row[c]; row[c] = row[cb]; row[cb] = t2; });
+          var tf = fns[c]; fns[c] = fns[cb]; fns[cb] = tf;
+          mc = swap(c, cb); keep = true; focus = { r: r, c: cb };
+        } else if (kind === 'col-clear') {
+          b.rows.forEach(function (row, i) { if (!(i === 0 && b.head)) row[c] = ''; });
+        } else if (kind === 'col-del') {
+          b.rows.forEach(function (row) { row.splice(c, 1); });
+          fns.splice(c, 1);
+          mc = function (x) { return x === c ? -1 : x > c ? x - 1 : x; }; focus = { r: r, c: Math.min(c, cols() - 1) };
+        } else if (kind === 'sort-asc' || kind === 'sort-desc') {
+          var from = b.head ? 1 : 0, dir = kind === 'sort-asc' ? 1 : -1;
+          var idx = [];
+          for (var i = from; i < R; i++) idx.push(i);
+          var val = function (i) { return (grid[i] || [])[c] || {}; };
+          idx.sort(function (x, y) {
+            var a = val(x), z = val(y), an = typeof a.n === 'number', zn = typeof z.n === 'number';
+            var ae = !an && !T.text(a.s || ''), ze = !zn && !T.text(z.s || '');
+            if (ae !== ze) return ae ? 1 : -1; // las vacías, al final
+            if (an && zn) return (a.n - z.n) * dir || x - y;
+            if (an !== zn) return (an ? -1 : 1) * dir;
+            return String(a.s || '').localeCompare(String(z.s || ''), lang, { numeric: true, sensitivity: 'base' }) * dir || x - y;
+          });
+          var where = {};
+          idx.forEach(function (old, k) { where[old] = from + k; });
+          var sorted = b.rows.slice(0, from).concat(idx.map(function (old) { return b.rows[old]; }));
+          b.rows = sorted;
+          mr = function (x) { return where[x] != null ? where[x] : x; }; keep = true;
+        }
+        if (mr || mc) b.rows = T.rewriteAll(b.rows, mr, mc, keep);
+        if (kind === 'row-above' || kind === 'row-below') inherit(focus.r);
+        if (kind === 'row-dup') b.rows[r + 1] = b.rows[r].map(function (cell) { return T.isFormula(cell) ? T.escape('=' + T.rewrite(T.text(cell).slice(1), function (x) { return x + 1; })) : cell; });
+        b.fn = fns.slice(0, cols()).some(Boolean) ? fns.slice(0, cols()) : [];
+        last = focus;
+        draw(focus);
+        save();
+      }
+
+      /* -- Moverse entre celdas -- */
+      function go(r, c, where) {
+        var cell = cellAt(r, c);
+        if (!cell) return;
+        cell.focus();
+        setCaret(cell, where === 'start' ? 0 : where == null ? 'end' : where);
+      }
+      function addRowAndGo(c) {
+        if (b.rows.length >= MAXR) { full('r'); return; }
+        structural();
+        b.rows.push(blankRow());
+        inherit(b.rows.length - 1);
+        draw({ r: b.rows.length - 1, c: c, at: 'start' });
+        save();
+      }
+      /** Salir de la tabla por abajo: al texto de debajo (o a uno nuevo) */
+      function leave() {
+        var list = ed.blocks(), i = indexOf(b), nx = list[i + 1];
+        if (nx && textEl(nx)) { focusBlock(nx, 'start'); return; }
+        structural();
+        var nb = newBlock('p', '', b.i ? { i: b.i } : null);
+        insertAt(i + 1, nb); focusBlock(nb, 'start'); save();
+      }
+
+      if (!ro) {
+        wrap.addEventListener('focusin', function (ev) {
+          var cell = cellOf(ev.target); if (!cell) return;
+          var p = pos(cell), raw = (b.rows[p.r] || [])[p.c] || '';
+          var moved = !last || last.r !== p.r || last.c !== p.c;
+          last = p; editStart = raw;
+          wrap.classList.add('editing');
+          // En una fórmula se ve (y se escribe) la fórmula; fuera de la celda, su resultado
+          if (T.isFormula(raw) && cell.textContent !== T.text(raw)) { cell.textContent = T.text(raw); setCaret(cell, 'end'); }
+          wrap.classList.toggle('formula', /^\s*=/.test(cell.textContent || ''));
+          if (moved) drawBar();
+        });
+        wrap.addEventListener('focusout', function (ev) {
+          if (!cellOf(ev.target)) return;
+          setTimeout(function () {
+            if (!wrap.isConnected) return;
+            // Al salir de la celda, todo con lo que se ha escrito (también una fórmula a medias: su error se ve ahora)
+            recalc();
+            if (!wrap.contains(document.activeElement)) wrap.classList.remove('editing', 'formula');
+          }, 0);
+        });
+        wrap.addEventListener('input', function (ev) {
+          var cell = cellOf(ev.target); if (!cell) return;
+          var p = pos(cell), txt = (cell.textContent || '').replace(/\u00a0/g, ' ');
+          if (!b.rows[p.r]) return;
+          var now = /^\s*=/.test(txt) ? T.escape(txt.trim()) : P().sanitize(cell.innerHTML);
+          b.rows[p.r][p.c] = now;
+          wrap.classList.toggle('formula', /^\s*=/.test(txt));
+          // Una fórmula a medias («=B4-») no se da por error mientras se escribe: lo demás sigue con lo de antes
+          var half = T.isFormula(now) && (T.compute(b.rows, lang)[p.r][p.c] || {}).e === 'syntax';
+          if (half && editStart != null) { b.rows[p.r][p.c] = editStart; recalc(); b.rows[p.r][p.c] = now; } else recalc();
+          save();
+        });
+        // Escribiendo una fórmula, tocar otra celda la añade (si toca: después de «=», de un signo o de «(»)
+        wrap.addEventListener('mousedown', function (ev) {
+          var a = document.activeElement, target = cellOf(ev.target);
+          if (!target || !a || a === target || !cellOf(a) || !wrap.classList.contains('formula')) return;
+          var before = (a.textContent || '').slice(0, C.caretOffset(a)).replace(/\s+$/, '');
+          if (!/[=+\-−*×/÷^(;:,]$/.test(before)) return;
+          ev.preventDefault();
+          document.execCommand('insertText', false, target.getAttribute('data-ref'));
+        });
+        wrap.addEventListener('contextmenu', function (ev) {
+          var cell = cellOf(ev.target); if (!cell || !W.Layout.desktop) return;
+          ev.preventDefault();
+          var p = pos(cell); last = p; drawBar();
+          var items = [
+            { value: 'row-above', label: W.t('Insertar fila encima'), icon: 'up' },
+            { value: 'row-below', label: W.t('Insertar fila debajo'), icon: 'down' },
+            { value: 'col-left', label: W.t('Insertar columna a la izquierda'), icon: 'left', gap: true },
+            { value: 'col-right', label: W.t('Insertar columna a la derecha'), icon: 'right' },
+            { value: 'sort-asc', label: W.t('Ordenar de menor a mayor'), icon: 'sort', gap: true },
+            { value: 'sort-desc', label: W.t('Ordenar de mayor a menor'), icon: 'sort' },
+            b.rows.length > 1 ? { value: 'row-del', label: W.t('Eliminar fila'), icon: 'trash', destructive: true, gap: true } : null,
+            cols() > 1 ? { value: 'col-del', label: W.t('Eliminar columna'), icon: 'trash', destructive: true } : null
+          ].filter(Boolean);
+          W.Menu.open(cell, items, { title: W.t('Celda {ref}', { ref: T.refName(p.r, p.c) }) }).then(function (v) { if (v) op(v, p.r, p.c); });
+        });
+        wrap.addEventListener('keydown', function (ev) {
+          var cell = cellOf(ev.target); if (!cell) return;
+          var p = pos(cell), R = b.rows.length, Cn = cols(), mod = ev.ctrlKey || ev.metaKey;
+          ev.stopPropagation();
+          if (mod && !ev.altKey && (ev.key === 'z' || ev.key === 'Z')) { ev.preventDefault(); if (ev.shiftKey) ed.redo(); else ed.undo(); return; }
+          if (mod && !ev.altKey && (ev.key === 'y' || ev.key === 'Y')) { ev.preventDefault(); ed.redo(); return; }
+          if (ev.key === 'Tab') {
+            ev.preventDefault();
+            var k = p.r * Cn + p.c + (ev.shiftKey ? -1 : 1);
+            if (k < 0) return;
+            if (k >= R * Cn) { addRowAndGo(0); return; }
+            go(Math.floor(k / Cn), k % Cn);
+          } else if (ev.key === 'Enter' && !ev.shiftKey && !mod) {
+            ev.preventDefault();
+            if (p.r < R - 1) { go(p.r + 1, p.c); return; }
+            // En la última fila: si tiene algo, otra fila; si está vacía, se sale de la tabla
+            if (b.rows[p.r].some(function (x) { return T.text(x); })) addRowAndGo(p.c); else leave();
+          } else if (ev.key === 'ArrowUp' && !ev.shiftKey && C.onFirstLine(cell) && p.r > 0) { ev.preventDefault(); go(p.r - 1, p.c); }
+          else if (ev.key === 'ArrowDown' && !ev.shiftKey && C.onLastLine(cell) && p.r < R - 1) { ev.preventDefault(); go(p.r + 1, p.c); }
+          else if (ev.key === 'ArrowLeft' && !ev.shiftKey && C.atStart(cell) && p.r * Cn + p.c > 0) { ev.preventDefault(); var kl = p.r * Cn + p.c - 1; go(Math.floor(kl / Cn), kl % Cn); }
+          else if (ev.key === 'ArrowRight' && !ev.shiftKey && C.atEnd(cell) && p.r * Cn + p.c < R * Cn - 1) { ev.preventDefault(); var kr = p.r * Cn + p.c + 1; go(Math.floor(kr / Cn), kr % Cn, 'start'); }
+          else if (ev.key === 'Escape') { ev.preventDefault(); cell.blur(); }
+        });
+        // Varias celdas copiadas (de esta tabla o de una hoja de cálculo): se reparten desde esta celda
+        wrap.addEventListener('paste', function (ev) {
+          var cell = cellOf(ev.target), cd = ev.clipboardData; if (!cell || !cd) return;
+          var txt = (cd.getData('text/plain') || '').replace(/\r/g, '');
+          ev.preventDefault();
+          var lines = txt.replace(/\n+$/, '').split('\n');
+          if (lines.length < 2 && txt.indexOf('\t') < 0) { document.execCommand('insertText', false, txt.replace(/\n/g, ' ')); return; }
+          var p = pos(cell), cut = false, had = b.rows.length;
+          structural();
+          lines.forEach(function (line, i) {
+            var rr = p.r + i;
+            if (rr >= MAXR) { cut = true; return; }
+            while (b.rows.length <= rr) b.rows.push(blankRow());
+            line.split('\t').forEach(function (v, j) {
+              var cc = p.c + j;
+              if (cc >= MAXC) { cut = true; return; }
+              if (cc >= cols()) b.rows.forEach(function (row) { while (row.length <= cc) row.push(''); });
+              v = v.trim();
+              b.rows[rr][cc] = /^=/.test(v) ? T.escape(v) : P().escape(v);
+            });
+          });
+          // Las filas nuevas, con las fórmulas de la de arriba (el saldo de cada una, por ejemplo)
+          for (var nr = had; nr < b.rows.length; nr++) inherit(nr);
+          draw(p); save();
+          if (cut) W.Toast.show({ text: W.t('Lo que no cabía en la tabla se ha quedado fuera ({r} filas y {c} columnas como mucho)', { r: MAXR, c: MAXC }), icon: 'alert', duration: 6000 });
+        });
+      }
+      wrap.appendChild(scroller);
+      draw(null);
       return wrap;
     }
 

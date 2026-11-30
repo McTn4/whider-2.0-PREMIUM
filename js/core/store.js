@@ -106,9 +106,21 @@ window.Whider = window.Whider || {};
   function write(key, value) {
     var raw = JSON.stringify(value);
     if (written[key] === raw) return;
-    written[key] = raw;
-    try { localStorage.setItem(key, raw); } catch (e) { /* almacenamiento lleno o bloqueado */ }
+    try { localStorage.setItem(key, raw); written[key] = raw; } catch (e) {
+      // Lleno o bloqueado. En Android queda en el almacén de la app; si no, se avisa (una vez) y se reintenta la próxima
+      if (bridge()) written[key] = raw; else full(e, key);
+    }
     queueNative(key, raw);
+  }
+  var warnedFull = false;
+  /** Sin espacio para guardar aquí: queda en «Errores recientes» y se avisa una vez por sesión */
+  function full(e, key) {
+    if (warnedFull) return;
+    warnedFull = true;
+    if (W.Errors) W.Errors.record('Almacenamiento: no se pudo guardar en este dispositivo (' + ((e && e.name) || 'error') + ')', String(key || '').slice(0, 60), 'store');
+    setTimeout(function () {
+      if (W.Toast) W.Toast.show({ text: W.t('Este dispositivo no tiene espacio para guardar más. Lo que ya está en la nube sigue a salvo: libera espacio o quita adjuntos grandes del Cuaderno.'), icon: 'alert', type: 'danger', duration: 10000 });
+    }, 0);
   }
   function remove(key) {
     delete written[key];

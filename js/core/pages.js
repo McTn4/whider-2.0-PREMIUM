@@ -101,6 +101,13 @@ window.Whider = window.Whider || {};
     if (type === 'number') out.fmt = p.fmt === 'euro' || p.fmt === 'percent' ? p.fmt : 'plain';
     return out;
   }
+  // Cuentas de las filas de totales (tablas y bases de datos)
+  var TABLE_FNS = { sum: 1, avg: 1, min: 1, max: 1, count: 1, none: 1 };
+  function cleanCalc(c) {
+    var out = {};
+    if (c && typeof c === 'object' && !Array.isArray(c)) Object.keys(c).slice(0, 40).forEach(function (k) { if (ID_RE.test(k) && TABLE_FNS[c[k]] && c[k] !== 'sum') out[k] = c[k]; });
+    return out;
+  }
   function cleanView(v) {
     if (!v || !ID_RE.test(String(v.id || ''))) return null;
     return {
@@ -110,7 +117,9 @@ window.Whider = window.Whider || {};
       group: typeof v.group === 'string' ? v.group : null,
       date: typeof v.date === 'string' ? v.date : null,
       hide: Array.isArray(v.hide) ? v.hide.filter(function (x) { return typeof x === 'string'; }).slice(0, 40) : [],
-      wide: v.wide && typeof v.wide === 'object' ? v.wide : {}
+      wide: v.wide && typeof v.wide === 'object' ? v.wide : {},
+      // Cuenta de la fila de totales de cada columna de números (sin nada, la suma)
+      calc: cleanCalc(v.calc)
     };
   }
   function cleanDb(d) {
@@ -164,6 +173,9 @@ window.Whider = window.Whider || {};
       // Cada fila, una lista de celdas (en la nube va como { c: [celdas] }: también se acepta así)
       out.rows = rows.map(function (r) { return (Array.isArray(r) ? r : r && Array.isArray(r.c) ? r.c : []).slice(0, 12).map(function (c) { return typeof c === 'string' ? c.slice(0, 2000) : ''; }); });
       out.head = b.head !== false;
+      // Fila de totales y lo que se calcula en cada columna ('' = suma si la columna tiene números)
+      if (b.tot) out.tot = true;
+      if (Array.isArray(b.fn) && b.fn.some(function (f) { return TABLE_FNS[f]; })) out.fn = b.fn.slice(0, 12).map(function (f) { return TABLE_FNS[f] ? f : ''; });
     }
     return out;
   }

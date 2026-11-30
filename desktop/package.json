@@ -1,7 +1,7 @@
 {
   "name": "whider-desktop",
   "productName": "WHIDER",
-  "version": "2.2.3",
+  "version": "2.2.4",
   "description": "WHIDER para ordenador: tareas, calendario, avisos y enfoque.",
   "main": "main.js",
   "author": "McTn4",
@@ -119,5 +119,5 @@
       }
     ]
   },
-  "publicVersion": "1.0.1"
+  "publicVersion": "1.0.2"
 }

@@ -20,6 +20,11 @@
  *    convierten de vuelta al traerlas (hasta la 1.0.1, una página con una tabla hacía fallar toda la sincronización).
  *  - Si Firestore rechaza un contenido (no por la conexión, sino por lo que lleva), se prueba página a página: la que
  *    falla sola se aparta, con un aviso y en «Errores recientes», y el resto del Cuaderno se sigue sincronizando.
+ *  - Aunque se escuche la nube, con el Cuaderno abierto se comprueba cada minuto y siempre al volver a la app: si una
+ *    escucha se quedara colgada sin avisar (pasa en algunos móviles al cambiar de red o tras dormir), lo de los demás
+ *    dispositivos llega igual. Lo que se escribe sin parar se sube al menos cada 5 s.
+ *  - status() dice cómo va (para el Cuaderno: «En la nube», «Subiendo…», «Sin conexión», un error) y repair() vuelve a
+ *    traer todas las páginas de la nube y las fusiona con las de aquí, sin borrar nada.
  */
 window.Whider = window.Whider || {};
 
@@ -54,6 +59,9 @@ window.Whider = window.Whider || {};
   // con otra versión de la app
   if (!pend.bad) pend.bad = {};
   var BATCH = 15, loops = 0, opened = {};
+  // Cómo va: última vez que se sincronizó todo sin fallos, el último fallo y desde cuándo se pide subir algo
+  var stat = { ok: 0, err: null, errAt: 0 }, firstAsk = 0, queuedForce = false;
+  function notify() { try { document.dispatchEvent(new CustomEvent('whider:pagesync')); } catch (e) { /* sin documento */ } }
   var TOMB_DAYS = 45 * 86400000;
 
   function savePend() { try { localStorage.setItem(KEY, JSON.stringify(pend)); } catch (e) { /* sin espacio */ } }
@@ -326,20 +334,24 @@ window.Whider = window.Whider || {};
   }
 
   /* ---------- Ciclo ---------- */
-  /** Sincroniza todos los ámbitos o solo los de `list` (null = mis páginas, o el id de un equipo) */
-  function run(list) {
+  /**
+   * Sincroniza todos los ámbitos o solo los de `list` (null = mis páginas, o el id de un equipo). Con `force`, también
+   * los que se escuchan y parecen al día (la comprobación de cada minuto y la de al volver a la app).
+   */
+  function run(list, force) {
     if (!active || !uid || !DB()) return Promise.resolve();
     if (inFlight) {
-      if (Array.isArray(list)) list.forEach(function (t) { queuedSome[scopeKey(t)] = t; }); else queued = true;
+      if (Array.isArray(list)) list.forEach(function (t) { queuedSome[scopeKey(t)] = t; }); else { queued = true; if (force) queuedForce = true; }
       return inFlight;
     }
-    if (navigator.onLine === false) return Promise.resolve();
+    if (navigator.onLine === false) { notify(); return Promise.resolve(); }
     var mine = teams(), all = !Array.isArray(list);
     if (all) lastRun = Date.now();
+    firstAsk = 0;
     var scopes = all ? [null].concat(mine) : list.filter(function (t) { return !t || mine.indexOf(t) >= 0; });
     // Sin nada por subir aquí, los ámbitos que se escuchan y no han cambiado en la nube no hace falta leerlos
-    if (all && !localDirt()) scopes = scopes.filter(function (t) { return !upToDate(t); });
-    var again = {};
+    if (all && !force && !localDirt()) scopes = scopes.filter(function (t) { return !upToDate(t); });
+    var again = {}, failed = null;
     inFlight = scopes.reduce(function (pr, team) {
       return pr.then(function () {
         return syncScope(team).catch(function (e) {
@@ -354,6 +366,7 @@ window.Whider = window.Whider || {};
           if (e && e.code === 'not-found-team') return;
           if (e && e.code === 'permission-denied' && team) { console.warn('Cuaderno: sin acceso al equipo', team); return; }
           console.warn('Cuaderno:', e && (e.code || e.message) || e);
+          failed = (e && e.code) || 'error';
           // Lo que no es de conexión queda apuntado (Ayuda → Errores recientes), para poder saber qué pasa
           if (W.Errors && e && e.code && !/unavailable|deadline-exceeded|aborted|cancelled|failed-precondition/.test(e.code))
             W.Errors.record('Cuaderno: no se pudo sincronizar (' + e.code + ')', String(e.message || '').slice(0, 300), 'pagesync');
@@ -361,10 +374,12 @@ window.Whider = window.Whider || {};
       });
     }, Promise.resolve()).then(function () {
       inFlight = null;
+      if (failed) { stat.err = failed; stat.errAt = Date.now(); } else { stat.ok = Date.now(); stat.err = null; }
+      notify();
       // Quedan contenidos por subir (van de 15 en 15): otra vuelta enseguida, sin esperar a otro cambio
       var rest = Object.keys(again);
       if (rest.length && loops < 60) { loops++; rest.forEach(function (k) { queuedSome[k] = again[k]; }); } else loops = 0;
-      if (queued) { queued = false; queuedSome = {}; return run(); }
+      if (queued) { var qf = queuedForce; queued = false; queuedForce = false; queuedSome = {}; return run(null, qf); }
       var some = Object.keys(queuedSome);
       if (some.length) { var next = some.map(function (k) { return queuedSome[k]; }); queuedSome = {}; return run(next); }
       watchIndexes();
@@ -470,9 +485,10 @@ window.Whider = window.Whider || {};
       setTimeout(function () { run(); }, 1200);
       poll = setInterval(function () {
         if (document.hidden || !active) return;
-        // Escuchando la nube (también los equipos nuevos): no hace falta consultarla cada cierto tiempo
+        // Escuchando la nube (también los equipos nuevos): no hace falta consultarla cada poco. Aun así, con el Cuaderno
+        // abierto se comprueba cada minuto, por si una escucha se hubiera quedado colgada sin avisar
         watchIndexes();
-        if (liveAll()) return;
+        if (liveAll()) { if (W.State.activeScreen === 'notes' && Date.now() - lastRun >= 60000) run(null, true); return; }
         var every = W.State.activeScreen === 'notes' ? 15000 : 30000;
         // Sin tocar la app, cada vez menos a menudo (como la sincronización de tareas)
         if (W.Sync && W.Sync.idleFor) every = Math.max(every, W.Sync.pollEvery(W.Sync.idleFor()));
@@ -480,7 +496,7 @@ window.Whider = window.Whider || {};
       }, 5000);
       livePoll = setInterval(livePage, 4000);
     },
-    stop: function () { active = false; uid = null; settled = {}; clearTimeout(timer); clearInterval(poll); clearInterval(livePoll); unwatchIndexes(); },
+    stop: function () { active = false; uid = null; settled = {}; clearTimeout(timer); clearInterval(poll); clearInterval(livePoll); unwatchIndexes(); stat = { ok: 0, err: null, errAt: 0 }; notify(); },
     /** ¿Se escucha la nube? (los cambios de otros dispositivos y del equipo llegan solos) */
     live: liveAll,
     /** Al cambiar de cuenta: se olvida lo pendiente de la anterior (borrados por subir, versiones vistas) */
@@ -493,9 +509,36 @@ window.Whider = window.Whider || {};
     schedule: function () {
       if (!active) return;
       clearTimeout(timer);
-      timer = setTimeout(function () { run(); }, 900);
+      // Escribiendo sin parar, se sube igual cada 5 s como mucho
+      if (!firstAsk) firstAsk = Date.now();
+      timer = setTimeout(function () { run(); }, Date.now() - firstAsk > 5000 ? 0 : 900);
+      notify();
     },
-    now: function () { return run(); },
+    now: function () { return run(null, true); },
+    /**
+     * Cómo va la sincronización del Cuaderno: on (hay cuenta y se sincroniza), live (los cambios de los demás llegan
+     * al momento), busy (sincronizando ahora), ok (última vez que se sincronizó todo sin fallos), err (código del último
+     * fallo, si la última vuelta falló), pending (páginas con cambios de aquí por subir), bad (páginas que la nube no
+     * acepta), offline.
+     */
+    status: function () {
+      var I = P().index(), d = I.dirty || {}, n = 0;
+      Object.keys(d).forEach(function (k) { if (d[k] && I.items[k]) n++; });
+      Object.keys(pend.del).forEach(function (sk) { n += Object.keys(pend.del[sk] || {}).length; });
+      var bad = Object.keys(pend.bad).filter(function (k) { var m = P().get(k); return !!m && isBad(m); });
+      return { on: !!(active && uid), live: !!(active && liveAll()), busy: !!inFlight, ok: stat.ok, err: stat.err, errAt: stat.errAt, pending: n, bad: bad, offline: navigator.onLine === false };
+    },
+    /**
+     * «Volver a traer todo de la nube»: se olvida qué versión de cada página se había visto y se traen todas otra vez,
+     * fusionadas con lo de aquí (no se borra nada; lo de aquí que la nube no tenga, se sube). También se vuelven a
+     * probar las páginas que la nube no aceptaba.
+     */
+    repair: function () {
+      if (!active) return Promise.resolve();
+      pend.cvs = {}; pend.miss = {}; pend.bad = {}; savePend();
+      settled = {}; opened = {}; lastIdx = {};
+      return run(null, true);
+    },
     /**
      * Al abrir una página: se trae su contenido de la nube (una lectura) y se fusiona con el de aquí, aunque ya se
      * hubiera dado por visto. Lo que se ve al abrirla es siempre lo último, pase lo que pase con los avisos.
@@ -562,6 +605,8 @@ window.Whider = window.Whider || {};
       else PageSync.stop();
     });
   }
-  window.addEventListener('online', function () { if (active) run(); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && active && Date.now() - lastRun > 10000 && !liveAll()) run(); });
+  window.addEventListener('online', function () { if (active) run(null, true); });
+  window.addEventListener('offline', notify);
+  // Al volver a la app (después de 10 s fuera), siempre se comprueba la nube: escuchando o no
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && active && Date.now() - lastRun > 10000) run(null, true); });
 })(window.Whider);

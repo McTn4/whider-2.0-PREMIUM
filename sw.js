@@ -2,7 +2,7 @@
  * WHIDER · Service Worker: funciona sin conexión y se actualiza solo
  * (estrategia "red primero" con respaldo en caché).
  */
-var CACHE_NAME = 'whider-v1.1-10';
+var CACHE_NAME = 'whider-v1.1-11';
 var ASSETS = [
   './app',
   './manifest.json',
@@ -74,6 +74,7 @@ var ASSETS = [
   './js/ui/quickadd.js',
   './js/ui/select.js',
   './js/ui/sheet.js',
+  './js/ui/tablecalc.js',
   './js/ui/topbar.js',
   './js/ui/taskcard.js',
   './js/ui/toast.js',

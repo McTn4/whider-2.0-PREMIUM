@@ -333,15 +333,54 @@ html[data-layout="mobile"] .bkf-btn { width: 40px; height: 40px; }
 .bk-bm-t { font-weight: 600; min-height: 1.4em; }
 .bk-bm-t.is-empty::before { color: var(--t3) !important; }
 .bk-bm-url { color: var(--t3); font-size: var(--fs-cap); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bk-table-wrap { width: 100%; overflow-x: auto; margin: 6px 0; }
+.bk-table-wrap { width: 100%; margin: 6px 0; }
+.bk-tscroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .bk-table { border-collapse: collapse; min-width: 100%; font-size: .94em; }
-.bk-table td, .bk-table th { border: 1px solid var(--line-2); padding: 0; min-width: 110px; vertical-align: top; }
+.bk-table td, .bk-table th { position: relative; border: 1px solid var(--line-2); padding: 0; min-width: 110px; vertical-align: top; }
 .bk-table.head tr:first-child th { background: var(--fill-3); font-weight: 650; text-align: left; }
 .bk-cell { padding: 7px 10px; outline: none; min-height: 1.5em; }
 .bk-cell:focus { box-shadow: inset 0 0 0 1.5px var(--t2); }
-.bk-table-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; opacity: 0; transition: opacity .15s; }
-.bk-table-wrap:hover .bk-table-acts, .bk-table-wrap:focus-within .bk-table-acts { opacity: 1; }
+/* Números a la derecha y con cifras del mismo ancho (las cuentas se leen en columna) */
+.bk-cell.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bk-cell.calc:not(:focus) { color: var(--t1); font-weight: 560; }
+.bk-cell.err:not(:focus) { color: var(--danger); font-weight: 600; }
+.bk-cell.calc:focus, .bk-table-wrap.formula .bk-cell:focus { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: .92em; text-align: left; }
+/* Escribiendo una fórmula: el nombre de cada celda (A1, B2…) en su esquina, y tocar otra celda la añade */
+.bk-table-wrap.formula .bk-cell::before { content: attr(data-ref); position: absolute; top: 1px; left: 3px; font-size: 9px; line-height: 1; color: var(--t3); font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; pointer-events: none; }
+.bk-table-wrap.formula .bk-cell:not(:focus) { cursor: copy; }
+/* Fila de totales */
+.bk-table tfoot td { border-top: 2px solid var(--line-2); background: var(--fill-3); }
+.bk-totc { width: 100%; min-height: 36px; display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; padding: 7px 10px; text-align: right; color: var(--t1); font-variant-numeric: tabular-nums; white-space: nowrap; }
+button.bk-totc:hover { background: var(--fill-3); }
+.bk-totc small { color: var(--t3); font-size: var(--fs-cap); font-weight: 500; }
+.bk-totc strong { font-weight: 680; }
+.bk-tot td:first-child .bk-totc { justify-content: flex-start; }
+.bk-tot-add { opacity: 0; transition: opacity .15s; }
+.bk-table-wrap:hover .bk-tot-add, .bk-table-wrap.editing .bk-tot-add { opacity: 1; }
+html[data-layout="mobile"] .bk-tot-add { opacity: .8; }
+/* Barra de la tabla: añadir, la fila y la columna de la celda en la que estás, totales y opciones */
+.bk-table-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; opacity: 0; transition: opacity .15s; }
+.bk-table-wrap:hover .bk-table-acts, .bk-table-wrap:focus-within .bk-table-acts, .bk-table-wrap.editing .bk-table-acts { opacity: 1; }
 html[data-layout="mobile"] .bk-table-acts { opacity: 1; }
+.bk-table-acts .btn.on { background: var(--fill-2); color: var(--t1); }
+.bk-tb-pick { font-variant-numeric: tabular-nums; }
+.bk-calc-help p { margin: 0 0 10px; color: var(--t2); line-height: 1.5; }
+.bk-calc-help ul { margin: 0 0 12px; padding-left: 18px; color: var(--t2); line-height: 1.7; }
+.bk-calc-help code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: .9em; padding: .1em .4em; border-radius: 5px; background: var(--fill); color: var(--t1); }
+/* Sincronización del Cuaderno */
+.pg-sync { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 99px; color: var(--t3); font-size: var(--fs-cap); white-space: nowrap; }
+.pg-sync:hover { background: var(--fill-3); color: var(--t1); }
+.pg-sync-ic { position: relative; display: inline-grid; place-items: center; }
+.pg-sync-ic .ic { width: 16px; height: 16px; }
+.pg-sync.s-busy .pg-sync-ic::after, .pg-sync.s-off .pg-sync-ic::after, .pg-sync.s-err .pg-sync-ic::after { content: ''; position: absolute; right: -2px; bottom: -1px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg); }
+.pg-sync.s-busy .pg-sync-ic::after { background: var(--warn); animation: pgPulse 1.4s infinite; }
+.pg-sync.s-off .pg-sync-ic::after { background: var(--t3); }
+.pg-sync.s-err { color: var(--danger); }
+.pg-sync.s-err .pg-sync-ic::after { background: var(--danger); }
+.pt-foot .pg-sync.wide { width: 100%; height: 34px; padding: 4px 8px; border-radius: 9px; font-size: var(--fs-sub); }
+.pg-sync-row { display: flex; padding: 0 16px 6px; }
+.pg-sync-row .pg-sync { height: 30px; padding: 0 10px; background: var(--fill-3); }
+.pg-sync-now.s-err .cell-title { color: var(--danger); }
 .bk-tail { height: 90px; cursor: text; }
 .bk-editor.ro .bk-tail { display: none; }
 
@@ -435,6 +474,12 @@ html[data-layout="mobile"] .dbv-search { flex: 1 1 0; width: 0; min-width: 0; }
 .dbv-new-row:hover { background: var(--fill-3); color: var(--t1); }
 .dbv-new-row .ic { width: 15px; height: 15px; }
 .dbv-count { padding: 4px 10px; color: var(--t3); font-size: var(--fs-cap); }
+/* Fila de totales de una base de datos: las columnas de números se suman solas */
+.dbv-td.foot { background: var(--fill-3); border-bottom: 0; border-top: 2px solid var(--line-2); cursor: default; gap: 6px; }
+.dbv-td.foot strong { font-weight: 650; }
+.dbv-td.foot.num { justify-content: flex-end; font-variant-numeric: tabular-nums; cursor: pointer; }
+.dbv-td.foot.num small { color: var(--t3); font-size: var(--fs-cap); }
+.dbv-td.foot.pad { cursor: default; }
 .dbv-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; font-size: var(--fs-cap); font-weight: 600; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .dbv-chip.status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: currentColor; opacity: .8; }
 .dbv-chip.t0 { background: rgba(var(--ink-rgb), .07); color: var(--t2); }

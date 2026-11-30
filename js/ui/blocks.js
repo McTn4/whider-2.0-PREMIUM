@@ -7,9 +7,12 @@
  *  - Intro parte el bloque, Retroceso al principio lo une con el anterior, Tab y Mayús+Tab sangran.
  *  - Barra de formato al seleccionar (negrita, cursiva, subrayado, tachado, código, resaltado y enlace).
  *  - Arrastrar bloques por su asa (ordenador) y menú de cada bloque (duplicar, convertir, mover…).
- *  - Deshacer y rehacer (Ctrl Z / Ctrl Mayús Z) también con los cambios de estructura.
+ *  - Deshacer y rehacer (Ctrl Z, Ctrl Mayús Z o Ctrl Y) paso a paso, también en las tablas y con los cambios de
+ *    estructura. Lo que llega de otro dispositivo no se deshace: deshacer solo deshace lo de aquí.
  *  - En el móvil, una barra sobre el teclado con lo más útil.
- * Se guarda solo (y se sincroniza) unos instantes después de dejar de escribir.
+ * Se guarda solo (y se sincroniza) unos instantes después de dejar de escribir. Solo se guarda lo que ha cambiado en
+ * este editor: lo que haya llegado de otro dispositivo mientras la página estaba abierta (o mientras estabas en otra
+ * sección) no se pisa con la copia de aquí.
  */
 window.Whider = window.Whider || {};
 
@@ -61,7 +64,9 @@ window.Whider = window.Whider || {};
     var starter = null;
     var pristine = function () { return !!starter && blocks.length === 1 && blocks[0] === starter && starter.t === 'p' && !(starter.i || 0) && !P().plain(starter.x || '').trim() && !P().content(pageId).blocks.length; };
     var els = {};
-    var saveT = null, histT = null, history = [], future = [], lastSnap = '';
+    var saveT = null, histT = null, history = [], future = [], lastSnap = '', lastSnapFocus = null, editFocus = null, structPending = false;
+    // Lo último que este editor sabe que está guardado: la huella de cada bloque y el orden de los bloques
+    var base = {}, baseOrder = '';
     var toolbar = null, dropLine = null, dragId = null, selBlock = null, lastFocus = null;
     var destroyed = false;
 
@@ -87,7 +92,9 @@ window.Whider = window.Whider || {};
       renderBlock: renderBlock,
       save: save,
       structural: structural,
-      textEl: textEl
+      textEl: textEl,
+      undo: function () { return undo(); },
+      redo: function () { return redo(); }
     };
     var K = W.BlockKinds(ed);
     var agendaBlock = K.agendaBlock, attachFiles = K.attachFiles, bookmarkBlock = K.bookmarkBlock, dbBlock = K.dbBlock, fileBlock = K.fileBlock;
@@ -98,44 +105,129 @@ window.Whider = window.Whider || {};
     var M = W.BlockMenus(ed);
     var openSlash = M.openSlash, openMention = M.openMention, closeMenus = M.close;
 
-    /* -- Guardado e historial -- */
-    function snapshot() { return JSON.stringify(blocks); }
-    function pushHistory(force) {
-      var s = snapshot();
-      if (!force && s === lastSnap) return;
-      history.push({ blocks: lastSnap || s, focus: focusInfo() });
-      if (history.length > 120) history.shift();
-      future = [];
-      lastSnap = s;
-    }
-    function focusInfo() {
-      var a = document.activeElement, bel = a && a.closest ? a.closest('.bk') : null;
-      if (!bel || !root.contains(bel)) return null;
-      var t = bel.querySelector('[contenteditable="true"]');
-      return { id: bel.getAttribute('data-id'), off: t ? caretOffset(t) : 0 };
+    /* -- Guardado -- */
+    /** Huella de un bloque (sin la hora de edición) */
+    function sig(b) { var c = P().cleanBlock(b); if (!c) return ''; delete c.at; return JSON.stringify(c); }
+    function idsOf(list) { return list.map(function (x) { return x.id; }).join(' '); }
+    function posIn(list, id) { for (var j = 0; j < list.length; j++) if (list[j].id === id) return j; return -1; }
+    /** Lo que hay ahora en el editor es lo guardado (al abrir la página y al llegar cambios de fuera) */
+    function rebase(list) { base = {}; list.forEach(function (x) { base[x.id] = sig(x); }); baseOrder = idsOf(list); }
+    /** ¿Ha cambiado este bloque en este editor desde la última vez que se guardó o llegó de fuera? */
+    function touched(b) { return base[b.id] !== sig(b); }
+    /**
+     * Guarda lo que ha cambiado aquí, y solo eso. De lo demás se queda lo que haya guardado: si mientras tanto llegó
+     * algo de otro dispositivo, no se pisa con la copia (vieja) de este editor, y lo que allí se borró no vuelve.
+     */
+    function write() {
+      var st = P().content(pageId), sm = {}, mine = {}, any = false;
+      st.blocks.forEach(function (x) { sm[x.id] = x; });
+      blocks.forEach(function (b) { if (touched(b)) { mine[b.id] = b; any = true; } });
+      var sameOrder = idsOf(blocks) === baseOrder;
+      if (!any && sameOrder) return;
+      var out;
+      if (sameOrder) {
+        // El orden no ha cambiado aquí: manda el guardado (con lo que haya llegado de fuera)
+        out = st.blocks.map(function (x) { return mine[x.id] || x; });
+        // Lo cambiado aquí que ya no está (se borró en otro dispositivo mientras se escribía): se queda, en su sitio
+        blocks.forEach(function (b, i) {
+          if (!mine[b.id] || sm[b.id]) return;
+          var at = 0;
+          for (var k = i - 1; k >= 0; k--) { var j = posIn(out, blocks[k].id); if (j >= 0) { at = j + 1; break; } }
+          out.splice(at, 0, b);
+        });
+      } else {
+        // Ha cambiado la estructura aquí: este orden; de lo que no se ha tocado, lo guardado (y lo borrado fuera, fuera)
+        out = blocks.filter(function (b) { return mine[b.id] || sm[b.id]; }).map(function (b) { return mine[b.id] || sm[b.id]; });
+      }
+      know(blocks);
+      P().setBlocks(pageId, out, { silent: true, known: known });
+      blocks.forEach(function (b) { if (mine[b.id]) base[b.id] = sig(b); });
+      // Lo quitado aquí deja de estar guardado: si vuelve (al deshacer), se guarda de nuevo
+      var shown = {};
+      blocks.forEach(function (b) { shown[b.id] = 1; });
+      Object.keys(base).forEach(function (id) { if (!shown[id]) delete base[id]; });
+      baseOrder = idsOf(blocks);
     }
     function save(now) {
       clearTimeout(saveT); saveT = null;
-      var run = function () { saveT = null; if (!destroyed && !ro && !pristine()) { know(blocks); P().setBlocks(pageId, blocks, { silent: true, known: known }); } if (o.onSaved) o.onSaved(); };
+      var run = function () { saveT = null; if (!destroyed && !ro && !pristine()) write(); if (o.onSaved) o.onSaved(); };
       if (now) run(); else saveT = setTimeout(run, 450);
-      clearTimeout(histT); histT = setTimeout(function () { pushHistory(false); }, 650);
+      // Historial: un cambio de estructura es un paso en cuanto se hace; lo escrito, al dejar de escribir
+      clearTimeout(histT); histT = null;
+      if (structPending) { structPending = false; commit(true); } else histT = setTimeout(commit, 650);
     }
-    function structural() { pushHistory(true); }
+
+    /* -- Historial (deshacer y rehacer) -- */
+    function snapshot() { return JSON.stringify(blocks.map(function (b) { var c = Object.assign({}, b); delete c.at; return c; })); }
+    function focusInfo() {
+      var a = document.activeElement, bel = a && a.closest ? a.closest('.bk') : null;
+      if (!bel || !root.contains(bel)) return null;
+      if (a.classList && a.classList.contains('bk-cell')) return { id: bel.getAttribute('data-id'), cell: [+a.getAttribute('data-r'), +a.getAttribute('data-c')], off: caretOffset(a) };
+      var t = bel.querySelector('[contenteditable="true"]');
+      return { id: bel.getAttribute('data-id'), off: t ? caretOffset(t) : 0 };
+    }
+    /**
+     * Cierra el paso en curso (lo escrito desde el último paso, o un cambio de estructura). Al deshacerlo, el cursor
+     * vuelve a donde se hizo: donde se escribía o, en un cambio de estructura, donde estaba antes de hacerlo.
+     */
+    function commit(struct) {
+      clearTimeout(histT); histT = null;
+      var s = snapshot();
+      if (s === lastSnap) { editFocus = null; return; }
+      history.push({ blocks: lastSnap, focus: struct === true ? lastSnapFocus : editFocus || lastSnapFocus });
+      if (history.length > 150) history.shift();
+      future = [];
+      lastSnap = s; lastSnapFocus = focusInfo(); editFocus = null;
+    }
+    /** Antes de un cambio de estructura (partir, unir, mover, convertir, borrar…): lo escrito hasta ahora es otro paso */
+    function structural() { commit(); lastSnapFocus = focusInfo() || lastSnapFocus; structPending = true; }
     function undo() {
-      if (!history.length) return;
+      if (ro) return false;
+      commit();
+      if (!history.length) return false;
       var h = history.pop();
-      future.push({ blocks: snapshot(), focus: focusInfo() });
-      blocks = JSON.parse(h.blocks); lastSnap = h.blocks;
-      renderAll(); save(true);
-      if (h.focus) focusId(h.focus.id, h.focus.off);
+      future.push({ blocks: lastSnap, focus: focusInfo() || lastSnapFocus });
+      restore(h);
+      return true;
     }
     function redo() {
-      if (!future.length) return;
+      if (ro) return false;
+      commit();
+      if (!future.length) return false;
       var f = future.pop();
-      history.push({ blocks: snapshot(), focus: focusInfo() });
-      blocks = JSON.parse(f.blocks); lastSnap = f.blocks;
-      renderAll(); save(true);
-      if (f.focus) focusId(f.focus.id, f.focus.off);
+      history.push({ blocks: lastSnap, focus: focusInfo() || lastSnapFocus });
+      restore(f);
+      return true;
+    }
+    function restore(h) {
+      closeMenus(); hideToolbar();
+      reconcile(JSON.parse(h.blocks));
+      lastSnap = snapshot(); lastSnapFocus = h.focus;
+      structPending = false;
+      save(true);
+      clearTimeout(histT); histT = null;
+      if (h.focus) focusAt(h.focus);
+    }
+    /** Lo que ha cambiado fuera también cambia en el historial: así deshacer no deshace lo de otro dispositivo */
+    function rebaseHistory(old, now) {
+      if (!history.length && !future.length) return;
+      var om = {}, nm = {}, changed = {}, removed = {}, added = [], n = 0;
+      old.forEach(function (b) { om[b.id] = sig(b); });
+      now.forEach(function (b, i) { nm[b.id] = 1; if (!(b.id in om)) added.push(i); else if (om[b.id] !== sig(b)) { changed[b.id] = b; n++; } });
+      old.forEach(function (b) { if (!nm[b.id]) { removed[b.id] = 1; n++; } });
+      if (!n && !added.length) return;
+      var strip = function (b) { var c = JSON.parse(JSON.stringify(b)); delete c.at; return c; };
+      var fix = function (h) {
+        var list = JSON.parse(h.blocks).filter(function (b) { return !removed[b.id]; }).map(function (b) { return changed[b.id] ? strip(changed[b.id]) : b; });
+        added.forEach(function (i) {
+          var nb = now[i]; if (posIn(list, nb.id) >= 0) return;
+          var at = 0;
+          for (var k = i - 1; k >= 0; k--) { var j = posIn(list, now[k].id); if (j >= 0) { at = j + 1; break; } }
+          list.splice(at, 0, strip(nb));
+        });
+        h.blocks = JSON.stringify(list);
+      };
+      history.forEach(fix); future.forEach(fix);
     }
 
     /* -- Utilidades del modelo -- */
@@ -160,6 +252,44 @@ window.Whider = window.Whider || {};
       blocks.forEach(function (b) { root.appendChild(renderBlock(b)); });
       if (!ro) root.appendChild(tail);
       decorate();
+    }
+    /**
+     * Pinta `next` cambiando solo lo necesario: los bloques que no cambian conservan su elemento (y el cursor, y lo que
+     * el teclado del móvil estuviera componiendo); los que cambian se pintan de nuevo y los que sobran se quitan.
+     */
+    function reconcile(next) {
+      var a = document.activeElement, fi = a && root.contains(a) ? focusInfo() : null;
+      var old = {};
+      blocks.forEach(function (b) { old[b.id] = b; });
+      var list = next.map(function (nb) {
+        var ob = old[nb.id];
+        if (ob && els[nb.id] && sig(ob) === sig(nb)) { if (nb.at) ob.at = nb.at; return ob; }
+        return nb;
+      });
+      var keep = {};
+      list.forEach(function (b) { if (old[b.id] === b) keep[b.id] = 1; });
+      Object.keys(els).forEach(function (id) { if (!keep[id]) { var e = els[id]; if (e && e.parentNode) e.parentNode.removeChild(e); delete els[id]; } });
+      blocks = list;
+      var ref = root.firstChild;
+      list.forEach(function (b) {
+        var e = els[b.id] || renderBlock(b);
+        while (ref && ref !== tail && !ref._b) ref = ref.nextSibling;
+        if (e === ref) ref = ref.nextSibling;
+        else root.insertBefore(e, ref);
+      });
+      if (!ro && tail.parentNode !== root) root.appendChild(tail);
+      if (selBlock && !els[selBlock.id]) selBlock = null;
+      decorate();
+      if (fi && !root.contains(document.activeElement)) focusAt(fi);
+    }
+    /** Vuelve a poner el cursor donde estaba (en un bloque de texto o en una celda de una tabla) */
+    function focusAt(f) {
+      if (!f || !byId(f.id)) return;
+      if (f.cell) {
+        var e = els[f.id], c = e && e.querySelector('.bk-cell[data-r="' + f.cell[0] + '"][data-c="' + f.cell[1] + '"]');
+        if (c) { c.focus(); setCaret(c, f.off); return; }
+      }
+      focusBlock(byId(f.id), f.off);
     }
     var tail = U.el('div.bk-tail', { attrs: { title: W.t('Añadir un bloque al final') }, on: { click: function () {
       var last = blocks[blocks.length - 1];
@@ -290,7 +420,6 @@ window.Whider = window.Whider || {};
       setCaret(t, where === 'start' ? 0 : where === 'end' || where == null ? 'end' : where);
       ensureVisible(t);
     }
-    function focusId(id, off) { var b = byId(id); if (b) focusBlock(b, off); }
     function ensureVisible(t) {
       var r = t.getBoundingClientRect(), vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
       if (r.bottom > vh - 70 || r.top < 70) t.scrollIntoView({ block: 'nearest', behavior: 'auto' });
@@ -334,7 +463,7 @@ window.Whider = window.Whider || {};
       Array.prototype.splice.apply(blocks, [at, 0].concat(group));
       renderAll(); focusBlock(group[0], 'end'); save();
     }
-    function deleteBlock(b) {
+    function deleteBlock(b, opts) {
       structural();
       var prev = prevText(b), next = nextText(b);
       if (b.t === 'page' && b.ref) { var pm = P().get(b.ref); if (pm && pm.parent === pageId) W.Sheet.confirm({ title: W.t('¿Mover «{name}» a la papelera?', { name: P().title(pm) }), text: W.t('Es una subpágina de esta página.'), ok: W.t('Mover a la papelera'), danger: true }).then(function (ok) { if (ok) { P().remove(pm.id); } }); }
@@ -342,6 +471,8 @@ window.Whider = window.Whider || {};
       if (!blocks.length) { var nb = newBlock('p'); insertAt(0, nb); focusBlock(nb, 'start'); }
       else focusBlock(prev || next, prev ? 'end' : 'start');
       save();
+      // Desde el menú del bloque (o seleccionado y Supr): con «Deshacer» a mano, también en el móvil
+      if (opts && opts.toast) W.Toast.show({ text: W.t('Bloque eliminado'), icon: 'trash', action: { label: W.t('Deshacer'), fn: function () { if (!destroyed) undo(); } } });
     }
     function indent(b, dir) {
       var i = indexOf(b); if (i < 0) return;
@@ -653,9 +784,15 @@ window.Whider = window.Whider || {};
         else if (v === 'dl') W.Files.download(fref(b), scope());
         else if (v === 'rename') W.Sheet.prompt({ title: W.t('Nombre del archivo'), value: b.n || '', maxLength: 120, ok: W.t('Guardar') }).then(function (n) { n = String(n || '').trim(); if (!n || n === b.n) return; structural(); b.n = n; refreshBlock(b); save(); });
         else if (v === 'size') W.Menu.open(anchor, [25, 50, 75, 100].map(function (w) { return { value: w, label: w + ' %', on: (b.w || 100) === w }; })).then(function (w) { if (w) { b.w = w; refreshBlock(b); save(); } });
-        else if (v === 'copy') copyText(b.t === 'table' ? (b.rows || []).map(function (r) { return r.map(P().plain).join('\t'); }).join('\n') : P().plain(b.x || '') || b.n || '');
-        else if (v === 'del') deleteBlock(b);
+        else if (v === 'copy') copyText(b.t === 'table' ? tableText(b) : P().plain(b.x || '') || b.n || '');
+        else if (v === 'del') deleteBlock(b, { toast: true });
       });
+    }
+    /** Una tabla como texto (con el resultado de las fórmulas), para pegarla en una hoja de cálculo */
+    function tableText(b) {
+      var T = W.TableCalc, lang = W.I18n ? W.I18n.lang : 'es', rows = b.rows || [];
+      var g = T ? T.compute(rows, lang) : [];
+      return rows.map(function (r, ri) { return r.map(function (x, ci) { var v = (g[ri] || [])[ci] || {}; return v.formula && T ? (v.e ? '#' + v.e : T.formatNumber(v.n, v.f, lang)) : P().plain(x); }).join('\t'); }).join('\n');
     }
     function copyText(s) {
       if (navigator.clipboard) navigator.clipboard.writeText(s).then(function () { W.Toast.show({ text: W.t('Copiado'), icon: 'check' }); }).catch(function () {});
@@ -732,9 +869,21 @@ window.Whider = window.Whider || {};
 
     /* -- Eventos -- */
     root.addEventListener('keydown', onKey);
+    // Deshacer desde el menú (Edición → Deshacer en la app de escritorio) o un gesto del sistema: el historial de aquí
+    root.addEventListener('beforeinput', function (ev) {
+      if (ev.inputType !== 'historyUndo' && ev.inputType !== 'historyRedo') return;
+      ev.preventDefault();
+      if (ev.inputType === 'historyUndo') undo(); else redo();
+    });
     root.addEventListener('input', onInput);
+    // Dónde se está escribiendo (para que deshacer vuelva ahí; también en las celdas de las tablas)
+    root.addEventListener('input', function () { if (!ro) editFocus = focusInfo(); });
     root.addEventListener('paste', onPaste);
+    var lastField = null;
     root.addEventListener('focusin', function (ev) {
+      // Al pasar a otro bloque (u otra celda), lo escrito hasta ahora es un paso del historial
+      if (ev.target !== lastField && histT) commit();
+      lastField = ev.target;
       if (selBlock && els[selBlock.id] && !els[selBlock.id].contains(ev.target)) { els[selBlock.id].classList.remove('bk-selected'); selBlock = null; }
       var bel = ev.target.closest && ev.target.closest('.bk');
       U.$$('.bk.focus', root).forEach(function (x) { if (x !== bel) x.classList.remove('focus'); });
@@ -768,7 +917,7 @@ window.Whider = window.Whider || {};
     root.addEventListener('keydown', function (ev) {
       if (!selBlock || (ev.key !== 'Backspace' && ev.key !== 'Delete')) return;
       if (ev.target.closest && ev.target.closest('input, [contenteditable="true"]')) return;
-      ev.preventDefault(); var b = selBlock; selBlock = null; deleteBlock(b);
+      ev.preventDefault(); var b = selBlock; selBlock = null; deleteBlock(b, { toast: true });
     });
     var onSel = function () { if (!destroyed) requestAnimationFrame(showToolbar); };
     document.addEventListener('selectionchange', onSel);
@@ -781,6 +930,7 @@ window.Whider = window.Whider || {};
 
     if (!blocks.length && !ro) { starter = newBlock('p'); blocks.push(starter); }
     renderAll();
+    rebase(blocks);
     lastSnap = snapshot();
 
     return {
@@ -800,24 +950,31 @@ window.Whider = window.Whider || {};
        */
       flush: function () { if (saveT) save(true); },
       undo: undo, redo: redo,
+      /** Pasos que se pueden deshacer y rehacer */
+      steps: function () { commit(); return { undo: history.length, redo: future.length }; },
       insertBlock: function (t) { var a = document.activeElement, bel = a && a.closest ? a.closest('.bk') : null, b = bel ? bel._b : blocks[blocks.length - 1]; if (!b) return; if (t === '/') { openSlash(b, false, caretOffset(textEl(b) || a)); document.execCommand('insertText', false, '/'); return; } if (t === '@') { document.execCommand('insertText', false, '@'); openMention(b, caretOffset(textEl(b)) - 1); return; } if (t === 'in' || t === 'out') { indent(b, t === 'in' ? 1 : -1); return; } if (t === 'todo' && b.t === 'todo') { convert(b, 'p'); focusBlock(b, 'end'); return; } convert(b, t); focusBlock(b, 'end'); },
       /** Cambios que llegan de otro dispositivo o de un compañero */
       remote: function () {
+        if (destroyed) return;
+        // Primero, lo que se estaba escribiendo aquí (solo lo cambiado aquí: no pisa lo que ha llegado)
+        if (saveT) save(true);
+        commit();
         var fresh = JSON.parse(JSON.stringify(P().content(pageId).blocks));
         know(fresh);
         // Llega contenido a una página que aquí estaba vacía y sin tocar: se pinta tal cual, sin el párrafo de empezar
         if (fresh.length && starter && blocks.length === 1 && blocks[0] === starter && !P().plain(starter.x || '').trim()) {
-          starter = null; blocks = fresh; renderAll(); lastSnap = snapshot(); return;
+          starter = null; blocks = fresh; renderAll(); rebase(blocks); lastSnap = snapshot(); history = []; future = []; return;
         }
-        var a = document.activeElement, bel = a && a.closest ? a.closest('.bk') : null, focusId0 = bel && root.contains(bel) ? bel.getAttribute('data-id') : null;
-        var noAt = function (list) { return JSON.stringify(list.map(function (x) { var c = Object.assign({}, x); delete c.at; return c; })); };
-        if (noAt(fresh) === noAt(blocks)) return;
-        if (!focusId0) { blocks = fresh; renderAll(); lastSnap = snapshot(); return; }
-        var off = textEl(byId(focusId0) || {}) ? caretOffset(textEl(byId(focusId0))) : 0;
-        var mine = byId(focusId0);
-        blocks = fresh.map(function (x) { return x.id === focusId0 && mine ? mine : x; });
-        if (mine && !fresh.some(function (x) { return x.id === focusId0; })) blocks.push(mine);
-        renderAll(); focusId(focusId0, off); lastSnap = snapshot();
+        if (!fresh.length && !ro) {
+          // Se ha vaciado en otro sitio: queda el párrafo para seguir escribiendo
+          if (blocks.length === 1 && starter && blocks[0] === starter) return;
+          starter = newBlock('p'); fresh = [starter];
+        }
+        var old = blocks;
+        reconcile(fresh);
+        rebase(fresh);
+        rebaseHistory(old, blocks);
+        lastSnap = snapshot();
       },
       /** Elige archivos o fotos del dispositivo y los pone donde está el cursor (o al final) */
       attach: function (o) {

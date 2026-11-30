@@ -10,6 +10,9 @@
  *  - Ordenador: árbol de páginas a la izquierda y la página a la derecha (se arrastran para
  *    ordenarlas). Móvil: portada con lo reciente y la página a pantalla completa, con una barra
  *    de herramientas sobre el teclado.
+ *  - Sincronización a la vista: en cada página y en la portada se ve si todo está en la nube, si hay algo por subir o
+ *    si ha fallado algo; al tocarlo, «Sincronizar ahora», «Volver a traer todo» y con qué cuenta y versión estás.
+ *  - Ctrl Z / Ctrl Y deshacen y rehacen en la página abierta aunque el cursor no esté en el texto.
  */
 window.Whider = window.Whider || {};
 window.Whider.Screens = window.Whider.Screens || {};
@@ -24,7 +27,7 @@ window.Whider.Screens = window.Whider.Screens || {};
    * El editor y las bases de datos se cargan la primera vez que se abre el Cuaderno (arranque más rápido).
    * En la web publicada van juntos en un solo archivo (WHIDER_CHUNKS, lo pone tools/web-build.js).
    */
-  var EDITOR = ['js/ui/caret.js', 'js/ui/blocks-kinds.js', 'js/ui/blocks-menus.js', 'js/ui/blocks.js', 'js/ui/dbview.js'];
+  var EDITOR = ['js/ui/caret.js', 'js/ui/tablecalc.js', 'js/ui/blocks-kinds.js', 'js/ui/blocks-menus.js', 'js/ui/blocks.js', 'js/ui/dbview.js'];
   function ensureEditor() {
     if (W.Blocks && W.DbView) return Promise.resolve();
     if (editorLoading) return editorLoading;
@@ -300,6 +303,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     });
     var trashN = P().trash().length;
     treeEl.appendChild(U.el('div.pt-foot', [
+      syncChip(true),
       U.el('button.pt-res', { attrs: { type: 'button' }, on: { click: function (e) { templatesSheet(e.currentTarget); } } }, [U.el('span.pt-ic', [U.icon('layers')]), U.el('span.pt-t', { text: W.t('Plantillas') })]),
       U.el('button.pt-res', { attrs: { type: 'button' }, on: { click: function () { trashSheet(); } } }, [U.el('span.pt-ic', [U.icon('trash')]), U.el('span.pt-t', { text: W.t('Papelera') }), trashN ? U.el('small.pt-count', { text: String(trashN) }) : null])
     ]));
@@ -376,6 +380,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     var actions = U.el('div.pg-acts', [
       U.el('span.pg-edited', { text: (m.byName && m.team ? m.byName + ' · ' : '') + W.t('Editada {when}', { when: U.fmtRel(edited - Date.now()) }) }),
       m.team ? U.el('span.pg-live', { attrs: { title: W.t('Página de equipo: se actualiza sola') } }, [U.el('i'), W.t('En equipo')]) : null,
+      syncChip(false),
       U.el('button.nav-icon' + (m.fav ? '.on' : ''), { attrs: { 'aria-label': m.fav ? W.t('Quitar de favoritas') : W.t('Añadir a favoritas'), title: W.t('Favorita') }, on: { click: function () { P().update(id, { fav: !m.fav }); drawPane(); drawTree(); } } }, [U.icon(m.fav ? 'star-fill' : 'star')]),
       U.el('button.nav-icon', { attrs: { 'aria-label': W.t('Más opciones'), title: W.t('Más opciones') }, on: { click: function (e) { pageMenu(id, e.currentTarget); } } }, [U.icon('dots')])
     ]);
@@ -537,6 +542,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     })) }));
     var tn = P().trash().length;
     content.push(U.el('div.group', [W.UI.cell({ icon: 'trash', title: W.t('Papelera'), value: tn ? String(tn) : '', onTap: trashSheet })]));
+    content.unshift(U.el('div.pg-sync-row', [syncChip(true)]));
     W.UI.mount(root, head, content);
   }
   function searchSheet() {
@@ -553,6 +559,108 @@ window.Whider.Screens = window.Whider.Screens || {};
     setTimeout(function () { input.focus(); }, 400);
   }
 
+  /* ---------- Sincronización con tus otros dispositivos ---------- */
+  function syncExplain(code) {
+    if (code === 'permission-denied') return W.t('La nube no deja guardar con esta sesión. Cierra la sesión y vuelve a entrar.');
+    if (code === 'unauthenticated') return W.t('La sesión ha caducado. Vuelve a entrar en tu cuenta.');
+    if (code === 'resource-exhausted') return W.t('La nube está muy ocupada. Se volverá a intentar enseguida.');
+    if (code === 'unavailable' || code === 'deadline-exceeded') return W.t('No se llega a la nube. Se volverá a intentar enseguida.');
+    return W.t('Se volverá a intentar enseguida (código: {code}).', { code: code });
+  }
+  /** Cómo va la sincronización del Cuaderno, en pocas palabras: { k, icon, text, sub } */
+  function syncState() {
+    var A = W.Auth, PS = W.PageSync;
+    if (!A || !A.user || !PS) return { k: 'local', icon: 'phone', text: W.t('Solo en este dispositivo'), sub: W.t('Entra con tu cuenta para tenerlo en todos tus dispositivos.') };
+    var s = PS.status();
+    if (!s.on) return { k: 'wait', icon: 'cloud', text: W.t('Conectando…'), sub: A.isVerified && !A.isVerified() ? W.t('Verifica tu correo para sincronizar el Cuaderno.') : W.t('En un momento empieza a sincronizarse.') };
+    if (s.offline) return { k: 'off', icon: 'cloud', text: W.t('Sin conexión'), sub: s.pending ? W.t('{n} por subir. Se subirá en cuanto vuelva la conexión.', { n: U.plural(s.pending, 'página', 'páginas') }) : W.t('Lo que escribas se subirá en cuanto vuelva la conexión.') };
+    // Un corte de red no es un error de verdad: se vuelve a intentar solo
+    if (s.err && /unavailable|deadline-exceeded|aborted|cancelled/.test(s.err)) return { k: 'off', icon: 'cloud', text: W.t('Reintentando…'), sub: syncExplain(s.err) };
+    if (s.err) return { k: 'err', icon: 'alert', text: W.t('No se pudo sincronizar'), sub: syncExplain(s.err) };
+    if (s.bad.length) return { k: 'err', icon: 'alert', text: W.t('Una página no se guarda en la nube'), sub: s.bad.map(function (id) { return P().title(id); }).join(', ') };
+    // Las comprobaciones de fondo (sin nada por subir) no cambian el estado: así no parpadea cada minuto
+    if (s.pending) return { k: 'busy', icon: 'cloud', text: W.t('Subiendo…'), sub: W.t('{n} con cambios por subir.', { n: U.plural(s.pending, 'página', 'páginas') }) };
+    if (!s.ok) return { k: 'wait', icon: 'cloud', text: s.busy ? W.t('Sincronizando…') : W.t('Conectando…'), sub: '' };
+    return { k: 'ok', icon: 'cloud', text: W.t('En la nube'), sub: W.t('Sincronizado {when}. Lo que cambies en tus otros dispositivos llega solo.', { when: U.fmtRel(Math.min(0, s.ok - Date.now())) }) };
+  }
+  /** Botón con el estado (en la página, en el árbol y en la portada del móvil); al tocarlo, los detalles */
+  function syncChip(wide) {
+    var st = syncState();
+    return U.el('button.pg-sync.s-' + st.k + (wide ? '.wide' : ''), { attrs: { type: 'button', title: st.text + (st.sub ? ' · ' + st.sub : ''), 'aria-label': W.t('Sincronización: {state}', { state: st.text }) }, on: { click: syncSheet } }, [
+      U.el('span.pg-sync-ic', [U.icon(st.icon, 'sm')]),
+      wide || desk() ? U.el('span.pg-sync-t', { text: st.text }) : null
+    ]);
+  }
+  var syncPaint = false;
+  function repaintSync() {
+    if (syncPaint) return;
+    syncPaint = true;
+    requestAnimationFrame(function () {
+      syncPaint = false;
+      var host = document.getElementById('screen-notes');
+      if (!host) return;
+      U.$$('.pg-sync', host).forEach(function (el) { if (el.parentNode) el.parentNode.replaceChild(syncChip(el.classList.contains('wide')), el); });
+    });
+  }
+  document.addEventListener('whider:pagesync', repaintSync);
+  window.addEventListener('online', repaintSync);
+  window.addEventListener('offline', repaintSync);
+  if (W.Auth && W.Auth.onChange) W.Auth.onChange(function () { repaintSync(); });
+  function syncSheet() {
+    var PS = W.PageSync, host = U.el('div.pg-sync-sheet');
+    var draw = function () {
+      U.clear(host);
+      var st = syncState(), s = PS && W.Auth && W.Auth.user ? PS.status() : null, u = W.Auth && W.Auth.user;
+      var rows = [W.UI.cell({ icon: st.icon, title: st.text, sub: st.sub, cls: 'pg-sync-now s-' + st.k })];
+      if (s && s.on) {
+        rows.push(W.UI.cell({ icon: 'refresh', title: W.t('Cambios de tus otros dispositivos'), sub: s.live ? W.t('Llegan al momento') : W.t('Se comprueban cada pocos segundos') }));
+        if (s.pending) rows.push(W.UI.cell({ icon: 'upload', title: W.t('Por subir'), value: U.plural(s.pending, 'página', 'páginas') }));
+      }
+      if (u) rows.push(W.UI.cell({ icon: 'user', title: W.t('Cuenta'), sub: u.email || u.displayName || '' }));
+      rows.push(W.UI.cell({ icon: 'info', title: W.t('Versión de la app'), value: 'WHIDER ' + (W.PUBLIC_VERSION || W.VERSION || '') }));
+      host.appendChild(W.UI.group(rows));
+      host.appendChild(U.el('p.hint', { text: u ? W.t('Para ver y editar las mismas páginas en el móvil y en el ordenador, entra con la misma cuenta en los dos y ten la app al día en todos (Ajustes → Ayuda).') : W.t('Sin cuenta, el Cuaderno se guarda solo en este dispositivo.') }));
+    };
+    draw();
+    var on = function () { draw(); };
+    document.addEventListener('whider:pagesync', on);
+    var tick = setInterval(draw, 15000);
+    var busy = false;
+    var act = function (fn, done) {
+      return function () {
+        if (busy) return;
+        busy = true;
+        // Lo que se está escribiendo, guardado antes
+        flushAll();
+        fn().then(function () { busy = false; draw(); var s = PS.status(); W.Toast.show(s.err ? { text: W.t('No se pudo sincronizar'), icon: 'alert', type: 'danger' } : { text: done, icon: 'check', type: 'success' }); }, function () { busy = false; draw(); });
+      };
+    };
+    var on2 = !!(PS && W.Auth && W.Auth.user && PS.status().on);
+    W.Sheet.open({
+      title: W.t('Sincronización del Cuaderno'),
+      body: [host],
+      foot: on2 ? [
+        U.el('button.btn.ghost', { text: W.t('Volver a traer todo'), attrs: { title: W.t('Vuelve a traer todas las páginas de la nube y las junta con las de aquí. No se borra nada.') }, on: { click: act(function () { return PS.repair(); }, W.t('Todo el Cuaderno, al día con la nube')) } }),
+        U.el('button.btn.primary', { text: W.t('Sincronizar ahora'), on: { click: act(function () { return PS.now(); }, W.t('Cuaderno sincronizado')) } })
+      ] : [],
+      onClose: function () { document.removeEventListener('whider:pagesync', on); clearInterval(tick); }
+    });
+  }
+
+  /*
+   * Ctrl Z / Ctrl Y (y Ctrl Mayús Z) con una página abierta, aunque el cursor no esté en el texto: después de borrar un
+   * bloque desde su menú, por ejemplo. En un campo que no es de la página (el título, un buscador…), lo de siempre.
+   */
+  document.addEventListener('keydown', function (ev) {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.defaultPrevented) return;
+    var z = ev.key === 'z' || ev.key === 'Z', y = ev.key === 'y' || ev.key === 'Y';
+    if ((!z && !y) || S().activeScreen !== 'notes' || !cur || !cur.editor || (W.Sheet && W.Sheet.isOpen())) return;
+    var t = ev.target;
+    if (t && t.closest && (t.closest('input, textarea, select') || (t.isContentEditable && !t.closest('.bk-editor')))) return;
+    ev.preventDefault();
+    if (y || ev.shiftKey) cur.editor.redo(); else cur.editor.undo();
+  });
+
   /* ---------- Barra sobre el teclado (móvil) ---------- */
   function showKb(b) {
     if (!b || !cur || !cur.editor) { hideKb(); return; }
@@ -562,6 +670,8 @@ window.Whider.Screens = window.Whider.Screens || {};
       var tapBtn = function (icon, label, fn) { return U.el('button.kb-btn', { attrs: { type: 'button', 'aria-label': label, title: label }, on: { mousedown: function (e) { e.preventDefault(); }, click: function (e) { e.preventDefault(); fn(); } } }, [U.icon(icon)]); };
       kbBar = U.el('div.kb-bar', { attrs: { role: 'toolbar', 'aria-label': W.t('Herramientas del editor') } }, [
         btn('plus', W.t('Insertar bloque'), function () { cur && cur.editor && cur.editor.insertBlock('/'); }),
+        btn('undo', W.t('Deshacer'), function () { if (cur && cur.editor && !cur.editor.undo()) W.Toast.show({ text: W.t('No hay nada que deshacer'), icon: 'undo', duration: 1600 }); }),
+        btn('redo', W.t('Rehacer'), function () { if (cur && cur.editor && !cur.editor.redo()) W.Toast.show({ text: W.t('No hay nada que rehacer'), icon: 'redo', duration: 1600 }); }),
         tapBtn('paperclip', W.t('Adjuntar una foto o un archivo'), function () { cur && cur.editor && cur.editor.attach(); }),
         btn('checklist', W.t('Casilla'), function () { cur && cur.editor && cur.editor.insertBlock('todo'); }),
         btn('h1', W.t('Título'), function () { cur && cur.editor && cur.editor.insertBlock('h2'); }),
@@ -569,7 +679,6 @@ window.Whider.Screens = window.Whider.Screens || {};
         btn('right', W.t('Sangrar'), function () { cur && cur.editor && cur.editor.insertBlock('in'); }),
         btn('left', W.t('Quitar sangría'), function () { cur && cur.editor && cur.editor.insertBlock('out'); }),
         btn('at', W.t('Mencionar'), function () { cur && cur.editor && cur.editor.insertBlock('@'); }),
-        btn('undo', W.t('Deshacer'), function () { cur && cur.editor && cur.editor.undo(); }),
         btn('down', W.t('Ocultar el teclado'), function () { if (document.activeElement) document.activeElement.blur(); hideKb(); })
       ]);
       document.body.appendChild(kbBar);

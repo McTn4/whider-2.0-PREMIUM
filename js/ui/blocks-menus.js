@@ -27,6 +27,8 @@ window.Whider = window.Whider || {};
       out.push({ id: 'cmd:mention', label: W.t('Mencionar una página'), icon: 'at', desc: W.t('Enlaza otra página'), keys: ['mencion', 'enlazar', 'pagina'], group: W.t('Páginas') });
       out.push({ id: 'cmd:date', label: W.t('Fecha de hoy'), icon: 'calendar', desc: U.cap(U.fmtDay(U.today())), keys: ['fecha', 'hoy', 'date'], group: W.t('Insertar') });
       out.push({ id: 'cmd:dbfull', label: W.t('Base de datos en página aparte'), icon: 'database', desc: W.t('Como subpágina, a pantalla completa'), keys: ['base', 'datos', 'pagina'], group: W.t('Páginas') });
+      // Justo detrás de «Tabla»: ingresos, gastos y saldo, con las cuentas ya hechas
+      out.splice(out.map(function (x) { return x.id; }).indexOf('table') + 1, 0, { id: 'cmd:cuentas', label: W.t('Tabla de cuentas'), icon: 'wallet', desc: W.t('Ingresos, gastos y saldo, con los totales'), keys: ['cuentas', 'gastos', 'ingresos', 'contabilidad', 'presupuesto', 'saldo', 'suma', 'balance', 'accounts', 'budget'], group: W.t('Insertar') });
       return out;
     }
     function openSlash(b, fromPlus, start) {
@@ -74,7 +76,8 @@ window.Whider = window.Whider || {};
           .forEach(function (t) { list.push({ id: 'task:' + t.id, label: t.text, icon: 'tasks', group: W.t('Tareas'), desc: t.date ? U.fmtShort(t.date) : '' }); });
         if (q) list.push({ id: 'new:' + qq.q.trim(), label: W.t('Nueva página «{name}»', { name: qq.q.trim() }), icon: 'plus', group: W.t('Páginas') });
       }
-      m.list = list.slice(0, 24);
+      // Todas las del menú «/» (25) y, en las menciones, las que salen (hasta 24)
+      m.list = list.slice(0, m.kind === 'slash' ? 40 : 24);
       if (!m.list.length) { if (q.length > 3) closeMenus(); else drawMenu(m, true); return; }
       m.i = Math.min(m.i, m.list.length - 1);
       drawMenu(m);
@@ -201,6 +204,14 @@ window.Whider = window.Whider || {};
         if (emptyNow || b.t === 'p' && isEmpty(t)) { convert(b, id); focusBlock(b, 'start'); }
         else { var nb3 = place(newBlock(id, '', { i: b.i || 0 })); focusBlock(nb3, 'start'); }
         save();
+        return;
+      }
+      if (id === 'cmd:cuentas') {
+        var rows = [[W.t('Concepto'), W.t('Ingresos'), W.t('Gastos'), W.t('Saldo')]];
+        for (var r = 2; r <= 4; r++) rows.push(['', '', '', '=B' + r + '-C' + r]);
+        var tb = place(newBlock('table', '', { i: b.i || 0, rows: rows, head: true, tot: true }));
+        save();
+        setTimeout(function () { var c = ed.els()[tb.id] && ed.els()[tb.id].querySelector('.bk-cell[data-r="1"][data-c="0"]'); if (c) c.focus(); }, 30);
         return;
       }
       var extra = { i: b.i || 0 };

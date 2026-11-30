@@ -100,6 +100,44 @@ window.Whider = window.Whider || {};
     return U.el('span.dbv-txt', { text: P().propText(row, p) });
   }
 
+  /* ---------- Totales ---------- */
+  var CALC = { sum: W.t('Suma'), avg: W.t('Promedio'), min: W.t('Mínimo'), max: W.t('Máximo'), count: W.t('Cuántas'), none: W.t('Nada') };
+  /** Una cuenta sobre los números de una columna ('sum', 'avg', 'min', 'max', 'count') → número o null */
+  function calc(fn, vals) {
+    if (fn === 'count') return vals.length;
+    if (!vals.length) return null;
+    var s = vals.reduce(function (a, b) { return a + b; }, 0);
+    return fn === 'avg' ? s / vals.length : fn === 'min' ? Math.min.apply(null, vals) : fn === 'max' ? Math.max.apply(null, vals) : s;
+  }
+  /**
+   * Fila de totales de la tabla (solo si hay columnas de números): cada una se suma sola, con las filas que se ven (con
+   * los filtros de la vista); tocando el total se elige otra cuenta, que se guarda en la vista.
+   */
+  function totalsRow(ctx, props, rows) {
+    if (!rows.length || !props.some(function (p) { return p.type === 'number'; })) return null;
+    var chosen = ctx.view.calc || {};
+    var cells = props.map(function (p) {
+      if (p.type === 'title') return U.el('div.dbv-td.foot', { attrs: { role: 'cell' } }, [U.el('strong', { text: W.t('Total') })]);
+      if (p.type !== 'number') return U.el('div.dbv-td.foot', { attrs: { role: 'cell' } });
+      var fn = CALC[chosen[p.id]] ? chosen[p.id] : 'sum';
+      var vals = rows.map(function (r) { return P().propValue(r, p); }).filter(function (v) { return typeof v === 'number' && isFinite(v); });
+      var n = fn === 'none' ? null : calc(fn, vals);
+      var txt = fn === 'none' ? '' : n == null ? '—' : fn === 'count' ? String(n) : P().fmtNumber(Math.round(n * 100) / 100, p.fmt);
+      var kids = [fn === 'none' ? null : U.el('small', { text: CALC[fn] }), U.el('strong', { text: txt })];
+      if (ctx.ro) return U.el('div.dbv-td.foot.num', { attrs: { role: 'cell' } }, kids);
+      var cell = U.el('button.dbv-td.foot.num', { attrs: { type: 'button', role: 'cell', title: W.t('Qué se calcula en «{name}»', { name: p.name }) } }, kids);
+      cell.addEventListener('click', function () {
+        W.Menu.open(cell, Object.keys(CALC).map(function (k) { return { value: k, label: CALC[k], on: k === fn }; }), { title: p.name }).then(function (v) {
+          if (!v) return;
+          setView(ctx, function (vw) { var c = Object.assign({}, vw.calc || {}); if (v === 'sum') delete c[p.id]; else c[p.id] = v; vw.calc = c; });
+          ctx.redraw();
+        });
+      });
+      return cell;
+    });
+    return U.el('div.dbv-tr.foot', { attrs: { role: 'row' } }, cells.concat(ctx.ro ? [] : [U.el('div.dbv-td.pad.foot', { attrs: { role: 'cell' } })]));
+  }
+
   /* ---------- Vistas ---------- */
   function tableView(ctx) {
     var db = ctx.db, view = ctx.view, props = visibleProps(db, view), rows = ctx.rows;
@@ -125,6 +163,8 @@ window.Whider = window.Whider || {};
       if (!ctx.ro) tr.addEventListener('contextmenu', function (e) { e.preventDefault(); rowMenu(ctx, r, e.target); });
       table.appendChild(tr);
     });
+    var foot = totalsRow(ctx, props, rows);
+    if (foot) table.appendChild(foot);
     var wrap = U.el('div.dbv-scroll', [table]);
     if (!ctx.ro) wrap.appendChild(U.el('button.dbv-new-row', { attrs: { type: 'button' }, on: { click: function () { newRow(ctx, {}); } } }, [U.icon('plus', 'sm'), W.t('Nueva')]));
     if (rows.length) wrap.appendChild(U.el('div.dbv-count', { text: U.plural(rows.length, 'fila', 'filas') }));
