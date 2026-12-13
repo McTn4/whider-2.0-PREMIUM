@@ -52,6 +52,10 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="whider-red.vercel.app" android:pathPrefix="/i" />
             </intent-filter>
+            <!-- Accesos directos al mantener pulsado el icono: nueva tarea, Hoy, Calendario y Cuaderno -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- Abrir los adjuntos del Cuaderno con otras aplicaciones (solo la carpeta temporal adjuntos/) -->
@@ -79,13 +83,15 @@
             </intent-filter>
         </receiver>
 
-        <!-- Widget «Hoy»: las tareas de hoy y un botón para añadir -->
+        <!-- Widget «Hoy»: las tareas de hoy, su progreso y un botón para añadir. Su propia acción
+             (com.whider.app.WIDGET_TOGGLE: completar una tarea desde el widget) también se declara. -->
         <receiver
             android:name=".TodayWidget"
             android:exported="false"
             android:label="@string/widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.whider.app.WIDGET_TOGGLE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

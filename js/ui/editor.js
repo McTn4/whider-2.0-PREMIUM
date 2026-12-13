@@ -259,8 +259,16 @@ window.Whider = window.Whider || {};
       } } }, [U.icon('trash')]));
       foot.push(saveBtn);
 
+      // Lo que se puede hacer con la tarea (duplicarla, hacer una página con ella, copiarla, compartirla)
+      var lead = isNew ? null : U.el('button.circle-btn', { attrs: { 'aria-label': W.t('Más opciones de la tarea'), title: W.t('Más opciones') },
+        on: { click: function (e) {
+          W.TaskCard.actions.more(src.id, e.currentTarget, {
+            before: function () { if (dirty() && d.text) { st.updateTask(src.id, d); original = JSON.stringify(d); } },
+            leave: function () { sheet.close(); }
+          });
+        } } }, [U.icon('dots')]);
       var sheet = W.Sheet.open({
-        title: isNew ? W.t('Nueva tarea') : W.t('Editar tarea'), full: true, className: 'editor', body: body,
+        title: isNew ? W.t('Nueva tarea') : W.t('Editar tarea'), full: true, className: 'editor', body: body, lead: lead,
         trail: U.el('button.circle-btn', { attrs: { 'aria-label': W.t('Cerrar') }, on: { click: function () { if (dirty()) askDiscard(); else sheet.close(); } } }, [U.icon('close')]),
         foot: foot,
         guard: dirty, onGuard: askDiscard

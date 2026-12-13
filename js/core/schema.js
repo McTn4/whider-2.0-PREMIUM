@@ -68,7 +68,8 @@ window.Whider = window.Whider || {};
     bgEffects: true,
     reduceMotion: false,
     startScreen: 'home',
-    homeSections: { summary: true, actions: true, next: true, agenda: true, week: true },
+    // Lo que se ve en Inicio: las de cada día aparte, las hechas hoy y, en el ordenador, las tarjetas de la derecha
+    homeSections: { summary: true, actions: true, next: true, agenda: true, week: true, daily: true, done: true, cal: true, upcoming: true, pages: true, messages: true },
     dailyGoal: 5,
     weekStart: 1,
     timeFormat: '24',
@@ -79,6 +80,18 @@ window.Whider = window.Whider || {};
     remindBefore: 15,
     rewarn: 20,
     sort: 'smart',
+    // Cómo se agrupan las listas de tareas: 'date' (vencidas, hoy, mañana…), 'priority', 'list' o 'none'
+    taskGroup: 'date',
+    // Las tareas nuevas que se escriben sin fecha: para hoy ('today') o sin fecha ('none')
+    newTaskDate: 'today',
+    // Calendario: las tareas de cada día, agrupadas en un «↻ Cada día» que se despliega ('group'), una a una ('all') u ocultas ('hide')
+    calRoutines: 'group',
+    // Vista del calendario al abrirlo en el móvil: 'month', 'week' o 'agenda'
+    calViewMobile: 'month',
+    // Cuaderno: cómo empiezan las páginas nuevas (letra, ancho, tamaño del texto) y el corrector ortográfico
+    notebook: { font: 'sans', full: false, small: false, spell: true },
+    // Widget de Android: qué tareas enseña ('today': hoy y vencidas; 'next': también las de los próximos días) y si se ven las hechas
+    widget: { show: 'today', done: true },
     sound: true,
     sounds: { buttons: true, notify: true, events: true, volume: 70, style: 'soft' },
     vibrate: true,

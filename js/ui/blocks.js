@@ -6,7 +6,9 @@
  *  - Atajos de Markdown al escribir: «# », «## », «- », «1. », «[] », «> », «" », «```», «---».
  *  - Intro parte el bloque, Retroceso al principio lo une con el anterior, Tab y Mayús+Tab sangran.
  *  - Barra de formato al seleccionar (negrita, cursiva, subrayado, tachado, código, resaltado y enlace).
- *  - Arrastrar bloques por su asa (ordenador) y menú de cada bloque (duplicar, convertir, mover…).
+ *  - Arrastrar bloques por su asa (ordenador) y menú de cada bloque (duplicar, convertir, mover, copiar, cortar…).
+ *  - Seleccionar varios bloques, copiarlos, cortarlos y pegarlos (también desde y hacia otras apps) y buscar y
+ *    reemplazar en la página (js/ui/blocks-clip.js).
  *  - Deshacer y rehacer (Ctrl Z, Ctrl Mayús Z o Ctrl Y) paso a paso, también en las tablas y con los cambios de
  *    estructura. Lo que llega de otro dispositivo no se deshace: deshacer solo deshace lo de aquí.
  *  - En el móvil, una barra sobre el teclado con lo más útil.
@@ -75,6 +77,7 @@ window.Whider = window.Whider || {};
       o: o,
       ro: ro,
       pageId: pageId,
+      root: root,
       blocks: function () { return blocks; },
       els: function () { return els; },
       destroyed: function () { return destroyed; },
@@ -85,14 +88,17 @@ window.Whider = window.Whider || {};
       focusBlock: focusBlock,
       indexOf: indexOf,
       insertAt: insertAt,
+      isText: isText,
       newBlock: newBlock,
       refreshBlock: refreshBlock,
       removeBlock: removeBlock,
       removeText: removeText,
+      renderAll: function () { renderAll(); },
       renderBlock: renderBlock,
       save: save,
       structural: structural,
       textEl: textEl,
+      visible: visible,
       undo: function () { return undo(); },
       redo: function () { return redo(); }
     };
@@ -104,6 +110,8 @@ window.Whider = window.Whider || {};
     ed.pickInto = K.pickInto;
     var M = W.BlockMenus(ed);
     var openSlash = M.openSlash, openMention = M.openMention, closeMenus = M.close;
+    // Varios bloques: seleccionar, copiar, cortar y pegar; y buscar en la página (js/ui/blocks-clip.js)
+    var CL = W.BlockClip(ed);
 
     /* -- Guardado -- */
     /** Huella de un bloque (sin la hora de edición) */
@@ -252,6 +260,7 @@ window.Whider = window.Whider || {};
       blocks.forEach(function (b) { root.appendChild(renderBlock(b)); });
       if (!ro) root.appendChild(tail);
       decorate();
+      if (CL) CL.paint();
     }
     /**
      * Pinta `next` cambiando solo lo necesario: los bloques que no cambian conservan su elemento (y el cursor, y lo que
@@ -280,6 +289,7 @@ window.Whider = window.Whider || {};
       if (!ro && tail.parentNode !== root) root.appendChild(tail);
       if (selBlock && !els[selBlock.id]) selBlock = null;
       decorate();
+      if (CL) CL.paint();
       if (fi && !root.contains(document.activeElement)) focusAt(fi);
     }
     /** Vuelve a poner el cursor donde estaba (en un bloque de texto o en una celda de una tabla) */
@@ -329,7 +339,9 @@ window.Whider = window.Whider || {};
     function roman(n) { var r = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x']; return r[(n - 1) % 10]; }
 
     function editable(b, cls, ph) {
-      var t = U.el('div.bk-text' + (cls ? '.' + cls : ''), { attrs: { contenteditable: ro ? 'false' : 'true', 'data-ph': ph || PH[b.t] || '', spellcheck: b.t === 'code' ? 'false' : 'true', role: 'textbox', 'aria-multiline': 'true' } });
+      // El corrector ortográfico se puede apagar (Ajustes → Cuaderno); en el código, nunca
+      var spell = b.t !== 'code' && W.State.settings.notebook.spell !== false;
+      var t = U.el('div.bk-text' + (cls ? '.' + cls : ''), { attrs: { contenteditable: ro ? 'false' : 'true', 'data-ph': ph || PH[b.t] || '', spellcheck: spell ? 'true' : 'false', role: 'textbox', 'aria-multiline': 'true' } });
       if (b.t === 'code') t.textContent = P().plain(b.x || ''); else t.innerHTML = b.x || '';
       return t;
     }
@@ -339,7 +351,7 @@ window.Whider = window.Whider || {};
       var gutter = ro ? null : U.el('div.bk-gutter', [
         U.el('button.bk-plus', { attrs: { type: 'button', tabindex: '-1', 'aria-label': W.t('Añadir bloque debajo'), title: W.t('Añadir debajo (Alt clic: encima)') }, on: { click: function (ev) { ev.preventDefault(); addBelow(b, ev.altKey); } } }, [U.icon('plus')]),
         U.el('button.bk-handle', { attrs: { type: 'button', tabindex: '-1', draggable: 'true', 'aria-label': W.t('Mover o abrir el menú del bloque'), title: W.t('Arrastra para mover · clic para opciones') }, on: {
-          click: function (ev) { ev.preventDefault(); blockMenu(b, ev.currentTarget); },
+          click: function (ev) { ev.preventDefault(); if (ev.shiftKey || ev.ctrlKey || ev.metaKey) return; blockMenu(b, ev.currentTarget); },
           dragstart: function (ev) { dragId = b.id; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData(DRAG, b.id); try { ev.dataTransfer.setDragImage(e, 10, 10); } catch (x) { /* sin imagen */ } e.classList.add('dragging'); },
           dragend: function () { dragId = null; e.classList.remove('dragging'); hideDrop(); }
         } }, [U.icon('grip')])
@@ -495,6 +507,7 @@ window.Whider = window.Whider || {};
       var bel = t.closest('.bk'); if (!bel) return;
       var b = bel._b, mod = ev.ctrlKey || ev.metaKey;
       if (M.key(ev)) return;
+      if (CL.key(ev, b, t)) { hideToolbar(); return; }
       if (mod && !ev.altKey && (ev.key === 'z' || ev.key === 'Z')) { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return; }
       if (mod && (ev.key === 'y' || ev.key === 'Y')) { ev.preventDefault(); redo(); return; }
       if (mod && !ev.shiftKey && (ev.key === 'b' || ev.key === 'B')) { ev.preventDefault(); fmt('bold'); return; }
@@ -633,7 +646,9 @@ window.Whider = window.Whider || {};
     }
     function onPaste(ev) {
       var t = ev.target && ev.target.closest ? ev.target.closest('.bk-text') : null;
-      if (!t || t.closest('.bk-db')) return;
+      // Con bloques seleccionados (sin cursor en ningún bloque): se pega debajo de ellos
+      if (!t) { if (ev.target === root) CL.onPaste(ev, null, null); return; }
+      if (t.closest('.bk-db')) return;
       var bel = t.closest('.bk'); if (!bel) return;
       var b = bel._b, cd = ev.clipboardData; if (!cd) return;
       var text = cd.getData('text/plain') || '';
@@ -646,16 +661,14 @@ window.Whider = window.Whider || {};
         return;
       }
       if (b.t === 'code' || t.classList.contains('bk-codetext')) { ev.preventDefault(); document.execCommand('insertText', false, text); return; }
+      // Bloques copiados en WHIDER, una tabla de una hoja de cálculo, una web, Docs o Word con su forma; Ctrl Mayús V,
+      // solo el texto
+      if (CL.onPaste(ev, b, t)) return;
       var lines = text.replace(/\r/g, '').split('\n').filter(function (x) { return x.trim(); });
       if (lines.length > 1) {
         ev.preventDefault();
-        structural();
         var parsed = P().fromMarkdown(text);
-        if (!parsed.length) return;
-        var at = indexOf(b) + 1;
-        if (isEmpty(t) && b.t === 'p') { at = indexOf(b); removeBlock(b); }
-        parsed.forEach(function (nb, k) { blocks.splice(at + k, 0, nb); });
-        renderAll(); focusBlock(parsed[parsed.length - 1], 'end'); save();
+        if (parsed.length) CL.insert(parsed, { b: b, t: t });
         return;
       }
       var htmlData = cd.getData('text/html');
@@ -758,17 +771,22 @@ window.Whider = window.Whider || {};
         if (b.t === 'file') items.push({ value: 'rename', label: W.t('Cambiar el nombre'), icon: 'edit' });
       }
       if (b.t === 'img' && (b.src || b.f)) items.push({ value: 'size', label: W.t('Tamaño de la imagen'), icon: 'grid' });
-      // «Convertir en» solo para texto: en un archivo o una imagen se perdería el adjunto
-      if (isText(b)) items.push({ value: 'turn', label: W.t('Convertir en…'), icon: 'swap', gap: items.length > 0 });
-      items.push({ value: 'dup', label: W.t('Duplicar'), icon: 'copy', desc: W.t('Ctrl D'), gap: items.length > 0 && !isText(b) });
-      items.push({ value: 'up', label: W.t('Subir'), icon: 'up', desc: W.t('Ctrl Mayús ↑'), gap: true });
-      items.push({ value: 'down', label: W.t('Bajar'), icon: 'down', desc: W.t('Ctrl Mayús ↓') });
-      items.push({ value: 'in', label: W.t('Sangrar'), icon: 'right', desc: W.t('Tab') });
-      items.push({ value: 'out', label: W.t('Quitar sangría'), icon: 'left', desc: W.t('Mayús Tab') });
+      // Copiar, cortar, pegar y duplicar; convertir (solo el texto: en un archivo o una imagen se perdería el adjunto);
+      // mover; crear algo con el texto; seleccionar varios y borrar. Los atajos, solo en el ordenador.
+      var dk = W.Layout.desktop, kd = function (k) { return dk ? W.t(k) : null; };
+      items.push({ value: 'copy', label: W.t('Copiar'), icon: 'copy', desc: kd('Ctrl C'), gap: items.length > 0 });
+      items.push({ value: 'cut', label: W.t('Cortar'), icon: 'cut', desc: kd('Ctrl X') });
+      items.push({ value: 'paste', label: W.t('Pegar debajo'), icon: 'paste', desc: kd('Ctrl V') });
+      items.push({ value: 'dup', label: W.t('Duplicar'), icon: 'layers', desc: kd('Ctrl D') });
+      if (isText(b)) items.push({ value: 'turn', label: W.t('Convertir en…'), icon: 'swap', gap: true });
+      items.push({ value: 'up', label: W.t('Subir'), icon: 'up', desc: kd('Ctrl Mayús ↑'), gap: true });
+      items.push({ value: 'down', label: W.t('Bajar'), icon: 'down', desc: kd('Ctrl Mayús ↓') });
+      items.push({ value: 'in', label: W.t('Sangrar'), icon: 'right', desc: kd('Tab') });
+      items.push({ value: 'out', label: W.t('Quitar sangría'), icon: 'left', desc: kd('Mayús Tab') });
       if (isText(b) && b.t !== 'code') items.push({ value: 'task', label: W.t('Crear tarea con este texto'), icon: 'tasks', gap: true });
       if (isText(b)) items.push({ value: 'subpage', label: W.t('Convertir en subpágina'), icon: 'page', gap: b.t === 'code' });
-      items.push({ value: 'copy', label: b.f && b.t === 'file' ? W.t('Copiar el nombre') : W.t('Copiar el texto'), icon: 'layers', gap: !isText(b) });
-      items.push({ value: 'del', label: W.t('Eliminar'), icon: 'trash', destructive: true, gap: true });
+      items.push({ value: 'select', label: W.t('Seleccionar varios'), icon: 'checklist', desc: dk ? W.t('Esc, o Mayús clic en otro') : W.t('Luego toca los demás'), gap: true });
+      items.push({ value: 'del', label: W.t('Eliminar'), icon: 'trash', destructive: true });
       W.Menu.open(anchor, items).then(function (v) {
         if (!v) return;
         var i = indexOf(b);
@@ -784,15 +802,11 @@ window.Whider = window.Whider || {};
         else if (v === 'dl') W.Files.download(fref(b), scope());
         else if (v === 'rename') W.Sheet.prompt({ title: W.t('Nombre del archivo'), value: b.n || '', maxLength: 120, ok: W.t('Guardar') }).then(function (n) { n = String(n || '').trim(); if (!n || n === b.n) return; structural(); b.n = n; refreshBlock(b); save(); });
         else if (v === 'size') W.Menu.open(anchor, [25, 50, 75, 100].map(function (w) { return { value: w, label: w + ' %', on: (b.w || 100) === w }; })).then(function (w) { if (w) { b.w = w; refreshBlock(b); save(); } });
-        else if (v === 'copy') copyText(b.t === 'table' ? tableText(b) : P().plain(b.x || '') || b.n || '');
+        else if (v === 'copy' || v === 'cut') CL.copyBlock(b, v === 'cut');
+        else if (v === 'paste') CL.pasteBelow(b);
+        else if (v === 'select') CL.select(b);
         else if (v === 'del') deleteBlock(b, { toast: true });
       });
-    }
-    /** Una tabla como texto (con el resultado de las fórmulas), para pegarla en una hoja de cálculo */
-    function tableText(b) {
-      var T = W.TableCalc, lang = W.I18n ? W.I18n.lang : 'es', rows = b.rows || [];
-      var g = T ? T.compute(rows, lang) : [];
-      return rows.map(function (r, ri) { return r.map(function (x, ci) { var v = (g[ri] || [])[ci] || {}; return v.formula && T ? (v.e ? '#' + v.e : T.formatNumber(v.n, v.f, lang)) : P().plain(x); }).join('\t'); }).join('\n');
     }
     function copyText(s) {
       if (navigator.clipboard) navigator.clipboard.writeText(s).then(function () { W.Toast.show({ text: W.t('Copiado'), icon: 'check' }); }).catch(function () {});
@@ -952,6 +966,14 @@ window.Whider = window.Whider || {};
       undo: undo, redo: redo,
       /** Pasos que se pueden deshacer y rehacer */
       steps: function () { commit(); return { undo: history.length, redo: future.length }; },
+      /** Buscar (y reemplazar) en la página */
+      find: function () { CL.find(); },
+      /** El menú del bloque en el que se escribe (en el móvil, desde la barra sobre el teclado) */
+      blockMenu: function (anchorEl) {
+        var a = document.activeElement, bel = a && a.closest ? a.closest('.bk') : null;
+        var b = (bel && root.contains(bel) ? bel._b : null) || (lastFocus && indexOf(lastFocus) >= 0 ? lastFocus : null);
+        if (b && !ro) blockMenu(b, anchorEl);
+      },
       insertBlock: function (t) { var a = document.activeElement, bel = a && a.closest ? a.closest('.bk') : null, b = bel ? bel._b : blocks[blocks.length - 1]; if (!b) return; if (t === '/') { openSlash(b, false, caretOffset(textEl(b) || a)); document.execCommand('insertText', false, '/'); return; } if (t === '@') { document.execCommand('insertText', false, '@'); openMention(b, caretOffset(textEl(b)) - 1); return; } if (t === 'in' || t === 'out') { indent(b, t === 'in' ? 1 : -1); return; } if (t === 'todo' && b.t === 'todo') { convert(b, 'p'); focusBlock(b, 'end'); return; } convert(b, t); focusBlock(b, 'end'); },
       /** Cambios que llegan de otro dispositivo o de un compañero */
       remote: function () {
@@ -996,7 +1018,7 @@ window.Whider = window.Whider || {};
         if (destroyed) return;
         save(true);
         destroyed = true;
-        closeMenus(); hideToolbar();
+        closeMenus(); hideToolbar(); CL.destroy();
         if (toolbar && toolbar.parentNode) toolbar.parentNode.removeChild(toolbar);
         document.removeEventListener('selectionchange', onSel);
         document.removeEventListener('whider:files', onFiles);

@@ -209,3 +209,37 @@ test('la tabla guarda su fila de totales y la cuenta de cada columna; la base de
     'la suma (lo de siempre) no se guarda; lo que no es una cuenta, tampoco'
   );
 });
+
+test('pegar una tabla en Markdown («| a | b |») crea un bloque de tabla', () => {
+  const P = W.Pages;
+  const md =
+    'Antes\n\n| Producto | Precio |\n|---|:---:|\n| Pan | 1,20 |\n| Leche \\| entera | 0,95 | sobra |\n\nDespués';
+  const bl = P.fromMarkdown(md);
+  assert.deepEqual(plano(bl.map((b) => b.t)), ['p', 'table', 'p']);
+  assert.deepEqual(plano(bl[1].rows), [
+    ['Producto', 'Precio', ''],
+    ['Pan', '1,20', ''],
+    ['Leche | entera', '0,95', 'sobra']
+  ]);
+  assert.equal(bl[1].head, true);
+});
+
+test('pegar celdas de una hoja de cálculo (con tabuladores) crea una tabla; una sola columna, no', () => {
+  const P = W.Pages;
+  const t = P.tableFromText('Producto\tPrecio\nPan\t1,20\nLeche\t0,95\n');
+  assert.deepEqual(plano(t.rows), [
+    ['Producto', 'Precio'],
+    ['Pan', '1,20'],
+    ['Leche', '0,95']
+  ]);
+  assert.equal(t.head, true);
+  assert.equal(P.tableFromText('uno\ndos'), null, 'sin tabuladores no es una tabla');
+  const grande = P.tableFromText(Array.from({ length: 70 }, (x, i) => 'f' + i + '\t' + i).join('\n'));
+  assert.equal(grande.rows.length, 60, 'como mucho 60 filas');
+  assert.equal(grande.cut, true, 'y avisa de que no cabía entera');
+  assert.equal(
+    P.tableFromText('<b>a</b>\tb').rows[0][0],
+    '&lt;b&gt;a&lt;/b&gt;',
+    'el texto pegado no se interpreta como HTML'
+  );
+});

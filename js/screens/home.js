@@ -197,7 +197,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       requestAnimationFrame(function () { var i = U.$('.screen.active .composer input'); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } });
     },
     render: function (root) {
-      var st = S(), s = st.stats(), td = U.today(), desk = W.Layout.desktop;
+      var st = S(), s = st.stats(), td = U.today(), desk = W.Layout.desktop, show = st.settings.homeSections || {};
       var progress = s.todayTotal ? W.t('{done} de {total} hechas', { done: s.todayDone, total: s.todayTotal }) : '';
       var head = W.UI.header({ title: W.t('Inicio'), sub: U.cap(U.fmtLong(td)) + (progress ? ' · ' + progress : '') });
       var main = [composer(st)], side = [], notices = [];
@@ -208,16 +208,16 @@ window.Whider.Screens = window.Whider.Screens || {};
       var news = !moved && W.WhatsNew ? W.WhatsNew.card() : null;
       if (news) main.push(news);
 
-      // Cada día
-      var daily = routines(st);
-      if (daily.length) {
+      // Cada día (aparte, o con el resto en «Por hacer» si se elige así en Ajustes → Inicio)
+      var daily = routines(st), apart = show.daily !== false;
+      if (daily.length && apart) {
         var hechas = daily.filter(function (t) { return t.done; }).length;
         main.push(W.UI.section({ cls: 'daily-sec', title: W.t('Cada día'), side: U.el('small', { text: W.t('{done} de {total}', { done: hechas, total: daily.length }) }),
           items: W.TaskCard.list(daily, { ctx: 'today' }) }));
       }
 
       // Por hacer: hoy y lo vencido (si hay muchas vencidas, las más recientes y el resto en Tareas)
-      var list = todo(st), late = list.filter(function (t) { return t.date && t.date < td && !st.isDoing(t); });
+      var list = todo(st).concat(apart ? [] : daily.filter(function (t) { return !t.done; })), late = list.filter(function (t) { return t.date && t.date < td && !st.isDoing(t); });
       var hidden = [];
       if (late.length > MAX_LATE) {
         var keep = late.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).slice(0, MAX_LATE);
@@ -231,13 +231,13 @@ window.Whider.Screens = window.Whider.Screens || {};
           on: { click: function () { st.ui.taskView = { type: 'smart', id: 'today' }; W.Router.go('tasks'); } } })]) : null;
         main.push(W.UI.section({ cls: 'todo-sec', title: W.t('Por hacer'), side: U.el('small', { text: String(list.length + hidden.length) }),
           items: U.el('div', [W.TaskCard.list(list, { ctx: 'today', postpone: false }), moreLate]) }));
-      } else if (!daily.length) {
+      } else if (!daily.length || !apart) {
         main.push(U.el('div.group', [W.UI.empty(doneToday.length ? 'check' : 'coffee',
           doneToday.length ? W.t('Todo hecho por hoy') : W.t('Nada por hacer hoy'),
           doneToday.length ? W.t('Has completado {n}.', { n: U.plural(doneToday.length, 'tarea', 'tareas') }) : W.t('Escribe arriba lo que quieras hacer y elige su importancia.'), null, true)]));
       } else main.push(U.el('p.hint', { text: W.t('Nada más por hacer hoy.') }));
 
-      if (doneToday.length) {
+      if (doneToday.length && show.done !== false) {
         var host = U.el('div.sec.done-sec');
         var drawDone = function () {
           U.clear(host);
@@ -245,7 +245,12 @@ window.Whider.Screens = window.Whider.Screens || {};
             U.icon(showDone ? 'down' : 'chev', 'xs'),
             U.el('span', { text: U.plural(doneToday.length, 'hecha hoy', 'hechas hoy') })
           ]));
-          if (showDone) host.appendChild(W.TaskCard.list(doneToday, { ctx: 'today' }));
+          if (showDone) {
+            host.appendChild(W.TaskCard.list(doneToday, { ctx: 'today' }));
+            // Todo lo completado, día a día, con el gráfico (Tareas → Completadas)
+            host.appendChild(U.el('button.link-btn.done-track', { attrs: { type: 'button' }, on: { click: function () { W.Router.go('tasks'); W.Screens.tasks.open({ type: 'smart', id: 'done' }); } } },
+              [U.icon('chart', 'xs'), W.t('Ver el seguimiento de completadas')]));
+          }
         };
         drawDone();
         main.push(host);
@@ -276,10 +281,10 @@ window.Whider.Screens = window.Whider.Screens || {};
       }
 
       if (desk) {
-        side.unshift(miniCal(st));
-        side.push(upcoming(st));
-        var m = messagesCard(); if (m) side.push(m);
-        var p = pagesCard(); if (p) side.push(p);
+        if (show.cal !== false) side.unshift(miniCal(st));
+        if (show.upcoming !== false) side.push(upcoming(st));
+        var m = show.messages !== false ? messagesCard() : null; if (m) side.push(m);
+        var p = show.pages !== false ? pagesCard() : null; if (p) side.push(p);
         W.UI.mount(root, head, [U.el('div.desk-cols', [U.el('div.desk-main', main), U.el('aside.desk-side', side)])]);
       } else W.UI.mount(root, head, main);
     }

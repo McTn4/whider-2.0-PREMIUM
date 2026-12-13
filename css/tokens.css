@@ -46,6 +46,9 @@
   --t1: #ECEDEF;
   --t2: #A9ADB4;
   --t3: #9EA3AB;   /* secundario: ≥ 4,5:1 sobre el fondo y sobre todas las superficies (también las celdas de las hojas) */
+  /* Gráfico de completadas: columnas en gris y la actual en tinta (comprobado: ≥ 3:1 sobre las tarjetas) */
+  --chart-bar: #7A808A;
+  --chart-now: #ECEDEF;
   --t4: #3D4048;   /* solo decorativo o desactivado */
 
   /* Lo que se toca: blanco sobre negro (botones en relleno blanco con texto negro; enlaces en blanco) */
@@ -213,6 +216,8 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
    ========================================================================== */
 :root[data-theme='light'] {
   color-scheme: light;
+  --chart-bar: #80868F;
+  --chart-now: #14161A;
   --ink-rgb: 20, 22, 26;
   --bg: #F6F7F9;
   --bg-2: #F6F7F9;

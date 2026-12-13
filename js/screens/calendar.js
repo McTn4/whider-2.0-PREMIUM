@@ -6,6 +6,9 @@
  *    y mantén pulsada una tarea para arrastrarla a otra hora.
  *  - Agenda: lo vencido y los próximos 30 días, con las tareas que se repiten.
  * Filtro por lista y opción de mostrar u ocultar las completadas.
+ * Las tareas de cada día (cada día, laborables o varios días por semana) no llenan cada día del calendario ni se
+ * esconden tras un «+N más»: van en una fila «↻ Cada día» con cuántas son (y cuántas llevas hechas), que se despliega
+ * con un toque; en el día elegido se ven todas. Ajustes → Calendario: agrupadas, una a una u ocultas.
  */
 window.Whider = window.Whider || {};
 window.Whider.Screens = window.Whider.Screens || {};
@@ -18,6 +21,41 @@ window.Whider.Screens = window.Whider.Screens || {};
   var VIEWS = [{ value: 'month', label: W.t('Mes') }, { value: 'week', label: W.t('Semana') }, { value: 'agenda', label: W.t('Agenda') }];
   var DESK_VIEWS = [{ value: 'month', label: W.t('Mes') }, { value: 'week', label: W.t('Semana') }, { value: 'day', label: W.t('Día') }, { value: 'agenda', label: W.t('Agenda') }];
   function blockMin(t) { return t.duration || 45; }
+
+  /* ---------- Tareas de cada día ---------- */
+  /** Cómo se ven en el calendario: 'group' (una fila que se despliega), 'all' (una a una) o 'hide' */
+  function rtMode(st) { var m = st.settings.calRoutines; return m === 'all' || m === 'hide' ? m : 'group'; }
+  function isRt(t) { return !!(t && W.Schema.isRoutine && W.Schema.isRoutine(t)); }
+  /** Días con las tareas de cada día desplegadas (mientras la app está abierta) */
+  var rtOpen = {};
+  /** Separa las tareas de cada día del resto: items = [{ t, proj }] → { other, routines } */
+  function splitRt(st, items) {
+    var other = [], routines = [], mode = rtMode(st);
+    items.forEach(function (x) { if (x.t && !x.ev && isRt(x.t) && mode !== 'all') routines.push(x); else other.push(x); });
+    return { other: other, routines: mode === 'hide' ? [] : routines, hidden: mode === 'hide' ? items.filter(function (x) { return x.t && !x.ev && isRt(x.t); }).length : 0 };
+  }
+  /** Cuántas tareas de cada día se completaron ese día (aunque no se vean las completadas) */
+  function rtDoneOn(st, ds) { return st.tasks.filter(function (t) { return t.done && t.doneOn === ds && isRt(t) && (!st.ui.calList || t.listId === st.ui.calList); }).length; }
+  /**
+   * La fila «↻ Cada día» de un día: cuántas son y, hoy y en días pasados, cuántas llevas hechas. Un toque las
+   * despliega (o las pliega) ahí mismo. cls: la clase de las fichas de ese sitio (mg-chip, chip…)
+   */
+  function rtChip(st, ds, routines, cls) {
+    var td = U.today(), pend = routines.filter(function (x) { return x.proj || !x.t.done; }).length;
+    var done = ds <= td ? rtDoneOn(st, ds) : 0, total = pend + done, open = !!rtOpen[ds];
+    var count = done ? done + '/' + total : String(total);
+    var b = U.el('button.' + cls + '.rt' + (open ? '.open' : '') + (done && !pend ? '.done' : ''), {
+      attrs: { type: 'button', 'aria-expanded': open ? 'true' : 'false',
+        title: open ? W.t('Plegar las tareas de cada día') : W.t('Ver las tareas de cada día') }
+    }, [U.icon('repeat'), U.el('span', { text: W.t('Cada día') }),
+      // A la vista, la cifra corta («1/3»); para el lector de pantalla, en palabras («Cada día: 1 de 3 hechas»)
+      U.el('em.rt-n', { attrs: { 'aria-hidden': 'true' }, text: count }),
+      U.el('span.sr-only', { text: ': ' + (done ? W.t('{done} de {total} hechas', { done: done, total: total }) : U.plural(total, 'tarea', 'tareas')) }),
+      U.icon(open ? 'up' : 'down')]);
+    b.addEventListener('click', function (e) { e.stopPropagation(); rtOpen[ds] = !open; W.Audio.select(); rerender(); });
+    b.addEventListener('dblclick', function (e) { e.stopPropagation(); });
+    return b;
+  }
   function endLabel(t) { var e = (minutesOf(t) + (t.duration || 0)) % 1440; return U.fmtTime(U.pad(Math.floor(e / 60)) + ':' + U.pad(e % 60)); }
 
   /* ---------- Exportar a otros calendarios (iCalendar .ics) ---------- */
@@ -57,7 +95,7 @@ window.Whider.Screens = window.Whider.Screens || {};
   /* ---------- Estado de la vista ---------- */
   function ui(st) {
     // En el ordenador, la vista al abrir se elige en Ajustes → Personalización
-    if (!st.ui.calView) st.ui.calView = W.Layout.desktop ? (st.settings.desk.calView || 'month') : 'month';
+    if (!st.ui.calView) st.ui.calView = W.Layout.desktop ? (st.settings.desk.calView || 'month') : /^(month|week|agenda)$/.test(st.settings.calViewMobile) ? st.settings.calViewMobile : 'month';
     if (!st.ui.calSelected) st.ui.calSelected = U.today();
     if (!st.ui.calMonth) { var n = U.parse(st.ui.calSelected); st.ui.calMonth = { y: n.getFullYear(), m: n.getMonth() }; }
     if (st.ui.calShowDone === undefined) st.ui.calShowDone = true;
@@ -119,7 +157,8 @@ window.Whider.Screens = window.Whider.Screens || {};
   /* ---------- Filas (reales y previstas) ---------- */
   function projectedRow(st, p) {
     var t = p.base;
-    var check = U.el('span.check' + (t.highlight !== 'none' ? '.p-' + t.highlight : ''));
+    // No se puede marcar antes de su día: en lugar de la casilla, el símbolo de repetir
+    var check = U.el('span.check.rep' + (t.highlight !== 'none' ? '.p-' + t.highlight : ''), { attrs: { 'aria-hidden': 'true' } }, [U.icon('repeat')]);
     var meta = U.el('div.task-meta', [U.el('span.rep-tag', [U.icon('repeat'), W.Schema.repeatLabel(t, st.settings.weekStart)])]);
     var l = t.listId ? st.getList(t.listId) : null;
     if (l) { meta.appendChild(U.el('span.sep', { text: '·' })); meta.appendChild(U.el('span', { text: l.name })); }
@@ -128,11 +167,38 @@ window.Whider.Screens = window.Whider.Screens || {};
     body.addEventListener('click', function () { W.Editor.open(t.id); });
     return U.el('li.task.projected', { attrs: { 'aria-label': W.t('{text} (se repite)', { text: t.text }) } }, [body]);
   }
-  function dayList(st, ds, real, proj) {
-    var items = sortDay(st, real || []);
-    var ul = W.TaskCard.list(items, function (t) { return { ctx: 'day', time: t.time ? U.fmtTime(t.time) : '—' }; });
+  /**
+   * Las tareas de un día (la del día elegido y cada día de la agenda). Las de cada día, aparte y bajo su cabecera
+   * («Cada día · 2/5»); con `fold` (agenda), plegadas hasta que se toca la cabecera.
+   */
+  function dayList(st, ds, real, proj, fold) {
+    var items = (real || []).map(function (t) { return { t: t, proj: false }; }).concat((proj || []).map(function (p) { return { t: p.base, proj: true, p: p }; }));
+    var parts = splitRt(st, items);
+    var oReal = sortDay(st, parts.other.filter(function (x) { return !x.proj; }).map(function (x) { return x.t; }));
+    var tl = function (t) { return { ctx: 'day', time: t.time ? U.fmtTime(t.time) : '—' }; };
+    var ul = W.TaskCard.list(oReal, tl);
+    parts.other.filter(function (x) { return x.proj; }).forEach(function (x) { ul.appendChild(projectedRow(st, x.p)); });
+    if (parts.routines.length) {
+      var open = fold ? !!rtOpen[ds] : rtOpen[ds] !== false;
+      var td = U.today(), rPend = parts.routines.filter(function (x) { return x.proj || !x.t.done; }).length;
+      var rDone = ds <= td ? rtDoneOn(st, ds) : 0, rTotal = rPend + rDone;
+      var head = U.el('li.rt-head' + (open ? '.open' : ''), [U.el('button.rt-toggle', {
+        attrs: { type: 'button', 'aria-expanded': open ? 'true' : 'false' },
+        on: { click: function () { rtOpen[ds] = !open; W.Audio.select(); rerender(); } }
+      }, [U.icon('repeat'), U.el('strong', { text: W.t('Cada día') }),
+        U.el('span', { text: rDone ? W.t('{done} de {total} hechas', { done: rDone, total: rTotal }) : U.plural(rTotal, 'tarea', 'tareas') }),
+        rDone ? U.el('span.rt-bar', [U.el('i', { style: { width: Math.round(rDone / rTotal * 100) + '%' } })]) : null,
+        U.icon(open ? 'up' : 'down')])]);
+      ul.appendChild(head);
+      if (open) {
+        var rReal = sortDay(st, parts.routines.filter(function (x) { return !x.proj; }).map(function (x) { return x.t; }));
+        if (rReal.length) U.$$('li', W.TaskCard.list(rReal, tl)).forEach(function (li) { li.classList.add('rt-item'); ul.appendChild(li); });
+        parts.routines.filter(function (x) { return x.proj; }).forEach(function (x) { var li = projectedRow(st, x.p); li.classList.add('rt-item'); ul.appendChild(li); });
+      }
+    }
+    if (parts.hidden) ul.appendChild(U.el('li.rt-hidden', [U.el('button', { attrs: { type: 'button' }, text: W.t('{n} de cada día ocultas · Mostrar', { n: parts.hidden }),
+      on: { click: function () { st.setSetting('calRoutines', 'group'); rerender(); } } })]));
     U.$$('.tl-time', ul).forEach(function (el) { if (el.textContent === '—') el.classList.add('none'); });
-    (proj || []).forEach(function (p) { ul.appendChild(projectedRow(st, p)); });
     ul.classList.add('timeline');
     return ul;
   }
@@ -218,7 +284,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       U.el('div', [U.el('strong', { text: dayName(ds) }), U.el('span', { text: (ds === U.today() || Math.abs(U.diffDays(U.today(), ds)) === 1 ? U.fmtLong(ds) + ' · ' : '') + info })]),
       real.length ? U.el('div.day-progress', [U.el('div.bar', [U.el('i', { style: { width: Math.round(done / real.length * 100) + '%' } })])]) : null
     ]);
-    var body = real.length || proj.length ? dayList(st, ds, real, proj) : evs.length ? null
+    var body = real.length || proj.length ? dayList(st, ds, real, proj, false) : evs.length ? null
       : U.el('div.group', [W.UI.empty('calendar', W.t('Día libre'), ds < U.today() ? W.t('No hubo tareas este día.')
         : W.Layout.desktop ? W.t('Haz clic en el día, en el calendario, para añadir algo.') : W.t('Escribe en el campo de este día, en el calendario.'), null, true)]);
     return U.el('div.sec', [head, evs.length ? U.el('div.group.ev-group', [W.CalSubs.list(evs)]) : null, body]);
@@ -368,12 +434,18 @@ window.Whider.Screens = window.Whider.Screens || {};
     // Sin hora
     var allday = U.el('div.allday', [U.el('span.allday-label', { text: untimed.length ? W.t('Sin hora') : evAllDay.length ? W.t('Todo el día') : W.t('Sin hora · toca aquí o en una hora para añadir') })]);
     evAllDay.forEach(function (e) { allday.appendChild(W.CalSubs.chip(e)); });
-    untimed.forEach(function (x) {
+    var uParts = splitRt(st, untimed);
+    var chipOf = function (x) {
       var chip = U.el('button.chip' + (x.t.done && !x.proj ? '.done' : ''), { attrs: { type: 'button' } }, [
-        U.icon(x.proj ? 'repeat' : x.t.done ? 'check' : 'clock'), U.el('span', { text: x.t.text })]);
-      chip.addEventListener('click', function () { W.Editor.open(x.t.id); });
-      allday.appendChild(chip);
-    });
+        U.icon(x.proj || isRt(x.t) ? 'repeat' : x.t.done ? 'check' : 'clock'), U.el('span', { text: x.t.text })]);
+      chip.addEventListener('click', function (e) { e.stopPropagation(); W.Editor.open(x.t.id); });
+      return chip;
+    };
+    uParts.other.forEach(function (x) { allday.appendChild(chipOf(x)); });
+    if (uParts.routines.length) {
+      allday.appendChild(rtChip(st, ds, uParts.routines, 'chip'));
+      if (rtOpen[ds]) uParts.routines.forEach(function (x) { allday.appendChild(chipOf(x)); });
+    }
 
     // Horas
     var hours = U.el('div.hours');
@@ -499,7 +571,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       out.push(U.el('div.ag-day', [U.el('div.ag-head' + (d === td ? '.today' : ''), [
         U.el('strong', { text: dayName(d) }), U.el('span', { text: (d === td || d === U.addDays(td, 1) ? U.fmtLong(d) + ' · ' : '') + what })]),
         evs.length ? U.el('div.group.ev-group', [W.CalSubs.list(evs)]) : null,
-        real.length || proj.length ? dayList(st, d, real, proj) : null]));
+        real.length || proj.length ? dayList(st, d, real, proj, true) : null]));
     }
     if (!days && !overdue.length) out.push(U.el('div.sec', [U.el('div.group', [W.UI.empty('agenda', W.t('Nada en los próximos 30 días'), W.t('Las tareas con fecha aparecerán aquí, día a día.'),
       U.el('button.btn.sm.soft', { on: { click: function () { W.QuickAdd.open({ date: td }); } } }, [U.icon('plus', 'sm'), W.t('Nueva tarea')]))])]));
@@ -511,7 +583,7 @@ window.Whider.Screens = window.Whider.Screens || {};
      Ordenador: mes en cuadrícula grande con las tareas dentro de cada día,
      semana con 7 columnas por horas y una barra de herramientas arriba.
      ====================================================================== */
-  var MG_MAX = 3;
+  var MG_MAX = 8;
   var DRAG = function () { return W.Sidebar.DRAG_TYPE; };
 
   function timeLabel(min) { return U.fmtTime(U.pad(Math.floor(min / 60)) + ':' + U.pad(min % 60)); }
@@ -576,7 +648,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     var data = collect(st, start, U.addDays(start, weeks * 7 - 1));
     var grid = U.el('div.mgrid' + (slideDir > 0 ? '.slide-l' : slideDir < 0 ? '.slide-r' : ''), {
       attrs: { role: 'group', 'aria-label': U.fmtMonth(cm.y, cm.m) },
-      style: { gridTemplateRows: 'auto repeat(' + weeks + ', minmax(108px, 1fr))', gridTemplateColumns: 'repeat(' + nCols + ', minmax(0, 1fr))' }
+      style: { gridTemplateRows: 'auto repeat(' + weeks + ', minmax(108px, auto))', gridTemplateColumns: 'repeat(' + nCols + ', minmax(0, 1fr))' }
     });
     slideDir = 0;
     for (var i = 0; i < 7; i++) { var wd = (i + ws) % 7; if (nCols === 7 || (wd !== 0 && wd !== 6)) grid.appendChild(U.el('div.mg-wd', { text: U.WEEKDAYS_SHORT[wd] })); }
@@ -585,7 +657,8 @@ window.Whider.Screens = window.Whider.Screens || {};
       (function (ds) {
         var d = U.parse(ds), inMonth = d.getMonth() === cm.m;
         var real = sortDay(st, data.byDate[ds] || []), proj = data.proj[ds] || [], evs = eventsOf(data, ds);
-        var items = withEvents(real.map(function (t) { return { t: t, proj: false }; }).concat(proj.map(function (p) { return { t: p.base, proj: true }; })), evs);
+        var parts = splitRt(st, real.map(function (t) { return { t: t, proj: false }; }).concat(proj.map(function (p) { return { t: p.base, proj: true }; })));
+        var items = withEvents(parts.other, evs);
         var pend = real.filter(function (t) { return !t.done; }).length;
         var cell = U.el('div.mg-cell' + (inMonth ? '' : '.out') + (ds === td ? '.today' : '') + (ds === sel ? '.selected' : '') + (ds < td ? '.past' : ''), {
           attrs: { role: 'group', 'data-date': ds, 'aria-current': ds === td ? 'date' : null,
@@ -595,8 +668,15 @@ window.Whider.Screens = window.Whider.Screens || {};
           U.el('button.mg-add', { attrs: { type: 'button', 'aria-label': W.t('Nueva tarea el {day}', { day: U.inline(U.fmtLong(ds)) }), title: W.t('Nueva tarea este día') },
             on: { click: function (e) { e.stopPropagation(); openCell(); } } }, [U.icon('plus', 'xs')])]));
         var list = U.el('div.mg-items');
-        items.slice(0, MG_MAX).forEach(function (x) { list.appendChild(x.ev ? W.CalSubs.chip(x.ev, 'mg-chip') : mgChip(st, x)); });
-        if (items.length > MG_MAX) list.appendChild(U.el('span.mg-more', { text: W.t('+{n} más', { n: items.length - MG_MAX }) }));
+        // Se ve todo: el día crece. Solo con muchísimas tareas, las primeras y «+N más», que abre el día al lado
+        var cut = items.length > MG_MAX + 1 ? MG_MAX : items.length;
+        items.slice(0, cut).forEach(function (x) { list.appendChild(x.ev ? W.CalSubs.chip(x.ev, 'mg-chip') : mgChip(st, x)); });
+        if (items.length > cut) list.appendChild(U.el('button.mg-more', { attrs: { type: 'button', title: W.t('Ver todas las de este día') }, text: W.t('+{n} más', { n: items.length - cut }),
+          on: { click: function (e) { e.stopPropagation(); select(st, ds); W.Audio.select(); rerender(); } } }));
+        if (parts.routines.length) {
+          list.appendChild(rtChip(st, ds, parts.routines, 'mg-chip'));
+          if (rtOpen[ds]) parts.routines.forEach(function (x) { list.appendChild(mgChip(st, x)); });
+        } else if (ds <= td && rtMode(st) === 'group' && rtDoneOn(st, ds)) list.appendChild(rtChip(st, ds, [], 'mg-chip'));
         cell.appendChild(list);
         // Un clic en el día: se elige y, dentro de la casilla, un campo para escribir la tarea (Intro y sigue abierto)
         var openCell = function () {
@@ -738,7 +818,12 @@ window.Whider.Screens = window.Whider.Screens || {};
     var allday = U.el('div.wg-allday', [U.el('div.wg-label', { text: W.t('Sin hora') })].concat(days.map(function (ds) {
       var cell = U.el('div.wg-adcell', { attrs: { 'data-date': ds, title: W.t('Haz clic para añadir una tarea sin hora') } });
       perDay[ds].evDay.forEach(function (e) { cell.appendChild(W.CalSubs.chip(e, 'mg-chip')); });
-      perDay[ds].untimed.forEach(function (x) { cell.appendChild(mgChip(st, x)); });
+      var uParts = splitRt(st, perDay[ds].untimed);
+      uParts.other.forEach(function (x) { cell.appendChild(mgChip(st, x)); });
+      if (uParts.routines.length) {
+        cell.appendChild(rtChip(st, ds, uParts.routines, 'mg-chip'));
+        if (rtOpen[ds]) uParts.routines.forEach(function (x) { cell.appendChild(mgChip(st, x)); });
+      }
       cell.addEventListener('click', function (e) {
         if (e.target.closest('.mg-chip, .cal-new')) return;
         inlineAdd(st, cell, { date: ds, kind: 'adcell', keep: true, cls: 'cell' });

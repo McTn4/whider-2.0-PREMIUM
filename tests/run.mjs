@@ -48,6 +48,9 @@ export const GRUPOS = {
     'rediseno',
     'cuaderno-movil',
     'cuaderno-tablas',
+    'cuaderno-portapapeles',
+    'organizar',
+    'widget',
     'revision'
   ],
   // Cuentas, sincronización y comunidad contra los emuladores de Firebase

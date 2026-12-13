@@ -206,9 +206,11 @@ window.Whider = window.Whider || {};
       var tag = ALLOWED[n.tagName];
       if (n.tagName === 'DIV' || n.tagName === 'P') { if (out.lastChild && out.lastChild.nodeName !== 'BR') out.appendChild(document.createElement('br')); sanitizeNode(n, out); return; }
       if (!tag) { sanitizeNode(n, out); return; }
+      if (tag === 'b' && n.style && /^(normal|lighter|[1-5]00)$/.test(n.style.fontWeight || '')) { sanitizeNode(n, styled(n, out)); return; }
+      if (tag === 'i' && n.style && n.style.fontStyle === 'normal') { sanitizeNode(n, styled(n, out)); return; }
       if (tag === 'span') {
         var cls = n.getAttribute('class') || '';
-        if (!/\bmention\b/.test(cls)) { sanitizeNode(n, out); return; }
+        if (!/\bmention\b/.test(cls)) { sanitizeNode(n, styled(n, out)); return; }
         var m = document.createElement('span');
         m.className = 'mention';
         ['data-page', 'data-task', 'data-user', 'data-date'].forEach(function (a) { var v = n.getAttribute(a); if (v && /^[A-Za-z0-9_:-]{1,80}$/.test(v)) m.setAttribute(a, v); });
@@ -226,6 +228,21 @@ window.Whider = window.Whider || {};
       if (tag !== 'br') sanitizeNode(n, e);
       out.appendChild(e);
     });
+  }
+  /**
+   * El estilo de un elemento pegado (lo que llega de Google Docs, Word o una web): su negrita, cursiva, subrayado o
+   * tachado pasan a <b>, <i>, <u> o <s>. Devuelve dónde seguir copiando lo de dentro.
+   */
+  function styled(n, out) {
+    var st = n.style || {}, w = String(st.fontWeight || ''), deco = String(st.textDecorationLine || st.textDecoration || '');
+    var wrap = [];
+    if (n.tagName !== 'B' && (w === 'bold' || w === 'bolder' || +w >= 600)) wrap.push('b');
+    if (n.tagName !== 'I' && st.fontStyle === 'italic') wrap.push('i');
+    if (/underline/.test(deco)) wrap.push('u');
+    if (/line-through/.test(deco)) wrap.push('s');
+    var at = out;
+    wrap.forEach(function (tg) { var e = document.createElement(tg); at.appendChild(e); at = e; });
+    return at;
   }
   /** Deja solo negrita, cursiva, subrayado, tachado, código, resaltado, enlaces y menciones */
   function sanitize(html) {
@@ -333,6 +350,12 @@ window.Whider = window.Whider || {};
     if (m) { m.links = Object.keys(links).filter(function (k) { return k !== id; }); m.snip = snip; }
   }
 
+  /** Cómo empiezan las páginas nuevas (Ajustes → Cuaderno); luego cada una lo cambia en su menú «⋯» */
+  function newPageOpts() {
+    var n = (W.State && W.State.settings && W.State.settings.notebook) || {};
+    return { full: !!n.full, font: n.font, small: !!n.small };
+  }
+
   /* ---------- Bloques ---------- */
   function block(t, x, extra) {
     var b = Object.assign({ id: newId('b'), t: t || 'p', x: x || '', at: Date.now() }, extra || {});
@@ -340,8 +363,25 @@ window.Whider = window.Whider || {};
   }
   /** Markdown (o texto) → bloques. Sirve para los apuntes antiguos y para pegar texto */
   function fromMarkdown(md) {
-    var lines = String(md || '').replace(/\r/g, '').split('\n'), out = [], code = null;
+    var lines = String(md || '').replace(/\r/g, '').split('\n'), out = [], code = null, table = null;
+    var cells = function (line) {
+      return line.trim().replace(/^\|/, '').replace(/\|$/, '').replace(/\\\|/g, '\uE000').split('|').map(function (c) { return inlineMd(c.trim().replace(/\uE000/g, '|')); });
+    };
+    var endTable = function () {
+      if (!table) return;
+      var n = Math.max.apply(null, table.map(function (r) { return r.length; }));
+      table.forEach(function (r) { while (r.length < n) r.push(''); });
+      out.push(block('table', '', { rows: table, head: true }));
+      table = null;
+    };
     lines.forEach(function (raw) {
+      // Una tabla: filas «| a | b |» seguidas (la de guiones, «|---|---|», separa la cabecera)
+      if (!code && /^\s*\|.*\|\s*$/.test(raw)) {
+        if (/^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(raw)) return;
+        (table = table || []).push(cells(raw));
+        return;
+      }
+      endTable();
       if (code) {
         if (/^```/.test(raw.trim())) { out.push(block('code', escapeHtml(code.lines.join('\n')), { l: code.lang })); code = null; }
         else code.lines.push(raw);
@@ -361,16 +401,115 @@ window.Whider = window.Whider || {};
       if ((mm = line.match(/^>\s?(.*)$/))) { out.push(block('quote', inlineMd(mm[1]), ex)); return; }
       out.push(block('p', inlineMd(line), ex));
     });
+    endTable();
     if (code) out.push(block('code', escapeHtml(code.lines.join('\n')), { l: code.lang }));
     return out;
   }
-  /** Página → Markdown */
-  function toMarkdown(id, depth) {
-    var m = meta(id); if (!m) return '';
-    var c = content(id), lines = ['# ' + (m.title || W.t('Sin título')), ''], n = 0;
-    c.blocks.forEach(function (b, i) {
+  /**
+   * Texto copiado de una hoja de cálculo (columnas separadas por tabuladores) → bloque de tabla; null si no lo es.
+   * Hacen falta dos columnas o más.
+   */
+  function tableFromText(text) {
+    var lines = String(text || '').replace(/\r/g, '').replace(/\n+$/, '').split('\n');
+    if (!lines.some(function (l) { return l.indexOf('\t') >= 0; })) return null;
+    var rows = lines.slice(0, 60).map(function (l) { return l.split('\t').slice(0, 12).map(function (v) { return escapeHtml(v.trim()); }); });
+    var n = Math.max.apply(null, rows.map(function (r) { return r.length; }));
+    if (n < 2) return null;
+    rows.forEach(function (r) { while (r.length < n) r.push(''); });
+    var t = block('table', '', { rows: rows, head: rows.length > 1 });
+    if (lines.length > 60 || lines.some(function (l) { return l.split('\t').length > 12; })) t.cut = true;
+    return t;
+  }
+
+  /*
+   * HTML (de una web, Google Docs, Word, el correo o de otra página de WHIDER) → bloques: títulos, párrafos, listas
+   * (con sus niveles), casillas, citas, código, tablas, separadores e imágenes con dirección https.
+   */
+  var INLINE_TAGS = { A: 1, B: 1, STRONG: 1, I: 1, EM: 1, U: 1, S: 1, STRIKE: 1, DEL: 1, INS: 1, CODE: 1, MARK: 1, SPAN: 1, BR: 1, SUB: 1, SUP: 1, SMALL: 1, BIG: 1, FONT: 1, LABEL: 1, ABBR: 1, TIME: 1, KBD: 1, Q: 1, CITE: 1, VAR: 1, SAMP: 1 };
+  var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, META: 1, LINK: 1, TITLE: 1, HEAD: 1, NOSCRIPT: 1, TEMPLATE: 1, SVG: 1, BUTTON: 1, SELECT: 1, TEXTAREA: 1, IFRAME: 1, OBJECT: 1, VIDEO: 1, AUDIO: 1, CANVAS: 1, INPUT: 1 };
+  var BLOCK_SEL = 'p,div,h1,h2,h3,h4,h5,h6,ul,ol,li,table,blockquote,pre,hr,section,article,img';
+  /** Bloques de WHIDER que vienen dentro del HTML copiado (data-whider-blocks), o null */
+  function embedded(doc) {
+    var mk = doc.querySelector('[data-whider-blocks]');
+    if (!mk) return null;
+    try {
+      var list = JSON.parse(decodeURIComponent(escape(atob(mk.getAttribute('data-whider-blocks') || ''))));
+      return Array.isArray(list) ? list : null;
+    } catch (e) { return null; }
+  }
+  function fromHtml(src) {
+    var doc = new DOMParser().parseFromString(String(src || ''), 'text/html'), out = [], buf = null;
+    var mine = embedded(doc);
+    if (mine) return mine.map(function (b) { return cleanBlock(Object.assign({}, b, { id: newId('b'), at: Date.now() })); }).filter(Boolean);
+    // El espacio del HTML no cuenta (como al verlo en el navegador)
+    var push = function (t, inner, extra) {
+      var x = sanitize(String(inner).replace(/[ \t\n\r\f]+/g, ' ')).replace(/^(\s|<br>)+|(\s|<br>)+$/g, '');
+      if (plain(x).trim() || x.indexOf('mention') >= 0) out.push(block(t, x, extra));
+    };
+    var flush = function () { if (buf) { push('p', buf.innerHTML); buf = null; } };
+    var tableRows = function (tb) {
+      var trs = Array.prototype.slice.call(tb.rows || []);
+      if (trs.length > 60 || trs.some(function (tr) { return tr.cells.length > 12; })) out.cut = true;
+      var rows = trs.slice(0, 60).map(function (tr) {
+        return Array.prototype.slice.call(tr.cells).slice(0, 12).map(function (td) { return sanitize(td.innerHTML.replace(/[ \t\n\r\f]+/g, ' ')).replace(/(<br>)+/g, ' ').trim(); });
+      }).filter(function (r) { return r.length; });
+      var n = rows.length ? Math.max.apply(null, rows.map(function (r) { return r.length; })) : 0;
+      rows.forEach(function (r) { while (r.length < n) r.push(''); });
+      return rows;
+    };
+    function list(el, depth, kind) {
+      Array.prototype.forEach.call(el.children, function (li) {
+        if (li.tagName !== 'LI') { walk(li, depth); return; }
+        var own = li.cloneNode(true);
+        Array.prototype.forEach.call(own.querySelectorAll('ul,ol'), function (x) { x.parentNode.removeChild(x); });
+        var box = own.querySelector('input[type="checkbox"]'), txt = (own.textContent || '').replace(/^\s+/, '');
+        var role = li.getAttribute('role') === 'checkbox' || li.hasAttribute('aria-checked');
+        var ex = depth ? { i: Math.min(8, depth) } : {};
+        var mk = /^(\[[ xX]\]|[☐☑✓✔])\s*/.exec(txt);
+        if (box || role || mk) {
+          if (box) box.parentNode.removeChild(box);
+          var inner = own.innerHTML;
+          if (mk) inner = inner.replace(/^(\s|<[^>]+>)*?(\[[ xX]\]|[☐☑✓✔])\s*/, function (all) { return all.replace(/(\[[ xX]\]|[☐☑✓✔])\s*$/, ''); });
+          var on = box ? (box.checked || box.hasAttribute('checked')) : role ? li.getAttribute('aria-checked') === 'true' : /[xX☑✓✔]/.test(mk[1]);
+          push('todo', inner, Object.assign({ c: !!on }, ex));
+        } else push(kind, own.innerHTML, ex);
+        Array.prototype.forEach.call(li.children, function (c) { if (c.tagName === 'UL' || c.tagName === 'OL') list(c, depth + 1, c.tagName === 'OL' ? 'ol' : 'ul'); });
+      });
+    }
+    function walk(node, depth) {
+      Array.prototype.forEach.call(node.childNodes, function (n) {
+        if (n.nodeType === 3) { if (n.nodeValue.trim() || buf) { buf = buf || document.createElement('div'); buf.appendChild(document.createTextNode(n.nodeValue)); } return; }
+        if (n.nodeType !== 1) return;
+        var tag = n.tagName.toUpperCase();
+        if (SKIP_TAGS[tag]) return;
+        // Lo que va en línea (negrita, enlaces…) se junta en un párrafo; si dentro hay bloques (Google Docs lo envuelve
+        // todo en un <b>), se entra
+        if (INLINE_TAGS[tag] && !n.querySelector(BLOCK_SEL)) { buf = buf || document.createElement('div'); buf.appendChild(n.cloneNode(true)); return; }
+        if (INLINE_TAGS[tag]) { walk(n, depth); return; }
+        flush();
+        if (/^H[1-6]$/.test(tag)) push(tag === 'H1' ? 'h1' : tag === 'H2' ? 'h2' : 'h3', n.innerHTML);
+        else if (tag === 'UL' || tag === 'OL') list(n, depth, tag === 'OL' ? 'ol' : 'ul');
+        else if (tag === 'BLOCKQUOTE') { if (n.querySelector('p,div,ul,ol,h1,h2,h3')) { var before = out.length; walk(n, depth); flush(); for (var q = before; q < out.length; q++) if (out[q].t === 'p') out[q].t = 'quote'; } else push('quote', n.innerHTML); }
+        else if (tag === 'PRE') out.push(block('code', escapeHtml((n.textContent || '').replace(/\n$/, ''))));
+        else if (tag === 'HR') out.push(block('hr'));
+        else if (tag === 'TABLE') { var rows = tableRows(n); if (rows.length) out.push(block('table', '', { rows: rows, head: !!n.querySelector('th') || rows.length > 1 })); }
+        else if (tag === 'IMG') { var u = n.getAttribute('src') || ''; if (/^https:\/\//.test(u)) out.push(block('img', escapeHtml(n.getAttribute('alt') || ''), { src: u })); }
+        else if (tag === 'P' || tag === 'LI' || tag === 'DT' || tag === 'DD' || tag === 'FIGCAPTION') { if (n.querySelector(BLOCK_SEL)) walk(n, depth); else push('p', n.innerHTML); }
+        else walk(n, depth);
+      });
+    }
+    walk(doc.body, 0);
+    flush();
+    return out;
+  }
+
+  /* ---------- Copiar bloques: Markdown (texto) y HTML (para Docs, Word o el correo) ---------- */
+  /** Unos bloques → líneas de Markdown */
+  function blocksMarkdown(list) {
+    var lines = [], n = 0;
+    (list || []).forEach(function (b, i) {
       var pad = new Array((b.i || 0) + 1).join('  '), x = toInlineMd(b.x || '');
-      n = b.t === 'ol' ? (i > 0 && c.blocks[i - 1].t === 'ol' && (c.blocks[i - 1].i || 0) === (b.i || 0) ? n + 1 : 1) : 0;
+      n = b.t === 'ol' ? (i > 0 && list[i - 1].t === 'ol' && (list[i - 1].i || 0) === (b.i || 0) ? n + 1 : 1) : 0;
       switch (b.t) {
         case 'h1': lines.push('', '## ' + x); break;
         case 'h2': lines.push('', '### ' + x); break;
@@ -393,6 +532,46 @@ window.Whider = window.Whider || {};
         default: if (x) lines.push(pad + x);
       }
     });
+    return lines;
+  }
+  /**
+   * Unos bloques → HTML sencillo. Dentro van los bloques tal cual (o `embed`, si se da), para pegarlos en otra página
+   * sin perder nada.
+   */
+  function blocksHtml(list, embed) {
+    var out = [], open = null;
+    var close = function () { if (open) { out.push('</' + open + '>'); open = null; } };
+    var li = function (tag, inner) { if (open !== tag) { close(); out.push('<' + tag + '>'); open = tag; } out.push('<li>' + inner + '</li>'); };
+    (list || []).forEach(function (b) {
+      var x = b.x || '';
+      if (b.t === 'ul' || b.t === 'toggle') return li('ul', x);
+      if (b.t === 'page') { var pm = meta(b.ref); return li('ul', escapeHtml(pm ? pm.title || W.t('Sin título') : W.t('Página'))); }
+      if (b.t === 'ol') return li('ol', x);
+      if (b.t === 'todo') return li('ul', (b.c ? '☑ ' : '☐ ') + x);
+      if (b.t === 'task') { var t = W.State.find(b.ref); return li('ul', (t && t.done ? '☑ ' : '☐ ') + escapeHtml(t ? t.text : W.t('Tarea'))); }
+      close();
+      switch (b.t) {
+        case 'h1': case 'h2': case 'h3': out.push('<' + b.t + '>' + x + '</' + b.t + '>'); break;
+        case 'quote': case 'callout': out.push('<blockquote>' + x + '</blockquote>'); break;
+        case 'code': out.push('<pre><code>' + x + '</code></pre>'); break;
+        case 'hr': out.push('<hr>'); break;
+        case 'table': out.push('<table>' + (b.rows || []).map(function (r, ri) { var c = ri === 0 && b.head !== false ? 'th' : 'td'; return '<tr>' + r.map(function (v) { return '<' + c + '>' + v + '</' + c + '>'; }).join('') + '</tr>'; }).join('') + '</table>'); break;
+        case 'img': if (/^https:\/\//.test(b.src || '')) out.push('<p><img src="' + escapeHtml(b.src) + '" alt="' + escapeHtml(plain(x)) + '"></p>'); break;
+        case 'bookmark': if (b.url) out.push('<p><a href="' + escapeHtml(b.url) + '">' + (x || escapeHtml(b.url)) + '</a></p>'); break;
+        case 'file': if (b.n) out.push('<p>' + escapeHtml(W.t('Archivo: {name}', { name: b.n })) + '</p>'); break;
+        case 'db': var dm = meta(b.ref); if (dm) out.push('<p><b>' + escapeHtml(dm.title || W.t('Base de datos')) + '</b></p>'); break;
+        default: if (x) out.push('<p>' + x + '</p>');
+      }
+    });
+    close();
+    var json = JSON.stringify(embed || list || []), data = '';
+    if (json.length < 1500000) { try { data = btoa(unescape(encodeURIComponent(json))); } catch (e) { data = ''; } }
+    return '<div' + (data ? ' data-whider-blocks="' + data + '"' : '') + '>' + out.join('') + '</div>';
+  }
+  /** Página → Markdown */
+  function toMarkdown(id, depth) {
+    var m = meta(id); if (!m) return '';
+    var c = content(id), lines = ['# ' + (m.title || W.t('Sin título')), ''].concat(blocksMarkdown(c.blocks));
     if ((depth || 0) < 1) children(id).forEach(function (ch) { if (ch.kind === 'page' && !c.blocks.some(function (b) { return b.ref === ch.id; })) lines.push('', toMarkdown(ch.id, (depth || 0) + 1)); });
     return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
   }
@@ -656,7 +835,10 @@ window.Whider = window.Whider || {};
     BLOCKS: BLOCKS, PROPS: PROPS, VIEWS: VIEWS, COVERS: COVERS, ICONS: ICONS, TEMPLATES: TEMPLATES,
     sanitize: sanitize, plain: plain, escape: escapeHtml, inlineMd: inlineMd, toInlineMd: toInlineMd, mention: mention,
     cleanBlock: cleanBlock, cleanMeta: cleanMeta, cleanContent: cleanContent, cleanDb: cleanDb,
-    block: block, fromMarkdown: fromMarkdown, toMarkdown: toMarkdown,
+    block: block, fromMarkdown: fromMarkdown, toMarkdown: toMarkdown, fromHtml: fromHtml, tableFromText: tableFromText,
+    /** Unos bloques como Markdown (texto) y como HTML (para pegarlos en otras apps o en otra página) */
+    blocksMarkdown: function (list) { return blocksMarkdown(list).join('\n').replace(/\n{3,}/g, '\n\n').trim(); },
+    blocksHtml: blocksHtml,
     subscribe: function (fn) { subs.push(fn); return function () { subs = subs.filter(function (x) { return x !== fn; }); }; },
     index: function () { return idx; },
 
@@ -693,7 +875,7 @@ window.Whider = window.Whider || {};
       var id = o.id && ID_RE.test(o.id) ? o.id : newId('pg');
       var parent = o.parent && meta(o.parent) ? o.parent : null;
       var team = o.team || (parent ? meta(parent).team : null) || null;
-      var m = cleanMeta({ id: id, title: o.title || '', icon: o.icon || null, cover: o.cover || null, parent: parent, kind: o.kind || 'page', db: o.db,
+      var m = cleanMeta({ id: id, title: o.title || '', icon: o.icon || null, cover: o.cover || null, parent: parent, kind: o.kind || 'page', db: o.db, opts: o.opts || newPageOpts(),
         order: o.order != null ? o.order : lastOrder(parent, team), fav: !!o.fav, at: Date.now(), cat: Date.now(), cv: Date.now(), props: o.props || {}, team: team, by: me(), byName: myName() });
       idx.items[id] = m;
       cache[id] = { blocks: (o.blocks || []).map(cleanBlock).filter(Boolean), del: {} };
@@ -838,7 +1020,7 @@ window.Whider = window.Whider || {};
     duplicate: function (id, parent) {
       var m = meta(id); if (!m) return null;
       var c = content(id);
-      var copy = Pages.create({ title: W.t('{name} (copia)', { name: m.title || W.t('Sin título') }), parent: parent !== undefined ? parent : m.parent, kind: m.kind, icon: m.icon, cover: m.cover, db: m.db, props: m.props, team: m.team,
+      var copy = Pages.create({ title: W.t('{name} (copia)', { name: m.title || W.t('Sin título') }), parent: parent !== undefined ? parent : m.parent, kind: m.kind, icon: m.icon, cover: m.cover, db: m.db, props: m.props, team: m.team, opts: m.opts,
         blocks: c.blocks.map(function (b) { return Object.assign({}, b, { id: newId('b') }); }), order: m.order + 0.01 });
       if (m.kind === 'db') rows(id).forEach(function (r) { Pages.duplicate(r.id, copy.id); });
       children(id).filter(function (ch) { return m.kind !== 'db'; }).forEach(function (ch) { Pages.duplicate(ch.id, copy.id); });

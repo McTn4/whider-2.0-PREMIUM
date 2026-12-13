@@ -68,19 +68,89 @@ window.Whider = window.Whider || {};
     }, Math.max(0, min - performance.now()));
   }
 
-  /** Widget «Hoy» de Android: hasta cinco tareas de hoy (lo más importante primero) y el recuento */
-  var widgetT = null;
-  function pushWidget() {
+  /**
+   * Widget «Hoy» de Android (android/…/TodayWidget.java). Recibe las tareas de hoy y las hechas hoy (para el
+   * progreso), las empezadas, las vencidas y las de la próxima semana: el widget decide qué toca hoy, así sigue al día
+   * después de medianoche aunque no abras la app. «o» es el orden de la app: importancia y después el plazo.
+   * Lo que marcas en el widget vuelve con widgetActions().
+   */
+  var widgetT = null, booted = false;
+  function widgetPayload() {
+    var st = S, td = U.today(), end = U.addDays(td, 8), wd = st.settings.widget || {};
+    var byPrio = function (a, b) { return ((st.PRIORITIES[a.highlight] || { rank: 3 }).rank - (st.PRIORITIES[b.highlight] || { rank: 3 }).rank) || st.compareDeadline(a, b); };
+    var today = [], doing = [], late = [], next = [];
+    st.tasks.forEach(function (t) {
+      if (t.date === td || (t.done && t.doneOn === td)) today.push(t);
+      else if (t.done) return;
+      else if (st.isDoing(t)) doing.push(t);
+      else if (t.date && t.date < td) late.push(t);
+      else if (t.date && t.date <= end) next.push(t);
+    });
+    next.sort(function (a, b) { return st.compareDeadline(a, b); });
+    var pick = today.concat(doing, late.sort(byPrio), next).slice(0, 90).sort(byPrio);
+    return {
+      v: 2, day: td, show: wd.show === 'next' ? 'next' : 'today', showDone: wd.done !== false,
+      tasks: pick.map(function (t, i) {
+        return { id: t.id, text: t.text, date: t.date || '', time: t.time || '', tl: t.time ? U.fmtTime(t.time) : '',
+          prio: t.highlight || 'none', done: !!t.done, on: t.done ? t.doneOn || '' : '', r: W.Schema.isRoutine(t), doing: st.isDoing(t), o: i };
+      })
+    };
+  }
+  function pushWidget(now) {
     var b = window.WhiderAndroid;
     if (!b || typeof b.updateWidget !== 'function') return;
     clearTimeout(widgetT);
-    widgetT = setTimeout(function () {
-      var st = S, s = st.stats(), top = W.Screens.home && W.Screens.home.topTasks ? W.Screens.home.topTasks(st).list : [];
-      var list = top.slice(0, 5).map(function (t) {
-        return { text: t.text, time: t.time ? U.fmtTime(t.time) : '', prio: t.highlight === 'danger' ? '!!' : t.highlight === 'purple' ? '!' : '' };
+    var send = function () {
+      widgetT = null;
+      try { b.updateWidget(JSON.stringify(widgetPayload())); } catch (e) { /* app antigua */ }
+    };
+    if (now) send(); else widgetT = setTimeout(send, 800);
+  }
+
+  /** Lo que se marcó en el widget con la app cerrada o detrás: se aplica aquí, con el día y la hora en que se marcó */
+  function widgetActions() {
+    var b = window.WhiderAndroid;
+    if (!booted || !b || typeof b.takeWidgetActions !== 'function') return 0;
+    var list;
+    try { list = JSON.parse(b.takeWidgetActions() || '[]'); } catch (e) { list = []; }
+    if (!Array.isArray(list) || !list.length) return 0;
+    var n = 0;
+    S.batch(function () {
+      list.forEach(function (a) {
+        if (!a || typeof a.id !== 'string') return;
+        var t = S.find(a.id);
+        if (!t || t.done === !!a.done) return;
+        S.setDone(t.id, !!a.done, typeof a.at === 'number' ? a.at : 0);
+        n++;
       });
-      try { b.updateWidget(JSON.stringify({ tasks: list, total: s.todayTotal, done: s.todayDone })); } catch (e) { /* app antigua */ }
-    }, 800);
+    });
+    // Aunque no cambie nada (la tarea ya no existe…), el widget vuelve a lo que de verdad hay
+    pushWidget();
+    return n;
+  }
+
+  /** ¿Puede abrirse algo desde fuera? (no mientras se pide la cuenta o se presenta la app) */
+  function canOpen() {
+    return booted && !(W.AuthScreen && W.AuthScreen.isOpen()) && !(W.Onboarding && W.Onboarding.isOpen());
+  }
+  /** Una tarea, desde su nombre en el widget de Android. false: la app aún no está lista (Android lo reintenta) */
+  function openTask(id) {
+    if (!canOpen()) return false;
+    var t = S.find(String(id || ''));
+    if (!t) { W.Router.go('home'); return true; }
+    W.Editor.open(t.id);
+    return true;
+  }
+  /**
+   * Una pantalla, desde el widget, los accesos directos del icono o un aviso de Android:
+   * «newtoday» (el + del widget) crea una tarea para hoy; «newtask», una tarea nueva según dónde estás.
+   */
+  function openScreen(id) {
+    if (!canOpen()) return false;
+    if (id === 'newtoday') W.QuickAdd.open({ date: U.today() });
+    else if (id === 'newtask') newTaskFromContext();
+    else W.Router.go(String(id || 'home'));
+    return true;
   }
 
   /** Nueva tarea según dónde estás: el día del calendario, la lista abierta… */
@@ -332,10 +402,12 @@ window.Whider = window.Whider || {};
 
     // Refrescar fechas y avisos si la app sigue abierta al cambiar de día
     var day = U.today();
-    setInterval(function () { if (U.today() !== day) { day = U.today(); S.tidyRoutines(); W.Router.refresh(); } }, 60000);
+    setInterval(function () { if (U.today() !== day) { day = U.today(); S.tidyRoutines(); W.Router.refresh(); pushWidget(); } }, 60000);
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden) { S.flush(); return; }
+      // Al salir: lo pendiente se guarda y el widget queda al día; al volver, lo marcado en el widget
+      if (document.hidden) { S.flush(); if (widgetT) pushWidget(true); return; }
       W.Router.refresh();
+      widgetActions();
     });
 
     document.getElementById('fab').addEventListener('click', function () { newTaskFromContext(); });
@@ -373,6 +445,9 @@ window.Whider = window.Whider || {};
     });
     document.documentElement.classList.add('ready');
     hideSplash();
+    // Lista para abrir lo que pidan el widget, los accesos directos o los avisos; y lo marcado en el widget
+    booted = true;
+    widgetActions();
   }
 
   /**
@@ -389,7 +464,8 @@ window.Whider = window.Whider || {};
     W.Editor.open(null, { text: name.slice(0, 160), notes: notes.slice(0, 2000), date: null });
   }
 
-  W.App = { handleBack: handleBack, applyAppearance: applyAppearance, afterAuth: afterAuth, logout: logout, deleteAccount: deleteAccount, newTask: newTaskFromContext, hideSplash: hideSplash, receiveShare: receiveShare };
+  W.App = { handleBack: handleBack, applyAppearance: applyAppearance, afterAuth: afterAuth, logout: logout, deleteAccount: deleteAccount, newTask: newTaskFromContext, hideSplash: hideSplash, receiveShare: receiveShare,
+    openTask: openTask, openScreen: openScreen, widgetActions: widgetActions, widgetPayload: widgetPayload };
 
   // En otro idioma, primero su catálogo (js/i18n/<idioma>.js); en español no hay que esperar a nada
   function start() { if (W.I18n && W.I18n.lang !== 'es') W.I18n.ready().then(init); else init(); }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Acceso directo «Calendario» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#121316"
+        android:pathData="M0,24a24,24 0,1 0,48 0a24,24 0,1 0,-48 0" />
+    <path android:pathData="M15.5,17.5h17v15h-17z M15.5,22.5h17 M20,15v4 M28,15v4" android:strokeWidth="2.6" android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

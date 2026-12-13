@@ -3,7 +3,7 @@
     <string name="channel_warnings">Avisos de tareas</string>
     <string name="channel_warnings_desc">Recordatorios antes del plazo y alertas cuando una tarea no se cumple</string>
     <string name="widget_label">WHIDER · Hoy</string>
-    <string name="widget_description">Tus tareas de hoy y un botón para añadir</string>
+    <string name="widget_description">Tus tareas de hoy: márcalas como hechas sin abrir la app</string>
     <string name="widget_title">Hoy</string>
     <string name="widget_add">Nueva tarea</string>
     <string name="widget_empty">Nada pendiente para hoy</string>
@@ -16,4 +16,25 @@
     <string name="no_app">No hay ninguna aplicación para abrir este archivo</string>
     <string name="file_open_failed">No se pudo abrir el archivo</string>
     <string name="open_settings_hint">Ábrelo en Ajustes del sistema → Aplicaciones → WHIDER</string>
+    <string name="widget_open">Abrir WHIDER</string>
+    <string name="widget_open_app">Abre WHIDER para ver aquí tus tareas</string>
+    <string name="widget_all_done">Todo hecho por hoy</string>
+    <string name="widget_more">+%1$d más</string>
+    <string name="widget_overdue">Vencida</string>
+    <string name="widget_tomorrow">Mañana</string>
+    <string name="widget_complete">Marcar como hecha: %1$s</string>
+    <string name="widget_complete_plain">Marcar como hecha</string>
+    <string name="widget_undo">Marcar como pendiente: %1$s</string>
+    <string name="widget_sample_1">Preparar la reunión</string>
+    <string name="widget_sample_2">Llamar al dentista</string>
+    <string name="widget_sample_3">Comprar fruta</string>
+    <string name="widget_sample_date">Lunes, 14 de diciembre</string>
+    <string name="shortcut_new">Nueva tarea</string>
+    <string name="shortcut_new_long">Añadir una tarea</string>
+    <string name="shortcut_today">Hoy</string>
+    <string name="shortcut_calendar">Calendario</string>
+    <string name="shortcut_notes">Cuaderno</string>
+    <string name="widget_count_short" translatable="false">%1$d/%2$d</string>
+    <string name="widget_sample_time" translatable="false">10:30</string>
+    <string name="widget_sample_count" translatable="false">2/5</string>
 </resources>

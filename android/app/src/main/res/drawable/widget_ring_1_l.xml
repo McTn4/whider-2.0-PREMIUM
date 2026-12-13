@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Círculo de una tarea urgente sin hacer (tema claro) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#24D70015"
+        android:pathData="M1.875,12a10.125,10.125 0,1 0,20.25 0a10.125,10.125 0,1 0,-20.25 0"
+        android:strokeWidth="1.75"
+        android:strokeColor="#D70015" />
+</vector>

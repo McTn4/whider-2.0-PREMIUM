@@ -54,7 +54,7 @@ window.Whider = window.Whider || {};
       preset = preset || {};
       var st = S();
       var base = {
-        date: preset.date !== undefined ? preset.date : U.today(),
+        date: preset.date !== undefined ? preset.date : st.settings.newTaskDate === 'none' ? null : U.today(),
         time: preset.time || null,
         listId: preset.listId || st.defaultListId(),
         highlight: preset.highlight || 'none',

@@ -133,6 +133,11 @@ window.Whider = window.Whider || {};
         [W.t('Deshacer · rehacer'), [K('Z'), K(W.t('Mayús Z'))]], [W.t('Duplicar el bloque'), [K('D')]], [W.t('Subir o bajar el bloque'), [K(W.t('Mayús ↑')), K(W.t('Mayús ↓'))]],
         [W.t('Marcar la casilla'), [K(W.t('Intro'))]], [W.t('Mover un bloque'), null, W.t('Arrastra su asa ⋮⋮')]
       ] },
+      { title: W.t('Copiar y pegar en el Cuaderno'), rows: [
+        [W.t('Seleccionar varios bloques'), null, W.t('Arrastra de un bloque a otro, o Mayús clic')], [W.t('Seleccionar el bloque'), ['Esc']], [W.t('Seleccionar todos los bloques'), [K('A'), K('A')]],
+        [W.t('Copiar · cortar · pegar'), [K('C'), K('X'), K('V')]], [W.t('Pegar solo el texto'), [K(W.t('Mayús V'))]], [W.t('Buscar y reemplazar'), [K('F')]],
+        [W.t('Ampliar la selección'), [W.t('Mayús ↑'), W.t('Mayús ↓')]], [W.t('Borrar los seleccionados'), [W.t('Supr')]]
+      ] },
       { title: W.t('En una página de tareas'), rows: [
         [W.t('Moverse entre tareas'), ['↑', '↓']], [W.t('Completar o desmarcar'), [W.t('Espacio')]], [W.t('Abrir el editor'), [W.t('Intro')]],
         [W.t('Eliminar'), [W.t('Supr')]], [W.t('Más opciones'), null, W.t('Clic derecho')], [W.t('Cambiar de categoría o pasar a hoy'), null, W.t('Arrástrala a Inicio o a una categoría')]

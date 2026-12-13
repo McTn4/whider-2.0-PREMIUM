@@ -57,6 +57,92 @@ window.Whider = window.Whider || {};
         W.Toast.show({ text: W.t('Tarea pospuesta'), icon: 'clock' });
       });
     },
+    /* ----- Funciones de cada tarea (menú del botón derecho y «⋯» de la ficha) ----- */
+    /** Una copia de la tarea (sin completar y con las subtareas por hacer) */
+    duplicate: function (id, quiet) {
+      var st = S(), t = st.find(id); if (!t) return null;
+      var copy = st.addTask({ text: t.text, notes: t.notes, date: t.date, time: t.time, duration: t.duration, listId: t.listId, highlight: t.highlight,
+        repeat: t.repeat, days: t.days, warn: t.warn, remindBefore: t.remindBefore, subtasks: (t.subtasks || []).map(function (s) { return { id: U.uid('s'), text: s.text, done: false }; }) });
+      if (copy && !quiet) W.Toast.show({ text: W.t('Tarea duplicada'), icon: 'layers', action: { label: W.t('Abrir'), fn: function () { W.Editor.open(copy.id); } } });
+      return copy;
+    },
+    /** La tarea como texto: título, cuándo, categoría, notas y subtareas */
+    asText: function (id) {
+      var st = S(), t = st.find(id); if (!t) return '';
+      var l = t.listId ? st.getList(t.listId) : null, lines = [t.text];
+      var when = [t.date ? U.cap(U.fmtLong(t.date)) : '', t.time ? U.fmtTime(t.time) : ''].filter(Boolean).join(', ');
+      if (when || l) lines.push([when, l ? l.name : ''].filter(Boolean).join(' · '));
+      if (t.notes) lines.push('', t.notes);
+      if (t.subtasks && t.subtasks.length) { lines.push(''); t.subtasks.forEach(function (s) { lines.push((s.done ? '[x] ' : '[ ] ') + s.text); }); }
+      return lines.join('\n');
+    },
+    copy: function (id) {
+      var txt = Actions.asText(id);
+      if (!txt) return;
+      var done = function () { W.Toast.show({ text: W.t('Copiada'), icon: 'check' }); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function () { W.Toast.show({ text: W.t('No se ha podido copiar'), icon: 'alert' }); });
+    },
+    /** Compartir con otra app (o, si el dispositivo no puede, copiarla) */
+    share: function (id) {
+      var t = S().find(id); if (!t) return;
+      if (navigator.share) navigator.share({ title: t.text, text: Actions.asText(id) }).catch(function () { /* cancelado */ });
+      else Actions.copy(id);
+    },
+    canShare: function () { return !!navigator.share; },
+    /** Añade una subtarea sin abrir la ficha */
+    addSubtask: function (id) {
+      var st = S(), t = st.find(id); if (!t) return;
+      W.Sheet.prompt({ title: W.t('Nueva subtarea'), placeholder: W.t('Qué hay que hacer'), maxLength: 120, ok: W.t('Añadir') }).then(function (v) {
+        v = String(v || '').trim(); if (!v) return;
+        var cur = st.find(id); if (!cur) return;
+        st.updateTask(id, { subtasks: cur.subtasks.concat([{ id: U.uid('s'), text: v, done: false }]) });
+        W.Toast.show({ text: W.t('Subtarea añadida'), icon: 'check' });
+      });
+    },
+    /** Que se repita (o deje de hacerlo) */
+    repeat: function (id, at) {
+      var st = S(), t = st.find(id); if (!t) return;
+      var opts = Object.keys(st.REPEATS).map(function (k) { return { value: k, label: st.REPEATS[k], icon: k === 'none' ? 'close' : 'repeat', on: (t.repeat || 'none') === k }; });
+      W.Menu.open(at, opts, { title: W.t('Repetir') }).then(function (v) {
+        if (!v || v === t.repeat) return;
+        st.updateTask(id, v === 'none' ? { repeat: 'none', days: null } : { repeat: v, days: null, date: t.date || U.today() });
+        W.Toast.show({ text: v === 'none' ? W.t('Ya no se repite') : W.t('Se repite: {when}', { when: opts.filter(function (o) { return o.value === v; })[0].label.toLowerCase() }), icon: 'repeat' });
+      });
+    },
+    /** Una página del Cuaderno a partir de la tarea: su texto, sus subtareas como casillas y un enlace a la tarea */
+    toPage: function (id) {
+      var st = S(), t = st.find(id), P = W.Pages; if (!t || !P) return;
+      var blocks = [P.block('task', '', { ref: t.id })];
+      if (t.notes) t.notes.split('\n').forEach(function (line) { if (line.trim()) blocks.push(P.block('p', P.escape(line))); });
+      if (t.subtasks && t.subtasks.length) {
+        blocks.push(P.block('h3', W.t('Subtareas')));
+        t.subtasks.forEach(function (s) { blocks.push(P.block('todo', P.escape(s.text), { c: !!s.done })); });
+      }
+      blocks.push(P.block('p', ''));
+      var m = P.create({ title: t.text, icon: 'page', blocks: blocks });
+      W.Toast.show({ text: W.t('Página creada en el Cuaderno'), icon: 'page' });
+      W.Notes.openPage(m.id);
+      return m;
+    },
+    /** Lo que se puede hacer con una tarea desde su ficha (sin tocar lo que se está editando en ella) */
+    more: function (id, at, hooks) {
+      hooks = hooks || {};
+      var items = [
+        { value: 'dup', label: W.t('Duplicar'), icon: 'layers' },
+        { value: 'page', label: W.t('Crear página en el Cuaderno'), icon: 'page' },
+        { value: 'copy', label: W.t('Copiar el texto'), icon: 'copy', gap: true },
+        Actions.canShare() ? { value: 'share', label: W.t('Compartir…'), icon: 'share' } : null
+      ].filter(Boolean);
+      W.Menu.open(at, items).then(function (v) {
+        if (!v) return;
+        // Lo que se ha cambiado en la ficha cuenta (se guarda antes de duplicar, copiar…)
+        if (hooks.before) hooks.before();
+        if (v === 'dup') Actions.duplicate(id);
+        else if (v === 'page') { if (hooks.leave) hooks.leave(); Actions.toPage(id); }
+        else if (v === 'copy') Actions.copy(id);
+        else if (v === 'share') Actions.share(id);
+      });
+    },
     /** Menú del botón derecho (o de la tecla de menú) */
     menu: function (id, at) {
       var st = S(), t = st.find(id);
@@ -73,7 +159,13 @@ window.Whider = window.Whider || {};
         items.push({ value: 'monday', label: W.t('Para el lunes'), desc: U.fmtLong(next), icon: 'week', on: t.date === next });
         items.push({ value: 'prio', label: W.t('Prioridad…'), icon: 'flag', gap: true });
         items.push({ value: 'list', label: W.t('Cambiar de categoría…'), icon: 'list' });
+        items.push({ value: 'repeat', label: W.t('Repetir…'), icon: 'repeat', desc: t.repeat && t.repeat !== 'none' ? W.Schema.repeatLabel(t, st.settings.weekStart) : null });
+        items.push({ value: 'sub', label: W.t('Añadir subtarea…'), icon: 'subtask', gap: true });
       }
+      items.push({ value: 'dup', label: W.t('Duplicar'), icon: 'layers', gap: !!t.done });
+      items.push({ value: 'page', label: W.t('Crear página en el Cuaderno'), icon: 'page' });
+      items.push({ value: 'copy', label: W.t('Copiar el texto'), icon: 'copy', gap: true });
+      if (Actions.canShare()) items.push({ value: 'share', label: W.t('Compartir…'), icon: 'share' });
       items.push({ value: 'delete', label: W.t('Eliminar'), icon: 'trash', destructive: true, gap: true });
       var again = function (list) { return new Promise(function (r) { setTimeout(function () { r(W.Menu.open(at, list)); }, 40); }); };
       W.Menu.open(at, items).then(function (v) {
@@ -88,6 +180,12 @@ window.Whider = window.Whider || {};
           .then(function (h) { if (h) st.updateTask(id, { highlight: h }); });
         else if (v === 'list') again([{ value: '', label: W.t('Sin categoría'), on: !t.listId }].concat(st.lists.map(function (l) { return { value: l.id, label: l.name, icon: W.Lists.icon(l), on: l.id === t.listId }; })))
           .then(function (l) { if (l !== undefined) st.updateTask(id, { listId: l || null }); });
+        else if (v === 'repeat') setTimeout(function () { Actions.repeat(id, at); }, 40);
+        else if (v === 'sub') Actions.addSubtask(id);
+        else if (v === 'dup') Actions.duplicate(id);
+        else if (v === 'page') Actions.toPage(id);
+        else if (v === 'copy') Actions.copy(id);
+        else if (v === 'share') Actions.share(id);
         else if (v === 'delete') Actions.confirmRemove(id);
       });
     }

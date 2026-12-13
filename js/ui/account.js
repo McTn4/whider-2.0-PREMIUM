@@ -66,7 +66,7 @@ window.Whider = window.Whider || {};
       item('bell', W.t('Avisos'), setting('alerts')),
       item('globe', W.t('Idioma'), lang, W.Settings.langName()),
       item('tasks', W.t('Tareas y categorías'), setting('tasks')),
-      item('calendar', W.t('Calendarios suscritos'), setting('calendars')),
+      item('calendar', W.t('Calendario'), setting('calendar')),
       item('sliders', W.t('Lo que ves'), setting('custom')),
       item('shield', W.t('Datos y copias'), setting('data')),
       item('hand', W.t('Privacidad'), setting('privacy'))

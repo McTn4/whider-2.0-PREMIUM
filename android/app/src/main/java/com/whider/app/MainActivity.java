@@ -74,6 +74,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.util.Iterator;
 import java.util.Locale;
 
@@ -84,7 +85,11 @@ import java.util.concurrent.Executors;
 public class MainActivity extends AppCompatActivity {
 
     static final String EXTRA_OPEN_SCREEN = "open_screen";
+    /** Abrir una tarea concreta (al tocar su nombre en el widget «Hoy») */
+    static final String EXTRA_OPEN_TASK = "open_task";
     static volatile boolean isForeground = false;
+    /** La app abierta (aunque esté detrás): el widget le avisa al marcar una tarea */
+    private static WeakReference<MainActivity> live = new WeakReference<>(null);
 
     /*
      * La app se sirve desde un origen HTTPS local (WebViewAssetLoader). Así funcionan
@@ -95,7 +100,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String ASSET_HOST = "appassets.androidplatform.net";
     private static final String APP_URL = "https://" + ASSET_HOST + "/assets/www/index.html";
     private static final String LEGACY_URL = "file:///android_asset/www/index.html";
-    private static final String PREFS = "whider_native";
+    static final String PREFS = "whider_native";
     private static final String STORE = "whider_store";
     private static final String PREF_MIGRATED = "migrated_file_origin";
     private static final String PREF_ASKED_NOTIF = "asked_notifications";
@@ -103,8 +108,8 @@ public class MainActivity extends AppCompatActivity {
     private static final int APP_BG = 0xFF121316;
     /** El mismo fondo con el tema claro (--bg del tema claro) */
     private static final int APP_BG_LIGHT = 0xFFF6F7F9;
-    /** Último tema que pidió la web: al abrir, las barras y el fondo ya salen a juego */
-    private static final String PREF_LIGHT = "light_theme";
+    /** Último tema que pidió la web: al abrir, las barras y el fondo ya salen a juego (y el widget) */
+    static final String PREF_LIGHT = "light_theme";
     private FrameLayout rootView;
     private static final int REQ_NOTIFICATIONS = 4021;
     private static final int REQ_CAMERA = 4022;
@@ -114,6 +119,8 @@ public class MainActivity extends AppCompatActivity {
     private String pendingLink;
     /** Texto compartido desde otra app, pendiente de entregar a la web */
     private JSONObject pendingShare;
+    /** Lo último que se pidió abrir (pantalla o tarea, desde el widget, un acceso directo o un aviso): gana lo más reciente */
+    private int openSeq = 0;
 
     private WebView webView;
     private WebViewAssetLoader assetLoader;
@@ -133,6 +140,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        live = new WeakReference<>(this);
         Notifier.ensureChannel(this);
 
         // Selector de fotos del sistema (sin permisos) para la foto de perfil
@@ -334,6 +342,20 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         isForeground = true;
         if (webView != null) webView.onResume();
+        // Lo marcado en el widget mientras la app estaba cerrada o detrás
+        if (TodayWidget.hasActions(this)) applyWidgetActions();
+    }
+
+    /** El widget acaba de marcar una tarea: si la app está abierta (aunque sea detrás), la web lo aplica ya */
+    static void widgetActionsWaiting() {
+        MainActivity a = live.get();
+        if (a != null) a.applyWidgetActions();
+    }
+
+    private void applyWidgetActions() {
+        runOnUiThread(() -> {
+            if (webView != null) webView.evaluateJavascript("window.Whider&&Whider.App&&Whider.App.widgetActions&&Whider.App.widgetActions();", null);
+        });
     }
 
     @Override
@@ -374,14 +396,28 @@ public class MainActivity extends AppCompatActivity {
                 deliverPendingShare(0);
             }
         }
+        // Desde el widget, un acceso directo o un aviso: «newtoday» (el + del widget) y «newtask» crean una tarea; lo demás, esa pantalla
         String screen = intent.getStringExtra(EXTRA_OPEN_SCREEN);
-        if (screen == null || !screen.matches("[a-z]+")) return;
-        intent.removeExtra(EXTRA_OPEN_SCREEN);
-        // Desde el widget: «newtask» abre la creación de una tarea; lo demás, esa pantalla
-        String js = "newtask".equals(screen)
-                ? "window.Whider&&Whider.App&&Whider.App.newTask&&Whider.App.newTask();"
-                : "window.Whider&&Whider.Router&&Whider.Router.go('" + screen + "');";
-        webView.postDelayed(() -> webView.evaluateJavascript(js, null), 450);
+        if (screen != null) {
+            intent.removeExtra(EXTRA_OPEN_SCREEN);
+            if (screen.matches("[a-z]{1,24}")) deliverOpen("Whider.App.openScreen(" + JSONObject.quote(screen) + ")", ++openSeq, 0);
+        }
+        // Una tarea concreta (su nombre en el widget)
+        String task = intent.getStringExtra(EXTRA_OPEN_TASK);
+        if (task != null) {
+            intent.removeExtra(EXTRA_OPEN_TASK);
+            if (!task.isEmpty() && task.length() <= 200) deliverOpen("Whider.App.openTask(" + JSONObject.quote(task) + ")", ++openSeq, 0);
+        }
+    }
+
+    /** Entrega a la web lo que hay que abrir; si aún está cargando (o pidiendo la cuenta), lo vuelve a intentar */
+    private void deliverOpen(final String call, final int seq, final int attempt) {
+        if (webView == null || attempt > 25 || seq != openSeq) return;
+        webView.postDelayed(() -> {
+            if (webView == null || seq != openSeq) return;
+            webView.evaluateJavascript("(function(){try{return !!(window.Whider&&Whider.App&&Whider.App.openTask&&" + call + ");}catch(e){return false;}})()",
+                    value -> { if (!"true".equals(value)) deliverOpen(call, seq, attempt + 1); });
+        }, attempt == 0 ? 350 : 600);
     }
 
     /** Entrega lo compartido a la web; si aún está cargando, lo vuelve a intentar */
@@ -414,6 +450,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (live.get() == this) live = new WeakReference<>(null);
         if (webView != null) {
             webView.removeJavascriptInterface("WhiderAndroid");
             webView.destroy();
@@ -626,7 +663,11 @@ public class MainActivity extends AppCompatActivity {
                 // Detrás de las barras del sistema se ve el contenedor (la web va dentro de sus márgenes)
                 if (rootView != null) rootView.setBackgroundColor(bg);
                 SharedPreferences p = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-                if (p.getBoolean(PREF_LIGHT, false) != light) p.edit().putBoolean(PREF_LIGHT, light).apply();
+                if (p.getBoolean(PREF_LIGHT, false) != light) {
+                    p.edit().putBoolean(PREF_LIGHT, light).apply();
+                    // El widget «Hoy», con el mismo tema
+                    TodayWidget.refresh(getApplicationContext());
+                }
             });
         }
 
@@ -873,10 +914,16 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
-        /** Widget «Hoy»: la web le pasa las tareas de hoy (JSON) y se vuelve a pintar */
+        /** Widget «Hoy»: la web le pasa las tareas (JSON) y se vuelve a pintar */
         @JavascriptInterface
         public void updateWidget(String json) {
             TodayWidget.save(getApplicationContext(), json);
+        }
+
+        /** Lo marcado en el widget con la app cerrada o detrás (JSON [{id, done, at}]); la web lo aplica y se vacía */
+        @JavascriptInterface
+        public String takeWidgetActions() {
+            return TodayWidget.takeActions(getApplicationContext());
         }
 
         /** Vibración nativa: patrón JSON en milisegundos, p. ej. [20,40,20] */

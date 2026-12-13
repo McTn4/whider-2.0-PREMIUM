@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Acceso directo «Cuaderno» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#121316"
+        android:pathData="M0,24a24,24 0,1 0,48 0a24,24 0,1 0,-48 0" />
+    <path android:pathData="M17.5,14.5h13v19h-13z M21,20h6 M21,24.5h6 M21,29h4" android:strokeWidth="2.6" android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

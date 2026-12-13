@@ -27,7 +27,7 @@ window.Whider.Screens = window.Whider.Screens || {};
    * El editor y las bases de datos se cargan la primera vez que se abre el Cuaderno (arranque más rápido).
    * En la web publicada van juntos en un solo archivo (WHIDER_CHUNKS, lo pone tools/web-build.js).
    */
-  var EDITOR = ['js/ui/caret.js', 'js/ui/tablecalc.js', 'js/ui/blocks-kinds.js', 'js/ui/blocks-menus.js', 'js/ui/blocks.js', 'js/ui/dbview.js'];
+  var EDITOR = ['js/ui/caret.js', 'js/ui/tablecalc.js', 'js/ui/blocks-kinds.js', 'js/ui/blocks-menus.js', 'js/ui/blocks-clip.js', 'js/ui/blocks.js', 'js/ui/dbview.js'];
   function ensureEditor() {
     if (W.Blocks && W.DbView) return Promise.resolve();
     if (editorLoading) return editorLoading;
@@ -136,6 +136,8 @@ window.Whider.Screens = window.Whider.Screens || {};
       { value: 'font', label: W.t('Letra: {font}', { font: ({ sans: W.t('normal'), serif: W.t('con serifa'), mono: W.t('monoespaciada') }[o.font || 'sans']) }), icon: 'type' },
       { value: 'small', label: o.small ? W.t('Texto normal') : W.t('Texto pequeño'), icon: 'type' },
       { value: 'lock', label: o.lock ? W.t('Desbloquear la página') : W.t('Bloquear (solo lectura)'), icon: 'lock' },
+      cur && cur.id === id && cur.editor ? { value: 'find', label: W.t('Buscar en la página'), icon: 'search', desc: W.Layout.desktop ? W.Layout.keys('F') : null, gap: true } : null,
+      m.kind === 'db' ? null : { value: 'copy', label: W.t('Copiar el contenido'), icon: 'copy', desc: W.t('Para pegarlo en otra página o en otra app'), gap: !(cur && cur.id === id && cur.editor) },
       { value: 'md', label: W.t('Exportar a Markdown'), icon: 'download', gap: true },
       W.Layout.desktop ? { value: 'print', label: W.t('Imprimir o guardar en PDF'), icon: 'print' } : null,
       { value: 'trash', label: W.t('Mover a la papelera'), icon: 'trash', destructive: true, gap: true }
@@ -151,6 +153,8 @@ window.Whider.Screens = window.Whider.Screens || {};
       else if (v === 'font') W.Menu.open(anchor, [['sans', W.t('Normal')], ['serif', W.t('Con serifa')], ['mono', W.t('Monoespaciada')]].map(function (x) { return { value: x[0], label: x[1], on: (o.font || 'sans') === x[0] }; })).then(function (f) { if (f) { P().update(id, { opts: Object.assign({}, o, { font: f }) }); drawPane(); } });
       else if (v === 'small') { P().update(id, { opts: Object.assign({}, o, { small: !o.small }) }); drawPane(); }
       else if (v === 'lock') { P().update(id, { opts: Object.assign({}, o, { lock: !o.lock }) }); drawPane(); W.Toast.show({ text: o.lock ? W.t('Página desbloqueada') : W.t('Página bloqueada: nadie la cambia sin querer'), icon: 'lock' }); }
+      else if (v === 'find') { if (cur && cur.editor) cur.editor.find(); }
+      else if (v === 'copy') { if (cur && cur.id === id && cur.editor) cur.editor.save(); W.BlockClip.copyPage(id); }
       else if (v === 'md') { U.saveFile(slug(P().title(m)), P().toMarkdown(id), 'md'); }
       else if (v === 'print') printPage(id);
       else if (v === 'trash') trash(id);
@@ -390,7 +394,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     if (m.cover) sheet.appendChild(U.el('div.pg-cover.cv-' + m.cover, [ro ? null : U.el('button.btn.xs.soft.pg-cover-btn', { text: W.t('Cambiar portada'), on: { click: function () { coverSheet(id); } } })]));
     var head = U.el('header.pg-head' + (m.cover ? '.has-cover' : ''));
     var tool = function (icon, label, fn, hint) { return U.el('button.pg-tool', { attrs: { type: 'button', title: hint || label }, on: { click: fn } }, [U.icon(icon, 'sm'), U.el('span', { text: label })]); };
-    var title = U.el('h1.pg-title', { attrs: { contenteditable: ro ? 'false' : 'true', 'data-ph': m.kind === 'db' ? W.t('Base de datos sin título') : W.t('Sin título'), spellcheck: 'true', role: 'textbox', 'aria-label': W.t('Título de la página') } });
+    var title = U.el('h1.pg-title', { attrs: { contenteditable: ro ? 'false' : 'true', 'data-ph': m.kind === 'db' ? W.t('Base de datos sin título') : W.t('Sin título'), spellcheck: S().settings.notebook.spell !== false ? 'true' : 'false', role: 'textbox', 'aria-label': W.t('Título de la página') } });
     title.textContent = m.title || '';
     var syncTitle = function () {
       clearTimeout(titleTimer); titleTimer = null;
@@ -653,6 +657,11 @@ window.Whider.Screens = window.Whider.Screens || {};
    */
   document.addEventListener('keydown', function (ev) {
     if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.defaultPrevented) return;
+    // Ctrl F: buscar en la página abierta
+    if ((ev.key === 'f' || ev.key === 'F') && !ev.shiftKey && S().activeScreen === 'notes' && cur && cur.editor && !(W.Sheet && W.Sheet.isOpen())) {
+      var tf = ev.target;
+      if (!(tf && tf.closest && tf.closest('input, textarea, select'))) { ev.preventDefault(); cur.editor.find(); return; }
+    }
     var z = ev.key === 'z' || ev.key === 'Z', y = ev.key === 'y' || ev.key === 'Y';
     if ((!z && !y) || S().activeScreen !== 'notes' || !cur || !cur.editor || (W.Sheet && W.Sheet.isOpen())) return;
     var t = ev.target;
@@ -668,8 +677,10 @@ window.Whider.Screens = window.Whider.Screens || {};
       var btn = function (icon, label, fn) { return U.el('button.kb-btn', { attrs: { type: 'button', 'aria-label': label, title: label }, on: { mousedown: function (e) { e.preventDefault(); }, touchstart: function (e) { e.preventDefault(); fn(); }, click: function (e) { e.preventDefault(); fn(); } } }, [U.icon(icon)]); };
       // Abrir el selector de archivos exige un toque completo (touchstart no cuenta como gesto): va con click
       var tapBtn = function (icon, label, fn) { return U.el('button.kb-btn', { attrs: { type: 'button', 'aria-label': label, title: label }, on: { mousedown: function (e) { e.preventDefault(); }, click: function (e) { e.preventDefault(); fn(); } } }, [U.icon(icon)]); };
+      var optsBtn = tapBtn('grip', W.t('Opciones del bloque: copiar, cortar, pegar, mover…'), function () { if (cur && cur.editor) cur.editor.blockMenu(optsBtn); });
       kbBar = U.el('div.kb-bar', { attrs: { role: 'toolbar', 'aria-label': W.t('Herramientas del editor') } }, [
         btn('plus', W.t('Insertar bloque'), function () { cur && cur.editor && cur.editor.insertBlock('/'); }),
+        optsBtn,
         btn('undo', W.t('Deshacer'), function () { if (cur && cur.editor && !cur.editor.undo()) W.Toast.show({ text: W.t('No hay nada que deshacer'), icon: 'undo', duration: 1600 }); }),
         btn('redo', W.t('Rehacer'), function () { if (cur && cur.editor && !cur.editor.redo()) W.Toast.show({ text: W.t('No hay nada que rehacer'), icon: 'redo', duration: 1600 }); }),
         tapBtn('paperclip', W.t('Adjuntar una foto o un archivo'), function () { cur && cur.editor && cur.editor.attach(); }),

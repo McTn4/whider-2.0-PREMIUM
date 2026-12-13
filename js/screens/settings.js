@@ -1,7 +1,9 @@
 /**
- * WHIDER · Ajustes: hoja con páginas (como los ajustes del sistema), abierta desde
- * la foto de perfil. Perfil y cuenta arriba; cada apartado abre su propia página:
- * apariencia, lo que ves, sonidos, avisos, tareas, calendarios y datos.
+ * WHIDER · Ajustes. En el móvil, a pantalla completa y con el contenido centrado: tu perfil arriba,
+ * un buscador y cada apartado en su página (como los ajustes del teléfono). En el ordenador, una
+ * ventana grande y centrada con los apartados a la izquierda y la página elegida a la derecha.
+ * Apartados: general (apariencia, idioma, sonidos), tu organización (tareas, calendario, Cuaderno,
+ * seguimiento, avisos), personalizar (Inicio, lo que ves, widget), este ordenador, privacidad y datos.
  */
 window.Whider = window.Whider || {};
 
@@ -47,69 +49,218 @@ window.Whider = window.Whider || {};
     ]);
   }
 
-  /* ---------- Páginas ---------- */
-  function rootPage(nav) {
-    var st = S(), cfg = st.settings, A = W.Auth, u = A && A.user, accounts = A && A.configured();
-    var name = st.displayName();
-    var profileCell = W.UI.cell({
-      lead: W.Profile.avatar('lg'), cls: 'profile-cell',
-      title: name || (u ? u.displayName || W.t('Tu cuenta') : W.t('Tu perfil')),
-      sub: u ? W.t('Cuenta: sesión, contraseña y copia en la nube') : accounts ? W.t('Inicia sesión para guardar tus datos en la nube') : W.t('Nombre y foto'),
-      onTap: function () {
-        if (u) nav.push(accountPage);
-        else if (accounts) { nav.close(); W.AuthScreen.open(); }
-        else W.Profile.edit(function () { nav.refresh(); });
-      }
+  /* ---------- Índice de los ajustes: el mismo en la portada, en la columna del ordenador y en la búsqueda ---------- */
+  /** ¿Hay widget? (solo en la app de Android) */
+  function hasWidget() { return !!(window.WhiderAndroid && typeof window.WhiderAndroid.updateWidget === 'function'); }
+  var THEMES = { dark: W.t('Oscuro'), light: W.t('Claro'), system: W.t('Como el sistema') };
+  /**
+   * Los apartados, por grupos: { header, items: [{ id, icon, title, sub, value, page | run, keys }] }.
+   * «keys»: otras palabras con las que se encuentra al buscar (lo que hay dentro de cada página).
+   */
+  function index() {
+    var st = S(), cfg = st.settings, desk = W.Layout.desktop, app = W.Layout.app;
+    var goal = Math.max(1, Math.min(50, cfg.dailyGoal || 5));
+    return [
+      { header: W.t('General'), items: [
+        { id: 'appearance', icon: 'type', title: W.t('Apariencia'), value: THEMES[cfg.theme] || THEMES.dark, page: appearancePage,
+          keys: W.t('tema oscuro claro sistema tamaño del texto letra densidad compacta movimiento animaciones contraste prioridad color') },
+        // El nombre de cada idioma, en ese idioma (así lo encuentra quien no entiende el actual)
+        { id: 'lang', icon: 'globe', title: W.t('Idioma'), value: LANGS[W.I18n.lang] || 'Español', keys: 'idioma language english español inglés',
+          run: function (nav, node) { chooseLang((node && node.querySelector('.cell-value')) || node); } },
+        { id: 'start', icon: 'home', title: W.t('Pantalla al abrir'), value: labelOf(SCREENS, cfg.startScreen), page: startPage, keys: W.t('empezar pestaña abrir') },
+        { id: 'sounds', icon: 'sound', title: W.t('Sonidos y vibración'), value: cfg.sound ? W.t('Activados') : W.t('Desactivados'), page: soundsPage, keys: W.t('volumen vibrar botones confirmaciones') }
+      ] },
+      { header: W.t('Tu organización'), items: [
+        { id: 'tasks', icon: 'tasks', title: W.t('Tareas'), sub: W.t('Categorías, cómo se agrupan y las tareas nuevas'), page: tasksPage,
+          keys: W.t('categorías agrupar ordenar completadas ocultar eliminar confirmar fecha escribir rápido') },
+        { id: 'calendar', icon: 'calendar', title: W.t('Calendario'), sub: W.t('Vista, tareas de cada día y calendarios suscritos'), page: calendarPage,
+          keys: W.t('semana lunes domingo formato de hora 12 24 cada día rutinas mes agenda fines de semana horas') },
+        { id: 'notebook', icon: 'notebook', title: W.t('Cuaderno'), sub: W.t('Letra y ancho de las páginas, corrector y atajos'), page: notebookPage,
+          keys: W.t('páginas letra serifa ancho texto pequeño corrector ortografía copiar pegar atajos teclado') },
+        { id: 'progress', icon: 'chart', title: W.t('Seguimiento'), value: W.t('{n} al día', { n: goal }), page: progressPage,
+          keys: W.t('objetivo diario meta completadas racha gráfico') },
+        { id: 'alerts', icon: 'bell', title: W.t('Avisos'), sub: W.t('Recordatorios, vencidas y horas de silencio'), page: alertsPage,
+          keys: W.t('notificaciones recordatorio silencio vencidas alarma hora exacta') }
+      ] },
+      { header: W.t('Personalizar'), items: [
+        { id: 'home', icon: 'home', title: W.t('Inicio'), sub: W.t('Las secciones que ves al abrir'), page: homePage, keys: W.t('hechas hoy cada día próximos días tarjetas') },
+        { id: 'custom', icon: 'sliders', title: W.t('Lo que ves'), sub: desk ? W.t('Personas, panel de Tareas, filtros y pantalla') : W.t('La sección Personas'), page: customPage,
+          keys: W.t('personas chats panel filtros contadores ancho orden de las categorías') },
+        hasWidget() ? { id: 'widget', icon: 'apps', title: W.t('Widget'), sub: W.t('Tus tareas de hoy en la pantalla de inicio'), page: widgetPage, keys: W.t('pantalla de inicio android') } : null
+      ].filter(Boolean) },
+      desk || app ? { header: W.t('Este ordenador'), items: [
+        app ? { id: 'desktop', icon: 'monitor', title: W.t('App de escritorio'), sub: W.t('Abrir al iniciar, bandeja y versión'), page: desktopPage, keys: W.t('actualizaciones bandeja iniciar') } : null,
+        desk ? { id: 'keys', icon: 'keyboard', title: W.t('Atajos de teclado'), value: '?', keys: W.t('teclado atajos'), run: function (nav) { nav.close(); setTimeout(function () { W.Keys.help(); }, 120); } } : null
+      ].filter(Boolean) } : null,
+      { header: W.t('Privacidad y datos'), items: [
+        { id: 'privacy', icon: 'hand', title: W.t('Privacidad'), page: privacyPage, keys: W.t('bloqueadas informes de errores') },
+        { id: 'data', icon: 'shield', title: W.t('Datos'), sub: W.t('Copia de seguridad, importar y exportar'), page: dataPage, keys: W.t('copia importar exportar archivo restablecer csv todoist') }
+      ] }
+    ].filter(Boolean);
+  }
+  /** Ayuda: abre otras hojas (no son páginas de los ajustes) */
+  function helpItems() {
+    return [
+      { id: 'adapt', icon: 'sliders', title: W.t('Adaptar WHIDER a ti'), sub: W.t('Vuelve a la presentación: tu perfil, con quién la usas y los avisos'), run: function (nav) { nav.close(); setTimeout(function () { W.Onboarding.start(); }, 300); } },
+      { id: 'news', icon: 'star', title: W.t('Novedades'), sub: W.t('Qué ha cambiado en cada versión'), run: function () { W.WhatsNew.open(); } },
+      { id: 'faq', icon: 'book', title: W.t('Preguntas frecuentes'), run: function () { W.Help.faq(); } },
+      { id: 'feedback', icon: 'send', title: W.t('Enviar comentarios'), sub: W.t('Una idea, algo que no funciona u otra cosa'), run: function () { W.Help.feedback(); } }
+    ];
+  }
+  function fold(s) { return W.Parse && W.Parse.fold ? W.Parse.fold(String(s || '')) : String(s || '').toLowerCase(); }
+  /** Lo que coincide con lo buscado (todas las palabras, sin tildes ni mayúsculas) */
+  function search(q) {
+    var words = fold(q).split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    var all = [];
+    index().forEach(function (g) { all = all.concat(g.items); });
+    all = all.concat(helpItems());
+    return all.filter(function (it) {
+      var hay = fold([it.title, it.sub, it.keys].join(' '));
+      return words.every(function (w) { return hay.indexOf(w) >= 0; });
     });
-    var desk = W.Layout.desktop;
-    /*
-     * Por orden de uso y con nombre: tu cuenta arriba; cómo se ve y cómo suena; cómo te avisa y
-     * cómo organiza tu trabajo; lo de este ordenador; y al final privacidad y datos.
-     */
-    return {
-      title: W.t('Ajustes'),
-      body: [
-        U.el('div.group', [profileCell]),
-        W.UI.section({ header: W.t('Cómo se ve y suena'), items: [
-          W.UI.cell({ icon: 'type', title: W.t('Apariencia'), value: U.cap(W.t('Texto {size}', { size: labelOf(TEXT, cfg.textSize).toLowerCase() })), onTap: function () { nav.push(appearancePage); } }),
-          // El nombre de cada idioma, en ese idioma (así lo encuentra quien no entiende el actual)
-          W.UI.cell({ icon: 'globe', title: W.t('Idioma'), value: LANGS[W.I18n.lang] || 'Español', onTap: function (e, node) { chooseLang(node && node.querySelector('.cell-value')); } }),
-          W.UI.cell({ icon: 'sliders', title: W.t('Lo que ves'), value: desk ? W.t('Secciones, Tareas y calendario') : W.t('Secciones'), onTap: function () { nav.push(customPage); } }),
-          W.UI.cell({ icon: 'sound', title: W.t('Sonidos y vibración'), value: cfg.sound ? W.t('Activados') : W.t('Desactivados'), onTap: function () { nav.push(soundsPage); } })
-        ] }),
-        W.UI.section({ header: W.t('Avisos y organización'), items: [
-          W.UI.cell({ icon: 'bell', title: W.t('Avisos'), sub: W.t('Recordatorios, vencidas y horas de silencio'), onTap: function () { nav.push(alertsPage); } }),
-          W.UI.cell({ icon: 'tasks', title: W.t('Tareas y categorías'), onTap: function () { nav.push(tasksPage); } }),
-          W.UI.cell({ icon: 'calendar', title: W.t('Calendarios suscritos'), value: W.Calendars && W.Calendars.list().length ? String(W.Calendars.list().length) : W.t('Ninguno'), onTap: function () { nav.push(W.CalSubs.page); } }),
-          W.UI.cell({ icon: 'home', title: W.t('Pantalla al abrir'), value: labelOf(SCREENS, cfg.startScreen), onTap: function () { nav.push(startPage); } })
-        ] }),
-        W.Layout.desktop || W.Layout.app ? W.UI.section({ header: W.t('Este ordenador'), items: [
-          W.Layout.app ? W.UI.cell({ icon: 'monitor', title: W.t('App de escritorio'), sub: W.t('Abrir al iniciar, bandeja y versión'), onTap: function () { nav.push(desktopPage); } }) : null,
-          W.Layout.desktop ? W.UI.cell({ icon: 'keyboard', title: W.t('Atajos de teclado'), value: '?', onTap: function () { nav.close(); setTimeout(function () { W.Keys.help(); }, 120); } }) : null
-        ].filter(Boolean) }) : null,
-        W.UI.section({ header: W.t('Privacidad y datos'), items: [
-          W.UI.cell({ icon: 'hand', title: W.t('Privacidad'), onTap: function () { nav.push(privacyPage); } }),
-          W.UI.cell({ icon: 'shield', title: W.t('Datos'), sub: W.t('Copia de seguridad, importar y exportar'), onTap: function () { nav.push(dataPage); } })
-        ] }),
-        // Solo en el navegador: la sección de descarga de la portada (en las apps ya la tienes)
-        !W.Layout.app && !window.WhiderAndroid && /^https?:$/.test(location.protocol) ? W.UI.section({ items: [
-          // Instalar esta web como app (iPhone: los pasos; Chrome o Edge: su botón)
-          W.Install ? W.Install.cell() : null,
-          W.UI.cell({ icon: 'monitor', title: W.t('Descargar la app'), sub: desk ? W.t('Para Windows, macOS y Linux') : W.t('Para ordenador · Android, pronto en Google Play'),
-            onTap: function () { U.openExternal(location.origin + '/#descargar'); } })
-        ].filter(Boolean) }) : null,
-        W.UI.section({ header: W.t('Ayuda'), items: [
-          W.UI.cell({ icon: 'sliders', title: W.t('Adaptar WHIDER a ti'), sub: W.t('Vuelve a la presentación: tu perfil, con quién la usas y los avisos'), onTap: function () { nav.close(); setTimeout(function () { W.Onboarding.start(); }, 300); } }),
-          W.UI.cell({ icon: 'star', title: W.t('Novedades'), sub: W.t('Qué ha cambiado en cada versión'), onTap: function () { W.WhatsNew.open(); } }),
-          W.UI.cell({ icon: 'book', title: W.t('Preguntas frecuentes'), onTap: function () { W.Help.faq(); } }),
-          W.UI.cell({ icon: 'send', title: W.t('Enviar comentarios'), sub: W.t('Una idea, algo que no funciona u otra cosa'), onTap: function () { W.Help.feedback(); } }),
-          W.Errors && W.Errors.list().length ? W.UI.cell({ icon: 'alert', title: W.t('Errores recientes'), value: String(W.Errors.list().length), onTap: function () { nav.push(W.Help.errorsPage); } }) : null,
-          // En el ordenador y en el APK de GitHub: la versión y si hay otra más nueva
-          W.Updates && W.Updates.state().mode === 'android' ? W.Updates.cell(nav) : null
-        ].filter(Boolean) }),
-        versionLine()
-      ]
+  }
+  function openItem(it, nav, node) { if (it.page) nav.open(it.page); else if (it.run) it.run(nav, node); }
+  function itemCell(it, nav) {
+    return W.UI.cell({ icon: it.icon, title: it.title, sub: it.sub, value: it.value, onTap: function (e, node) { openItem(it, nav, node); } });
+  }
+  /** Campo de búsqueda («Buscar en los ajustes») */
+  function searchBox(value, onInput, onEnter) {
+    var input = U.el('input.st-search-input', { attrs: { type: 'search', placeholder: W.t('Buscar en los ajustes'), 'aria-label': W.t('Buscar en los ajustes'), autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search' } });
+    input.value = value || '';
+    input.addEventListener('input', function () { onInput(input.value); });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && onEnter) { e.preventDefault(); onEnter(input.value); } else if (e.key === 'Escape' && input.value) { e.stopPropagation(); input.value = ''; onInput(''); } });
+    return U.el('label.st-search', [U.icon('search', 'sm'), input]);
+  }
+  var searchQ = '';
+
+  /** Tu perfil, arriba y en el centro: foto, nombre y tu cuenta */
+  function hero(nav) {
+    var st = S(), A = W.Auth, u = A && A.user, accounts = A && A.configured();
+    var name = st.displayName() || (u ? u.displayName || W.t('Tu cuenta') : W.t('Tu perfil'));
+    var go = function () {
+      if (u) nav.open(accountPage);
+      else if (accounts) { nav.close(); W.AuthScreen.open(); }
+      else W.Profile.edit(function () { nav.refresh(); });
     };
+    return U.el('div.st-hero', [
+      U.el('button.st-hero-av', { attrs: { type: 'button', 'aria-label': W.t('Editar nombre y foto') }, on: { click: function () { W.Profile.edit(function () { nav.refresh(); }); } } }, [W.Profile.avatar('xl')]),
+      U.el('strong', { text: name }),
+      U.el('span', { text: u ? (u.email || W.t('Tu cuenta')) : accounts ? W.t('Inicia sesión para guardar tus datos en la nube') : W.t('Nombre y foto') }),
+      U.el('button.btn.sm.soft.st-hero-btn', { attrs: { type: 'button' }, text: u ? W.t('Cuenta y copia en la nube') : accounts ? W.t('Iniciar sesión') : W.t('Editar el perfil'), on: { click: go } })
+    ]);
+  }
+
+  /* ---------- Páginas ---------- */
+  /** Portada de los ajustes (en el ordenador, «Todos los ajustes»): tu perfil, el buscador y todos los apartados */
+  function rootPage(nav) {
+    var desk = W.Layout.desktop;
+    var secs = index().map(function (g) { return W.UI.section({ header: g.header, items: g.items.map(function (it) { return itemCell(it, nav); }) }); });
+    var extra = [
+      // Solo en el navegador: la sección de descarga de la portada (en las apps ya la tienes)
+      !W.Layout.app && !window.WhiderAndroid && /^https?:$/.test(location.protocol) ? W.UI.section({ items: [
+        // Instalar esta web como app (iPhone: los pasos; Chrome o Edge: su botón)
+        W.Install ? W.Install.cell() : null,
+        W.UI.cell({ icon: 'monitor', title: W.t('Descargar la app'), sub: desk ? W.t('Para Windows, macOS y Linux') : W.t('Para ordenador · Android, pronto en Google Play'),
+          onTap: function () { U.openExternal(location.origin + '/#descargar'); } })
+      ].filter(Boolean) }) : null,
+      W.UI.section({ header: W.t('Ayuda'), items: helpItems().map(function (it) { return itemCell(it, nav); }).concat([
+        W.Errors && W.Errors.list().length ? W.UI.cell({ icon: 'alert', title: W.t('Errores recientes'), value: String(W.Errors.list().length), onTap: function () { nav.push(W.Help.errorsPage); } }) : null,
+        // En el ordenador y en el APK de GitHub: la versión y si hay otra más nueva
+        W.Updates && W.Updates.state().mode === 'android' ? W.Updates.cell(nav) : null
+      ].filter(Boolean)) }),
+      versionLine()
+    ].filter(Boolean);
+    // En el ordenador se busca en la columna de la izquierda; en el móvil, aquí arriba
+    if (desk) return { title: W.t('Todos los ajustes'), body: [hero(nav)].concat(secs, extra) };
+    var list = U.el('div.st-secs', secs.concat(extra));
+    var results = U.el('div.st-results');
+    var paint = function () {
+      var q = searchQ.trim();
+      list.style.display = q ? 'none' : '';
+      results.style.display = q ? '' : 'none';
+      U.clear(results);
+      if (!q) return;
+      var hits = search(q);
+      results.appendChild(hits.length ? W.UI.section({ header: W.t('Resultados'), items: hits.map(function (it) { return itemCell(it, nav); }) })
+        : U.el('p.hint.st-none', { text: W.t('No hay ajustes con «{q}»', { q: q }) }));
+    };
+    var box = searchBox(searchQ, function (v) { searchQ = v; paint(); }, function () { var h = search(searchQ); if (h.length) openItem(h[0], nav); });
+    paint();
+    return { title: W.t('Ajustes'), body: [hero(nav), box, results, list] };
+  }
+
+  /**
+   * Ordenador: una ventana grande y centrada con dos columnas. A la izquierda, el buscador y los apartados
+   * (siempre a la vista); a la derecha, la página elegida, con sus subpáginas y «Atrás».
+   * Tiene la misma forma que W.Sheet.navigator (push, pop, refresh, close, depth) para que las páginas sirvan igual.
+   */
+  function deskSettings(first, onClose) {
+    var entries = [], q = '';
+    var idxEl = U.el('div.st-index');
+    var head = U.el('div.st-head'), body = U.el('div.st-body');
+    var closeBtn = U.el('button.circle-btn', { attrs: { type: 'button', 'aria-label': W.t('Cerrar') }, on: { click: function () { nav.close(); } } }, [U.icon('close')]);
+    var nav = {
+      desk: true,
+      push: function (page) { var cur = entries[entries.length - 1]; if (cur) cur.scroll = body.scrollTop; entries.push({ page: page }); render(1); },
+      pop: function () { if (entries.length < 2) return false; entries.pop(); render(-1); return true; },
+      refresh: function () { render(0); },
+      close: function () { s.close(); },
+      depth: function () { return entries.length; },
+      /** Un apartado del índice: la columna derecha empieza de cero con él */
+      open: function (page) { entries = [{ page: page }]; render(0, true); }
+    };
+    function active() { return entries.length ? entries[0].page : null; }
+    function navItem(it) {
+      var on = !!it.page && active() === it.page;
+      var b = U.el('button.st-item' + (on ? '.on' : ''), { attrs: { type: 'button', 'aria-current': on ? 'page' : null } },
+        [U.el('span.st-item-ic', [U.icon(it.icon)]), U.el('span.st-item-t', { text: it.title })]);
+      b.addEventListener('click', function () { openItem(it, nav, b); });
+      return b;
+    }
+    function drawIndex() {
+      U.clear(idxEl);
+      var words = q.trim();
+      if (words) {
+        var hits = search(words);
+        idxEl.appendChild(hits.length ? U.el('div.st-group', hits.map(navItem)) : U.el('p.st-none', { text: W.t('No hay ajustes con «{q}»', { q: words }) }));
+        return;
+      }
+      idxEl.appendChild(U.el('div.st-group', [navItem({ icon: 'apps', title: W.t('Todos los ajustes'), page: rootPage })]));
+      index().forEach(function (g) { idxEl.appendChild(U.el('div.st-group', [U.el('div.st-group-h', { text: g.header })].concat(g.items.map(navItem)))); });
+      idxEl.appendChild(U.el('div.st-group', [U.el('div.st-group-h', { text: W.t('Ayuda') })].concat(helpItems().map(navItem))));
+    }
+    function render(dir, fresh) {
+      var e = entries[entries.length - 1];
+      var keep = dir === 0 && !fresh ? body.scrollTop : (dir < 0 ? e.scroll || 0 : 0);
+      var p = e.page(nav) || {};
+      e.title = p.title || '';
+      var prev = entries.length > 1 ? entries[entries.length - 2] : null;
+      U.clear(head);
+      if (prev) head.appendChild(U.el('button.nav-btn.back', { attrs: { type: 'button', 'aria-label': W.t('Volver a {page}', { page: prev.title || W.t('la página anterior') }) }, on: { click: function () { nav.pop(); } } },
+        [U.icon('back'), prev.title && prev.title.length <= 22 ? prev.title : W.t('Atrás')]));
+      head.appendChild(U.el('h2.st-title', { text: e.title }));
+      head.appendChild(closeBtn);
+      U.clear(body);
+      U.append(body, U.el('div.st-page', p.body));
+      body.classList.remove('paging', 'paging-back');
+      if (dir && !U.reducedMotion()) { void body.offsetWidth; body.classList.add(dir > 0 ? 'paging' : 'paging-back'); }
+      body.scrollTop = keep;
+      drawIndex();
+    }
+    var box = searchBox('', function (v) { q = v; drawIndex(); }, function () { var h = search(q); if (h.length) openItem(h[0], nav, idxEl.querySelector('.st-item')); });
+    var s = W.Sheet.open({
+      title: W.t('Ajustes'), className: 'settings-desk', full: true, trail: null, onClose: onClose,
+      body: [U.el('div.st-split', [
+        U.el('nav.st-nav', { attrs: { 'aria-label': W.t('Apartados de los ajustes') } }, [U.el('div.st-nav-top', [U.el('h2', { text: W.t('Ajustes') }), box]), idxEl, versionLine()]),
+        U.el('section.st-pane', [head, body])
+      ])]
+    });
+    s.back = function () { return nav.pop(); };
+    nav.sheet = s;
+    entries.push({ page: first || rootPage });
+    render(0, true);
+    return nav;
   }
 
   function accountPage(nav) {
@@ -157,6 +308,8 @@ window.Whider = window.Whider || {};
           footer: W.t('«Como el sistema» cambia solo cuando el dispositivo pasa de modo claro a oscuro.') }),
         W.UI.section({ header: W.t('Tamaño del texto'), items: U.el('div', [W.UI.segmented(TEXT, cfg.textSize, function (v) { set('textSize', v); })]) }),
         W.UI.section({ header: W.t('Densidad'), items: U.el('div', [W.UI.segmented([{ value: 'comfortable', label: W.t('Cómoda') }, { value: 'compact', label: W.t('Compacta') }], cfg.density, function (v) { set('density', v); })]) }),
+        W.UI.section({ items: [toggleCell({ title: W.t('Prioridad en color'), value: !!cfg.prioColor, onChange: function (v) { set('prioColor', v); } })],
+          footer: W.t('Rojo para lo urgente y ámbar para lo importante, además del texto.') }),
         W.UI.section({ items: [toggleCell({ title: W.t('Reducir movimiento'), value: cfg.reduceMotion, onChange: function (v) { set('reduceMotion', v); } })],
           footer: W.t('Quita las transiciones y animaciones de la interfaz.') }),
         W.UI.section({ items: [toggleCell({ title: W.t('Alto contraste'), value: cfg.contrast === 'high', onChange: function (v) { set('contrast', v ? 'high' : 'normal'); } })],
@@ -166,23 +319,28 @@ window.Whider = window.Whider || {};
   }
 
   function tasksPage(nav) {
-    var st = S(), cfg = st.settings, set = st.setSetting;
+    var st = S(), cfg = st.settings, set = st.setSetting, T = W.Screens.tasks;
     // Sin categoría por defecto (lo de siempre al empezar) o una de las tuyas
     var lists = [{ value: null, label: W.t('Ninguna') }].concat(st.lists.map(function (l) { return { value: l.id, label: l.name }; }));
     return {
-      title: W.t('Tareas y categorías'),
+      title: W.t('Tareas'),
       body: [
-        W.UI.group([
-          W.UI.cell({ icon: 'list', title: W.t('Categorías'), value: String(st.lists.length), onTap: function () { nav.push(listsPage); } }),
-          menuCell({ icon: 'tray', title: W.t('Categoría por defecto'), value: st.defaultListId(), options: lists, onChange: function (v) { set('defaultList', v); } }, nav),
+        W.UI.section({ header: W.t('Categorías'), items: [
+          W.UI.cell({ icon: 'list', title: W.t('Tus categorías'), value: String(st.lists.length), onTap: function () { nav.push(listsPage); } }),
+          menuCell({ icon: 'tray', title: W.t('Categoría por defecto'), value: st.defaultListId(), options: lists, onChange: function (v) { set('defaultList', v); } }, nav)
+        ] }),
+        W.UI.section({ header: W.t('Las listas'), items: [
+          menuCell({ icon: 'layers', title: W.t('Agrupar por'), value: cfg.taskGroup, options: T.GROUPS, onChange: function (v) { set('taskGroup', v); } }, nav),
+          menuCell({ icon: 'sort', title: W.t('Ordenar por'), value: cfg.sort, options: T.SORTS, onChange: function (v) { set('sort', v); } }, nav),
+          toggleCell({ icon: 'check', title: W.t('Ocultar las completadas'), value: !!cfg.hideCompleted, onChange: function (v) { set('hideCompleted', v); } })
+        ], footer: W.t('«Agrupar por» vale para Todas, cada categoría y los filtros. Las completadas siempre están en Tareas → Completadas.') }),
+        W.UI.section({ header: W.t('Tareas nuevas'), items: [
+          menuCell({ icon: 'calendar', title: W.t('Si no escribes la fecha'), value: cfg.newTaskDate === 'none' ? 'none' : 'today',
+            options: [{ value: 'today', label: W.t('Para hoy') }, { value: 'none', label: W.t('Sin fecha') }], onChange: function (v) { set('newTaskDate', v); } }, nav),
           W.UI.cell({ icon: 'edit', title: W.t('Escribir tareas rápido'), sub: W.t('Fecha, hora y categoría en el propio texto'), onTap: function () { nav.push(quickHelpPage); } })
-        ]),
+        ] }),
         W.UI.section({ items: [toggleCell({ icon: 'trash', title: W.t('Confirmar antes de eliminar'), value: cfg.confirmDelete, onChange: function (v) { set('confirmDelete', v); } })],
-          footer: W.t('Al deslizar para eliminar siempre puedes deshacer.') }),
-        W.UI.group([
-          menuCell({ icon: 'calendar', title: W.t('La semana empieza el'), value: cfg.weekStart, options: [{ value: 1, label: W.t('Lunes') }, { value: 0, label: W.t('Domingo') }], onChange: function (v) { set('weekStart', v); } }, nav),
-          menuCell({ icon: 'clock', title: W.t('Formato de hora'), value: cfg.timeFormat, options: [{ value: '24', label: W.t('24 horas') }, { value: '12', label: W.t('12 horas') }], onChange: function (v) { set('timeFormat', v); } }, nav)
-        ])
+          footer: W.t('Al deslizar para eliminar siempre puedes deshacer.') })
       ]
     };
   }
@@ -308,7 +466,7 @@ window.Whider = window.Whider || {};
     var people = W.UI.section({ header: W.t('Secciones'), items: [
       toggleCell({ icon: 'users', title: W.t('Personas'), sub: W.t('Chats, contactos y equipos'), value: cfg.peopleTab !== false, onChange: function (v) { st.setSetting('peopleTab', v); } })
     ], footer: W.t('Si no trabajas con otras personas, quítala de arriba y te quedas con lo tuyo: Inicio, Tareas, Calendario y Cuaderno.') });
-    if (!desk) return { title: W.t('Lo que ves'), body: [people, U.el('p.hint', { text: W.t('En el ordenador también eliges cómo se ven el panel de Tareas y el calendario.') })] };
+    if (!desk) return { title: W.t('Lo que ves'), body: [people, U.el('p.hint', { text: W.t('En el ordenador también eliges cómo se ven el panel de Tareas, los filtros y la pantalla.') })] };
     var saveDesk = function () { st.saveSettings('settings:desk'); };
     var sb = dk.sidebar;
     var lists = st.lists.map(function (l, i) {
@@ -316,8 +474,6 @@ window.Whider = window.Whider || {};
         U.el('span.order-btns', [U.el('button.circle-btn', { attrs: { 'aria-label': W.t('Subir'), disabled: i === 0 }, on: { click: function () { st.moveList(l.id, -1); nav.refresh(); } } }, [U.icon('up')]),
           U.el('button.circle-btn', { attrs: { 'aria-label': W.t('Bajar'), disabled: i === st.lists.length - 1 }, on: { click: function () { st.moveList(l.id, 1); nav.refresh(); } } }, [U.icon('down')])])]);
     });
-    var calViews = [{ value: 'month', label: W.t('Mes') }, { value: 'week', label: W.t('Semana') }, { value: 'day', label: W.t('Día') }, { value: 'agenda', label: W.t('Agenda') }];
-    var hour = function (v) { return U.pad(v) + ':00'; };
     return {
       title: W.t('Lo que ves'),
       body: [
@@ -326,13 +482,6 @@ window.Whider = window.Whider || {};
           toggleCell({ icon: 'filter', title: W.t('Filtros guardados'), value: sb.filters !== false, onChange: function (v) { sb.filters = v; saveDesk(); } }),
           toggleCell({ icon: 'hash', title: W.t('Mostrar los contadores'), value: sb.counts !== false, onChange: function (v) { sb.counts = v; saveDesk(); } })
         ] }),
-        W.UI.section({ header: W.t('Calendario'), items: [
-          menuCell({ icon: 'calendar', title: W.t('Vista al abrir'), value: dk.calView, options: calViews, onChange: function (v) { dk.calView = v; st.ui.calView = v; saveDesk(); } }, nav),
-          W.UI.cell({ icon: 'clock', title: W.t('La semana empieza a las'), right: W.UI.stepper(dk.calStartH, 0, 12, 1, function (v) { dk.calStartH = v; saveDesk(); }, hour) }),
-          W.UI.cell({ icon: 'moon', title: W.t('Y termina a las'), right: W.UI.stepper(dk.calEndH, 13, 23, 1, function (v) { dk.calEndH = v; saveDesk(); }, hour) }),
-          toggleCell({ icon: 'week', title: W.t('Mostrar los fines de semana'), value: dk.weekends !== false, onChange: function (v) { dk.weekends = v; saveDesk(); } }),
-          toggleCell({ icon: 'inbox', title: W.t('Panel «Por planificar»'), sub: W.t('Tareas sin fecha y vencidas junto al calendario, para arrastrarlas a un día y una hora'), value: dk.plan !== false, onChange: function (v) { dk.plan = v; saveDesk(); } })
-        ] }),
         W.UI.section({ header: W.t('Pantalla'), items: [
           toggleCell({ icon: 'monitor', title: W.t('Contenido a todo el ancho'), sub: W.t('Aprovecha las pantallas grandes'), value: !!dk.wide, onChange: function (v) { dk.wide = v; saveDesk(); } })
         ] }),
@@ -340,6 +489,123 @@ window.Whider = window.Whider || {};
         W.UI.section({ header: W.t('Filtros guardados'), items: st.filters.map(function (f) {
           return W.UI.cell({ icon: 'filter', title: f.name, sub: W.Filters.describe(f), onTap: function () { W.Filters.edit(f, function () { nav.refresh(); }); } });
         }).concat([W.UI.cell({ icon: 'plus', title: W.t('Nuevo filtro'), accent: true, chevron: false, onTap: function () { W.Filters.edit(null, function () { nav.refresh(); }); } })]) })
+      ]
+    };
+  }
+
+  /** Calendario: la vista al abrir, las tareas de cada día, fechas y horas y los calendarios suscritos */
+  function calendarPage(nav) {
+    var st = S(), cfg = st.settings, set = st.setSetting, dk = cfg.desk, desk = W.Layout.desktop;
+    var saveDesk = function () { st.saveSettings('settings:desk'); };
+    var hour = function (v) { return U.pad(v) + ':00'; };
+    var views = [{ value: 'month', label: W.t('Mes') }, { value: 'week', label: W.t('Semana') }].concat(desk ? [{ value: 'day', label: W.t('Día') }] : [], [{ value: 'agenda', label: W.t('Agenda') }]);
+    var rt = cfg.calRoutines === 'all' || cfg.calRoutines === 'hide' ? cfg.calRoutines : 'group';
+    var nSubs = W.Calendars ? W.Calendars.list().length : 0;
+    return {
+      title: W.t('Calendario'),
+      body: [
+        W.UI.section({ header: W.t('Vista al abrir'), items: U.el('div', [W.UI.segmented(views, desk ? dk.calView : cfg.calViewMobile, function (v) {
+          if (desk) { dk.calView = v; saveDesk(); } else set('calViewMobile', v);
+          st.ui.calView = v;
+        })]), footer: desk ? W.t('En el ordenador. En el móvil se elige aparte.') : W.t('En el móvil. En el ordenador se elige aparte.') }),
+        W.UI.section({ header: W.t('Tareas de cada día'), items: U.el('div', [W.UI.segmented([{ value: 'group', label: W.t('Agrupadas') }, { value: 'all', label: W.t('Una a una') }, { value: 'hide', label: W.t('Ocultas') }], rt, function (v) {
+          set('calRoutines', v); nav.refresh();
+        })]), footer: rt === 'all' ? W.t('Cada tarea de cada día aparece en todos sus días.')
+          : rt === 'hide' ? W.t('No salen en el calendario; siguen en Inicio y en Tareas → Cada día.')
+          : W.t('Un «Cada día» en cada día, con cuántas llevas: tócalo para verlas.') }),
+        W.UI.section({ header: W.t('Fechas y horas'), items: [
+          menuCell({ icon: 'calendar', title: W.t('La semana empieza el'), value: cfg.weekStart, options: [{ value: 1, label: W.t('Lunes') }, { value: 0, label: W.t('Domingo') }], onChange: function (v) { set('weekStart', v); } }, nav),
+          menuCell({ icon: 'clock', title: W.t('Formato de hora'), value: cfg.timeFormat, options: [{ value: '24', label: W.t('24 horas') }, { value: '12', label: W.t('12 horas') }], onChange: function (v) { set('timeFormat', v); } }, nav)
+        ] }),
+        desk ? W.UI.section({ header: W.t('Semana y día'), items: [
+          W.UI.cell({ icon: 'clock', title: W.t('La semana empieza a las'), right: W.UI.stepper(dk.calStartH, 0, 12, 1, function (v) { dk.calStartH = v; saveDesk(); }, hour) }),
+          W.UI.cell({ icon: 'moon', title: W.t('Y termina a las'), right: W.UI.stepper(dk.calEndH, 13, 23, 1, function (v) { dk.calEndH = v; saveDesk(); }, hour) }),
+          toggleCell({ icon: 'week', title: W.t('Mostrar los fines de semana'), value: dk.weekends !== false, onChange: function (v) { dk.weekends = v; saveDesk(); } }),
+          toggleCell({ icon: 'inbox', title: W.t('Panel «Por planificar»'), sub: W.t('Tareas sin fecha y vencidas junto al calendario, para arrastrarlas a un día y una hora'), value: dk.plan !== false, onChange: function (v) { dk.plan = v; saveDesk(); } })
+        ] }) : null,
+        W.UI.group([W.UI.cell({ icon: 'calendar', title: W.t('Calendarios suscritos'), value: nSubs ? String(nSubs) : W.t('Ninguno'), onTap: function () { nav.push(W.CalSubs.page); } })])
+      ].filter(Boolean)
+    };
+  }
+
+  /** Cuaderno: cómo empiezan las páginas nuevas, el corrector y los atajos de copiar y pegar */
+  function notebookPage(nav) {
+    var st = S(), nb = st.settings.notebook, set = function (k, v) { st.setSetting('notebook.' + k, v); };
+    var K = function (k) { return W.Layout.mod + ' ' + k; };
+    var row = function (what, keys) { return U.el('div.cell.keys-row', [U.el('span', { text: what }), U.el('span.keys', keys.map(function (k) { return U.el('kbd', { text: k }); }))]); };
+    return {
+      title: W.t('Cuaderno'),
+      body: [
+        W.UI.section({ header: W.t('Letra de las páginas nuevas'), items: U.el('div', [W.UI.segmented([{ value: 'sans', label: W.t('Normal') }, { value: 'serif', label: W.t('Con serifa') }, { value: 'mono', label: W.t('Monoespaciada') }], nb.font || 'sans', function (v) { set('font', v); })]) }),
+        W.UI.section({ items: [
+          toggleCell({ icon: 'expand', title: W.t('Ancho completo'), value: !!nb.full, onChange: function (v) { set('full', v); } }),
+          toggleCell({ icon: 'type', title: W.t('Texto pequeño'), value: !!nb.small, onChange: function (v) { set('small', v); } })
+        ], footer: W.t('Así empiezan las páginas nuevas; cada página lo cambia en su menú «⋯».') }),
+        W.UI.section({ items: [toggleCell({ icon: 'check', title: W.t('Corrector ortográfico'), value: nb.spell !== false, onChange: function (v) { set('spell', v); } })],
+          footer: W.t('Subraya las palabras mal escritas mientras escribes.') }),
+        W.UI.section({ header: W.t('Copiar y pegar'), items: W.Layout.desktop ? [
+          row(W.t('Copiar · cortar los bloques seleccionados'), [K('C'), K('X')]),
+          row(W.t('Pegar (listas, tablas y enlaces con su forma)'), [K('V')]),
+          row(W.t('Pegar solo el texto'), [K(W.t('Mayús V'))]),
+          row(W.t('Seleccionar todos los bloques'), [K('A'), K('A')]),
+          row(W.t('Buscar y reemplazar'), [K('F')])
+        ] : [W.UI.cell({ icon: 'grip', title: W.t('Toca ⋮⋮ en la barra sobre el teclado'), sub: W.t('Para copiar, cortar, duplicar o seleccionar varios bloques y pegar debajo lo que hayas copiado') })],
+          footer: W.t('Lo que copias del Cuaderno se pega también en otras apps como texto.') })
+      ]
+    };
+  }
+
+  /** Seguimiento: el objetivo de cada día y cómo vas */
+  function progressPage(nav) {
+    var st = S(), td = U.today(), log = st.doneByDay();
+    var goal = Math.max(1, Math.min(50, st.settings.dailyGoal || 5)), streak = st.streak();
+    return {
+      title: W.t('Seguimiento'),
+      body: [
+        W.UI.section({ header: W.t('Objetivo diario'), items: [W.UI.cell({ icon: 'target', title: W.t('Tareas al día'), right: W.UI.stepper(goal, 1, 30, 1, function (v) { st.setSetting('dailyGoal', v); }) })],
+          footer: W.t('Es la línea discontinua del gráfico de Completadas.') }),
+        W.UI.section({ header: W.t('Cómo vas'), items: [
+          W.UI.cell({ icon: 'check', title: W.t('Hoy'), value: W.t('{done} de {goal}', { done: log[td] || 0, goal: goal }) }),
+          W.UI.cell({ icon: 'flame', title: W.t('Racha'), value: U.plural(streak, 'día', 'días') })
+        ] }),
+        W.UI.group([W.UI.cell({ icon: 'chart', title: W.t('Ver el seguimiento de completadas'), accent: true, onTap: function () {
+          nav.close(); W.Router.go('tasks'); W.Screens.tasks.open({ type: 'smart', id: 'done' });
+        } })])
+      ]
+    };
+  }
+
+  /** Inicio: las secciones que se ven */
+  function homePage(nav) {
+    var st = S(), hs = st.settings.homeSections;
+    var t = function (k, icon, title, sub) { return toggleCell({ icon: icon, title: title, sub: sub, value: hs[k] !== false, onChange: function (v) { st.setSetting('homeSections.' + k, v); } }); };
+    return {
+      title: W.t('Inicio'),
+      body: [
+        W.UI.section({ header: W.t('Tus tareas'), items: [
+          t('daily', 'repeat', W.t('Las de cada día, aparte'), W.t('Si lo apagas, van con el resto en «Por hacer»')),
+          t('done', 'check', W.t('Hechas hoy'), W.t('Lo que ya has completado hoy, al final'))
+        ] }),
+        W.Layout.desktop ? W.UI.section({ header: W.t('A la derecha'), items: [
+          t('cal', 'calendar', W.t('Calendario del mes')),
+          t('upcoming', 'week', W.t('Próximos días')),
+          t('messages', 'chat', W.t('Mensajes sin leer')),
+          t('pages', 'notebook', W.t('Páginas recientes del Cuaderno'))
+        ] }) : null
+      ].filter(Boolean)
+    };
+  }
+
+  /** Widget de Android: qué tareas enseña */
+  function widgetPage(nav) {
+    var st = S(), wd = st.settings.widget, set = function (k, v) { st.setSetting('widget.' + k, v); };
+    return {
+      title: W.t('Widget'),
+      body: [
+        U.el('p.sheet-lead-text', { text: W.t('Para añadirlo, mantén pulsado un hueco de la pantalla de inicio, toca «Widgets» y elige WHIDER.') }),
+        W.UI.section({ header: W.t('Qué tareas enseña'), items: U.el('div', [W.UI.segmented([{ value: 'today', label: W.t('Hoy y vencidas') }, { value: 'next', label: W.t('También las próximas') }], wd.show === 'next' ? 'next' : 'today', function (v) { set('show', v); })]) }),
+        W.UI.section({ items: [toggleCell({ icon: 'check', title: W.t('Mostrar las hechas'), sub: W.t('Tachadas, al final'), value: wd.done !== false, onChange: function (v) { set('done', v); } })],
+          footer: W.t('En el widget, toca el círculo de una tarea para completarla y su nombre para abrirla.') })
       ]
     };
   }
@@ -571,15 +837,23 @@ window.Whider = window.Whider || {};
   }
 
   var PAGES = { desktop: desktopPage, account: accountPage, appearance: appearancePage, tasks: tasksPage, lists: listsPage, alerts: alertsPage, start: startPage,
-    data: dataPage, privacy: privacyPage, sounds: soundsPage, custom: customPage, calendars: function (nav) { return W.CalSubs.page(nav); } };
+    data: dataPage, privacy: privacyPage, sounds: soundsPage, custom: customPage, calendars: function (nav) { return W.CalSubs.page(nav); },
+    calendar: calendarPage, notebook: notebookPage, progress: progressPage, home: homePage, widget: widgetPage, all: rootPage };
   var current = null;
 
   W.Settings = {
     /** Abre los ajustes (opcionalmente directamente en una página: 'account', 'privacy'…) */
     open: function (page) {
-      if (current) return current;
-      current = W.Sheet.navigator(rootPage, { onClose: function () { current = null; } });
-      if (page && PAGES[page]) current.push(PAGES[page]);
+      var pg = page && PAGES[page];
+      // Ya abiertos: se va a esa página
+      if (current) { if (pg) current.open(pg); return current; }
+      var closed = function () { current = null; searchQ = ''; };
+      if (W.Layout.desktop) current = deskSettings(pg || rootPage, closed);
+      else {
+        current = W.Sheet.navigator(rootPage, { className: 'settings-m', onClose: closed });
+        current.open = current.push;
+        if (pg && pg !== rootPage) current.push(pg);
+      }
       return current;
     },
     isOpen: function () { return !!current; },

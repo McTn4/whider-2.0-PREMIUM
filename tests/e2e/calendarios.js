@@ -57,8 +57,10 @@ function trabajo() {
   await p.evaluate(() => { Whider.Notify.check = function () {}; });
   const hoy = await p.evaluate(() => Whider.U.today());
 
-  // ---- Ajustes → Calendarios suscritos
+  // ---- Ajustes → Calendario → Calendarios suscritos (1.1: dentro de la página del calendario)
   await p.evaluate(() => Whider.Settings.open());
+  await sleep(500);
+  await p.locator('.sheet .cell', { hasText: 'Vista, tareas de cada día y calendarios suscritos' }).first().click();
   await sleep(500);
   await p.locator('.sheet .cell', { hasText: 'Calendarios suscritos' }).first().click();
   await sleep(500);

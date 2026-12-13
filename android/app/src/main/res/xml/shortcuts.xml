@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Accesos directos al mantener pulsado el icono de WHIDER (Android 7.1 o posterior).
+     MainActivity los recibe como el widget: open_screen = newtask, home, calendar o notes. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_add"
+        android:shortcutId="newtask"
+        android:shortcutLongLabel="@string/shortcut_new_long"
+        android:shortcutShortLabel="@string/shortcut_new">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.whider.app.MainActivity"
+            android:targetPackage="com.whider.app">
+            <extra android:name="open_screen" android:value="newtask" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_today"
+        android:shortcutId="home"
+        android:shortcutShortLabel="@string/shortcut_today">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.whider.app.MainActivity"
+            android:targetPackage="com.whider.app">
+            <extra android:name="open_screen" android:value="home" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_calendar"
+        android:shortcutId="calendar"
+        android:shortcutShortLabel="@string/shortcut_calendar">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.whider.app.MainActivity"
+            android:targetPackage="com.whider.app">
+            <extra android:name="open_screen" android:value="calendar" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_notes"
+        android:shortcutId="notes"
+        android:shortcutShortLabel="@string/shortcut_notes">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.whider.app.MainActivity"
+            android:targetPackage="com.whider.app">
+            <extra android:name="open_screen" android:value="notes" />
+        </intent>
+    </shortcut>
+</shortcuts>

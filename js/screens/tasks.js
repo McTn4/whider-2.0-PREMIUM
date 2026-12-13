@@ -1,6 +1,8 @@
 /**
  * WHIDER · Tareas, organizadas por categorías:
- *  - Vistas automáticas: Hoy · Cada día · Programadas · Prioritarias · Todas
+ *  - Vistas automáticas: Hoy · Cada día · Programadas · Prioritarias · Todas · Completadas (el seguimiento: cuántas
+ *    hoy, esta semana, la racha y el total, un gráfico por día o por semana y lo completado día a día)
+ *  - En «Todas», en cada categoría y en cada filtro se elige cómo se agrupan: por fecha, prioridad, categoría o nada
  *  - Mis categorías (las que crees: al empezar no hay ninguna), cada una con su icono
  *  - Filtros guardados (varias categorías, prioridades, fechas o un texto)
  * Cada una abre su propia página; la búsqueda filtra todas las tareas.
@@ -19,7 +21,8 @@ window.Whider.Screens = window.Whider.Screens || {};
     daily: { title: W.t('Cada día'), icon: 'repeat' },
     scheduled: { title: W.t('Programadas'), icon: 'calendar' },
     flagged: { title: W.t('Prioritarias'), icon: 'flag' },
-    all: { title: W.t('Todas'), icon: 'tray' }
+    all: { title: W.t('Todas'), icon: 'tray' },
+    done: { title: W.t('Completadas'), icon: 'check' }
   };
   var SORTS = [
     { value: 'smart', label: W.t('Fecha') },
@@ -124,6 +127,8 @@ window.Whider.Screens = window.Whider.Screens || {};
   }
   function smartCount(st, id) {
     var td = U.today();
+    // Completadas: las de hoy
+    if (id === 'done') return st.doneByDay()[td] || 0;
     return st.tasks.filter(function (t) {
       if (t.done) return false;
       if (id === 'today') return t.date === td || st.isOverdue(t);
@@ -139,6 +144,15 @@ window.Whider.Screens = window.Whider.Screens || {};
     return SMART[v.id].title;
   }
 
+  var GROUPS = [{ value: 'date', label: W.t('Fecha') }, { value: 'priority', label: W.t('Prioridad') }, { value: 'list', label: W.t('Categoría') }, { value: 'none', label: W.t('Sin agrupar') }];
+  /** ¿Se puede elegir cómo se agrupa esta página? (las automáticas ya tienen su forma: hoy, cada día, por fechas…) */
+  function canGroup(v) { return v.type === 'list' || v.type === 'filter' || v.id === 'all'; }
+  /** Cómo se agrupa esta página (en una categoría, «Categoría» no tiene sentido: por fecha) */
+  function groupBy(st, v) {
+    var g = st.settings.taskGroup;
+    if (!canGroup(v) || (g === 'list' && v.type === 'list')) return 'date';
+    return g === 'priority' || g === 'list' || g === 'none' ? g : 'date';
+  }
   /** Grupos de una página: [{ title, red, items, ctx }] + completadas */
   function buildGroups(st, v) {
     var td = U.today(), tm = U.addDays(td, 1), wk = U.addDays(td, 7), cmp = sorter(st);
@@ -169,6 +183,15 @@ window.Whider.Screens = window.Whider.Screens || {};
         var diff = U.diffDays(td, ds);
         groups.push(G(diff <= 1 ? U.fmtDay(ds) : U.fmtLong(ds), byDate[ds], { ctx: 'day' }));
       });
+    } else if (groupBy(st, v) === 'priority') {
+      groups = [['danger', W.t('Urgentes')], ['purple', W.t('Importantes')], ['star', W.t('Destacadas')], ['none', W.t('Sin prioridad')]].map(function (p) {
+        return G(p[1], pend.filter(function (t) { return t.highlight === p[0]; }));
+      });
+    } else if (groupBy(st, v) === 'list') {
+      groups = st.lists.map(function (l) { return G(l.name, pend.filter(function (t) { return t.listId === l.id; }), { ctx: 'list' }); })
+        .concat([G(W.t('Sin categoría'), pend.filter(function (t) { return !t.listId; }), { ctx: 'list' })]);
+    } else if (groupBy(st, v) === 'none') {
+      groups = [G(W.t('Pendientes'), pend.slice())];
     } else {
       groups = [
         G(W.t('Vencidas'), over, { red: true, ctx: 'alerts' }),
@@ -180,7 +203,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       ];
     }
     groups = groups.filter(function (g) { return g.items.length; });
-    var done = v.id === 'scheduled' ? [] : pool.filter(function (t) { return t.done && ((v.id !== 'today' && v.id !== 'daily') || t.doneOn === td || t.date === td); })
+    var done = v.id === 'scheduled' || (st.settings.hideCompleted && !(flt && flt.status === 'done')) ? [] : pool.filter(function (t) { return t.done && ((v.id !== 'today' && v.id !== 'daily') || t.doneOn === td || t.date === td); })
       .sort(function (a, b) { return (b.doneAt || 0) - (a.doneAt || 0); });
     return { groups: groups, done: done };
   }
@@ -244,15 +267,168 @@ window.Whider.Screens = window.Whider.Screens || {};
     }));
   }
 
+
+  /* ---------- Completadas: el seguimiento de lo que has hecho ---------- */
+  /*
+   * Arriba, cuatro cifras (hoy frente a tu objetivo diario, esta semana frente a los mismos días de la anterior, la
+   * racha y el total). Debajo, con un solo filtro de periodo para todo lo que sigue: un gráfico de columnas (una por
+   * día, o por semana en «12 semanas»; la de hoy resaltada y la línea de tu objetivo), su tabla y la lista de lo
+   * completado, día a día, para buscar y reabrir. El recuento sale del historial permanente (también de las tareas ya
+   * borradas o archivadas); la lista, de las que siguen en este dispositivo.
+   */
+  var DONE_RANGES = [{ value: '7d', label: W.t('7 días') }, { value: '30d', label: W.t('30 días') }, { value: '12w', label: W.t('12 semanas') }];
+  function niceTop(n) {
+    if (n <= 5) return 5;
+    var steps = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
+    for (var i = 0; i < steps.length; i++) if (n <= steps[i]) return steps[i];
+    return Math.ceil(n / 1000) * 1000;
+  }
+  /** Columnas del periodo: [{ key, label, long, n, now }] */
+  function donePoints(st, range) {
+    var td = U.today(), log = st.doneByDay(), out = [];
+    if (range === '12w') {
+      var ws = st.settings.weekStart, cur = U.addDays(td, -((U.weekday(td) - ws + 7) % 7));
+      for (var w = 11; w >= 0; w--) {
+        var from = U.addDays(cur, -7 * w), n = 0;
+        for (var k = 0; k < 7; k++) n += log[U.addDays(from, k)] || 0;
+        out.push({ key: from, label: U.fmtDayMon(from), long: W.t('Semana del {day}', { day: U.fmtLong(from) }), n: n, now: w === 0 });
+      }
+      return out;
+    }
+    var days = range === '30d' ? 30 : 7;
+    for (var i = days - 1; i >= 0; i--) {
+      var ds = U.addDays(td, -i), d = U.parse(ds);
+      out.push({ key: ds, label: days === 7 ? U.WEEKDAYS_SHORT[d.getDay()] + ' ' + d.getDate() : String(d.getDate()), long: U.cap(U.fmtLong(ds)), n: log[ds] || 0, now: i === 0,
+        tick: days === 7 || i === 0 || i % 5 === 0 });
+    }
+    return out;
+  }
+  /**
+   * Gráfico de columnas: una sola serie (sin leyenda: lo dice el título), la columna actual en tinta y las demás en
+   * gris, la línea discontinua del objetivo (con su nombre y su número), las cifras en el eje y la de la columna actual
+   * sobre ella. Cada columna es un botón: al pasar el ratón o con el teclado, su fecha y su número.
+   */
+  function doneChart(points, goal) {
+    var max = points.reduce(function (m, p) { return Math.max(m, p.n); }, 0);
+    var top = niceTop(Math.max(max, goal || 0, 1)), ticks = top % 2 === 0 ? [0, top / 2, top] : [0, top];
+    var pct = function (v) { return Math.min(100, v / top * 100) + '%'; };
+    var tip = U.el('div.dc-tip', { attrs: { role: 'status', 'aria-live': 'polite' } });
+    var plot = U.el('div.dc-plot', ticks.map(function (v) {
+      return U.el('div.dc-grid' + (v === 0 ? '.base' : ''), { style: { bottom: pct(v) } }, [U.el('span.dc-tick', { text: String(v) })]);
+    }));
+    if (goal) plot.appendChild(U.el('div.dc-goal', { style: { bottom: pct(goal) } }, [U.el('span', { text: W.t('Objetivo · {n}', { n: goal }) })]));
+    var cols = U.el('div.dc-cols', points.map(function (p) {
+      var col = U.el('button.dc-col' + (p.now ? '.now' : ''), { attrs: { type: 'button', 'aria-label': p.long + ': ' + U.plural(p.n, 'completada', 'completadas') } }, [
+        p.now && p.n ? U.el('span.dc-val', { style: { bottom: pct(p.n) }, text: String(p.n) }) : null,
+        U.el('span.dc-bar', { style: { height: p.n ? pct(p.n) : '0' } })
+      ]);
+      var show = function () {
+        U.clear(tip);
+        tip.appendChild(U.el('strong', { text: String(p.n) }));
+        tip.appendChild(U.el('span', { text: p.long }));
+        tip.classList.add('show');
+        var r = col.getBoundingClientRect(), host = cols.getBoundingClientRect();
+        tip.style.left = Math.max(0, Math.min(host.width - 150, r.left - host.left + r.width / 2 - 75)) + 'px';
+        col.classList.add('hl');
+      };
+      var hide = function () { tip.classList.remove('show'); col.classList.remove('hl'); };
+      col.addEventListener('pointerenter', show); col.addEventListener('focus', show);
+      col.addEventListener('pointerleave', hide); col.addEventListener('blur', hide);
+      return col;
+    }));
+    plot.appendChild(cols);
+    var xs = U.el('div.dc-x', points.map(function (p) { return U.el('span' + (p.now ? '.now' : ''), { text: p.tick === false ? '' : p.label }); }));
+    return U.el('div.dc', [U.el('div.dc-area', [plot, tip]), xs]);
+  }
+  /** La misma información en una tabla (el gráfico no es la única forma de leerla) */
+  function doneTable(points, range) {
+    var rows = points.slice().reverse().map(function (p) { return U.el('tr', [U.el('th', { attrs: { scope: 'row' }, text: p.long }), U.el('td', { text: String(p.n) })]); });
+    var table = U.el('table.dc-table', [U.el('thead', [U.el('tr', [U.el('th', { attrs: { scope: 'col' }, text: range === '12w' ? W.t('Semana') : W.t('Día') }), U.el('th', { attrs: { scope: 'col' }, text: W.t('Completadas') })])]), U.el('tbody', rows)]);
+    return U.el('details.dc-details', [U.el('summary', { text: W.t('Ver los datos en una tabla') }), table]);
+  }
+  /** Tarjeta de una cifra: nombre, número y, si la hay, una línea con el contexto */
+  function statTile(label, value, note, cls) {
+    return U.el('div.dt-tile' + (cls ? '.' + cls : ''), [U.el('span.dt-label', { text: label }), U.el('strong.dt-value', { text: value }), note ? U.el('span.dt-note', { text: note }) : null]);
+  }
+  /** Las completadas que siguen en este dispositivo (y las archivadas), de la más reciente a la más antigua */
+  function doneList(st, from) {
+    var seen = {}, out = [];
+    st.tasks.concat(st.archived()).forEach(function (t) {
+      if (!t || !t.done || seen[t.id]) return;
+      var day = t.doneOn || (t.doneAt ? U.ymd(new Date(t.doneAt)) : null);
+      if (!day || day < from) return;
+      seen[t.id] = true;
+      out.push({ t: t, day: day, live: !!st.find(t.id) });
+    });
+    return out.sort(function (a, b) { return (b.t.doneAt || 0) - (a.t.doneAt || 0) || (a.day < b.day ? 1 : -1); });
+  }
+  function doneView(root) {
+    var st = S(), td = U.today(), log = st.doneByDay(), goal = Math.max(1, Math.min(50, st.settings.dailyGoal || 5));
+    var range = st.ui.doneRange || '7d';
+    var sum = function (from, to) { var n = 0; Object.keys(log).forEach(function (d) { if (d >= from && d <= to) n += log[d]; }); return n; };
+    var ws = st.settings.weekStart, weekFrom = U.addDays(td, -((U.weekday(td) - ws + 7) % 7));
+    var today = log[td] || 0, week = sum(weekFrom, td), before = sum(U.addDays(weekFrom, -7), U.addDays(td, -7));
+    var total = Object.keys(log).reduce(function (n, d) { return n + log[d]; }, 0), streak = st.streak();
+    var delta = week - before;
+    var tiles = U.el('div.dt-tiles', [
+      statTile(W.t('Hoy'), String(today), today >= goal ? W.t('Objetivo cumplido ({n})', { n: goal }) : W.t('De tu objetivo de {n}', { n: goal }), today >= goal ? 'good' : null),
+      statTile(W.t('Esta semana'), String(week), before || week ? (delta > 0 ? W.t('{n} más que la semana pasada', { n: delta }) : delta < 0 ? W.t('{n} menos que la semana pasada', { n: -delta }) : W.t('Igual que la semana pasada')) : W.t('Aún nada esta semana')),
+      statTile(W.t('Racha'), U.plural(streak, 'día', 'días'), streak ? W.t('Seguidos completando algo') : W.t('Completa algo hoy para empezar')),
+      statTile(W.t('En total'), String(total), W.t('Desde que usas WHIDER'))
+    ]);
+    var head = W.UI.header({ title: W.t('Completadas'), sub: W.t('{today} hoy · {week} esta semana', { today: today, week: week }),
+      back: W.Layout.desktop ? null : { label: W.t('Tareas'), onTap: function () { Screen.back(); } }, account: false });
+    var points = donePoints(st, range);
+    var from = points[0].key;
+    var seg = W.UI.segmented(DONE_RANGES, range, function (val) { st.ui.doneRange = val; Screen.render(rootEl); }, { mini: true });
+    var input = U.el('input.input', { attrs: { type: 'search', placeholder: W.t('Buscar en las completadas'), 'aria-label': W.t('Buscar en las completadas'), enterkeyhint: 'search', autocomplete: 'off' } });
+    input.value = st.ui.doneQuery || '';
+    var listHost = U.el('div.dt-list');
+    var items = doneList(st, from);
+    var drawList = function () {
+      U.clear(listHost);
+      var qq = input.value.trim().toLowerCase();
+      var shown = qq ? items.filter(function (x) { return matches(x.t, qq); }) : items;
+      if (!shown.length) { listHost.appendChild(W.UI.empty('check', qq ? W.t('Sin resultados') : W.t('Nada completado en este periodo'), qq ? W.t('Ninguna completada coincide con «{q}».', { q: input.value.trim() }) : W.t('Lo que completes aparecerá aquí, día a día.'), null, true)); return; }
+      var byDay = {}, order = [];
+      shown.forEach(function (x) { if (!byDay[x.day]) { byDay[x.day] = []; order.push(x.day); } byDay[x.day].push(x); });
+      order.slice(0, 120).forEach(function (d, i) {
+        var live = byDay[d].filter(function (x) { return x.live; }).map(function (x) { return st.find(x.t.id); });
+        var gone = byDay[d].filter(function (x) { return !x.live; });
+        var ul = live.length ? W.TaskCard.list(live, { ctx: 'done' }) : U.el('ul.tasks');
+        gone.forEach(function (x) {
+          var l = x.t.listId ? st.getList(x.t.listId) : null;
+          ul.appendChild(U.el('li.task.archived', [U.el('div.task-body', [U.el('span.check.on', { attrs: { 'aria-hidden': 'true' } }, [U.svg('svg', { viewBox: '0 0 24 24' }, [U.svg('path', { d: 'm5 12.6 4.5 4.5L19 7.6' })])]),
+            U.el('div.task-main', [U.el('span.task-title', { text: x.t.text }), U.el('div.task-meta', [U.el('span', { text: W.t('Archivada') }), l ? U.el('span.sep', { text: '·' }) : null, l ? U.el('span', { text: l.name }) : null])])])]));
+        });
+        var n = log[d] || byDay[d].length;
+        listHost.appendChild(W.UI.section({ title: d === td ? W.t('Hoy') : d === U.addDays(td, -1) ? W.t('Ayer') : U.cap(U.fmtLong(d)), first: i === 0, side: U.el('small', { text: String(n) }), items: ul }));
+      });
+    };
+    input.addEventListener('input', U.debounce(function () { st.ui.doneQuery = input.value; drawList(); }, 120));
+    drawList();
+    var chartCard = U.el('div.group.dt-card', [
+      U.el('div.dt-card-head', [U.el('strong', { text: range === '12w' ? W.t('Completadas por semana') : W.t('Completadas por día') }),
+        U.el('small', { text: range === '12w' ? W.t('{n} en 12 semanas', { n: points.reduce(function (a, p) { return a + p.n; }, 0) }) : W.t('{n} en {d} días', { n: points.reduce(function (a, p) { return a + p.n; }, 0), d: points.length }) })]),
+      doneChart(points, range === '12w' ? 0 : goal),
+      doneTable(points, range)
+    ]);
+    var content = [tiles, U.el('div.dt-filters', [seg]), chartCard, U.el('label.search.dt-search', [U.icon('search'), input]), listHost];
+    if (!W.Layout.desktop && W.Tips.show('done-track')) { W.Tips.mark('done-track'); content.push(U.el('p.hint', { text: W.t('Toca la casilla de una tarea completada para volver a dejarla pendiente.') })); }
+    W.UI.mount(root, head, content);
+  }
+
   /* ---------- Página de una lista ---------- */
   function detail(root, v) {
+    if (v.type === 'smart' && v.id === 'done') return doneView(root);
     var st = S(), key = v.type + ':' + v.id;
     var list = v.type === 'list' ? st.getList(v.id) : null;
     var flt = v.type === 'filter' ? st.getFilter(v.id) : null;
     if ((v.type === 'list' && !list) || (v.type === 'filter' && !flt)) { st.ui.taskView = null; return W.Layout.desktop ? detail(root, DEFAULT_VIEW) : home(root); }
     var title = viewTitle(st, v);
     var b = buildGroups(st, v);
-    var preset = list ? { listId: list.id } : v.id === 'flagged' ? { highlight: 'star' } : v.id === 'daily' ? { date: U.today(), repeat: 'daily' } : flt ? {} : { date: U.today() };
+    var preset = list ? { listId: list.id } : v.id === 'flagged' ? { highlight: 'star' } : v.id === 'daily' ? { date: U.today(), repeat: 'daily' } : flt ? {}
+      : v.id === 'all' && st.settings.newTaskDate === 'none' ? {} : { date: U.today() };
     if (flt) {
       if (flt.lists.length === 1 && flt.lists[0]) preset.listId = flt.lists[0];
       if (flt.priorities.length === 1 && flt.priorities[0] !== 'none') preset.highlight = flt.priorities[0];
@@ -262,6 +438,7 @@ window.Whider.Screens = window.Whider.Screens || {};
 
     var more = function (e, btn) {
       var items = [{ value: 'sort', label: W.t('Ordenar por'), desc: (SORTS.filter(function (o) { return o.value === st.settings.sort; })[0] || SORTS[0]).label, icon: 'sort' }];
+      if (canGroup(v)) items.push({ value: 'group', label: W.t('Agrupar por'), desc: (GROUPS.filter(function (o) { return o.value === groupBy(st, v); })[0] || GROUPS[0]).label, icon: 'layers' });
       if (b.groups.length || b.done.length) items.push({ value: 'select', label: W.t('Seleccionar'), desc: W.Layout.desktop ? W.t('También con {0}', { 0: W.Layout.keys('clic') }) : W.t('También manteniendo pulsada una tarea'), icon: 'check' });
       if (b.done.length) items.push({ value: 'clear', label: W.t('Borrar completadas'), icon: 'trash' });
       if (list) {
@@ -276,6 +453,10 @@ window.Whider.Screens = window.Whider.Screens || {};
         if (a === 'sort') {
           setTimeout(function () {
             W.Menu.choose(btn, { value: st.settings.sort, options: SORTS }).then(function (s) { if (s) st.setSetting('sort', s); });
+          }, 60);
+        } else if (a === 'group') {
+          setTimeout(function () {
+            W.Menu.choose(btn, { value: groupBy(st, v), options: GROUPS.filter(function (o) { return !(v.type === 'list' && o.value === 'list'); }) }).then(function (g) { if (g) st.setSetting('taskGroup', g); });
           }, 60);
         } else if (a === 'clear') {
           W.Sheet.confirm({ title: W.t('¿Borrar las completadas?'), text: W.t('No se puede deshacer.'), ok: W.t('Borrar'), danger: true }).then(function (ok) {
@@ -312,6 +493,13 @@ window.Whider.Screens = window.Whider.Screens || {};
         st.ui.taskLayout = val; Screen.render(rootEl);
       }, { mini: true })];
       if (layout === 'board') tools.push(W.UI.segmented(BOARD_BY.filter(function (o) { return !(list && o.value === 'list'); }), by, function (val) { st.ui.boardBy = val; Screen.render(rootEl); }, { mini: true }));
+      else if (canGroup(v)) {
+        var gBtn = U.el('button.btn.ghost.sm.group-by', { attrs: { type: 'button', title: W.t('Agrupar por') } }, [U.icon('layers', 'sm'), W.t('Agrupar: {how}', { how: (GROUPS.filter(function (o) { return o.value === groupBy(st, v); })[0] || GROUPS[0]).label.toLowerCase() }), U.icon('down', 'xs')]);
+        gBtn.addEventListener('click', function () {
+          W.Menu.choose(gBtn, { value: groupBy(st, v), options: GROUPS.filter(function (o) { return !(list && o.value === 'list'); }) }).then(function (g) { if (g) st.setSetting('taskGroup', g); });
+        });
+        tools.push(gBtn);
+      }
       content.push(U.el('div.task-tools', tools));
     }
     if (desk && !(flt && flt.status === 'done')) content.push(W.QuickAdd.inline(preset, list ? W.t('Añadir a {name}…', { name: list.name }) : W.t('Añadir una tarea…')));
@@ -507,6 +695,7 @@ window.Whider.Screens = window.Whider.Screens || {};
   }
 
   var Screen = {
+    SORTS: SORTS, GROUPS: GROUPS,
     title: W.t('Tareas'),
     open: function (v) {
       homeScroll = rootEl ? rootEl.scrollTop : 0;

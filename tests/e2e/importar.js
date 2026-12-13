@@ -144,7 +144,8 @@ fs.writeFileSync(HOJA, '﻿Asunto;Vence;Etiqueta;Prioridad\nComprar regalo;24/12
   await p3.evaluate(() => { const S = Whider.State, td = Whider.U.today(); S.addTask({ text: 'Urgente', date: td, time: '23:50', highlight: 'danger' }); S.addTask({ text: 'Normal', date: td }); });
   await sleep(1500);
   const wd = await p3.evaluate(() => JSON.parse(window.__widget[window.__widget.length - 1] || '{}'));
-  ok(wd.total === 2 && wd.tasks && wd.tasks[0].text === 'Urgente' && wd.tasks[0].prio === '!!' && wd.tasks[0].time, 'el widget recibe las tareas de hoy, lo urgente primero', wd);
+  // Formato 2 del widget (1.1): cada tarea con su id, fecha y prioridad; el widget cuenta y ordena (tests/e2e/widget.js)
+  ok(wd.v === 2 && wd.tasks && wd.tasks.length === 2 && wd.tasks[0].text === 'Urgente' && wd.tasks[0].prio === 'danger' && wd.tasks[0].time === '23:50', 'el widget recibe las tareas de hoy, lo urgente primero', wd);
   await p3.evaluate(() => Whider.Settings.open('alerts'));
   await sleep(800);
   const exacta = await p3.evaluate(() => (document.querySelector('.sheet .cell:has(.cell-title)') && [...document.querySelectorAll('.sheet .cell')].map((c) => c.textContent).find((t) => /hora exacta/.test(t))) || '');

@@ -437,14 +437,16 @@ window.Whider = window.Whider || {};
     /**
      * Marca/desmarca una tarea. Si se repite, al completarla se crea la siguiente;
      * si se desmarca, se elimina la siguiente que generó (si sigue intacta).
+     * when (opcional): cuándo se completó, si fue antes (en el widget de Android con la app cerrada); cuenta para ese día.
      */
-    setDone: function (id, done) {
+    setDone: function (id, done, when) {
       var t = State.find(id);
       if (!t || t.done === !!done) return t;
       if (!done && t.doneOn && doneLog[t.doneOn]) doneLog[t.doneOn] = Math.max(0, doneLog[t.doneOn] - 1);
+      var at = typeof when === 'number' && when > 0 && when <= Date.now() && Date.now() - when < 90 * 86400000 ? when : Date.now();
       t.done = !!done;
-      t.doneOn = t.done ? U.today() : null;
-      t.doneAt = t.done ? Date.now() : null;
+      t.doneOn = t.done ? U.ymd(new Date(at)) : null;
+      t.doneAt = t.done ? at : null;
       if (t.done) t.startedAt = null;
       stampFields(t, ['done', 'startedAt']);
       if (t.done) doneLog[t.doneOn] = (doneLog[t.doneOn] || 0) + 1;

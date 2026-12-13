@@ -267,9 +267,19 @@ button.ct-title .ic { width: 1rem; height: 1rem; color: var(--t3); stroke-width:
 .mg-chip.late { background: rgba(var(--danger-rgb), .14); }
 .mg-chip.done { background: transparent; border-left-color: var(--t4); }
 .mg-chip.done span, .mg-chip.done b { color: var(--t3); text-decoration: line-through; }
-.mg-chip.rep { background: transparent; border: 1px dashed var(--line-2); border-left: 3px dashed var(--imp-0); color: var(--t2); }
+/* Repeticiones previstas: se ven como las demás (no apagadas), con el borde del color de siempre */
+.mg-chip.rep { background: rgba(var(--ink-rgb), .035); box-shadow: inset 0 0 0 1px var(--line); color: var(--t1); }
+/* «↻ Cada día»: las tareas de cada día de ese día, en una fila que se despliega */
+.mg-chip.rt { background: rgba(var(--ink-rgb), .06); border-left-color: var(--t3); color: var(--t2); font-weight: 600; cursor: pointer; }
+.mg-chip.rt .ic { width: 12px; height: 12px; flex: none; }
+.mg-chip.rt span { flex: 1; }
+.mg-chip.rt .rt-n { flex: none; font-style: normal; font-variant-numeric: tabular-nums; color: var(--t1); font-size: 11.5px; font-weight: 650; }
+.mg-chip.rt:hover { background: rgba(var(--ink-rgb), .1); color: var(--t1); }
+.mg-chip.rt.open { background: rgba(var(--ink-rgb), .1); color: var(--t1); }
+.mg-chip.rt.done { border-left-color: var(--ok); }
 .mg-chip.drag-src { opacity: .4; }
-.mg-more { padding: 0 7px; font-size: 11.5px; color: var(--t3); }
+.mg-more { align-self: flex-start; padding: 1px 7px; border-radius: 6px; font-size: 11.5px; font-weight: 600; color: var(--t2); }
+.mg-more:hover { background: var(--fill-3); color: var(--t1); }
 .mg-cell.drop-on, .wg-col.drop-on, .wg-adcell.drop-on, .wg-day.drop-on { background: rgba(var(--accent-rgb), .12); box-shadow: inset 0 0 0 1.5px var(--link); }
 
 /* Semana: 7 columnas por horas */
@@ -405,3 +415,5 @@ html[data-layout="desktop"] #screen-friends { --content-max: 760px; }
 .wg-adcell { cursor: pointer; }
 .wg-col { cursor: pointer; }
 .wg-col .cal-new.slot { left: 3px; right: 3px; }
+/* Ajustes: ventana grande y centrada, con los apartados a la izquierda */
+html[data-layout="desktop"] .sheet.settings-desk { max-width: min(1080px, 100%); height: min(88vh, 860px); max-height: none; }

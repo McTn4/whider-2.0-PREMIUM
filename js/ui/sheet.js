@@ -124,7 +124,7 @@ window.Whider = window.Whider || {};
       opts = opts || {};
       var entries = [];
       var done = 'close';
-      var s = Sheet.open({ title: '', body: [], full: opts.full !== false, className: 'nav-sheet', onClose: opts.onClose, lead: null, trail: done });
+      var s = Sheet.open({ title: '', body: [], full: opts.full !== false, className: 'nav-sheet' + (opts.className ? '.' + opts.className : ''), onClose: opts.onClose, lead: null, trail: done });
       var nav = {
         sheet: s,
         push: function (page) { var cur = entries[entries.length - 1]; if (cur) cur.scroll = s.body.scrollTop; entries.push({ page: page }); render(1); },
