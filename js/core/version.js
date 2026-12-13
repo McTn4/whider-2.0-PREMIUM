@@ -1,9 +1,36 @@
 // Generado por tools/version.js desde package.json y CHANGELOG.md: no lo edites a mano.
 // Para cambiar la versión: node tools/version.js 1.2.3 (y su entrada en CHANGELOG.md).
 window.Whider = window.Whider || {};
-window.Whider.VERSION = "2.2.4";
-window.Whider.PUBLIC_VERSION = "1.0.2";
+window.Whider.VERSION = "2.3.0";
+window.Whider.PUBLIC_VERSION = "1.1";
 window.Whider.RELEASES = [
+ {
+  "v": "2.3.0",
+  "p": "1.1",
+  "date": "2026-12-13",
+  "summary": "WHIDER 1.1: widget para el móvil, seguimiento de lo que completas, el calendario con todas tus tareas a la vista, más funciones en cada tarea, copiar y pegar en el Cuaderno y unos ajustes más completos.",
+  "groups": [
+   {
+    "t": "Novedades",
+    "items": [
+     "**Widget para la pantalla de inicio** (Android): tus tareas de hoy y las vencidas, con cuántas llevas hechas, y un toque en su círculo las completa sin abrir la app. Toca su nombre para abrirla y «+» para añadir una para hoy; se adapta a su tamaño y al tema claro u oscuro, y en Ajustes → Widget eliges si enseña también las de los próximos días y las ya hechas. Al mantener pulsado el icono de WHIDER: nueva tarea, Hoy, Calendario y Cuaderno.",
+     "**Seguimiento de lo completado**: Tareas → Completadas enseña cuántas tareas completas cada día y cada semana, con tu objetivo diario, tu racha y cómo vas respecto a la semana pasada. También puedes buscar en ellas y ver los datos en una tabla; el objetivo diario se cambia en Ajustes → Seguimiento.",
+     "**El calendario, con todas tus tareas a la vista**: los días del mes crecen para enseñar sus tareas en lugar de esconderlas tras «+N más», y las de cada día van juntas en una fila «↻ Cada día» con cuántas llevas hechas, que se despliega con un toque. En Ajustes → Calendario eliges si van agrupadas, una a una u ocultas, y con qué vista se abre el calendario en el móvil.",
+     "**Más funciones en cada tarea**: desde el botón derecho o el «⋯» de su ficha puedes duplicarla, hacer que se repita, añadirle una subtarea, copiar su texto, compartirla o convertirla en una página del Cuaderno.",
+     "**Copiar y pegar en el Cuaderno**: selecciona varios bloques para copiarlos, cortarlos, duplicarlos o borrarlos de una vez, y pégalos en otra página o en otra app. Lo que pegas de otras apps conserva sus listas, tablas y enlaces (Ctrl Mayús V pega solo el texto) y cada página tiene buscar y reemplazar (Ctrl F). En el móvil, con ⋮⋮ en la barra del teclado.",
+     "**Ajustes más completos**: con buscador, en dos columnas en el ordenador y centrados en el móvil, y con páginas nuevas para Tareas, Calendario, Cuaderno, Seguimiento, Inicio y, en Android, el widget."
+    ]
+   },
+   {
+    "t": "Mejoras",
+    "items": [
+     "**Tareas a tu manera**: agrúpalas por fecha, prioridad o categoría (o sin agrupar), oculta las completadas y elige si una tarea nueva sin fecha es para hoy.",
+     "**Inicio a tu manera**: elige qué secciones ves al abrir, como las tareas de cada día aparte o las hechas hoy.",
+     "**Cuaderno**: la letra, el ancho y el tamaño del texto de las páginas nuevas, y el corrector ortográfico, en Ajustes → Cuaderno."
+    ]
+   }
+  ]
+ },
  {
   "v": "2.2.4",
   "p": "1.0.2",

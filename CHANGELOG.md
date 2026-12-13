@@ -10,6 +10,56 @@ Cómo publicar una versión: [docs/PUBLICAR-UNA-VERSION.md](docs/PUBLICAR-UNA-VE
 Desde el lanzamiento oficial, cada versión tiene además su número público («WHIDER 1.0» es la 2.2.2): es el que se ve en
 la app, en la web, en Google Play y en el nombre de cada publicación.
 
+## [2.3.0] · 2026-12-13
+
+WHIDER 1.1: widget para el móvil, seguimiento de lo que completas, el calendario con todas tus tareas a la vista, más
+funciones en cada tarea, copiar y pegar en el Cuaderno y unos ajustes más completos.
+
+### Novedades
+
+- **Widget para la pantalla de inicio** (Android): tus tareas de hoy y las vencidas, con cuántas llevas hechas, y un
+  toque en su círculo las completa sin abrir la app. Toca su nombre para abrirla y «+» para añadir una para hoy; se
+  adapta a su tamaño y al tema claro u oscuro, y en Ajustes → Widget eliges si enseña también las de los próximos días
+  y las ya hechas. Al mantener pulsado el icono de WHIDER: nueva tarea, Hoy, Calendario y Cuaderno.
+- **Seguimiento de lo completado**: Tareas → Completadas enseña cuántas tareas completas cada día y cada semana, con tu
+  objetivo diario, tu racha y cómo vas respecto a la semana pasada. También puedes buscar en ellas y ver los datos en
+  una tabla; el objetivo diario se cambia en Ajustes → Seguimiento.
+- **El calendario, con todas tus tareas a la vista**: los días del mes crecen para enseñar sus tareas en lugar de
+  esconderlas tras «+N más», y las de cada día van juntas en una fila «↻ Cada día» con cuántas llevas hechas, que se
+  despliega con un toque. En Ajustes → Calendario eliges si van agrupadas, una a una u ocultas, y con qué vista se abre
+  el calendario en el móvil.
+- **Más funciones en cada tarea**: desde el botón derecho o el «⋯» de su ficha puedes duplicarla, hacer que se repita,
+  añadirle una subtarea, copiar su texto, compartirla o convertirla en una página del Cuaderno.
+- **Copiar y pegar en el Cuaderno**: selecciona varios bloques para copiarlos, cortarlos, duplicarlos o borrarlos de
+  una vez, y pégalos en otra página o en otra app. Lo que pegas de otras apps conserva sus listas, tablas y enlaces
+  (Ctrl Mayús V pega solo el texto) y cada página tiene buscar y reemplazar (Ctrl F). En el móvil, con ⋮⋮ en la barra
+  del teclado.
+- **Ajustes más completos**: con buscador, en dos columnas en el ordenador y centrados en el móvil, y con páginas
+  nuevas para Tareas, Calendario, Cuaderno, Seguimiento, Inicio y, en Android, el widget.
+
+### Mejoras
+
+- **Tareas a tu manera**: agrúpalas por fecha, prioridad o categoría (o sin agrupar), oculta las completadas y elige si
+  una tarea nueva sin fecha es para hoy.
+- **Inicio a tu manera**: elige qué secciones ves al abrir, como las tareas de cada día aparte o las hechas hoy.
+- **Cuaderno**: la letra, el ancho y el tamaño del texto de las páginas nuevas, y el corrector ortográfico, en
+  Ajustes → Cuaderno.
+
+### Para desarrolladores
+
+- `android/…/TodayWidget.java`: el widget con RemoteViews (filas según su tamaño, tema de la app). Completar desde el
+  widget lo apunta en una cola que la app aplica al abrirse o al volver (`takeWidgetActions()` del puente y
+  `Whider.App.widgetActions()`); `js/app.js`: `widgetPayload()` (v2). `MainActivity`: accesos directos
+  (`res/xml/shortcuts.xml`) y abrir una tarea o una pantalla desde el widget (`Whider.App.openTask`, `openScreen`).
+- `js/ui/blocks-clip.js`: selección de bloques, portapapeles (HTML, Markdown y texto) y buscar y reemplazar.
+  `js/core/pages.js`: `fromHtml`, `tableFromText`, `blocksMarkdown` y `blocksHtml`.
+- `js/core/store.js`: `setDone(id, done, when)` admite cuándo se completó (lo completado en el widget con la app
+  cerrada cuenta para su día).
+- Ajustes nuevos: `taskGroup`, `newTaskDate`, `calRoutines`, `calViewMobile`, `notebook`, `widget` y más secciones en
+  `homeSections`.
+- Pruebas: `tests/e2e/organizar.js` (calendario, tareas, completadas y ajustes), `tests/e2e/widget.js`,
+  `tests/e2e/cuaderno-portapapeles.js` y más casos en `tests/unit/tablas.test.js`.
+
 ## [2.2.4] · 2026-11-30
 
 WHIDER 1.0.2: la misma página del Cuaderno, editable desde todos tus dispositivos; tablas con cuentas y deshacer.
