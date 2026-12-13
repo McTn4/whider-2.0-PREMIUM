@@ -93,8 +93,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
     } else {
       ok(s.newsVersion === minor, 'en: las novedades traducidas son de la ' + minor + ' (' + s.newsVersion + ')');
       ok(/\/$/.test(s.other) && !/\/en\/$/.test(s.other) && /Download for Windows/.test(s.cta), 'en: enlace «ES» y descarga en inglés («' + s.cta + '»)');
-      ok(/already in English/i.test(s.text), 'en: dice que la app ya está en inglés en el navegador');
+      ok(/already in English/i.test(s.text), 'en: dice que la app ya está en inglés');
       ok(!/the app is in Spanish for now/i.test(s.text), 'en: ya no dice que la app solo está en español');
+      // Las apps del ordenador y de Android están en inglés desde la 2.0.0: se elige en Ajustes → Idioma
+      ok(!/from their next version/i.test(s.text) && /Settings → Language/.test(s.text), 'en: las apps ya están en inglés (Ajustes → Idioma), no «en su próxima versión»');
       ok(!/Descargar|Próximamente|Preguntas/.test(s.text), 'en: sin textos en español sueltos');
     }
     ok(!errs.length, lang + ': sin errores ' + JSON.stringify(errs));
