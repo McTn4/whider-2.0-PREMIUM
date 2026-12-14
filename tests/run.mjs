@@ -49,6 +49,7 @@ export const GRUPOS = {
     'cuaderno-movil',
     'cuaderno-tablas',
     'cuaderno-portapapeles',
+    'movil-plus',
     'organizar',
     'widget',
     'revision'

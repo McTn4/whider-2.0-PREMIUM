@@ -1,9 +1,28 @@
 // Generado por tools/version.js desde package.json y CHANGELOG.md: no lo edites a mano.
 // Para cambiar la versión: node tools/version.js 1.2.3 (y su entrada en CHANGELOG.md).
 window.Whider = window.Whider || {};
-window.Whider.VERSION = "2.3.0";
-window.Whider.PUBLIC_VERSION = "1.1";
+window.Whider.VERSION = "2.3.1";
+window.Whider.PUBLIC_VERSION = "1.1.1";
 window.Whider.RELEASES = [
+ {
+  "v": "2.3.1",
+  "p": "1.1.1",
+  "date": "2026-12-14",
+  "summary": "WHIDER 1.1.1: el «+» del Cuaderno vuelve a funcionar en el móvil, y el calendario y el Cuaderno del móvil, más ordenados.",
+  "groups": [
+   {
+    "t": "Correcciones",
+    "items": [
+     "**El «+» de la barra del teclado del Cuaderno** (móvil): abre el menú de bloques sin escribir nada en la página y otro toque lo cierra; en una línea con texto, añade una nueva debajo. Antes, cada toque dejaba un «/» más. Cada línea vacía te recuerda que con el «+» eliges el tipo de bloque.",
+     "**La barra del teclado del Cuaderno** ya no pulsa ningún botón al deslizarla con el dedo; avisa de que hay más botones y deja siempre a mano «Ocultar el teclado».",
+     "**Teclados de Android**: «/» abre el menú de bloques también con los teclados que escriben con sugerencias, y su Intro siempre empieza una línea nueva (las líneas ya no se quedan pegadas).",
+     "**Páginas de «ancho completo» en el móvil**: el texto usa todo el ancho de la pantalla, con los márgenes normales, en lugar de quedarse en una columna estrecha.",
+     "**El calendario del móvil, ordenado**: el campo para añadir ya no aparece en medio del mes, entre las semanas. El mes es solo la cuadrícula y, debajo, va el día elegido de arriba abajo: su nombre y lo que llevas hecho, el campo «Añadir a…» y sus tareas. Si ninguna tiene hora, no queda un hueco a la izquierda.",
+     "**Calendario**: las tareas que se repiten y aún no tocan vuelven a enseñar su símbolo de repetir."
+    ]
+   }
+  ]
+ },
  {
   "v": "2.3.0",
   "p": "1.1",

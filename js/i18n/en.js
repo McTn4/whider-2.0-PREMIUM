@@ -1262,6 +1262,7 @@ window.Whider.I18n.add('en', {
   'Compartir con un equipo…': 'Share with a team…',
   'Ancho normal': 'Normal width',
   'Ancho completo': 'Full width',
+  'En pantallas anchas; en el móvil ya ocupa todo': 'On wide screens; on a phone it already fills the screen',
   'normal': 'normal',
   'con serifa': 'serif',
   'monoespaciada': 'monospace',
@@ -1569,6 +1570,7 @@ window.Whider.I18n.add('en', {
   'Añadir la primera': 'Add the first one',
   // js/ui/blocks.js
   'Escribe o pulsa «/» para elegir un bloque': 'Type, or press “/” to choose a block',
+  'Escribe o toca «+» para elegir un bloque': 'Type, or tap “+” to choose a block',
   'Escribe algo importante…': 'Write something important…',
   'Añadir un bloque al final': 'Add a block at the end',
   'Añadir bloque debajo': 'Add block below',
@@ -1926,7 +1928,7 @@ window.Whider.I18n.add('en', {
   'Nueva tarea…': 'New task…',
   'Nueva tarea el {day} a las {time}': 'New task on {day} at {time}',
   'Haz clic en el día, en el calendario, para añadir algo.': 'Click the day in the calendar to add something.',
-  'Escribe en el campo de este día, en el calendario.': 'Type in this day\'s field, in the calendar.',
+  'Escribe arriba lo que quieras añadir a este día.': 'Type above what you want to add to this day.',
   'Sin hora · toca aquí o en una hora para añadir': 'No time · tap here or on an hour to add',
   'Haz clic para añadir una tarea sin hora': 'Click to add a task with no time',
   // js/screens/onboarding.js

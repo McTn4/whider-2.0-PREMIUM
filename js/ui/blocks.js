@@ -23,6 +23,8 @@ window.Whider = window.Whider || {};
   var U = W.U, P = function () { return W.Pages; };
   var DRAG = 'text/x-whider-block';
   var PH = { p: W.t('Escribe o pulsa «/» para elegir un bloque'), h1: W.t('Título 1'), h2: W.t('Título 2'), h3: W.t('Título 3'), ul: W.t('Lista'), ol: W.t('Lista'), todo: W.t('Tarea'), toggle: W.t('Desplegable'), quote: W.t('Cita'), callout: W.t('Escribe algo importante…'), code: W.t('Código') };
+  // En el móvil se elige el bloque con el «+» de la barra del teclado (no hay tecla «/» a mano)
+  var PH_TOUCH = W.t('Escribe o toca «+» para elegir un bloque');
   var LIST_TYPES = { ul: 1, ol: 1, todo: 1, toggle: 1 };
   var CONT_TYPES = { ul: 1, ol: 1, todo: 1 }; // Intro crea otro igual
   var MD = [
@@ -341,7 +343,7 @@ window.Whider = window.Whider || {};
     function editable(b, cls, ph) {
       // El corrector ortográfico se puede apagar (Ajustes → Cuaderno); en el código, nunca
       var spell = b.t !== 'code' && W.State.settings.notebook.spell !== false;
-      var t = U.el('div.bk-text' + (cls ? '.' + cls : ''), { attrs: { contenteditable: ro ? 'false' : 'true', 'data-ph': ph || PH[b.t] || '', spellcheck: spell ? 'true' : 'false', role: 'textbox', 'aria-multiline': 'true' } });
+      var t = U.el('div.bk-text' + (cls ? '.' + cls : ''), { attrs: { contenteditable: ro ? 'false' : 'true', 'data-ph': ph || (b.t === 'p' && W.Layout && !W.Layout.desktop ? PH_TOUCH : PH[b.t]) || '', spellcheck: spell ? 'true' : 'false', role: 'textbox', 'aria-multiline': 'true' } });
       if (b.t === 'code') t.textContent = P().plain(b.x || ''); else t.innerHTML = b.x || '';
       return t;
     }
@@ -444,6 +446,18 @@ window.Whider = window.Whider || {};
       setTimeout(function () { openSlash(nb, true); }, 30);
       save();
     }
+    /**
+     * «+» de la barra sobre el teclado (móvil): el menú de bloques sin escribir nada en el texto. En una línea vacía la
+     * convierte en lo que elijas; en una con texto, añade el bloque debajo. Otra vez «+» con el menú abierto lo cierra.
+     */
+    function plusMenu(b) {
+      var on = M.active();
+      if (on && on.kind === 'slash') { closeMenus(); return; }
+      if (ro) return;
+      var t = textEl(b);
+      if (t && isText(b) && b.t !== 'code' && isEmpty(t)) { if (document.activeElement !== t) focusBlock(b, 'start'); openSlash(b, true); return; }
+      addBelow(b, false);
+    }
     function convert(b, t, extra) {
       structural();
       var tEl = textEl(b), keep = tEl ? (b.t === 'code' ? P().escape(tEl.textContent) : html(tEl)) : (b.x || '');
@@ -506,6 +520,7 @@ window.Whider = window.Whider || {};
       if (!t || !t.classList || !t.classList.contains('bk-text') || t.closest('.bk-db')) return;
       var bel = t.closest('.bk'); if (!bel) return;
       var b = bel._b, mod = ev.ctrlKey || ev.metaKey;
+      if (ev.key === 'Enter' && !ev.fromInput) lastEnter = Date.now();
       if (M.key(ev)) return;
       if (CL.key(ev, b, t)) { hideToolbar(); return; }
       if (mod && !ev.altKey && (ev.key === 'z' || ev.key === 'Z')) { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return; }
@@ -628,9 +643,16 @@ window.Whider = window.Whider || {};
           if (/^-{3}$/.test(txt.trim()) && off === txt.length) { structural(); b.t = 'hr'; delete b.x; refreshBlock(b); var nb = newBlock('p'); insertAt(indexOf(b) + 1, nb); focusBlock(nb, 'start'); save(); return; }
         }
       }
-      // «/» abre el menú de bloques y «@» el de menciones
-      if (ev.inputType === 'insertText' && ev.data === '/' && b.t !== 'code') { var o2 = caretOffset(t), before = (t.textContent || '').charAt(o2 - 2); if (!before || /\s/.test(before)) openSlash(b, false, o2 - 1); }
-      else if (ev.inputType === 'insertText' && ev.data === '@' && b.t !== 'code') { var o3 = caretOffset(t), bf = (t.textContent || '').charAt(o3 - 2); if (!bf || /\s/.test(bf)) openMention(b, o3 - 1); }
+      // «/» abre el menú de bloques y «@» el de menciones. Cuenta lo que queda junto al cursor y no solo la tecla: los
+      // teclados del móvil a veces lo mandan dentro de una palabra que se está componiendo («insertCompositionText»)
+      var typed = /^insert(Text|CompositionText|ReplacementText)$/.test(ev.inputType || '');
+      var key = typed && ev.data ? ev.data.charAt(ev.data.length - 1) : '';
+      if ((key === '/' || key === '@') && b.t !== 'code') {
+        var o2 = caretOffset(t), txt2 = t.textContent || '', before = txt2.charAt(o2 - 2), open = M.active();
+        if (txt2.charAt(o2 - 1) === key && (!before || /\s/.test(before)) && !(open && open.t === t && open.start === o2 - 1)) {
+          if (key === '/') openSlash(b, false, o2 - 1); else openMention(b, o2 - 1);
+        }
+      }
       M.update();
       save();
     }
@@ -885,6 +907,21 @@ window.Whider = window.Whider || {};
     root.addEventListener('keydown', onKey);
     // Deshacer desde el menú (Edición → Deshacer en la app de escritorio) o un gesto del sistema: el historial de aquí
     root.addEventListener('beforeinput', function (ev) {
+      // Teclados del móvil que mandan Intro sin la tecla (solo el salto de párrafo): lo mismo que Intro, para que no
+      // se quede un salto de línea dentro del bloque y la línea siguiente acabe pegada a esta
+      if (ev.inputType === 'insertParagraph') {
+        var tt = ev.target;
+        if (ro || !tt || !tt.classList || !tt.classList.contains('bk-text') || tt.closest('.bk-db')) return;
+        // Se cancela ya y se hace justo después, fuera del evento del navegador (crear o pegar bloques ahí dentro falla)
+        ev.preventDefault();
+        // Algunos teclados mandan la tecla Intro y además el salto: ese Intro ya se hizo
+        if (Date.now() - lastEnter < 200) return;
+        setTimeout(function () {
+          if (destroyed || document.activeElement !== tt) return;
+          onKey({ key: 'Enter', fromInput: true, target: tt, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, code: 'Enter', preventDefault: function () {}, stopPropagation: function () {} });
+        }, 0);
+        return;
+      }
       if (ev.inputType !== 'historyUndo' && ev.inputType !== 'historyRedo') return;
       ev.preventDefault();
       if (ev.inputType === 'historyUndo') undo(); else redo();
@@ -893,10 +930,12 @@ window.Whider = window.Whider || {};
     // Dónde se está escribiendo (para que deshacer vuelva ahí; también en las celdas de las tablas)
     root.addEventListener('input', function () { if (!ro) editFocus = focusInfo(); });
     root.addEventListener('paste', onPaste);
-    var lastField = null;
+    var lastField = null, lastEnter = 0;
     root.addEventListener('focusin', function (ev) {
       // Al pasar a otro bloque (u otra celda), lo escrito hasta ahora es un paso del historial
       if (ev.target !== lastField && histT) commit();
+      // Un menú «/» o «@» que se abrió en otro bloque no sigue abierto aquí
+      var mo = M.active(); if (mo && mo.t !== ev.target) closeMenus();
       lastField = ev.target;
       if (selBlock && els[selBlock.id] && !els[selBlock.id].contains(ev.target)) { els[selBlock.id].classList.remove('bk-selected'); selBlock = null; }
       var bel = ev.target.closest && ev.target.closest('.bk');
@@ -974,7 +1013,7 @@ window.Whider = window.Whider || {};
         var b = (bel && root.contains(bel) ? bel._b : null) || (lastFocus && indexOf(lastFocus) >= 0 ? lastFocus : null);
         if (b && !ro) blockMenu(b, anchorEl);
       },
-      insertBlock: function (t) { var a = document.activeElement, bel = a && a.closest ? a.closest('.bk') : null, b = bel ? bel._b : blocks[blocks.length - 1]; if (!b) return; if (t === '/') { openSlash(b, false, caretOffset(textEl(b) || a)); document.execCommand('insertText', false, '/'); return; } if (t === '@') { document.execCommand('insertText', false, '@'); openMention(b, caretOffset(textEl(b)) - 1); return; } if (t === 'in' || t === 'out') { indent(b, t === 'in' ? 1 : -1); return; } if (t === 'todo' && b.t === 'todo') { convert(b, 'p'); focusBlock(b, 'end'); return; } convert(b, t); focusBlock(b, 'end'); },
+      insertBlock: function (t) { var a = document.activeElement, bel = a && a.closest ? a.closest('.bk') : null, b = bel ? bel._b : blocks[blocks.length - 1]; if (!b) return; if (t === '/') { plusMenu(b); return; } if (t === '@') { document.execCommand('insertText', false, '@'); openMention(b, caretOffset(textEl(b)) - 1); return; } if (t === 'in' || t === 'out') { indent(b, t === 'in' ? 1 : -1); return; } if (t === 'todo' && b.t === 'todo') { convert(b, 'p'); focusBlock(b, 'end'); return; } convert(b, t); focusBlock(b, 'end'); },
       /** Cambios que llegan de otro dispositivo o de un compañero */
       remote: function () {
         if (destroyed) return;

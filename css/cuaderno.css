@@ -84,7 +84,9 @@ html[data-layout="mobile"] .pg-edited { display: none; }
 .pg-acts .nav-icon.on { color: var(--t1); }
 .pg-sheet { max-width: 780px; margin: 0 auto; padding: 0 64px; }
 .pg-pane.full .pg-sheet { max-width: none; padding: 0 80px; }
-html[data-layout="mobile"] .pg-sheet { padding: 0 20px 0 24px; }
+/* En el móvil, el margen de siempre también con «Ancho completo» (en el teléfono ya ocupa todo; con los 80 px del
+   ordenador el texto quedaba en una columna estrecha en medio) */
+html[data-layout="mobile"] .pg-sheet, html[data-layout="mobile"] .pg-pane.full .pg-sheet { padding: 0 20px 0 24px; }
 /* Portada: una banda dentro de la columna del texto (no un banner de lado a lado) */
 .pg-cover { position: relative; height: 128px; margin: 24px 0 0; border-radius: var(--r-card); box-shadow: inset 0 0 0 1px var(--line); }
 html[data-layout="mobile"] .pg-cover { margin: 12px 0 0; height: 92px; }
@@ -423,11 +425,24 @@ html.desktop-app .bk-toolbar, html.desktop-app .bk-menu { -webkit-app-region: no
 .bk-menu-none { padding: 12px; color: var(--t3); font-size: var(--fs-sub); }
 
 /* Barra sobre el teclado (móvil) */
-.kb-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 58; display: none; align-items: center; gap: 2px; padding: 6px 8px; overflow-x: auto; background: var(--kb-bar); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line-2); }
+.kb-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 58; display: none; align-items: center; gap: 4px; padding: 6px 8px; background: var(--kb-bar); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line-2); }
 .kb-bar.show { display: flex; }
+/* Las herramientas se deslizan a lo ancho (sin barra de desplazamiento); un degradado avisa de que hay más */
+.kb-tools { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; }
+.kb-tools::-webkit-scrollbar { display: none; }
+.kb-tools.more-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+.kb-tools.more-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); }
+.kb-tools.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
 .kb-btn { flex: none; width: 42px; height: 40px; display: grid; place-items: center; border-radius: 10px; color: var(--t1); }
 .kb-btn:active { background: var(--fill); }
 .kb-btn .ic { width: 20px; height: 20px; }
+/* «Ocultar el teclado»: fijo a la derecha, separado de las herramientas */
+.kb-done { position: relative; margin-left: 2px; color: var(--t2); }
+.kb-done::before { content: ''; position: absolute; left: -4px; top: 9px; bottom: 9px; width: 1px; background: var(--line-2); }
+/* Con el menú de bloques abierto, el «+» se ve pulsado y gira a «×» (otro toque lo cierra) */
+.kb-plus .ic { transition: transform .18s ease; }
+body.bk-slash-open .kb-plus { background: var(--fill); }
+body.bk-slash-open .kb-plus .ic { transform: rotate(45deg); }
 body.kb-editing .dock { display: none; }
 
 /* ---------- Bases de datos ---------- */

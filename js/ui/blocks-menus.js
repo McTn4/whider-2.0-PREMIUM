@@ -39,6 +39,7 @@ window.Whider = window.Whider || {};
       document.body.appendChild(slash.el);
       updateMenu(slash);
       watchViewport();
+      mark();
     }
     function openMention(b, start) {
       closeMenus();
@@ -47,6 +48,7 @@ window.Whider = window.Whider || {};
       document.body.appendChild(mention.el);
       updateMenu(mention);
       watchViewport();
+      mark();
     }
     function fold(s) { return W.Parse.fold(String(s || '')); }
     function menuQuery(m) {
@@ -170,6 +172,14 @@ window.Whider = window.Whider || {};
       slash = mention = null;
       unwatchViewport();
       releaseRoom();
+      mark();
+    }
+    /** Con un menú abierto, el «+» de la barra sobre el teclado se ve pulsado (y lo dice a los lectores de pantalla) */
+    function mark() {
+      var on = !!(slash && slash.el.parentNode);
+      document.body.classList.toggle('bk-slash-open', on);
+      var kp = document.querySelector('.kb-bar .kb-plus');
+      if (kp) kp.setAttribute('aria-expanded', on ? 'true' : 'false');
     }
     function choose(m) {
       var c = m.list[m.i]; if (!c) return;
@@ -239,7 +249,9 @@ window.Whider = window.Whider || {};
     function update() { if (slash) updateMenu(slash); if (mention) updateMenu(mention); }
     /** Al desplazarse o cambiar el tamaño: lo recoloca */
     function place() { if (slash) placeMenu(slash); if (mention) placeMenu(mention); }
+    /** El menú abierto (qué es, en qué texto y desde dónde) o null */
+    function active() { var m = slash || mention; return m ? { kind: m.kind, t: m.t, start: m.start, fromPlus: !!m.fromPlus } : null; }
 
-    return { openSlash: openSlash, openMention: openMention, close: closeMenus, key: key, update: update, place: place };
+    return { openSlash: openSlash, openMention: openMention, close: closeMenus, key: key, update: update, place: place, active: active };
   };
 })(window.Whider);

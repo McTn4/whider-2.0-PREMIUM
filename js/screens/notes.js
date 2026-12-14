@@ -132,8 +132,9 @@ window.Whider.Screens = window.Whider.Screens || {};
       { value: 'dup', label: W.t('Duplicar'), icon: 'copy' },
       { value: 'move', label: W.t('Mover a…'), icon: 'right' },
       teams().length ? { value: 'team', label: m.team ? W.t('Pasar a mis páginas') : W.t('Compartir con un equipo…'), icon: 'users' } : null,
-      { value: 'full', label: o.full ? W.t('Ancho normal') : W.t('Ancho completo'), icon: 'expand', gap: true },
-      { value: 'font', label: W.t('Letra: {font}', { font: ({ sans: W.t('normal'), serif: W.t('con serifa'), mono: W.t('monoespaciada') }[o.font || 'sans']) }), icon: 'type' },
+      // En el móvil la página ya ocupa todo el ancho: la opción solo cambia algo en pantallas anchas
+      W.Layout.desktop ? { value: 'full', label: o.full ? W.t('Ancho normal') : W.t('Ancho completo'), icon: 'expand', gap: true } : null,
+      { value: 'font', label: W.t('Letra: {font}', { font: ({ sans: W.t('normal'), serif: W.t('con serifa'), mono: W.t('monoespaciada') }[o.font || 'sans']) }), icon: 'type', gap: !W.Layout.desktop },
       { value: 'small', label: o.small ? W.t('Texto normal') : W.t('Texto pequeño'), icon: 'type' },
       { value: 'lock', label: o.lock ? W.t('Desbloquear la página') : W.t('Bloquear (solo lectura)'), icon: 'lock' },
       cur && cur.id === id && cur.editor ? { value: 'find', label: W.t('Buscar en la página'), icon: 'search', desc: W.Layout.desktop ? W.Layout.keys('F') : null, gap: true } : null,
@@ -674,24 +675,39 @@ window.Whider.Screens = window.Whider.Screens || {};
   function showKb(b) {
     if (!b || !cur || !cur.editor) { hideKb(); return; }
     if (!kbBar) {
-      var btn = function (icon, label, fn) { return U.el('button.kb-btn', { attrs: { type: 'button', 'aria-label': label, title: label }, on: { mousedown: function (e) { e.preventDefault(); }, touchstart: function (e) { e.preventDefault(); fn(); }, click: function (e) { e.preventDefault(); fn(); } } }, [U.icon(icon)]); };
-      // Abrir el selector de archivos exige un toque completo (touchstart no cuenta como gesto): va con click
-      var tapBtn = function (icon, label, fn) { return U.el('button.kb-btn', { attrs: { type: 'button', 'aria-label': label, title: label }, on: { mousedown: function (e) { e.preventDefault(); }, click: function (e) { e.preventDefault(); fn(); } } }, [U.icon(icon)]); };
-      var optsBtn = tapBtn('grip', W.t('Opciones del bloque: copiar, cortar, pegar, mover…'), function () { if (cur && cur.editor) cur.editor.blockMenu(optsBtn); });
-      kbBar = U.el('div.kb-bar', { attrs: { role: 'toolbar', 'aria-label': W.t('Herramientas del editor') } }, [
-        btn('plus', W.t('Insertar bloque'), function () { cur && cur.editor && cur.editor.insertBlock('/'); }),
+      // Cada botón actúa con un toque completo (click), no al apoyar el dedo: así la fila se puede deslizar para ver el
+      // resto sin pulsar nada por el camino. Pulsar no quita el foco del texto (mousedown cancelado): el teclado sigue.
+      var btn = function (icon, label, fn, cls) { return U.el('button.kb-btn' + (cls || ''), { attrs: { type: 'button', 'aria-label': label, title: label }, on: { mousedown: function (e) { e.preventDefault(); }, click: function (e) { e.preventDefault(); fn(); } } }, [U.icon(icon)]); };
+      var ed = function () { return cur && cur.editor; };
+      var plus = btn('plus', W.t('Insertar bloque'), function () { if (ed()) ed().insertBlock('/'); }, '.kb-plus');
+      plus.setAttribute('aria-haspopup', 'listbox'); plus.setAttribute('aria-expanded', 'false');
+      var optsBtn = btn('grip', W.t('Opciones del bloque: copiar, cortar, pegar, mover…'), function () { if (ed()) ed().blockMenu(optsBtn); });
+      var tools = U.el('div.kb-tools', [
+        plus,
         optsBtn,
-        btn('undo', W.t('Deshacer'), function () { if (cur && cur.editor && !cur.editor.undo()) W.Toast.show({ text: W.t('No hay nada que deshacer'), icon: 'undo', duration: 1600 }); }),
-        btn('redo', W.t('Rehacer'), function () { if (cur && cur.editor && !cur.editor.redo()) W.Toast.show({ text: W.t('No hay nada que rehacer'), icon: 'redo', duration: 1600 }); }),
-        tapBtn('paperclip', W.t('Adjuntar una foto o un archivo'), function () { cur && cur.editor && cur.editor.attach(); }),
-        btn('checklist', W.t('Casilla'), function () { cur && cur.editor && cur.editor.insertBlock('todo'); }),
-        btn('h1', W.t('Título'), function () { cur && cur.editor && cur.editor.insertBlock('h2'); }),
-        btn('bullets', W.t('Lista'), function () { cur && cur.editor && cur.editor.insertBlock('ul'); }),
-        btn('right', W.t('Sangrar'), function () { cur && cur.editor && cur.editor.insertBlock('in'); }),
-        btn('left', W.t('Quitar sangría'), function () { cur && cur.editor && cur.editor.insertBlock('out'); }),
-        btn('at', W.t('Mencionar'), function () { cur && cur.editor && cur.editor.insertBlock('@'); }),
-        btn('down', W.t('Ocultar el teclado'), function () { if (document.activeElement) document.activeElement.blur(); hideKb(); })
+        btn('undo', W.t('Deshacer'), function () { if (ed() && !ed().undo()) W.Toast.show({ text: W.t('No hay nada que deshacer'), icon: 'undo', duration: 1600 }); }),
+        btn('redo', W.t('Rehacer'), function () { if (ed() && !ed().redo()) W.Toast.show({ text: W.t('No hay nada que rehacer'), icon: 'redo', duration: 1600 }); }),
+        btn('paperclip', W.t('Adjuntar una foto o un archivo'), function () { if (ed()) ed().attach(); }),
+        btn('checklist', W.t('Casilla'), function () { if (ed()) ed().insertBlock('todo'); }),
+        btn('h1', W.t('Título'), function () { if (ed()) ed().insertBlock('h2'); }),
+        btn('bullets', W.t('Lista'), function () { if (ed()) ed().insertBlock('ul'); }),
+        btn('right', W.t('Sangrar'), function () { if (ed()) ed().insertBlock('in'); }),
+        btn('left', W.t('Quitar sangría'), function () { if (ed()) ed().insertBlock('out'); }),
+        btn('at', W.t('Mencionar'), function () { if (ed()) ed().insertBlock('@'); })
       ]);
+      // «Ocultar el teclado», siempre a mano a la derecha; las herramientas se deslizan a su izquierda
+      kbBar = U.el('div.kb-bar', { attrs: { role: 'toolbar', 'aria-label': W.t('Herramientas del editor') } }, [
+        tools,
+        btn('down', W.t('Ocultar el teclado'), function () { if (document.activeElement) document.activeElement.blur(); hideKb(); }, '.kb-done')
+      ]);
+      // Un degradado en el borde por el que quedan más herramientas
+      var edges = function () {
+        var max = tools.scrollWidth - tools.clientWidth;
+        tools.classList.toggle('more-l', tools.scrollLeft > 2);
+        tools.classList.toggle('more-r', tools.scrollLeft < max - 2);
+      };
+      tools.addEventListener('scroll', edges, { passive: true });
+      kbBar._edges = edges;
       document.body.appendChild(kbBar);
       var place = function () {
         if (!kbBar) return;
@@ -700,11 +716,14 @@ window.Whider.Screens = window.Whider.Screens || {};
         kbBar.style.bottom = bottom + 'px';
       };
       if (window.visualViewport) { window.visualViewport.addEventListener('resize', place); window.visualViewport.addEventListener('scroll', place); }
+      // Al girar el móvil cambia el ancho: lo que cabe (y los degradados de los bordes) también
+      window.addEventListener('resize', edges);
       kbBar._place = place;
     }
     kbBar.classList.add('show');
     document.body.classList.add('kb-editing');
     kbBar._place();
+    kbBar._edges();
   }
   function hideKb() { if (kbBar) kbBar.classList.remove('show'); document.body.classList.remove('kb-editing'); }
 

@@ -198,8 +198,11 @@ window.Whider.Screens = window.Whider.Screens || {};
     }
     if (parts.hidden) ul.appendChild(U.el('li.rt-hidden', [U.el('button', { attrs: { type: 'button' }, text: W.t('{n} de cada día ocultas · Mostrar', { n: parts.hidden }),
       on: { click: function () { st.setSetting('calRoutines', 'group'); rerender(); } } })]));
-    U.$$('.tl-time', ul).forEach(function (el) { if (el.textContent === '—') el.classList.add('none'); });
+    var timed = 0;
+    U.$$('.tl-time', ul).forEach(function (el) { if (el.textContent === '—') el.classList.add('none'); else timed++; });
     ul.classList.add('timeline');
+    // Si ninguna tiene hora, sin la columna de las horas (no queda un hueco a la izquierda de cada tarea)
+    if (!timed) ul.classList.add('no-times');
     return ul;
   }
 
@@ -286,7 +289,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     ]);
     var body = real.length || proj.length ? dayList(st, ds, real, proj, false) : evs.length ? null
       : U.el('div.group', [W.UI.empty('calendar', W.t('Día libre'), ds < U.today() ? W.t('No hubo tareas este día.')
-        : W.Layout.desktop ? W.t('Haz clic en el día, en el calendario, para añadir algo.') : W.t('Escribe en el campo de este día, en el calendario.'), null, true)]);
+        : W.Layout.desktop ? W.t('Haz clic en el día, en el calendario, para añadir algo.') : W.t('Escribe arriba lo que quieras añadir a este día.'), null, true)]);
     return U.el('div.sec', [head, evs.length ? U.el('div.group.ev-group', [W.CalSubs.list(evs)]) : null, body]);
   }
 
@@ -321,17 +324,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       }
     });
     slideDir = 0;
-    // Debajo de la semana del día elegido, una fila para añadirle tareas ahí mismo (Intro y sigue abierta)
-    var sel0 = st.ui.calSelected, row = null;
-    if (sel0 >= from && sel0 <= to) {
-      var ws0 = st.settings.weekStart, lead0 = (new Date(cm.y, cm.m, 1).getDay() - ws0 + 7) % 7;
-      var slot = lead0 + U.parse(sel0).getDate() - 1, endSlot = Math.floor(slot / 7) * 7 + 6;
-      var holder = U.el('div.cal-add-host');
-      row = inlineAdd(st, holder, { date: sel0, kind: 'row', keep: true, persistent: true, cls: 'row', focus: false });
-      var after = grid.children[7 + endSlot];
-      if (after && after.nextSibling) grid.insertBefore(holder, after.nextSibling); else grid.appendChild(holder);
-      reopenHere('row', sel0, function () { row.input.focus({ preventScroll: true }); });
-    }
+    var row = null;
     var sx = null, sy = 0;
     grid.addEventListener('pointerdown', function (e) { sx = e.clientX; sy = e.clientY; });
     grid.addEventListener('pointerup', function (e) {
@@ -349,9 +342,15 @@ window.Whider.Screens = window.Whider.Screens || {};
       ])]),
       grid
     ]);
-    // Panel del día elegido (si está fuera del mes visible, se ve igualmente)
+    // Panel del día elegido (si está fuera del mes visible, se ve igualmente). El mes es solo la cuadrícula; lo del día
+    // va junto, de arriba abajo: su nombre y lo hecho, el campo para añadirle tareas (Intro y sigue abierto) y sus tareas
     var sel = st.ui.calSelected, selData = sel >= from && sel <= to ? data : collect(st, sel, sel);
-    return [card, dayPanel(st, sel, selData)];
+    var panel = dayPanel(st, sel, selData), holder = U.el('div.cal-add-host');
+    row = inlineAdd(st, holder, { date: sel, kind: 'row', keep: true, persistent: true, cls: 'row', focus: false });
+    var head = panel.querySelector('.day-head');
+    panel.insertBefore(holder, head ? head.nextSibling : panel.firstChild);
+    reopenHere('row', sel, function () { row.input.focus({ preventScroll: true }); });
+    return [card, panel];
   }
   function shiftMonth(st, delta) {
     var cm = st.ui.calMonth, d = new Date(cm.y, cm.m + delta, 1);

@@ -13,8 +13,8 @@ const FILES = ['components.css', 'cuaderno.css', 'desktop.css', 'layout.css', 's
 // los fondos de avatar (son como imágenes), el icono de la app y los botones de Google, Microsoft y Apple (con su versión clara)
 const SAME =
   /\.qr-|\.qr\b|\.scan-|\.fv-|\.bk-img-tool|printing-page|\.rp-|\.cv-|\.av-bg-|^\.av-in\b|\.app-icon|\.provider-btn/;
-// Las sombras son negras en los dos temas
-const SHADOW = /^(box-shadow|text-shadow|filter|-webkit-filter)$/;
+// Las sombras son negras en los dos temas; de una máscara solo cuenta la transparencia (su color no se ve)
+const SHADOW = /^(box-shadow|text-shadow|filter|-webkit-filter|mask|mask-image|-webkit-mask|-webkit-mask-image)$/;
 
 /** Cada regla normal (también dentro de @media y @supports): { sel, body } */
 function rules(css) {

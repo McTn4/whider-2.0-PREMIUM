@@ -210,15 +210,24 @@
 .cal-new.slot input { height: 100%; }
 .allday .cal-new { width: 100%; }
 .allday, .hours { cursor: pointer; }
-/* Mes del móvil: la fila para escribir, bajo la semana del día elegido */
-.cal-add-host { grid-column: 1 / -1; padding: 4px 2px 6px; }
-.cal-new.row { height: 40px; padding: 0 12px; border-radius: 10px; background: var(--fill-3); box-shadow: none; }
+/* Mes del móvil: el día elegido, ordenado de arriba abajo bajo la cuadrícula (que no se parte): su nombre y su fecha,
+   lo hecho en una barra a lo ancho, el campo para añadirle tareas y sus tareas */
+html[data-layout="mobile"] .day-head { flex-direction: column; align-items: stretch; gap: 10px; padding-bottom: 12px; }
+html[data-layout="mobile"] .day-progress { width: 100%; }
+.cal-add-host { padding: 0 0 10px; }
+.cal-new.row { height: 44px; padding: 0 14px; gap: 10px; border-radius: 12px; background: var(--fill-3); box-shadow: none; }
+.cal-new.row .ic { width: 16px; height: 16px; color: var(--t3); }
 .cal-new.row:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.cal-new.row input { height: 40px; }
+.cal-new.row:focus-within .ic { color: var(--accent); }
+.cal-new.row input { height: 44px; font-size: var(--fs-body); }
 .timeline .task-body { gap: 12px; }
 .tl-time { flex: none; width: 3.2rem; padding-top: 2px; font-variant-numeric: tabular-nums; font-size: .8125rem; color: var(--t3); }
 .tl-time.none { color: var(--t3); }
+/* Móvil: sin el «—» de las tareas sin hora (la columna se queda: los círculos siguen alineados con los de las horas) */
+html[data-layout="mobile"] .tl-time.none { visibility: hidden; }
 .timeline .task + .task::before { left: calc(3.2rem + 12px); }
+.timeline.no-times .tl-time { display: none; }
+.timeline.no-times .task + .task::before { left: 38px; }
 .task.projected .task-body { cursor: pointer; }
 .task.projected .task-title { color: var(--t1); }
 /* ---------- Completadas: el seguimiento ---------- */
@@ -269,7 +278,8 @@
 .dc-table td { text-align: right; font-variant-numeric: tabular-nums; color: var(--t1); }
 /* Una repetición prevista: en lugar de la casilla (no se marca antes de su día), el símbolo de repetir */
 .task.projected .check.rep { display: grid; place-items: center; border: 0; background: transparent; box-shadow: none; color: var(--t3); }
-.task.projected .check.rep .ic { width: 1.05rem; height: 1.05rem; stroke-width: 2; }
+/* El icono de repetir no es la marca de hecha (que se dibuja al completar): se ve siempre y en el color del texto */
+.task.projected .check.rep .ic { width: 1.05rem; height: 1.05rem; stroke: currentColor; stroke-width: 2; stroke-dasharray: none; stroke-dashoffset: 0; transition: none; }
 /* «Cada día» en el día elegido y en la agenda: cabecera con cuántas llevas, y debajo las tareas de cada día */
 .timeline .rt-head { list-style: none; }
 .rt-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 8px 6px; border-radius: 10px; color: var(--t2); text-align: left; }

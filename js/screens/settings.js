@@ -538,7 +538,7 @@ window.Whider = window.Whider || {};
       body: [
         W.UI.section({ header: W.t('Letra de las páginas nuevas'), items: U.el('div', [W.UI.segmented([{ value: 'sans', label: W.t('Normal') }, { value: 'serif', label: W.t('Con serifa') }, { value: 'mono', label: W.t('Monoespaciada') }], nb.font || 'sans', function (v) { set('font', v); })]) }),
         W.UI.section({ items: [
-          toggleCell({ icon: 'expand', title: W.t('Ancho completo'), value: !!nb.full, onChange: function (v) { set('full', v); } }),
+          toggleCell({ icon: 'expand', title: W.t('Ancho completo'), sub: W.t('En pantallas anchas; en el móvil ya ocupa todo'), value: !!nb.full, onChange: function (v) { set('full', v); } }),
           toggleCell({ icon: 'type', title: W.t('Texto pequeño'), value: !!nb.small, onChange: function (v) { set('small', v); } })
         ], footer: W.t('Así empiezan las páginas nuevas; cada página lo cambia en su menú «⋯».') }),
         W.UI.section({ items: [toggleCell({ icon: 'check', title: W.t('Corrector ortográfico'), value: nb.spell !== false, onChange: function (v) { set('spell', v); } })],

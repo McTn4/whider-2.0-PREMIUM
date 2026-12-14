@@ -10,6 +10,37 @@ Cómo publicar una versión: [docs/PUBLICAR-UNA-VERSION.md](docs/PUBLICAR-UNA-VE
 Desde el lanzamiento oficial, cada versión tiene además su número público («WHIDER 1.0» es la 2.2.2): es el que se ve en
 la app, en la web, en Google Play y en el nombre de cada publicación.
 
+## [2.3.1] · 2026-12-14
+
+WHIDER 1.1.1: el «+» del Cuaderno vuelve a funcionar en el móvil, y el calendario y el Cuaderno del móvil, más
+ordenados.
+
+### Correcciones
+
+- **El «+» de la barra del teclado del Cuaderno** (móvil): abre el menú de bloques sin escribir nada en la página y
+  otro toque lo cierra; en una línea con texto, añade una nueva debajo. Antes, cada toque dejaba un «/» más. Cada
+  línea vacía te recuerda que con el «+» eliges el tipo de bloque.
+- **La barra del teclado del Cuaderno** ya no pulsa ningún botón al deslizarla con el dedo; avisa de que hay más
+  botones y deja siempre a mano «Ocultar el teclado».
+- **Teclados de Android**: «/» abre el menú de bloques también con los teclados que escriben con sugerencias, y su
+  Intro siempre empieza una línea nueva (las líneas ya no se quedan pegadas).
+- **Páginas de «ancho completo» en el móvil**: el texto usa todo el ancho de la pantalla, con los márgenes normales,
+  en lugar de quedarse en una columna estrecha.
+- **El calendario del móvil, ordenado**: el campo para añadir ya no aparece en medio del mes, entre las semanas. El
+  mes es solo la cuadrícula y, debajo, va el día elegido de arriba abajo: su nombre y lo que llevas hecho, el campo
+  «Añadir a…» y sus tareas. Si ninguna tiene hora, no queda un hueco a la izquierda.
+- **Calendario**: las tareas que se repiten y aún no tocan vuelven a enseñar su símbolo de repetir.
+
+### Para desarrolladores
+
+- `js/ui/blocks.js`: `plusMenu()` para el «+» de la barra (ya no escribe «/»); «/» y «@» también desde
+  `insertCompositionText` e `insertReplacementText`, e Intro desde `beforeinput` `insertParagraph`.
+  `js/ui/blocks-menus.js`: `active()` y la clase `bk-slash-open` en `body` (y `aria-expanded` en el «+»).
+- `js/screens/notes.js`: la barra del teclado con `.kb-tools` desplazable (los botones van con `mousedown` + `click`,
+  sin `touchstart`) y `.kb-done` fija. `css/cuaderno.css`: `.pg-pane.full .pg-sheet` en el móvil.
+- `js/screens/calendar.js`: en el móvil, el campo para añadir va en el panel del día; `.timeline.no-times`.
+- `tests/unit/tema.test.js`: las máscaras no cuentan como colores fijos. Prueba nueva: `tests/e2e/movil-plus.js`.
+
 ## [2.3.0] · 2026-12-13
 
 WHIDER 1.1: widget para el móvil, seguimiento de lo que completas, el calendario con todas tus tareas a la vista, más
