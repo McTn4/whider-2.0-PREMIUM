@@ -245,10 +245,11 @@ window.Whider = window.Whider || {};
     return U.el('span.m-list', [tint ? U.el('i.tint-dot', { style: { '--tint': tint.hex }, attrs: { 'aria-hidden': 'true' } }) : null, list.name]);
   }
 
-  function metaLine(t, ctx) {
+  function metaLine(t, ctx, timeMeta) {
     var parts = [], st = S(), late = st.isOverdue(t);
     var showDay = t.date && (ctx === 'alerts' || (!(ctx === 'today' && t.date === U.today()) && ctx !== 'day'));
-    var day = showDay ? U.fmtDay(t.date) : '', time = t.time && ctx !== 'day' ? U.fmtTime(t.time) : '';
+    // En el día del calendario la hora va en su columna; sin columna (móvil), aquí, como en Inicio
+    var day = showDay ? U.fmtDay(t.date) : '', time = t.time && (ctx !== 'day' || timeMeta) ? U.fmtTime(t.time) : '';
     if (t.done && t.doneOn && ctx === 'done') { day = W.t('Completada {day}', { day: U.inline(U.fmtDay(t.doneOn)) }); time = ''; }
     var pt = !t.done && PRIO_TEXT[t.highlight];
     if (pt) parts.push(U.el('span.m-prio' + pt.cls, { text: pt.text }));
@@ -326,7 +327,7 @@ window.Whider = window.Whider || {};
     body.addEventListener('pointercancel', end);
   }
 
-  /** create(tarea, { ctx: 'today'|'list'|'day'|'alerts'|'done', swipe, postpone, time }) */
+  /** create(tarea, { ctx: 'today'|'list'|'day'|'alerts'|'done', swipe, postpone, time, timeMeta }) */
   function create(t, opts) {
     opts = opts || {};
     var doing = S().isDoing(t);
@@ -337,7 +338,7 @@ window.Whider = window.Whider || {};
     check.appendChild(U.svg('svg', { viewBox: '0 0 24 24' }, [U.svg('path', { d: 'm5 12.6 4.5 4.5L19 7.6' })]));
     var title = U.el('span.task-title', { text: t.text });
     var main = U.el('div.task-main', [title]);
-    var meta = metaLine(t, opts.ctx);
+    var meta = metaLine(t, opts.ctx, opts.timeMeta);
     if (meta) main.appendChild(meta);
     var trail = [];
     if (PRIO_NAME[t.highlight] && !t.done) trail.push(W.UI.prio(t.highlight));

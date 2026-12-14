@@ -1,9 +1,24 @@
 // Generado por tools/version.js desde package.json y CHANGELOG.md: no lo edites a mano.
 // Para cambiar la versión: node tools/version.js 1.2.3 (y su entrada en CHANGELOG.md).
 window.Whider = window.Whider || {};
-window.Whider.VERSION = "2.3.1";
-window.Whider.PUBLIC_VERSION = "1.1.1";
+window.Whider.VERSION = "2.3.2";
+window.Whider.PUBLIC_VERSION = "1.1.2";
 window.Whider.RELEASES = [
+ {
+  "v": "2.3.2",
+  "p": "1.1.2",
+  "date": "2026-12-14",
+  "summary": "WHIDER 1.1.2: el calendario, alineado: en la agenda, las tareas de todos los días empiezan en el mismo borde, y en el móvil la hora va bajo el título.",
+  "groups": [
+   {
+    "t": "Correcciones",
+    "items": [
+     "**Calendario del móvil, todo en línea**: en la agenda, las tareas de todos los días empiezan en el mismo borde. Antes, los días con alguna tarea con hora empezaban más a la derecha y la lista iba en zigzag. Ahora la hora va bajo el título, junto a la importancia, como en Inicio, y el título usa todo el ancho (en pantallas estrechas, los títulos largos ya no se parten tanto). Igual en el día elegido del mes.",
+     "**Calendario del ordenador**: la columna de las horas vuelve a verse en todos los días (con «—» en las tareas sin hora), así la agenda queda alineada de un día a otro."
+    ]
+   }
+  ]
+ },
  {
   "v": "2.3.1",
   "p": "1.1.1",

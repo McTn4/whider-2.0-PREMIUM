@@ -162,7 +162,13 @@ window.Whider.Screens = window.Whider.Screens || {};
     var meta = U.el('div.task-meta', [U.el('span.rep-tag', [U.icon('repeat'), W.Schema.repeatLabel(t, st.settings.weekStart)])]);
     var l = t.listId ? st.getList(t.listId) : null;
     if (l) { meta.appendChild(U.el('span.sep', { text: '·' })); meta.appendChild(U.el('span', { text: l.name })); }
-    var body = U.el('div.task-body', [U.el('span.tl-time' + (t.time ? '' : '.none'), { text: t.time ? U.fmtTime(t.time) : '—' }), check,
+    // En el móvil no hay columna de horas: la hora va delante, en la línea de detalles
+    var desk = W.Layout.desktop;
+    if (!desk && t.time) {
+      meta.insertBefore(U.el('span.sep', { text: '·' }), meta.firstChild);
+      meta.insertBefore(U.el('span.m-num', { text: U.fmtTime(t.time) }), meta.firstChild);
+    }
+    var body = U.el('div.task-body', [desk ? U.el('span.tl-time' + (t.time ? '' : '.none'), { text: t.time ? U.fmtTime(t.time) : '—' }) : null, check,
       U.el('div.task-main', [U.el('span.task-title', { text: t.text }), meta])]);
     body.addEventListener('click', function () { W.Editor.open(t.id); });
     return U.el('li.task.projected', { attrs: { 'aria-label': W.t('{text} (se repite)', { text: t.text }) } }, [body]);
@@ -175,7 +181,11 @@ window.Whider.Screens = window.Whider.Screens || {};
     var items = (real || []).map(function (t) { return { t: t, proj: false }; }).concat((proj || []).map(function (p) { return { t: p.base, proj: true, p: p }; }));
     var parts = splitRt(st, items);
     var oReal = sortDay(st, parts.other.filter(function (x) { return !x.proj; }).map(function (x) { return x.t; }));
-    var tl = function (t) { return { ctx: 'day', time: t.time ? U.fmtTime(t.time) : '—' }; };
+    // En el ordenador, la columna de las horas (con «—» en las que no tienen, así todos los días quedan alineados). En
+    // el móvil no hay columna: cada tarea empieza en el mismo borde, también de un día a otro en la agenda, y su hora
+    // va bajo el título, como en Inicio
+    var desk = W.Layout.desktop;
+    var tl = function (t) { return desk ? { ctx: 'day', time: t.time ? U.fmtTime(t.time) : '—' } : { ctx: 'day', timeMeta: true }; };
     var ul = W.TaskCard.list(oReal, tl);
     parts.other.filter(function (x) { return x.proj; }).forEach(function (x) { ul.appendChild(projectedRow(st, x.p)); });
     if (parts.routines.length) {
@@ -198,11 +208,9 @@ window.Whider.Screens = window.Whider.Screens || {};
     }
     if (parts.hidden) ul.appendChild(U.el('li.rt-hidden', [U.el('button', { attrs: { type: 'button' }, text: W.t('{n} de cada día ocultas · Mostrar', { n: parts.hidden }),
       on: { click: function () { st.setSetting('calRoutines', 'group'); rerender(); } } })]));
-    var timed = 0;
-    U.$$('.tl-time', ul).forEach(function (el) { if (el.textContent === '—') el.classList.add('none'); else timed++; });
+    U.$$('.tl-time', ul).forEach(function (el) { if (el.textContent === '—') el.classList.add('none'); });
     ul.classList.add('timeline');
-    // Si ninguna tiene hora, sin la columna de las horas (no queda un hueco a la izquierda de cada tarea)
-    if (!timed) ul.classList.add('no-times');
+    if (!desk) ul.classList.add('no-times');
     return ul;
   }
 

@@ -4,7 +4,8 @@
 //    composición) abre el menú, el Intro que llega solo como «insertParagraph» parte la línea, y una página de
 //    «ancho completo» tiene los márgenes normales del móvil.
 //  - Calendario: el campo para añadir está en el panel del día (no dentro del mes), añade con Intro y sigue listo,
-//    cambia con el día elegido, y sin tareas con hora no queda la columna de las horas vacía.
+//    y cambia con el día elegido. En el móvil no hay columna de horas: la hora va bajo el título (como en Inicio) y
+//    todas las tareas empiezan en el mismo borde, también de un día a otro en la agenda.
 const { chromium, devices } = require('playwright');
 const { APP } = require('./_util');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -166,23 +167,30 @@ const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++
     await p.locator('#screen-calendar .cal-grid .cal-day').nth(idx).tap(); await sleep(500);
     ok(await p.evaluate((f) => document.activeElement === document.querySelector(f), F), 'Calendario: tocar otra vez el día elegido lleva al campo para escribir');
     await p.evaluate(() => document.activeElement.blur()); await sleep(300);
-    // Mañana solo tiene tareas sin hora: sin la columna de las horas (no queda un hueco a la izquierda)
+    // Mañana: sin la columna de las horas (no queda un hueco a la izquierda)
     const col = await p.evaluate(() => {
       const ul = document.querySelector('#screen-calendar .timeline'), li = ul && ul.querySelector('.task'), c = li && li.querySelector('.check');
-      const t = li && li.querySelector('.tl-time');
-      return { noTimes: !!ul && ul.classList.contains('no-times'), timeShown: !!t && getComputedStyle(t).display !== 'none', checkLeft: c ? Math.round(c.getBoundingClientRect().left) : null };
+      return { noTimes: !!ul && ul.classList.contains('no-times'), times: ul ? ul.querySelectorAll('.tl-time').length : -1, checkLeft: c ? Math.round(c.getBoundingClientRect().left) : null };
     });
-    ok(col.noTimes && !col.timeShown && col.checkLeft !== null && col.checkLeft < 40, 'Calendario: un día sin tareas con hora no deja la columna de las horas vacía ' + JSON.stringify(col));
+    ok(col.noTimes && col.times === 0 && col.checkLeft !== null && col.checkLeft < 40, 'Calendario: en el móvil no hay columna de horas (las tareas empiezan en el borde) ' + JSON.stringify(col));
     // Las que se repiten y aún no tocan: se ve el símbolo de repetir donde iría la casilla
     const rep = await p.evaluate(() => { const ic = document.querySelector('#screen-calendar .task.projected .check.rep .ic'); if (!ic) return null; const cs = getComputedStyle(ic); return { dash: cs.strokeDashoffset, stroke: cs.stroke }; });
     ok(rep && parseFloat(rep.dash) === 0 && rep.stroke !== 'none', 'Calendario: las tareas que se repiten muestran su símbolo de repetir ' + JSON.stringify(rep));
   } else {
     console.log('(mañana es otro mes: se salta la parte del día siguiente)');
   }
-  // Hoy, con una tarea con hora: la columna de las horas se queda (y alinea las tareas sin hora)
+  // Hoy, con una tarea con hora: la hora va bajo su título y las casillas (con hora, sin hora, de cada día) en una línea
+  // Casillas visibles de las listas de días: sus bordes izquierdos (deben ser uno solo)
+  const lefts = () => [...new Set([...document.querySelectorAll('#screen-calendar .timeline .task .check')]
+    .filter((c) => c.getBoundingClientRect().width > 0).map((c) => Math.round(c.getBoundingClientRect().left)))];
+  const timeMeta = () => { const li = [...document.querySelectorAll('#screen-calendar .timeline .task')].find((x) => x.querySelector('.task-title').textContent === 'Llamar al dentista'); const m = li && li.querySelector('.task-meta'); return m ? m.textContent : null; };
   await p.evaluate(() => { Whider.State.ui.calSelected = Whider.U.today(); Whider.Router.refresh(); }); await sleep(700);
-  const today = await p.evaluate(() => { const ul = document.querySelector('#screen-calendar .timeline'); return { noTimes: ul.classList.contains('no-times'), times: [...ul.querySelectorAll('.tl-time:not(.none)')].map((x) => x.textContent) }; });
-  ok(!today.noTimes && today.times.length === 1, 'Calendario: con tareas con hora, se ven las horas ' + JSON.stringify(today));
+  const today = await p.evaluate(`({ noTimes: document.querySelector('#screen-calendar .timeline').classList.contains('no-times'), meta: (${timeMeta})(), lefts: (${lefts})() })`);
+  ok(today.noTimes && /10:00/.test(today.meta || '') && today.lefts.length === 1, 'Calendario: la hora va bajo el título y todas las tareas del día empiezan en el mismo borde ' + JSON.stringify(today));
+  // Agenda: lo mismo de un día a otro (antes, los días con hora empezaban más a la derecha que los demás)
+  await p.evaluate(() => { Whider.State.ui.calView = 'agenda'; Whider.Router.refresh(); }); await sleep(800);
+  const ag = await p.evaluate(`({ days: document.querySelectorAll('#screen-calendar .timeline').length, meta: (${timeMeta})(), lefts: (${lefts})() })`);
+  ok(ag.days >= 2 && /10:00/.test(ag.meta || '') && ag.lefts.length === 1, 'Calendario: en la agenda, las tareas de todos los días empiezan en el mismo borde ' + JSON.stringify(ag));
 
   ok(!errs.length, 'Sin errores en la página ' + JSON.stringify(errs));
   await b.close();

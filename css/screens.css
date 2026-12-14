@@ -223,10 +223,9 @@ html[data-layout="mobile"] .day-progress { width: 100%; }
 .timeline .task-body { gap: 12px; }
 .tl-time { flex: none; width: 3.2rem; padding-top: 2px; font-variant-numeric: tabular-nums; font-size: .8125rem; color: var(--t3); }
 .tl-time.none { color: var(--t3); }
-/* Móvil: sin el «—» de las tareas sin hora (la columna se queda: los círculos siguen alineados con los de las horas) */
-html[data-layout="mobile"] .tl-time.none { visibility: hidden; }
 .timeline .task + .task::before { left: calc(3.2rem + 12px); }
-.timeline.no-times .tl-time { display: none; }
+/* Móvil: sin la columna de las horas (la hora va bajo el título): las mismas filas que en Inicio */
+.timeline.no-times .task-body { gap: 14px; }
 .timeline.no-times .task + .task::before { left: 38px; }
 .task.projected .task-body { cursor: pointer; }
 .task.projected .task-title { color: var(--t1); }

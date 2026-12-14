@@ -10,6 +10,28 @@ Cómo publicar una versión: [docs/PUBLICAR-UNA-VERSION.md](docs/PUBLICAR-UNA-VE
 Desde el lanzamiento oficial, cada versión tiene además su número público («WHIDER 1.0» es la 2.2.2): es el que se ve en
 la app, en la web, en Google Play y en el nombre de cada publicación.
 
+## [2.3.2] · 2026-12-14
+
+WHIDER 1.1.2: el calendario, alineado: en la agenda, las tareas de todos los días empiezan en el mismo borde, y en el
+móvil la hora va bajo el título.
+
+### Correcciones
+
+- **Calendario del móvil, todo en línea**: en la agenda, las tareas de todos los días empiezan en el mismo borde.
+  Antes, los días con alguna tarea con hora empezaban más a la derecha y la lista iba en zigzag. Ahora la hora va bajo
+  el título, junto a la importancia, como en Inicio, y el título usa todo el ancho (en pantallas estrechas, los títulos
+  largos ya no se parten tanto). Igual en el día elegido del mes.
+- **Calendario del ordenador**: la columna de las horas vuelve a verse en todos los días (con «—» en las tareas sin
+  hora), así la agenda queda alineada de un día a otro.
+
+### Para desarrolladores
+
+- `js/ui/taskcard.js`: opción `timeMeta` de `TaskCard.create`: la hora en la línea de detalles también en el contexto
+  `day`. `js/screens/calendar.js`: `dayList()` y `projectedRow()` sin `.tl-time` en el móvil (siempre
+  `.timeline.no-times`) y con la columna en todos los días en el ordenador.
+- `tests/e2e/movil-plus.js`: comprueba que la hora va bajo el título y que las casillas de todos los días de la agenda
+  tienen el mismo borde izquierdo.
+
 ## [2.3.1] · 2026-12-14
 
 WHIDER 1.1.1: el «+» del Cuaderno vuelve a funcionar en el móvil, y el calendario y el Cuaderno del móvil, más
