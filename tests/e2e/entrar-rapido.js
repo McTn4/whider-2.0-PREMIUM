@@ -1,0 +1,230 @@
+// 1.0 · Entrar rápido y sin sorpresas (emuladores)
+//  - Solo se ofrece lo que Firebase tiene activado: Apple sin configurar del todo («Code flow is not enabled for
+//    Apple») no aparece. Se recuerda unas horas (sin volver a preguntar) y vuelve en cuanto Firebase lo acepta. Nunca
+//    una pantalla sin botones, y sin respuesta de Firebase no se quita nada.
+//  - Si aun así Firebase rechaza un método, el error lo dice claro.
+//  - Con el dominio propio (ownAuthDomain), en el móvil se entra en la misma pestaña: ida y vuelta al proveedor, sin
+//    ventanas. Volver sin entrar no da error. En el ordenador, la ventana de siempre (la app no se recarga).
+//  - Android con el dominio propio: Microsoft y Apple en una pestaña dentro de la app, preparada al abrir la pantalla
+//    de acceso; sin él, en el navegador como siempre. La página /entrar/ va directa al proveedor (sin pulsar nada) y
+//    vuelve a la app con la sesión; si se vuelve sin entrar, espera al botón (no vuelve a empezar sola).
+// La ventana y la redirección de cada proveedor se simulan (ver _cuentas.js); todo lo demás es lo de verdad.
+const { chromium } = require('playwright');
+const { APP, BASE } = require('./_util');
+const { simular, entrar } = require('./_cuentas');
+
+const EMU = 'http://127.0.0.1:9099', PROJECT = 'demo-whider';
+const cfg = {
+  firebase: { apiKey: 'demo-key', authDomain: 'demo-whider.firebaseapp.com', projectId: PROJECT, appId: '1:1:web:1' },
+  requireAccount: true,
+  // providers: la app pregunta qué proveedores hay activados (el emulador no lo sabe responder: aquí se simula)
+  emulator: { auth: EMU, firestoreHost: '127.0.0.1', firestorePort: 8085, providers: true },
+  links: { base: 'https://whider-red.vercel.app' }
+};
+// La web publicada con su dominio como dominio de acceso (aquí, el servidor de pruebas)
+const propio = Object.assign({}, cfg, { ownAuthDomain: true, links: { base: BASE } });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0;
+const ok = (c, m, extra) => {
+  console.log((c ? 'OK   ' : 'FAIL ') + m + (!c && extra !== undefined ? '  → ' + JSON.stringify(extra) : ''));
+  if (!c) fails++;
+};
+async function waitFor(p, fn, arg, ms) {
+  const end = Date.now() + (ms || 15000);
+  while (Date.now() < end) {
+    try {
+      if (await p.evaluate(fn, arg)) return true;
+    } catch (e) {
+      /* recargando */
+    }
+    await sleep(300);
+  }
+  return false;
+}
+/** Lo que responde Firebase a createAuthUri para cada proveedor: 'ok', 'off' (no activado) o 'caido' (sin respuesta) */
+function sondeo(resp, hits) {
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+  return (route) => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const id = JSON.parse(req.postData() || '{}').providerId;
+    hits.push(id);
+    const r = resp[id] || 'ok';
+    if (r === 'caido') return route.abort('internetdisconnected');
+    const body = r === 'ok' ? { kind: 'identitytoolkit#CreateAuthUriResponse', authUri: 'https://proveedor.example/auth', providerId: id, sessionId: 'x' } : { error: { code: 400, message: 'OPERATION_NOT_ALLOWED : Code flow is not enabled for Apple.', errors: [] } };
+    return route.fulfill({ status: r === 'ok' ? 200 : 400, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  };
+}
+const SONDA = /accounts:createAuthUri/;
+async function device(b, conf, opts, init, label) {
+  const ctx = await b.newContext(Object.assign({ viewport: { width: 1280, height: 860 } }, opts || {}));
+  await ctx.addInitScript((c) => {
+    window.WHIDER_CONFIG = c;
+  }, conf);
+  await ctx.addInitScript(simular);
+  if (init) await ctx.addInitScript(init);
+  const p = await ctx.newPage();
+  p.errs = [];
+  p.setDefaultTimeout(10000);
+  p.on('pageerror', (e) => p.errs.push(label + ': ' + e.message));
+  return p;
+}
+const visibles = (p) => p.evaluate(() => Array.from(document.querySelectorAll('#authRoot .provider-btn')).filter((x) => !x.hidden && x.getClientRects().length).map((x) => x.textContent.trim()));
+const caducar = (p) =>
+  p.evaluate(() => {
+    const k = JSON.parse(localStorage.getItem('whider.providers') || 'null');
+    if (k) localStorage.setItem('whider.providers', JSON.stringify(Object.assign(k, { at: 0 })));
+  });
+
+(async () => {
+  await fetch(`${EMU}/emulator/v1/projects/${PROJECT}/accounts`, { method: 'DELETE' });
+  const b = await chromium.launch();
+
+  /* 1. Solo lo que Firebase tiene activado */
+  const hits = [];
+  const A = await device(b, cfg, null, null, 'A');
+  await A.context().route(SONDA, sondeo({ 'apple.com': 'off' }, hits));
+  await A.goto(APP);
+  ok(await waitFor(A, () => Whider.AuthScreen.isOpen() && document.querySelector('#authRoot .provider-btn.apple').hidden), 'Apple sin configurar en Firebase: su botón desaparece');
+  let vis = await visibles(A);
+  ok(vis.join(' | ') === 'Continuar con Google | Continuar con Microsoft', 'quedan Google y Microsoft', vis);
+  ok(hits.slice().sort().join() === 'apple.com,google.com,microsoft.com', 'se pregunta a Firebase por los tres (sin abrir nada)', hits);
+  // Se recuerda: al volver, Apple ya no está desde el principio y no se pregunta otra vez
+  await A.reload();
+  await waitFor(A, () => Whider.AuthScreen.isOpen());
+  ok((await A.evaluate(() => document.querySelector('#authRoot .provider-btn.apple').hidden)) && hits.length === 3, 'se recuerda: al volver no aparece y no se pregunta otra vez', hits.length);
+  // En cuanto Firebase acepta Apple (pasadas unas horas), vuelve
+  await A.context().unroute(SONDA);
+  await A.context().route(SONDA, sondeo({}, hits));
+  await caducar(A);
+  await A.reload();
+  ok(await waitFor(A, () => Whider.AuthScreen.isOpen() && !document.querySelector('#authRoot .provider-btn.apple').hidden), 'cuando Firebase acepta Apple, el botón vuelve');
+  vis = await visibles(A);
+  ok(vis.length === 3, 'otra vez los tres', vis);
+  // Nunca una pantalla sin botones
+  await A.context().unroute(SONDA);
+  await A.context().route(SONDA, sondeo({ 'google.com': 'off', 'microsoft.com': 'off', 'apple.com': 'off' }, hits));
+  await caducar(A);
+  const antes = hits.length;
+  await A.reload();
+  await waitFor(A, (n) => Whider.AuthScreen.isOpen() && JSON.parse(localStorage.getItem('whider.providers')).at > 0, antes);
+  await sleep(400);
+  vis = await visibles(A);
+  ok(vis.length === 3, 'si Firebase rechazara los tres, se enseñan igual (nunca una pantalla vacía)', vis);
+  // Sin respuesta de Firebase (sin conexión, caído): no se quita nada ni se recuerda nada
+  await A.context().unroute(SONDA);
+  await A.context().route(SONDA, sondeo({ 'google.com': 'caido', 'microsoft.com': 'caido', 'apple.com': 'caido' }, hits));
+  await A.evaluate(() => localStorage.removeItem('whider.providers'));
+  const n0 = hits.length;
+  await A.reload();
+  await waitFor(A, (n) => Whider.AuthScreen.isOpen(), n0);
+  await sleep(1200);
+  vis = await visibles(A);
+  ok(vis.length === 3 && hits.length > n0 && (await A.evaluate(() => localStorage.getItem('whider.providers'))) === null, 'sin respuesta de Firebase: los tres y nada recordado', vis);
+  // Si Firebase rechaza un método al entrar, el error lo dice claro
+  await A.context().unroute(SONDA);
+  await waitFor(A, () => !!window.WFB);
+  await A.evaluate(() => {
+    window.WFB.signInWithPopup = () => Promise.reject(Object.assign(new Error('auth/operation-not-allowed'), { code: 'auth/operation-not-allowed' }));
+  });
+  await A.click('#authRoot .provider-btn.apple');
+  await sleep(500);
+  const err = await A.evaluate(() => ({ text: (document.querySelector('#authRoot .auth-error.show') || {}).textContent || '', loading: !!document.querySelector('#authRoot .provider-btn.loading') }));
+  ok(/aún no está disponible\. Entra con otro/.test(err.text) && !err.loading, 'un método rechazado: «aún no está disponible. Entra con otro» (y se puede elegir otro)', err);
+
+  /* 2. Web en el móvil con el dominio propio: en la misma pestaña */
+  const M = await device(b, propio, { viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true }, null, 'Móvil');
+  const ventanas = [];
+  M.context().on('page', (x) => ventanas.push(x.url()));
+  await M.goto(APP);
+  await waitFor(M, () => Whider.AuthScreen.isOpen());
+  ok(await M.evaluate(() => matchMedia('(hover: none) and (pointer: coarse)').matches), 'móvil (táctil, sin ratón)');
+  // Volver del proveedor sin entrar: sin error y se puede volver a intentar
+  // (__marca se pierde al recargar: así se sabe que hubo ida y vuelta en la misma pestaña)
+  await M.evaluate(() => {
+    window.__cuentaPrueba = null;
+    window.__marca = 1;
+  });
+  await M.click('#authRoot .provider-btn.google');
+  await sleep(1500);
+  ok(
+    await waitFor(M, () => Whider.AuthScreen.isOpen() && window.__marca === undefined && !document.querySelector('#authRoot .provider-btn.loading') && !document.querySelector('#authRoot .auth-error.show') && !sessionStorage.getItem('whider.googleRedirect')),
+    'volver del proveedor sin entrar: sin error, se puede volver a intentar'
+  );
+  // Entrar: ida y vuelta en la misma pestaña
+  await M.evaluate(() => {
+    window.__marca = 1;
+  });
+  await entrar(M, 'eva@example.com', 'Eva', 'microsoft');
+  ok(await waitFor(M, () => !!(Whider.Auth.user && !Whider.AuthScreen.isOpen() && Whider.Auth.providerName() === 'Microsoft' && window.__marca === undefined)), 'móvil: entra con Microsoft en la misma pestaña (ida y vuelta, la página se recarga)');
+  ok(ventanas.length === 0, 'sin abrir ninguna ventana', ventanas);
+
+  /* 3. Web en el ordenador con el dominio propio: la ventana de siempre (la app no se recarga) */
+  const O = await device(b, propio, null, null, 'Ordenador');
+  await O.goto(APP);
+  await waitFor(O, () => Whider.AuthScreen.isOpen());
+  await O.evaluate(() => {
+    window.__marca = 1;
+  });
+  await entrar(O, 'gael@example.com', 'Gael');
+  ok(await waitFor(O, () => !!(Whider.Auth.user && !Whider.AuthScreen.isOpen() && window.__marca === 1)), 'ordenador: entra con la ventana de Google, sin recargar la app');
+
+  /* 4. Android con el dominio propio: pestaña dentro de la app, preparada de antemano */
+  const android = () => {
+    window.WhiderAndroid = { openUrl: (u) => (window.__navegador = u), openAuth: (u) => (window.__pestana = u), prepareAuth: (u) => (window.__preparada = u) };
+  };
+  const And = await device(b, Object.assign({}, cfg, { ownAuthDomain: true }), null, android, 'Android');
+  await And.goto(APP);
+  await waitFor(And, () => Whider.AuthScreen.isOpen());
+  ok((await And.evaluate(() => window.__preparada)) === 'https://whider-red.vercel.app/entrar/', 'Android: la pestaña queda preparada al abrir la pantalla de acceso');
+  await And.click('#authRoot .provider-btn.microsoft');
+  await sleep(600);
+  const tab = await And.evaluate(() => ({ tab: window.__pestana || '', nav: window.__navegador || '', aviso: (document.querySelector('.toast') || {}).textContent || '' }));
+  ok(/^https:\/\/whider-red\.vercel\.app\/entrar\/\?p=microsoft\.com&s=[0-9a-f]{48}&to=android$/.test(tab.tab) && !tab.nav && /pestaña/.test(tab.aviso), 'Android: Microsoft se abre en la pestaña dentro de la app y lo explica', tab);
+  await And.click('.toast >> text=Cancelar');
+  await sleep(400);
+  // Sin el dominio propio, en el navegador (la página necesitaría una ventana, que esas pestañas no devuelven bien)
+  const And2 = await device(b, cfg, null, android, 'Android 2');
+  await And2.goto(APP);
+  await waitFor(And2, () => Whider.AuthScreen.isOpen());
+  await And2.click('#authRoot .provider-btn.apple');
+  await sleep(600);
+  const nav = await And2.evaluate(() => ({ tab: window.__pestana || '', nav: window.__navegador || '', prep: window.__preparada || '' }));
+  ok(/\/entrar\/\?p=apple\.com&s=[0-9a-f]{48}&to=android$/.test(nav.nav) && !nav.tab && !nav.prep, 'Android sin el dominio propio: en el navegador, como siempre', nav);
+
+  /* 5. La página /entrar/ con el dominio propio: directa al proveedor y de vuelta a la app */
+  const S = 'b'.repeat(48);
+  const E = await device(
+    b,
+    propio,
+    { viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true },
+    () => {
+      window.__cuentaPrueba = { sub: 'apple-florexamplecom', email: 'flor@example.com', name: 'Flor', proveedor: 'apple', verified: true };
+    },
+    '/entrar/'
+  );
+  await E.goto(BASE + '/entrar/?p=apple.com&s=' + S + '&to=android');
+  await E.waitForSelector('#back:not([hidden])', { timeout: 15000 }).catch(() => {});
+  const back = (await E.getAttribute('#back', 'href')) || '';
+  ok(new RegExp('^intent://auth\\?s=' + S + '&u=[A-Za-z0-9_-]+#Intent;scheme=whider;package=com\\.whider\\.app;end$').test(back), '/entrar/: va sola al proveedor (sin pulsar nada) y vuelve a la app con la sesión', back.slice(0, 80));
+  ok(await E.evaluate(() => !Object.keys(localStorage).some((k) => k.indexOf('firebase:authUser') === 0)), '/entrar/: cierra su sesión al terminar');
+  // Volver del proveedor sin entrar: espera al botón (no vuelve a empezar sola)
+  const E2 = await device(b, propio, { viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true }, null, '/entrar/ 2');
+  await E2.goto(BASE + '/entrar/?p=microsoft.com&s=' + S + '&to=android');
+  await waitFor(E2, () => document.getElementById('go') && !document.getElementById('go').disabled && /Pulsa el botón/.test(document.getElementById('msg').textContent));
+  await E2.evaluate(() => {
+    window.__estable = 1;
+  });
+  await sleep(1500);
+  const st = await E2.evaluate(() => ({ estable: window.__estable, go: !document.getElementById('go').disabled, back: document.getElementById('back').hidden }));
+  ok(st.estable === 1 && st.go && st.back, '/entrar/: si se vuelve sin entrar, espera al botón (sin bucles)', st);
+
+  const errs = [].concat(A.errs, M.errs, O.errs, And.errs, And2.errs, E.errs, E2.errs);
+  ok(errs.length === 0, 'sin errores', errs);
+  await b.close();
+  console.log(fails ? fails + ' FALLOS' : 'TODO OK');
+  process.exit(fails ? 1 : 0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

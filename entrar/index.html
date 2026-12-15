@@ -13,8 +13,11 @@
     WHIDER · Entrar con Microsoft o Apple desde la app de Android.
     Ninguno de los dos deja iniciar sesión dentro de la app (y Microsoft no deja pasar su credencial a otra app), así que
     la app abre esta página en el navegador del móvil: /entrar/?p=PROVEEDOR&s=CÓDIGO&to=android[&lang=en].
+    Con el dominio propio (WHIDER_CONFIG.ownAuthDomain) la página se abre en una pestaña dentro de la app y va directa
+    al proveedor en esa misma pestaña, sin pulsar nada; sin él, un botón abre la ventana del proveedor.
     Al entrar, la página vuelve a la app con la sesión de Firebase (whider://auth?s=CÓDIGO&u=SESIÓN, ver
     js/core/auth.js → onBrowserLink) y cierra la suya. La app solo la acepta si trae el código que ella misma generó.
+    Usa el paquete de Firebase solo para entrar (js/vendor/firebase-auth.js), mucho más ligero que el de la app.
   -->
   <style>
     @font-face { font-family: 'Inter'; src: url('../fonts/inter-latin-opsz-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
@@ -54,7 +57,7 @@
   <p class="note" id="note" hidden></p>
 </main>
 <script src="../js/config.js"></script>
-<script src="../js/vendor/firebase.js"></script>
+<script src="../js/vendor/firebase-auth.js"></script>
 <script>
 (function () {
   'use strict';
@@ -72,6 +75,8 @@
     intro: 'Press the button to continue with your {name} account. Then go back to the app.',
     button: 'Continue with {name}',
     choose: 'Choose your account in the {name} window…',
+    opening: 'Opening {name}…',
+    blocked: 'Your browser blocked the {name} window. Press the button again.',
     done: 'Done. Go back to WHIDER to finish signing in.',
     back: 'Back to WHIDER',
     closed: 'You closed the {name} window. Press the button to try again.',
@@ -88,6 +93,8 @@
     intro: 'Pulsa el botón para continuar con tu cuenta de {name}. Después vuelve a la app.',
     button: 'Continuar con {name}',
     choose: 'Elige tu cuenta en la ventana de {name}…',
+    opening: 'Abriendo {name}…',
+    blocked: 'Tu navegador ha bloqueado la ventana de {name}. Pulsa otra vez el botón.',
     done: 'Listo. Vuelve a WHIDER para terminar de entrar.',
     back: 'Volver a WHIDER',
     closed: 'Has cerrado la ventana de {name}. Pulsa el botón para intentarlo otra vez.',
@@ -117,7 +124,13 @@
   }
   var F = window.WFB, cfg = window.WHIDER_CONFIG || {};
   if (!F || !cfg.firebase) { msg.textContent = t('noconfig'); return; }
-  var app = F.initializeApp(cfg.firebase, 'whider-entrar');
+  // Con el dominio propio (ver js/core/auth.js → ownDomain) se entra en esta misma pestaña, sin ventanas
+  var own = false;
+  try { own = !!cfg.ownAuthDomain && new URL(cfg.links.base).origin === location.origin; } catch (e) { own = false; }
+  var fc = {};
+  Object.keys(cfg.firebase).forEach(function (k) { fc[k] = cfg.firebase[k]; });
+  if (own) fc.authDomain = location.host;
+  var app = F.initializeApp(fc, 'whider-entrar');
   var auth = F.initializeAuth(app, { persistence: F.browserLocalPersistence, popupRedirectResolver: F.browserPopupRedirectResolver });
   if (cfg.emulator) F.connectAuthEmulator(auth, cfg.emulator.auth, { disableWarnings: true });
   auth.languageCode = EN ? 'en' : 'es';
@@ -156,6 +169,7 @@
     go.disabled = false;
     var code = (e && e.code) || '';
     if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') msg.textContent = t('closed');
+    else if (code === 'auth/popup-blocked') msg.textContent = t('blocked');
     else if (code === 'auth/account-exists-with-different-credential') msg.textContent = t('exists');
     else if (code === 'auth/operation-not-allowed') msg.textContent = t('disabled');
     else if (code === 'auth/unauthorized-domain') msg.textContent = t('domain');
@@ -166,18 +180,24 @@
   go.lastChild.textContent = t('button');
   go.hidden = false;
   msg.textContent = t('intro');
-  go.addEventListener('click', function () {
+  /**
+   * Con el dominio propio, al proveedor en esta misma pestaña (y de vuelta aquí). Sin él, su ventana: la vuelta de una
+   * redirección se perdería (los navegadores aíslan lo que guarda firebaseapp.com), así que no se redirige.
+   */
+  function start() {
     go.disabled = true;
+    if (own) {
+      msg.textContent = t('opening');
+      try { sessionStorage.setItem(REDIRECT, '1'); } catch (x) { /* sin almacenamiento */ }
+      F.signInWithRedirect(auth, provider()).catch(fail);
+      return;
+    }
     msg.textContent = t('choose');
-    F.signInWithPopup(auth, provider()).then(function (r) { finish(r.user); }).catch(function (e) {
-      // Si el navegador no abre la ventana, se entra en esta misma pestaña y se vuelve aquí
-      if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) {
-        try { sessionStorage.setItem(REDIRECT, '1'); } catch (x) { /* sin almacenamiento */ }
-        return F.signInWithRedirect(auth, provider());
-      }
-      fail(e);
-    });
-  });
+    F.signInWithPopup(auth, provider()).then(function (r) { finish(r.user); }).catch(fail);
+  }
+  go.addEventListener('click', start);
+  // Volver atrás desde el proveedor puede devolver la página tal como se dejó: otra vez lista para empezar
+  window.addEventListener('pageshow', function (e) { if (e.persisted && back.hidden) { go.disabled = false; msg.textContent = t('intro'); } });
   // Vuelta de la redirección (solo si se empezó una: así no se carga nada más al abrir la página)
   var redirected = false;
   try { redirected = sessionStorage.getItem(REDIRECT) === '1'; sessionStorage.removeItem(REDIRECT); } catch (x) { /* sin almacenamiento */ }
@@ -185,7 +205,7 @@
     go.disabled = true;
     msg.textContent = t('choose');
     F.getRedirectResult(auth).then(function (r) { if (r && r.user) finish(r.user); else { go.disabled = false; msg.textContent = t('intro'); } }).catch(fail);
-  }
+  } else if (own) start(); // directa al proveedor, sin pulsar nada
 })();
 </script>
 </body>

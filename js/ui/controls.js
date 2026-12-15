@@ -160,9 +160,9 @@ window.Whider = window.Whider || {};
         if (U.$$('button', wrap).some(function (b) { return b.scrollWidth > b.clientWidth; })) wrap.classList.add('fit');
         placeThumb(wrap);
       };
+      // El observador avisa tras maquetar y antes de pintar: la marca ya sale en su sitio (sin otra maquetación)
       var ro = window.ResizeObserver ? new ResizeObserver(fit) : null;
-      if (ro) ro.observe(wrap); else setTimeout(fit, 60);
-      requestAnimationFrame(fit);
+      if (ro) ro.observe(wrap); else { setTimeout(fit, 60); requestAnimationFrame(fit); }
       return wrap;
     },
 

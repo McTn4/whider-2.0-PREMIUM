@@ -54,6 +54,15 @@ function shownVersion(v, current, pub) {
   return maj + '.' + min + (pat ? '.' + pat : '') + (pv[4] ? ' ' + pv[4] + ' ' + pv[5] : '');
 }
 
+/**
+ * El número público que trae el nombre de una publicación de GitHub («WHIDER 1.0» → «1.0»), o ''. Manda sobre el
+ * calculado: así se enseña bien aunque la numeración pública vuelva a empezar (la 1.0 de lanzamiento tras la 1.1.2).
+ */
+function releaseName(name) {
+  const m = /^WHIDER (\d+\.\d+(?:\.\d+)?(?: (?:alpha|beta|rc) \d+)?)$/.exec(String(name || '').trim());
+  return m ? m[1] : '';
+}
+
 /** Cómo se actualiza esta instalación */
 function mode(platform, env, packaged) {
   if (!packaged && env.WHIDER_UPDATE_TEST !== '1') return 'off';
@@ -90,7 +99,8 @@ function create(opts) {
   const env = process.env;
   const test = env.WHIDER_UPDATE_TEST === '1';
   const m = mode(process.platform, env, app.isPackaged);
-  const state = { mode: m, state: m === 'off' ? 'off' : 'idle', current: app.getVersion(), version: null, percent: 0, error: null, url: PAGE, checkedAt: 0 };
+  // name: el número público de la versión nueva según su publicación («1.0»), si lo trae
+  const state = { mode: m, state: m === 'off' ? 'off' : 'idle', current: app.getVersion(), version: null, name: '', percent: 0, error: null, url: PAGE, checkedAt: 0 };
   let updater = null, busy = null, timer = null;
 
   function snapshot() { return Object.assign({}, state); }
@@ -121,12 +131,13 @@ function create(opts) {
       }
     }
     updater.on('checking-for-update', () => set({ state: 'checking', error: null }));
-    updater.on('update-not-available', () => set({ state: 'latest', version: null, checkedAt: Date.now() }));
-    updater.on('update-available', (i) => set({ state: 'downloading', version: i.version, percent: 0, checkedAt: Date.now() }));
+    updater.on('update-not-available', () => set({ state: 'latest', version: null, name: '', checkedAt: Date.now() }));
+    updater.on('update-available', (i) => set({ state: 'downloading', version: i.version, name: releaseName(i.releaseName), percent: 0, checkedAt: Date.now() }));
     updater.on('download-progress', (p) => set({ percent: Math.round((p && p.percent) || 0) }));
     updater.on('update-downloaded', (i) => {
-      set({ state: 'ready', version: i.version, percent: 100 });
-      tell(t('Actualización lista'), t('WHIDER {version} se instalará al cerrar la app.', { version: shownVersion(i.version, state.current, PUBLIC) }), 'ready:' + i.version);
+      const name = releaseName(i.releaseName) || (state.version === i.version ? state.name : '');
+      set({ state: 'ready', version: i.version, name: name, percent: 100 });
+      tell(t('Actualización lista'), t('WHIDER {version} se instalará al cerrar la app.', { version: name || shownVersion(i.version, state.current, PUBLIC) }), 'ready:' + i.version);
     });
     updater.on('error', (e) => { if (state.state !== 'ready') set({ state: 'error', error: errorText(e) }); });
   }
@@ -139,12 +150,13 @@ function create(opts) {
       .then((rel) => {
         const v = String(rel.tag_name || '').replace(/^v/, '');
         if (rel.draft || rel.prerelease || !SEMVER.test(v) || compare(v, state.current) <= 0) {
-          set({ state: 'latest', version: null, url: PAGE, checkedAt: Date.now() });
+          set({ state: 'latest', version: null, name: '', url: PAGE, checkedAt: Date.now() });
           return;
         }
         const page = String(rel.html_url || '').indexOf('https://github.com/' + REPO + '/') === 0 ? rel.html_url : PAGE;
-        set({ state: 'available', version: v, url: pickAsset(rel.assets, process.platform, process.arch) || page, checkedAt: Date.now() });
-        tell(t('Hay una versión nueva de WHIDER'), t('La {version} ya se puede descargar.', { version: shownVersion(v, state.current, PUBLIC) }), 'available:' + v);
+        const name = releaseName(rel.name);
+        set({ state: 'available', version: v, name: name, url: pickAsset(rel.assets, process.platform, process.arch) || page, checkedAt: Date.now() });
+        tell(t('Hay una versión nueva de WHIDER'), t('La {version} ya se puede descargar.', { version: name || shownVersion(v, state.current, PUBLIC) }), 'available:' + v);
       })
       .catch((e) => set({ state: 'error', error: errorText(e) }));
   }
@@ -175,4 +187,4 @@ function create(opts) {
   return { state: snapshot, check, install, open, start };
 }
 
-module.exports = { create, compare, mode, pickAsset, errorText, shownVersion, PAGE };
+module.exports = { create, compare, mode, pickAsset, errorText, shownVersion, releaseName, PAGE };

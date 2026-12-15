@@ -190,7 +190,12 @@ function signIn(opts) {
         return send(res, 200, 'text/html; charset=utf-8', page(state, id));
       }
       if (req.method === 'GET' && u.pathname === '/firebase.js') {
-        return fs.readFile(path.join(opts.www, 'js', 'vendor', 'firebase.js'), function (e, buf) { e ? send(res, 404, 'text/plain', '') : send(res, 200, 'text/javascript; charset=utf-8', buf); });
+        // El paquete solo para entrar (más ligero); si no está, el de la app
+        var vendor = path.join(opts.www, 'js', 'vendor');
+        return fs.readFile(path.join(vendor, 'firebase-auth.js'), function (e, buf) {
+          if (!e) return send(res, 200, 'text/javascript; charset=utf-8', buf);
+          fs.readFile(path.join(vendor, 'firebase.js'), function (e2, buf2) { e2 ? send(res, 404, 'text/plain', '') : send(res, 200, 'text/javascript; charset=utf-8', buf2); });
+        });
       }
       if (req.method === 'GET' && (u.pathname === '/font.woff2' || u.pathname === '/display.woff2')) {
         var file = 'inter-latin-opsz-normal.woff2';

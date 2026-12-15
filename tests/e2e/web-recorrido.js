@@ -25,10 +25,11 @@ const path = p => new URL(p.url()).pathname;
   ok(sw.scope === BASE + '/' && sw.keys.includes(CACHE) && sw.app, 'service worker en / con la app en caché (' + JSON.stringify(sw) + ')');
   const man = await p.evaluate(async () => { const m = await (await fetch(document.querySelector('link[rel=manifest]').href)).json(); return { start: new URL(m.start_url, location.origin + '/manifest.json').pathname, id: m.id, sc: m.shortcuts.map(s => s.url) }; });
   ok(man.start === '/app' && man.id === 'com.whider.app' && man.sc.every(u => u.indexOf('./app#') === 0), 'manifiesto: se abre en /app y conserva su id');
-  // 2) Vuelve a la portada: entra directo a la app
-  await p.goto(BASE + '/'); await p.waitForURL(u => new URL(u).pathname === '/app'); ok(path(p) === '/app', 'quien ya la usa: / lleva directo a /app');
+  // 2) Vuelve a la portada: la portada de siempre (qué es y cómo descargarla), con «Abrir WHIDER» arriba
+  await p.goto(BASE + '/'); await sleep(900);
+  ok(path(p) === '/' && await p.evaluate(() => !!document.getElementById('funciones') && document.querySelector('header.top .btn.primary').getAttribute('href') === '/app'), 'quien ya la usa: / enseña la portada (no salta a la app), con «Abrir WHIDER» arriba');
   await p.goto(BASE + '/#descargar'); await sleep(900); ok(path(p) === '/' && await p.evaluate(() => location.hash) === '#descargar', 'quien ya la usa: /#descargar se queda en la descarga');
-  await p.goto(BASE + '/?inicio'); await sleep(600); ok(path(p) === '/', 'quien ya la usa: /?inicio muestra la portada');
+  await p.click('header.top .btn.primary'); await p.waitForURL(u => new URL(u).pathname === '/app'); ok(path(p) === '/app', '«Abrir WHIDER» lleva a la app');
   await p.goto(BASE + '/descargar'); await sleep(900); ok(path(p) === '/' && await p.evaluate(() => location.hash) === '#descargar', '/descargar lleva a la sección de descarga');
   await p.goto(BASE + '/app/'); await sleep(1500); ok(path(p) === '/app', '/app/ redirige a /app');
   // 3) Ajustes de la web: «Descargar la app»

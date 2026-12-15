@@ -55,6 +55,9 @@ googleWebClientId: '1234567890-xxxxxxxx.apps.googleusercontent.com',
    (caduca: apunta la fecha y renuévalo antes; si caduca, nadie podrá entrar con Microsoft).
 3. En Firebase activa **Microsoft** y pega el Id. de aplicación y el secreto.
 
+> El **Id. de aplicación** es un código como `1a2b3c4d-1234-5678-9abc-0123456789ab`, no una dirección. Si en Firebase
+> está la dirección de vuelta en su lugar, Microsoft responde que la aplicación no existe y nadie puede entrar.
+
 Algunas cuentas de Microsoft no traen el correo marcado como verificado: la app y las reglas del paso 4 las aceptan
 igual (lo que cuenta es haber entrado con Microsoft).
 
@@ -68,6 +71,10 @@ Hace falta el **Apple Developer Program** (de pago). En <https://developer.apple
 3. **Keys**: una clave con **Sign in with Apple**. Descarga el archivo `.p8` (solo se puede una vez) y apunta su
    **Key ID** y tu **Team ID** (arriba a la derecha de la cuenta).
 4. En Firebase activa **Apple** y rellena el Services ID, el Team ID, el Key ID y la clave privada (el contenido del `.p8`).
+
+Si Apple está activado pero le faltan el Team ID, el Key ID o la clave (Firebase responde `Code flow is not enabled for
+Apple`), nadie puede entrar con Apple. Mientras sea así, WHIDER no enseña el botón de Apple (lo comprueba cada pocas
+horas) y vuelve a aparecer solo en cuanto Firebase lo acepta. Lo mismo con Microsoft o Google si se desactivan.
 
 Quien entra con Apple puede ocultar su correo: Apple da una dirección de reenvío (`…@privaterelay.appleid.com`).
 WHIDER no envía correos a esas cuentas, así que no hace falta configurar nada más.
@@ -90,6 +97,28 @@ En **Authentication → Configuración → Dominios autorizados** tienen que est
 - El dominio de la web, para WHIDER `whider-red.vercel.app`: la app web y la página **`/entrar/`**, que usa la **app de
   Android** para Microsoft y Apple (se abre en el navegador del móvil y vuelve a la app ya con la sesión).
 - `<tu-proyecto>.firebaseapp.com`: viene por defecto.
+
+### Entrar en la misma pestaña (opcional)
+
+Sin más, Google, Microsoft y Apple se abren en una ventana aparte (en Android, Microsoft y Apple en el navegador del
+móvil). Con el dominio de la web como dominio de acceso se entra en la misma pestaña (web en el móvil) y, en Android,
+en una pestaña dentro de la app que vuelve sola. [`vercel.json`](../vercel.json) ya lleva `/__/auth/` y `/__/firebase/`
+de la web a Firebase; falta autorizar la nueva dirección de vuelta, `https://whider-red.vercel.app/__/auth/handler`,
+en cada proveedor:
+
+1. **Google**: en <https://console.cloud.google.com/apis/credentials> (con el proyecto de Firebase), abre el ID de
+   cliente OAuth 2.0 de tipo **Aplicación web** (el «Web client (auto created by Google Service)») y añade la dirección
+   en **URIs de redireccionamiento autorizados**.
+2. **Microsoft**: en el registro de la app (Entra/Azure) → **Autenticación → Web → URI de redirección**, añade la
+   dirección.
+3. **Apple**: en el Services ID → **Sign in with Apple → Configure**, añade el dominio `whider-red.vercel.app` y la
+   dirección de vuelta.
+4. En [`js/config.js`](../js/config.js), pon `ownAuthDomain: true` y publica una versión (la app de Android la recibe
+   con la actualización).
+
+Para comprobar el puente, abre `https://whider-red.vercel.app/__/auth/handler` en el navegador: tiene que cargar una
+página de Firebase, no un error 404. Si un proveedor no tiene la dirección autorizada, al entrar enseña un error de
+`redirect_uri`: añádela y vuelve a probar.
 
 ## 4. Crear la base de datos y sus reglas
 

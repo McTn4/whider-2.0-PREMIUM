@@ -26,30 +26,34 @@ La versión de verdad está en **`package.json`**. `node tools/version.js` la co
 
 ## Número público («WHIDER 1.0»)
 
-WHIDER se lanzó oficialmente como **1.0** con la versión de verdad **2.2.2**. La de verdad no puede bajar: las
+WHIDER sale en Google Play como **1.0** con la versión de verdad **2.3.3**. La de verdad no puede bajar: las
 actualizaciones automáticas del ordenador y Google Play (`versionCode`) la necesitan siempre creciente. Por eso cada
 versión tiene además su **número público**, el que ven las personas: en la app (Novedades, tu cuenta, Ajustes), en la
 web, en Google Play (`versionName`) y en el nombre de la publicación de GitHub («WHIDER 1.0»; la etiqueta sigue siendo
-`v2.2.2`). Está en `package.json` → `publicVersions`.
+`v2.3.3`). Está en `package.json` → `publicVersions`.
+
+Antes de Google Play, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.3 a la 2.3.2 como «1.0.1»… «1.1.2». Con la
+2.3.3 la numeración pública volvió a empezar en 1.0: las anteriores ya no tienen número público y la app no las enseña
+en Novedades (en GitHub y en este CHANGELOG siguen con su nombre de entonces).
 
 No hace falta escribirlo: el de una versión nueva sale del de la anterior con el mismo salto.
 
 | Versión de verdad | Número público |
 | --- | --- |
-| 2.2.2 | 1.0 |
-| 2.2.3 (parche) | 1.0.1 |
-| 2.3.0 (menor) | 1.1 |
-| 2.3.0-beta.1 | 1.1 beta 1 |
+| 2.3.3 | 1.0 |
+| 2.3.4 (parche) | 1.0.1 |
+| 2.4.0 (menor) | 1.1 |
+| 2.4.0-beta.1 | 1.1 beta 1 |
 | 3.0.0 (mayor) | 2.0 |
 
-Para poner otro: `node tools/version.js 2.3.0 --public 2.0` (a partir de ahí, los siguientes salen de ese).
-`node tools/version.js --public-name` imprime el de la versión actual. Las versiones de antes del lanzamiento no tienen
-número público y la app ya no las enseña en Novedades; en los datos técnicos de «Enviar comentarios» va la de verdad
-entre paréntesis («WHIDER 1.0 (2.2.2)»), para saber exactamente qué compilación es.
+Para poner otro: `node tools/version.js 2.4.0 --public 2.0` (a partir de ahí, los siguientes salen de ese).
+`node tools/version.js --public-name` imprime el de la versión actual. Las versiones de antes no tienen número público
+y la app no las enseña en Novedades; en los datos técnicos de «Enviar comentarios» va la de verdad entre paréntesis
+(«WHIDER 1.0 (2.3.3)»), para saber exactamente qué compilación es.
 
-> Las apps ya instaladas calculan el número de una actualización que aún no conocen con esa misma regla («Hay una
-> versión nueva: la 1.0.1»). Si pones uno a mano que no la sigue, ese aviso enseñará el calculado; el nombre de la
-> publicación y la app ya actualizada, el tuyo.
+> El aviso de una versión nueva (Android instalado desde GitHub y el ordenador) usa el nombre de su publicación de
+> GitHub («WHIDER 1.0»). Si no lo tiene, las apps ya instaladas calculan el número con esa misma regla («Hay una
+> versión nueva: la 1.0.1»).
 
 ## Pasos
 

@@ -25,18 +25,17 @@ window.Whider.Screens = window.Whider.Screens || {};
   /** Por hacer (sin las de cada día): lo empezado delante; después por importancia, lo vencido y la hora */
   function todo(st) {
     var td = U.today();
+    // Cada clave se calcula una vez por tarea, no en cada comparación
     return st.tasks.filter(function (t) { return !t.done && !isRoutine(t) && (t.date === td || st.isOverdue(t) || st.isDoing(t)); })
-      .sort(function (a, b) {
-        var da = st.isDoing(a) ? 0 : 1, db = st.isDoing(b) ? 0 : 1;
-        var oa = st.isOverdue(a) ? 0 : 1, ob = st.isOverdue(b) ? 0 : 1;
-        return (da - db) || (rank(st, a) - rank(st, b)) || (oa - ob) || st.compareDeadline(a, b);
-      });
+      .map(function (t) { return { t: t, d: st.isDoing(t) ? 0 : 1, r: rank(st, t), o: st.isOverdue(t) ? 0 : 1 }; })
+      .sort(function (a, b) { return (a.d - b.d) || (a.r - b.r) || (a.o - b.o) || st.compareDeadline(a.t, b.t); })
+      .map(function (x) { return x.t; });
   }
   /** Las de cada día que tocan hoy: pendientes (por hora) y, al final, las hechas */
   function routines(st) {
     var td = U.today();
     return st.tasks.filter(function (t) { return t.date === td && isRoutine(t); }).sort(function (a, b) {
-      return (Number(a.done) - Number(b.done)) || String(a.time || '99').localeCompare(String(b.time || '99')) || (rank(st, a) - rank(st, b));
+      return (Number(a.done) - Number(b.done)) || U.cmp(String(a.time || '99'), String(b.time || '99')) || (rank(st, a) - rank(st, b));
     });
   }
   /** Lo primero para el widget de Android y la bandeja del ordenador: lo que toca hoy, por importancia */

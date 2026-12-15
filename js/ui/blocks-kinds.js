@@ -60,7 +60,7 @@ window.Whider = window.Whider || {};
     }
     function agendaBlock(b) {
       var td = U.today(), st = W.State;
-      var list = st.tasks.filter(function (t) { return t.date === td || (!t.done && st.isOverdue(t)); }).sort(function (a, c) { return (a.done - c.done) || ((st.PRIORITIES[a.highlight] || {}).rank - (st.PRIORITIES[c.highlight] || {}).rank) || String(a.time || '99').localeCompare(String(c.time || '99')); });
+      var list = st.tasks.filter(function (t) { return t.date === td || (!t.done && st.isOverdue(t)); }).sort(function (a, c) { return (a.done - c.done) || ((st.PRIORITIES[a.highlight] || {}).rank - (st.PRIORITIES[c.highlight] || {}).rank) || U.cmp(String(a.time || '99'), String(c.time || '99')); });
       var rows = list.slice(0, 12).map(function (t) {
         var chk = U.el('button.check.sm' + (t.done ? '.on' : ''), { attrs: { 'aria-label': t.done ? W.t('Desmarcar') : W.t('Completar') } });
         chk.appendChild(U.svg('svg', { viewBox: '0 0 24 24' }, [U.svg('path', { d: 'm5 12.6 4.5 4.5L19 7.6' })]));

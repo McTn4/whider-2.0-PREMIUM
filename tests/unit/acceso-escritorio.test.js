@@ -45,6 +45,13 @@ test('Microsoft: la página es la de Microsoft y devuelve la sesión que llega c
   assert.match(html, /Continuar con Microsoft/);
   assert.match(html, /OAuthProvider/);
   assert.doesNotMatch(html, /Continuar con Google/);
+  // El paquete de Firebase solo para entrar: mucho más ligero que el de la app
+  const fb = await fetch(base + '/firebase.js');
+  assert.equal(fb.status, 200);
+  const js = await fb.text();
+  assert.match(js, /^var WFB=/);
+  assert.match(js, /signInWithPopup:/);
+  assert.ok(js.length < 200 * 1024, 'firebase-auth.js, no el paquete completo (' + js.length + ' bytes)');
   // Sin el código o con otro, nada
   assert.equal((await fetch(base + '/entrar?s=otro')).status, 410);
   assert.equal((await enviar(base, '/done', { s: 'otro', user: SESION })).status, 410);

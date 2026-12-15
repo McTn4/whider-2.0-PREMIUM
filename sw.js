@@ -112,6 +112,8 @@ self.addEventListener('fetch', function (event) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // El acceso con Google, Microsoft o Apple (/__/auth/, /__/firebase/) va siempre directo a Firebase, sin caché
+  if (url.pathname.indexOf('/__/') === 0) return;
 
   event.respondWith(
     fetch(req).then(function (res) {

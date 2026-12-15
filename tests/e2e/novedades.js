@@ -50,9 +50,9 @@ const closeAll = (p) => p.evaluate(() => { for (let i = 0; i < 8 && Whider.Sheet
     await sleep(600);
     const notas = await sheetText(p);
     ok(/^Novedades/m.test(notas) && notas.includes('WHIDER ' + LABEL), nombre + ': «Ver novedades» abre las notas de esta versión', notas.slice(0, 200));
-    // La primera novedad de esta versión (su título en negrita) y el apartado «Mejoras»
-    const primera = await p.evaluate(() => (/\*\*([^*]+)\*\*/.exec(Whider.RELEASES[0].groups[0].items[0]) || [])[1] || '');
-    ok(!!primera && notas.includes(primera) && /Mejoras/.test(notas), nombre + ': con sus apartados (Novedades, Mejoras…)', primera);
+    // La primera novedad de esta versión (su título en negrita) y su apartado (Novedades, Mejoras o Correcciones)
+    const { primera, apartado } = await p.evaluate(() => ({ primera: (/\*\*([^*]+)\*\*/.exec(Whider.RELEASES[0].groups[0].items[0]) || [])[1] || '', apartado: Whider.RELEASES[0].groups[0].t }));
+    ok(!!primera && notas.includes(primera) && notas.includes(apartado), nombre + ': con sus apartados (Novedades, Mejoras…)', { primera, apartado });
     ok(!/Para desarrolladores|ESLint/.test(notas), nombre + ': sin las notas para desarrolladores');
     ok(notas.includes('Estás usando WHIDER ' + LABEL), nombre + ': dice qué versión estás usando');
     await closeAll(p);
@@ -145,6 +145,16 @@ const closeAll = (p) => p.evaluate(() => { for (let i = 0; i < 8 && Whider.Sheet
     await sleep(300);
     ok(hits() === antes, 'se consulta como mucho una vez al día', { antes, despues: hits() });
     ok(!p.errs.length, 'sin errores (Android)', p.errs);
+    await ctx.close();
+  }
+  {
+    // El nombre de la publicación en GitHub manda («WHIDER 7.7»), aunque el número deducido fuera otro
+    const { ctx, p } = await android('', rel('v9.9.9', APK, { name: 'WHIDER 7.7' }));
+    await p.evaluate(() => Whider.Updates.check(true));
+    await sleep(500);
+    const toast = await p.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.innerText).join(' | '));
+    ok(/versión nueva de WHIDER: la 7\.7\b/.test(toast), 'el aviso usa el nombre con el que se publicó la versión (la 7.7)', toast);
+    ok(await p.evaluate(() => Whider.Updates.statusText()) === 'Hay una versión nueva: la 7.7', 'y Ajustes también', await p.evaluate(() => Whider.Updates.statusText()));
     await ctx.close();
   }
   {

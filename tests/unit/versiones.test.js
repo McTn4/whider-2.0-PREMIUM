@@ -166,6 +166,17 @@ test('número público: el de package.json y, si no, el que toca por el salto de
   assert.equal(V.publicOf('2.2.2', {}), null, 'sin números públicos, ninguno');
 });
 
+test('número público: el nombre de la publicación de GitHub manda («WHIDER 1.0» tras la 1.1.2)', () => {
+  assert.equal(UPD.releaseName('WHIDER 1.0'), '1.0');
+  assert.equal(UPD.releaseName(' WHIDER 1.0.1 '), '1.0.1');
+  assert.equal(UPD.releaseName('WHIDER 1.1 beta 2'), '1.1 beta 2');
+  assert.equal(UPD.releaseName('v2.3.3'), '', 'sin nombre de WHIDER, nada (se calcula)');
+  assert.equal(UPD.releaseName('WHIDER 1.0 <b>'), '', 'solo un número');
+  assert.equal(UPD.releaseName(null), '');
+  // Lo que pone la publicación es lo que tools/version.js da a GitHub («--public-name»)
+  assert.equal(UPD.releaseName('WHIDER ' + V.publicOf('2.3.3', { '2.3.3': '1.0' })), '1.0');
+});
+
 test('número público: el aviso nativo del ordenador usa la misma regla que la app', () => {
   assert.equal(UPD.shownVersion('2.2.2', '2.2.2', '1.0'), '1.0');
   assert.equal(UPD.shownVersion('v2.2.3', '2.2.2', '1.0'), '1.0.1');

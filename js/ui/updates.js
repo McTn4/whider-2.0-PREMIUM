@@ -18,8 +18,9 @@ window.Whider = window.Whider || {};
   var KEY = 'whider.updateCheck.v1';
   var EVERY = 20 * 3600 * 1000;
 
-  /** @type {{ mode: string, state: string, current: string, version: string|null, percent: number, error: string|null, url: string|null }} */
-  var state = { mode: 'none', state: 'idle', current: String(W.VERSION || ''), version: null, percent: 0, error: null, url: null };
+  /** name: el número público de la versión nueva tal y como se publicó («WHIDER 1.0» → «1.0»), si se sabe */
+  /** @type {{ mode: string, state: string, current: string, version: string|null, name: string, percent: number, error: string|null, url: string|null }} */
+  var state = { mode: 'none', state: 'idle', current: String(W.VERSION || ''), version: null, name: '', percent: 0, error: null, url: null };
   /** @type {Function[]} */
   var subs = [];
   /** @type {Record<string, boolean>} */
@@ -35,6 +36,13 @@ window.Whider = window.Whider || {};
     return who !== 'com.android.vending';
   }
   function label(v) { return W.WhatsNew ? W.WhatsNew.label(v) : v; }
+  /** «WHIDER 1.0» → «1.0»: el nombre de la publicación en GitHub manda sobre el número que se deduciría */
+  function releaseName(name) {
+    var m = /^WHIDER (\d+\.\d+(?:\.\d+)?(?: (?:alpha|beta|rc) \d+)?)$/.exec(String(name || '').trim());
+    return m ? m[1] : '';
+  }
+  /** Cómo se llama la versión nueva para quien usa la app */
+  function newLabel() { return state.name || label(state.version || ''); }
 
   function set(patch) {
     Object.assign(state, patch);
@@ -47,11 +55,11 @@ window.Whider = window.Whider || {};
     if (!state.version || told[k]) return;
     if (state.state === 'ready') {
       told[k] = true;
-      W.Toast.show({ text: W.t('WHIDER {0} está lista: se instalará al cerrar la app', { 0: label(state.version) }), icon: 'download', duration: 12000,
+      W.Toast.show({ text: W.t('WHIDER {0} está lista: se instalará al cerrar la app', { 0: newLabel() }), icon: 'download', duration: 12000,
         action: { label: W.t('Reiniciar ahora'), fn: install } });
     } else if (state.state === 'available') {
       told[k] = true;
-      W.Toast.show({ text: W.t('Hay una versión nueva de WHIDER: la {0}', { 0: label(state.version) }), icon: 'download', duration: 12000,
+      W.Toast.show({ text: W.t('Hay una versión nueva de WHIDER: la {0}', { 0: newLabel() }), icon: 'download', duration: 12000,
         action: { label: W.t('Descargar'), fn: open } });
     }
   }
@@ -72,8 +80,8 @@ window.Whider = window.Whider || {};
         var url = apk && String(apk.browser_download_url || '');
         // Solo enlaces de las publicaciones de WHIDER en GitHub
         if (url && url.indexOf(DOWNLOADS) !== 0) url = '';
-        if (!rel.prerelease && url && W.WhatsNew.cmp(v, state.current) > 0) set({ state: 'available', version: v, url: url });
-        else set({ state: 'latest', version: null, url: null });
+        if (!rel.prerelease && url && W.WhatsNew.cmp(v, state.current) > 0) set({ state: 'available', version: v, name: releaseName(rel.name), url: url });
+        else set({ state: 'latest', version: null, name: '', url: null });
         return state;
       })
       .catch(function () { set({ state: 'error', error: W.t('No se pudo comprobar. Revisa la conexión.') }); return state; });
@@ -97,9 +105,9 @@ window.Whider = window.Whider || {};
     switch (state.state) {
       case 'checking': return W.t('Buscando actualizaciones…');
       case 'latest': return W.t('Tienes la última versión');
-      case 'downloading': return W.t('Descargando la {v}', { v: label(state.version || '') }) + (state.percent ? ' · ' + state.percent + ' %' : '') + '…';
-      case 'ready': return W.t('La {v} está lista: se instala al cerrar WHIDER', { v: label(state.version || '') });
-      case 'available': return W.t('Hay una versión nueva: la {v}', { v: label(state.version || '') });
+      case 'downloading': return W.t('Descargando la {v}', { v: newLabel() }) + (state.percent ? ' · ' + state.percent + ' %' : '') + '…';
+      case 'ready': return W.t('La {v} está lista: se instala al cerrar WHIDER', { v: newLabel() });
+      case 'available': return W.t('Hay una versión nueva: la {v}', { v: newLabel() });
       case 'error': return state.error || W.t('No se pudo comprobar');
       case 'off': return W.t('Las actualizaciones automáticas solo funcionan en la app instalada');
       default: return state.mode === 'android' ? W.t('Se comprueba una vez al día') : W.t('Se comprueba al abrir la app y cada 6 horas');
@@ -140,6 +148,7 @@ window.Whider = window.Whider || {};
   W.Updates = {
     init: init, check: check, install: install, open: open, cell: cell, statusText: statusText,
     state: function () { return Object.assign({}, state); },
+    releaseName: releaseName,
     subscribe: function (fn) { if (typeof fn === 'function') subs.push(fn); }
   };
 })(window.Whider);

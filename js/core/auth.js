@@ -1,15 +1,18 @@
 /**
  * WHIDER · Cuentas de usuario (Firebase Authentication)
  *  - Desde la 2.1 se entra solo con Google, Microsoft o Apple:
- *    · Web: la ventana de cada uno (o una redirección si el navegador la bloquea).
- *    · Android: Google con el selector nativo de cuentas; Microsoft y Apple, en el navegador (página entrar/ de la web),
- *      que vuelve a la app con la sesión (onBrowserLink → adopt).
+ *    · Web: la ventana de cada uno. Con el dominio propio (WHIDER_CONFIG.ownAuthDomain), en el móvil se entra en la
+ *      misma pestaña (redirección), sin abrir otra.
+ *    · Android: Google con el selector nativo de cuentas; Microsoft y Apple, en una pestaña del navegador dentro de la
+ *      app (página entrar/ de la web), que vuelve a la app con la sesión (onBrowserLink → adopt).
  *    · Ordenador: los tres en el navegador del sistema (desktop/lib/acceso.js); Google devuelve su credencial y
  *      Microsoft y Apple, la sesión (adopt).
+ *  - Solo se ofrece lo que Firebase tiene activado (checkProviders): un botón que no puede funcionar no se enseña.
  *  - Las cuentas con correo y contraseña de antes siguen entrando (y recuperan la contraseña); ya no se crean nuevas.
  *  - Cierre de sesión y eliminación de la cuenta
  *
- * El SDK de Firebase se carga en segundo plano DESPUÉS de mostrar la app, así el arranque es inmediato.
+ * El SDK de Firebase se carga en segundo plano DESPUÉS de mostrar la app, así el arranque es inmediato (en la pantalla
+ * de acceso, enseguida: preload).
  */
 window.Whider = window.Whider || {};
 
@@ -19,11 +22,21 @@ window.Whider = window.Whider || {};
   var F = null, app = null, auth = null, db = null, storage = null, liveDb = null;
   var listeners = [], readyResolve, ready = new Promise(function (r) { readyResolve = r; });
   var loadPromise = null, initialized = false, nativeGoogle = null, browserWait = null;
+  // Acceso por redirección (web): el proveedor con el que se empezó, para enseñarlo esperando a la vuelta
   var REDIRECT_FLAG = 'whider.googleRedirect';
+  var redirectPending = '', redirectDone, redirectResult = new Promise(function (r) {
+    redirectDone = function (v) { redirectPending = ''; r(v); };
+  });
+  try { redirectPending = sessionStorage.getItem(REDIRECT_FLAG) || ''; } catch (e) { /* sin almacenamiento */ }
+  if (redirectPending === '1') redirectPending = 'google.com'; // la marca de antes de la 1.0
   // Acceso en el navegador del sistema (Android): el código que vuelve con la sesión, para no aceptar otra
   var BROWSER_STATE = 'whider.authState';
   /** Con qué se puede entrar (más el correo y la contraseña de las cuentas que ya existían) */
   var PROVIDERS = { 'google.com': 'Google', 'microsoft.com': 'Microsoft', 'apple.com': 'Apple' };
+  // Qué proveedores tiene activados Firebase (checkProviders): { at, ok: { 'apple.com': false, … } }
+  var PROVIDERS_KEY = 'whider.providers', PROVIDERS_TTL = 6 * 3600000, providersCheck = null;
+  /** Respuestas de Firebase que dicen que un proveedor no se puede usar (no está activado o le falta configuración) */
+  var PROVIDER_OFF = /OPERATION_NOT_ALLOWED|CONFIGURATION_NOT_FOUND|INVALID_PROVIDER_ID/;
 
   var ERRORS = {
     'auth/email-already-in-use': W.t('Ya existe una cuenta con este correo. Inicia sesión.'),
@@ -40,10 +53,10 @@ window.Whider = window.Whider || {};
     'auth/network-request-failed': W.t('Sin conexión. Comprueba tu internet e inténtalo de nuevo.'),
     'auth/popup-closed-by-user': W.t('Has cerrado la ventana de inicio de sesión.'),
     'auth/cancelled-popup-request': W.t('Inicio de sesión cancelado.'),
-    'auth/popup-blocked': W.t('El navegador bloqueó la ventana de inicio de sesión.'),
+    'auth/popup-blocked': W.t('Tu navegador ha bloqueado la ventana para entrar. Pulsa otra vez el botón.'),
     'auth/account-exists-with-different-credential': W.t('Ya tienes una cuenta de WHIDER con ese correo. Entra con el método que usaste la primera vez (por ejemplo, Google).'),
     'auth/requires-recent-login': W.t('Por seguridad, vuelve a iniciar sesión y repite la acción.'),
-    'auth/operation-not-allowed': W.t('Este método de acceso no está activado en Firebase.'),
+    'auth/operation-not-allowed': W.t('Este método de acceso aún no está disponible. Entra con otro.'),
     'auth/unauthorized-domain': W.t('Este dominio no está autorizado en Firebase (Authentication → Configuración).'),
     'auth/internal-error': W.t('Error del servidor de cuentas. Inténtalo de nuevo.'),
     'whider/load': W.t('No se pudo cargar el sistema de cuentas. Comprueba tu conexión.'),
@@ -64,6 +77,33 @@ window.Whider = window.Whider || {};
   function isAndroid() { return !!(window.WhiderAndroid && typeof window.WhiderAndroid.googleSignIn === 'function'); }
   /** App de escritorio: Google se abre en el navegador del ordenador y devuelve aquí sus credenciales */
   function isDesktopApp() { return !!(window.WhiderDesktop && typeof window.WhiderDesktop.googleSignIn === 'function'); }
+  /**
+   * La web publicada entra por su propio dominio (vercel.json lleva /__/auth/ a Firebase) si WHIDER_CONFIG.ownAuthDomain:
+   * así el navegador no aísla la vuelta del proveedor y se puede entrar en la misma pestaña. Exige que Google, Microsoft
+   * y Apple acepten https://<la web>/__/auth/handler como dirección de vuelta (docs/CONFIGURAR-CUENTAS.md).
+   */
+  function ownDomain() {
+    if (!CFG.ownAuthDomain || !CFG.links || !CFG.links.base) return false;
+    try { return new URL(CFG.links.base).origin === location.origin; } catch (e) { return false; }
+  }
+  /** Móvil o tableta (táctil y sin ratón): allí una ventana para entrar se abre como otra pestaña */
+  function touchDevice() {
+    try { return window.matchMedia('(hover: none) and (pointer: coarse)').matches; } catch (e) { return false; }
+  }
+  /** La configuración de Firebase de este despliegue (con el dominio propio para entrar, si se usa) */
+  function firebaseConfig() {
+    var c = {};
+    Object.keys(CFG.firebase).forEach(function (k) { c[k] = CFG.firebase[k]; });
+    if (ownDomain()) c.authDomain = location.host;
+    return c;
+  }
+  /** Lo que se sabe de cada proveedor ({ at, ok: { 'apple.com': false, … } }) o null */
+  function readProviders() {
+    try {
+      var o = JSON.parse(localStorage.getItem(PROVIDERS_KEY) || 'null');
+      return o && o.ok && typeof o.ok === 'object' ? o : null;
+    } catch (e) { return null; }
+  }
   /** Proveedor de Firebase para Microsoft o Apple (o Google), con lo que pedimos a cada uno */
   function oauthProvider(id) {
     var p = id === 'google.com' ? new F.GoogleAuthProvider() : new F.OAuthProvider(id);
@@ -122,11 +162,29 @@ window.Whider = window.Whider || {};
     return loadPromise;
   }
 
+  /**
+   * Web: la ventana del proveedor (en el ordenador, pequeña y encima de la app, que no se recarga). Con el dominio
+   * propio, en el móvil (donde esa ventana sería otra pestaña) o si el navegador la bloquea, en la misma pestaña.
+   * Sin el dominio propio no se redirige nunca: los navegadores aíslan lo que guarda firebaseapp.com y la vuelta se
+   * perdería sin avisar (si bloquean la ventana, se pide pulsar otra vez: el segundo toque ya la abre al momento).
+   */
+  function webSignIn(provider, id) {
+    if (ownDomain() && touchDevice()) return redirectTo(provider, id);
+    return F.signInWithPopup(auth, provider).then(function (c) { return c.user; }).catch(function (e) {
+      if (ownDomain() && e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) return redirectTo(provider, id);
+      throw e;
+    });
+  }
+  function redirectTo(provider, id) {
+    try { sessionStorage.setItem(REDIRECT_FLAG, id); } catch (x) { /* sin almacenamiento */ }
+    return F.signInWithRedirect(auth, provider).then(function () { return new Promise(function () { /* la página se va al proveedor */ }); });
+  }
+
   function setup() {
     if (initialized) return;
     initialized = true;
     F = window.WFB;
-    app = F.initializeApp(CFG.firebase);
+    app = F.initializeApp(firebaseConfig());
     var opts = { persistence: [F.indexedDBLocalPersistence, F.browserLocalPersistence] };
     // En Android el acceso con Google es nativo: no hace falta el sistema de ventanas web
     // (que descarga un iframe de Google en cada arranque)
@@ -144,11 +202,12 @@ window.Whider = window.Whider || {};
       if (first) { first = false; readyResolve(u); }
       emit();
     });
-    // Solo si el usuario inició un acceso con Google por redirección en la web
-    var pending;
-    try { pending = sessionStorage.getItem(REDIRECT_FLAG) === '1'; sessionStorage.removeItem(REDIRECT_FLAG); } catch (e) { pending = false; }
-    if (pending && !isAndroid() && !isDesktopApp()) F.getRedirectResult(auth).catch(function () { /* sin resultado */ });
-    setTimeout(function () { if (first) { first = false; readyResolve(Auth.user); } }, 8000);
+    // Solo si se empezó un acceso por redirección en la web: su resultado (o su error) para la pantalla de acceso
+    if (redirectPending && !isAndroid() && !isDesktopApp()) {
+      try { sessionStorage.removeItem(REDIRECT_FLAG); } catch (e) { /* sin almacenamiento */ }
+      F.getRedirectResult(auth).then(function (r) { redirectDone(r && r.user ? { user: r.user } : null); }, function (e) { redirectDone({ error: e }); });
+    } else redirectDone(null);
+    setTimeout(function () { redirectDone(null); if (first) { first = false; readyResolve(Auth.user); } }, 8000);
   }
 
   /** Espera a que Firebase esté cargado y la sesión restaurada */
@@ -186,13 +245,69 @@ window.Whider = window.Whider || {};
     whenReady: whenReady,
     onChange: function (fn) { listeners.push(fn); },
 
-    /** Arranca la carga en segundo plano (no bloquea la interfaz) */
+    /** Arranca la carga en segundo plano (no bloquea la interfaz); al volver de entrar por redirección, enseguida */
     init: function () {
-      if (!Auth.configured()) { readyResolve(null); return; }
+      if (!Auth.configured()) { readyResolve(null); redirectDone(null); return; }
       var go = function () {
-        whenReady().catch(function (e) { console.warn('Firebase no disponible:', e && e.code); readyResolve(null); });
+        whenReady().catch(function (e) { console.warn('Firebase no disponible:', e && e.code); readyResolve(null); redirectDone(null); });
       };
-      if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 600 }); else setTimeout(go, 120);
+      if (redirectPending) go();
+      else if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 600 }); else setTimeout(go, 120);
+    },
+    /**
+     * Pantalla de acceso: descarga ya el SDK (sin arrancarlo, para no adelantarse a quien escucha la sesión), así la
+     * ventana del proveedor se abre en cuanto se pulsa el botón.
+     */
+    preload: function () {
+      if (Auth.configured()) load().catch(function () { /* se reintenta al pulsar */ });
+    },
+    /** Web: el proveedor de un acceso por redirección que está volviendo ('' si no hay ninguno) */
+    redirecting: function () { return redirectPending; },
+    /** Su resultado: { user }, { error } o null (no lo había, o se volvió sin entrar) */
+    redirectResult: function () { return redirectResult; },
+
+    /* ---------- Proveedores activados ---------- */
+    /** ¿Se puede entrar con este proveedor? true (Firebase lo tiene activado), false (no) o null (aún no se sabe) */
+    available: function (id) {
+      var k = readProviders();
+      return k && typeof k.ok[id] === 'boolean' ? k.ok[id] : null;
+    },
+    /**
+     * Pregunta a Firebase qué proveedores tiene activados con la misma petición con la que empieza cada acceso
+     * (createAuthUri), sin abrir nada: así no se ofrece un botón que solo puede dar error (Apple sin configurar del
+     * todo, por ejemplo) y aparece solo en cuanto se configura. Solo cuenta lo que Firebase responde con seguridad: sin
+     * conexión, en el emulador o con otro error, se queda lo que se supiera. Se recuerda unas horas.
+     * Promesa con { 'google.com': true, 'apple.com': false, … }.
+     */
+    checkProviders: function (force) {
+      var k = readProviders();
+      if (!force && k && Date.now() - (k.at || 0) < PROVIDERS_TTL) return Promise.resolve(k.ok);
+      if (providersCheck) return providersCheck;
+      if (!Auth.configured() || !window.fetch || navigator.onLine === false) return Promise.resolve(k ? k.ok : {});
+      var emu = CFG.emulator && CFG.emulator.auth;
+      // El emulador de Auth no tiene createAuthUri (responde 501, un error más en la consola): ahí solo se pregunta si
+      // la prueba lo pide (emulator.providers, con las respuestas simuladas)
+      if (emu && !CFG.emulator.providers) return Promise.resolve(k ? k.ok : {});
+      var url = (emu ? String(emu).replace(/\/+$/, '') + '/' : 'https://') + 'identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key=' + encodeURIComponent(CFG.firebase.apiKey);
+      var handler = 'https://' + CFG.firebase.authDomain + '/__/auth/handler';
+      var ok = {}, answered = false;
+      if (k) Object.keys(k.ok).forEach(function (id) { ok[id] = k.ok[id]; });
+      providersCheck = Promise.all(Object.keys(PROVIDERS).map(function (id) {
+        return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerId: id, continueUri: handler }) })
+          .then(function (r) {
+            return r.json().catch(function () { return null; }).then(function (j) {
+              var msg = j && j.error ? String(j.error.message || '') : '';
+              if (r.ok && j && j.authUri) { ok[id] = true; answered = true; }
+              else if (msg && PROVIDER_OFF.test(msg)) { ok[id] = false; answered = true; }
+            });
+          })
+          .catch(function () { /* sin conexión: lo que se supiera */ });
+      })).then(function () {
+        providersCheck = null;
+        if (answered) try { localStorage.setItem(PROVIDERS_KEY, JSON.stringify({ at: Date.now(), ok: ok })); } catch (e) { /* sin almacenamiento */ }
+        return ok;
+      });
+      return providersCheck;
     },
 
     /* ---------- Validación ---------- */
@@ -225,20 +340,10 @@ window.Whider = window.Whider || {};
           return F.signInWithCredential(auth, F.GoogleAuthProvider.credential(res.idToken || null, res.accessToken || null));
         }).then(function (c) { return c.user; });
       }
-      return whenReady().then(function () {
-        var provider = new F.GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account' });
-        return F.signInWithPopup(auth, provider).then(function (c) { return c.user; }).catch(function (e) {
-          if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) {
-            try { sessionStorage.setItem(REDIRECT_FLAG, '1'); } catch (x) { /* sin almacenamiento */ }
-            return F.signInWithRedirect(auth, provider);
-          }
-          throw e;
-        });
-      });
+      return whenReady().then(function () { return webSignIn(oauthProvider('google.com'), 'google.com'); });
     },
     /**
-     * Microsoft o Apple. En la web, la ventana de Firebase (o una redirección si el navegador la bloquea).
+     * Microsoft o Apple. En la web, la ventana de Firebase (o la misma pestaña: webSignIn).
      * En el ordenador y en Android se entra en el navegador del sistema (como con Google en el ordenador): Firebase
      * no abre sus ventanas desde la app, y Microsoft no deja pasar su credencial de una app a otra.
      */
@@ -252,29 +357,22 @@ window.Whider = window.Whider || {};
           return Auth.adopt(res.user);
         });
       }
-      if (window.WhiderAndroid) return whenReady().then(function () { return Auth.browserSignIn(id); });
-      return whenReady().then(function () {
-        var provider = oauthProvider(id);
-        return F.signInWithPopup(auth, provider).then(function (c) { return c.user; }).catch(function (e) {
-          if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) {
-            try { sessionStorage.setItem(REDIRECT_FLAG, '1'); } catch (x) { /* sin almacenamiento */ }
-            return F.signInWithRedirect(auth, provider);
-          }
-          throw e;
-        });
-      });
+      // Android: la pestaña se abre al momento (adoptar la sesión a la vuelta no necesita el SDK ya cargado)
+      if (window.WhiderAndroid) return Auth.browserSignIn(id);
+      return whenReady().then(function () { return webSignIn(oauthProvider(id), id); });
     },
     microsoft: function () { return Auth.oauth('microsoft.com'); },
     apple: function () { return Auth.oauth('apple.com'); },
     /**
-     * Android: abre la página de acceso de la web en el navegador del móvil. Al terminar, la página vuelve a la app
-     * con whider://auth?s=…&u=… (ver onBrowserLink). El código «s» se guarda aquí para no aceptar otra sesión.
+     * Android: abre la página de acceso de la web en una pestaña del navegador dentro de la app (o en el navegador, en
+     * versiones de la app sin pestañas). Al terminar, la página vuelve a la app con whider://auth?s=…&u=… (ver
+     * onBrowserLink) y la pestaña se cierra. El código «s» se guarda aquí para no aceptar otra sesión.
      */
     browserSignIn: function (id) {
       var state = randomState();
       try { localStorage.setItem(BROWSER_STATE, JSON.stringify({ s: state, at: Date.now() })); } catch (e) { return Promise.reject(err('whider/browser-unavailable')); }
-      var base = String((CFG.links && CFG.links.base) || location.origin).replace(/\/+$/, '');
-      W.U.openExternal(base + '/entrar/?p=' + encodeURIComponent(id) + '&s=' + state + '&to=android' + (W.I18n && W.I18n.lang === 'en' ? '&lang=en' : ''));
+      var url = Auth.signInPage() + '?p=' + encodeURIComponent(id) + '&s=' + state + '&to=android' + (W.I18n && W.I18n.lang === 'en' ? '&lang=en' : '');
+      if (Auth.inAppTab()) window.WhiderAndroid.openAuth(url); else W.U.openExternal(url);
       // Si la app se cierra mientras tanto, la vuelta se acepta igual (el código está guardado). Si vuelves a la app sin
       // terminar en el navegador, el botón deja de esperar; la vuelta, si llega después, también vale.
       return new Promise(function (resolve, reject) {
@@ -288,6 +386,23 @@ window.Whider = window.Whider || {};
         };
         document.addEventListener('visibilitychange', onVis);
       });
+    },
+    /** La página de acceso de la web publicada (la que abre Android para Microsoft y Apple) */
+    signInPage: function () {
+      return String((CFG.links && CFG.links.base) || location.origin).replace(/\/+$/, '') + '/entrar/';
+    },
+    /**
+     * Android: ¿la página de acceso se abre en una pestaña dentro de la app? Solo con el dominio propio: así la página
+     * entra en esa misma pestaña, sin ventanas (fuera de él necesita una ventana emergente, que en esas pestañas no
+     * vuelve bien, y se abre el navegador como siempre).
+     */
+    inAppTab: function () {
+      var A = window.WhiderAndroid;
+      return !!(CFG.ownAuthDomain && A && typeof A.openAuth === 'function');
+    },
+    /** Android: deja la pestaña preparada para abrir esa página al momento (mientras se ve la pantalla de acceso) */
+    prepareBrowser: function () {
+      if (Auth.inAppTab() && typeof window.WhiderAndroid.prepareAuth === 'function') try { window.WhiderAndroid.prepareAuth(Auth.signInPage()); } catch (e) { /* opcional */ }
     },
     /** «Cancelar» mientras se entra en el navegador (Android) */
     cancelBrowserSignIn: function () {

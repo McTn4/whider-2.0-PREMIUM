@@ -125,6 +125,8 @@ public class MainActivity extends AppCompatActivity {
     private WebView webView;
     private WebViewAssetLoader assetLoader;
     private CredentialManager credentialManager;
+    /** Microsoft y Apple: la página de acceso, en una pestaña del navegador dentro de la app */
+    private final AuthTab authTab = new AuthTab();
     private ValueCallback<Uri[]> pendingFileCallback;
     private ActivityResultLauncher<PickVisualMediaRequest> photoPicker;
     private ActivityResultLauncher<PickVisualMediaRequest> photosPicker;
@@ -451,6 +453,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         if (live.get() == this) live = new WeakReference<>(null);
+        authTab.release(this);
         if (webView != null) {
             webView.removeJavascriptInterface("WhiderAndroid");
             webView.destroy();
@@ -702,6 +705,28 @@ public class MainActivity extends AppCompatActivity {
         public void googleSignIn(String webClientId) {
             if (webClientId == null || webClientId.trim().isEmpty()) { sendGoogleResult(null, "client", null); return; }
             runOnUiThread(() -> startGoogleSignIn(webClientId.trim()));
+        }
+
+        /* ----- Cuentas: Microsoft y Apple (página /entrar/ de la web) ----- */
+        /** Solo la página de acceso de la web de WHIDER, en https */
+        private Uri authUri(String url) {
+            if (url == null) return null;
+            Uri uri = Uri.parse(url);
+            String path = uri.getPath();
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || path == null || !path.startsWith("/entrar")) return null;
+            return uri;
+        }
+
+        @JavascriptInterface
+        public void openAuth(String url) {
+            final Uri uri = authUri(url);
+            if (uri != null) runOnUiThread(() -> authTab.open(MainActivity.this, uri));
+        }
+
+        @JavascriptInterface
+        public void prepareAuth(String url) {
+            final Uri uri = authUri(url);
+            if (uri != null) runOnUiThread(() -> authTab.prepare(MainActivity.this, uri));
         }
 
         @JavascriptInterface

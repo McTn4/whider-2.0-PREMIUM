@@ -1,10 +1,16 @@
 {
   "name": "whider-firebase-bundle",
   "private": true,
-  "description": "Genera js/vendor/firebase.js (SDK de Firebase empaquetado para uso sin conexión)",
+  "description": "Genera js/vendor/firebase.js (SDK de Firebase empaquetado para uso sin conexión) y js/vendor/firebase-auth.js (solo para entrar)",
   "scripts": {
-    "build": "esbuild entry.js --bundle --minify --format=iife --global-name=WFB --target=es2019 --legal-comments=none --alias:re2js=./re2js-stub.js --outfile=../../js/vendor/firebase.js"
+    "build": "npm run build:app && npm run build:auth",
+    "build:app": "esbuild entry.js --bundle --minify --format=iife --global-name=WFB --target=es2019 --legal-comments=none --alias:re2js=./re2js-stub.js --outfile=../../js/vendor/firebase.js",
+    "build:auth": "esbuild entry-auth.js --bundle --minify --format=iife --global-name=WFB --target=es2019 --legal-comments=none --outfile=../../js/vendor/firebase-auth.js"
   },
-  "dependencies": { "firebase": "12.19.0" },
-  "devDependencies": { "esbuild": "0.25.12" }
+  "dependencies": {
+    "firebase": "12.19.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
 }

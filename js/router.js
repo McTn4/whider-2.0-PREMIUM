@@ -47,10 +47,13 @@ window.Whider = window.Whider || {};
     if (bar) bar.textContent = text;
   }
 
-  function animate(root, kind) {
+  /** fresh: la pantalla estaba oculta, así que la animación empieza sola (sin forzar una maquetación para reiniciarla) */
+  function animate(root, kind, fresh) {
     if (U.reducedMotion()) return;
-    root.classList.remove('push', 'pop', 'enter');
-    void root.offsetWidth;
+    if (!fresh) {
+      root.classList.remove('push', 'pop', 'enter');
+      void root.offsetWidth;
+    }
     root.classList.add(kind);
     clearTimeout(root._animT);
     root._animT = setTimeout(function () { root.classList.remove(kind); }, 420);
@@ -108,7 +111,6 @@ window.Whider = window.Whider || {};
         s.classList.remove('push', 'pop', 'enter');
         s.setAttribute('aria-hidden', on ? 'false' : 'true');
       });
-      root.scrollTop = 0;
       root.classList.remove('scrolled');
 
       Router.markTabs(id);
@@ -118,7 +120,9 @@ window.Whider = window.Whider || {};
       }
       setTitle(id === 'home' ? 'WHIDER' : W.Screens[id].title + ' · WHIDER');
       W.Screens[id].render(root, true);
-      if (!opts.initial) animate(root, isTab(id) ? 'enter' : 'push');
+      // Arriba del todo, ya con lo nuevo (antes se maquetaba también lo que había antes de pintar)
+      root.scrollTop = 0;
+      if (!opts.initial) animate(root, isTab(id) ? 'enter' : 'push', true);
       if (W.Topbar) W.Topbar.refresh();
     },
 
@@ -157,7 +161,8 @@ window.Whider = window.Whider || {};
         var root = document.getElementById('screen-' + id);
         var y = root.scrollTop;
         W.Screens[id].render(root, false);
-        root.scrollTop = y;
+        // Solo si había bajado: asignarlo obliga a maquetar en el acto
+        if (y) root.scrollTop = y;
         if (W.Topbar) W.Topbar.refresh();
         if (W.Select && W.Select.active()) W.Select.repaint();
       });

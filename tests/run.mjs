@@ -57,6 +57,7 @@ export const GRUPOS = {
   // Cuentas, sincronización y comunidad contra los emuladores de Firebase
   nube: [
     'entrar',
+    'entrar-rapido',
     'comunidad',
     'eliminar-cuenta',
     'adjuntos-nube',

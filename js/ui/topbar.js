@@ -149,7 +149,8 @@ window.Whider = window.Whider || {};
         pending = true;
         requestAnimationFrame(function () { pending = false; fit(); });
       });
-      if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+      // Solo en el ordenador y tras el primer pintado: pedir document.fonts.ready obliga a calcular todos los estilos
+      if (document.fonts && W.Layout.desktop) requestAnimationFrame(function () { setTimeout(function () { document.fonts.ready.then(fit); }, 0); });
     },
     /** Vuelve a medir si la barra cabe entera */
     fit: fit,

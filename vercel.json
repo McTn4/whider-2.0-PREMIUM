@@ -3,7 +3,11 @@
   "installCommand": "npm ci --omit=dev",
   "buildCommand": "node tools/web-build.js",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/app", "destination": "/app.html" }],
+  "rewrites": [
+    { "source": "/app", "destination": "/app.html" },
+    { "source": "/__/auth/:path*", "destination": "https://whider.firebaseapp.com/__/auth/:path*" },
+    { "source": "/__/firebase/:path*", "destination": "https://whider.firebaseapp.com/__/firebase/:path*" }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",

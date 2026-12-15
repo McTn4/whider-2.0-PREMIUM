@@ -333,12 +333,31 @@ Se entra con Google, Microsoft o Apple, y los datos se guardan en tu proyecto de
 
 Todas las versiones y lo que trae cada una: [`CHANGELOG.md`](CHANGELOG.md) (también en la app: Ajustes → Ayuda → Novedades).
 
-Desde el lanzamiento oficial, cada versión tiene su **número público**, el que se ve en la app, en la web, en Google
-Play y en GitHub: **WHIDER 1.0** es la versión 2.2.2. Por dentro la numeración sigue (2.2.3, 2.3.0…) para que las
+Cada versión tiene su **número público**, el que se ve en la app, en la web, en Google Play y en GitHub: **WHIDER 1.0**
+es la versión 2.3.3, con la que WHIDER sale en Google Play. Por dentro la numeración sigue (2.3.4, 2.4.0…) para que las
 actualizaciones automáticas funcionen; ver [`docs/PUBLICAR-UNA-VERSION.md`](docs/PUBLICAR-UNA-VERSION.md). Las de debajo
-de «WHIDER 1.0» son las versiones de antes del lanzamiento, con su número de entonces.
+de «WHIDER 1.0» son las versiones anteriores, con su número de entonces.
 
-### WHIDER 1.0 · lanzamiento oficial (2.2.2)
+### WHIDER 1.0 · llegada a Google Play (2.3.3)
+
+- **Entrar, más rápido y sin errores**: la pantalla de acceso prepara las cuentas en cuanto se abre, y solo ofrece lo
+  que funciona (si Apple no está configurado del todo, su botón no aparece hasta que lo esté).
+- **La web, con su portada**: `whider-red.vercel.app` enseña siempre qué es WHIDER y cómo descargarla; la app está en
+  «Abrir WHIDER» (`/app`).
+- **Más ágil con muchas tareas**: Inicio, el Calendario y el Cuaderno se pintan antes al cambiar de pantalla, y marcar
+  una tarea cuesta menos.
+- Preparado para entrar en la misma pestaña (web) y en una pestaña dentro de la app (Android), sin ventanas: se activa
+  con `ownAuthDomain` en `js/config.js` (pasos en [`docs/CONFIGURAR-CUENTAS.md`](docs/CONFIGURAR-CUENTAS.md)).
+
+### 2.3 (se publicó como «WHIDER 1.1», «1.1.1» y «1.1.2»)
+
+- **Widget para la pantalla de inicio** (Android), **seguimiento de lo completado** (cada día y cada semana, con tu
+  objetivo y tu racha) y **el calendario con todas tus tareas a la vista**.
+- **Más funciones en cada tarea** (duplicar, repetir, subtareas, convertir en página), **copiar y pegar bloques** en el
+  Cuaderno y **Ajustes más completos**, con buscador.
+- El calendario y el Cuaderno del móvil, ordenados y alineados.
+
+### 2.2.2 (se publicó como «WHIDER 1.0»)
 
 - **El Cuaderno, fiable en el móvil**: se desplaza con el dedo hasta lo último (ya no queda debajo de la barra
   flotante) y lo que escribes justo antes de cerrar la app se guarda al momento y llega a tus otros dispositivos.

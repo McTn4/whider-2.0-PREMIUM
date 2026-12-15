@@ -3,18 +3,12 @@
 <head>
   <meta charset="utf-8">
   <script>
-    /* People who already use WHIDER in this browser go straight to the app (unless they came to download it).
-       Old invitations (?c=… / #i=…) always go to the app. */
+    /* This page is always the home page (the app is at /app, with «Open WHIDER» at the top). Only old invitations
+       (?c=… / ?s=… / #i=…) open straight in the app. */
     (function () {
-      var d = document.documentElement; d.className += ' js';
-      try {
-        var s = location.search, h = location.hash;
-        var invite = /[?&](c|s)=/.test(s) || /^#i=/.test(h);
-        if (!invite && (/[?&]inicio\b/.test(s) || /^#(descargar|funciones|movil|novedades|ayuda|top)$/.test(h))) return;
-        var back = invite;
-        for (var i = 0; !back && i < localStorage.length; i++) if (/^whider\./.test(localStorage.key(i) || '')) back = true;
-        if (back) location.replace('/app' + s + h);
-      } catch (e) { /* no storage: stay on this page */ }
+      document.documentElement.className += ' js';
+      var s = location.search, h = location.hash;
+      if (/[?&](c|s)=/.test(s) || /^#i=/.test(h)) location.replace('/app' + s + h);
     })();
   </script>
   <title>WHIDER · Your day, under control</title>
@@ -87,7 +81,7 @@
 <main id="contenido">
   <section class="hero" aria-labelledby="t-hero">
     <div class="wrap">
-      <p class="eyebrow rise d1"><span data-version>WHIDER 1.1</span> · Free, no ads</p>
+      <p class="eyebrow rise d1"><span data-version>WHIDER 1.0</span> · Free, no ads</p>
       <h1 id="t-hero"><span class="l rise d2">Your day,</span><span class="l rise d3">under control.</span></h1>
       <p class="lead rise d4">The moment you open it, what you need to do today, from most to least important. Your everyday tasks, your calendar and your notes, synced between your computer, your phone and the web.</p>
       <div class="cta rise d5">
@@ -100,10 +94,10 @@
 
       <div class="shots rise d6">
         <figure class="pc" style="margin:0 0 0 auto">
-          <img src="/sitio/img/pc-hoy.webp" width="1920" height="1200" fetchpriority="high" alt="WHIDER on a computer: Home with the box to add tasks, “Every day” and “To do” ordered by importance">
+          <img src="/sitio/img/pc-hoy.webp" srcset="/sitio/img/pc-hoy-960.webp 960w, /sitio/img/pc-hoy.webp 1920w" sizes="(min-width: 1140px) 1060px, 92vw" width="1920" height="1200" fetchpriority="high" alt="WHIDER on a computer: Home with the box to add tasks, “Every day” and “To do” ordered by importance">
         </figure>
         <figure class="phone" style="margin:0">
-          <img src="/sitio/img/movil-hoy.webp" width="600" height="1222" alt="The same Home screen on a phone">
+          <img src="/sitio/img/movil-hoy.webp" srcset="/sitio/img/movil-hoy-300.webp 300w, /sitio/img/movil-hoy.webp 600w" sizes="(max-width: 720px) 36vw, (max-width: 1240px) 20vw, 234px" width="600" height="1222" alt="The same Home screen on a phone">
         </figure>
       </div>
     </div>
@@ -148,9 +142,9 @@
   <section class="sec" id="novedades" aria-labelledby="t-new">
     <div class="wrap">
       <p class="label rv">What’s new</p>
-      <h2 id="t-new" class="rv">New in<br><span data-version>WHIDER 1.1</span>.</h2>
+      <h2 id="t-new" class="rv">New in<br><span data-version>WHIDER 1.0</span>.</h2>
       <!-- Translated by hand from CHANGELOG.md (tools/version.js --check fails if they belong to another version) -->
-      <ul class="news" data-news-version="1.1">
+      <ul class="news" data-news-version="1.0">
         <li class="rv"><b>A home screen widget</b> (Android): your tasks for today and the overdue ones, with how many you’ve done, and one tap on a task’s circle completes it without opening the app.</li>
         <li class="rv"><b>Track what you complete</b>: Tasks → Completed shows how many tasks you complete each day and each week, with your daily goal, your streak and how you’re doing compared with last week.</li>
         <li class="rv"><b>The calendar, with all your tasks in sight</b>: days in the month grow to show their tasks instead of hiding them behind “+N more”, and daily tasks are grouped in one “↻ Every day” row with how many you’ve done, which opens with a tap.</li>
@@ -242,7 +236,7 @@
 <footer class="foot">
   <div class="wrap">
     <a class="brand" href="#top"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12.5 22.5 23 45l9-15.5L41 45l11-28" fill="none" stroke="#F2F2F2" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round"/></svg>WHIDER</a>
-    <p>Your day, under control · <span data-version>WHIDER 1.1</span> · © <span id="year">2026</span></p>
+    <p>Your day, under control · <span data-version>WHIDER 1.0</span> · © <span id="year">2026</span></p>
     <nav aria-label="Footer">
       <a href="/app?lang=en">Open WHIDER</a>
       <a href="#descargar">Download</a>

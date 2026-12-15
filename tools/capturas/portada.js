@@ -14,10 +14,13 @@ const GUARDAR = process.argv.includes('--guardar');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(DIR, { recursive: true });
 
-// captura → imagen publicada (ancho final en píxeles; la altura sale de la proporción)
+// captura → imagen publicada (ancho final en píxeles; la altura sale de la proporción). Las de la cabecera llevan
+// además una versión pequeña para los móviles (srcset en sitio/index.html y sitio/en/index.html)
 const DESTINOS = [
   ['pc-home', 'pc-hoy', 1920],
+  ['pc-home', 'pc-hoy-960', 960],
   ['movil-home', 'movil-hoy', 600],
+  ['movil-home', 'movil-hoy-300', 300],
   ['movil-page', 'movil-cuaderno', 560],
   ['movil-tasks', 'movil-tareas', 560],
   ['movil-calendar', 'movil-calendario', 560]

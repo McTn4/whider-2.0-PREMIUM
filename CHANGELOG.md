@@ -7,8 +7,55 @@ Todas las versiones, de la más reciente a la más antigua. El formato sigue
 Este archivo es la fuente de las notas que enseña la app (Ajustes → Ayuda → Novedades) y de cada publicación en GitHub.
 Las secciones «Novedades», «Mejoras», «Correcciones» y «Seguridad» se ven en la app; «Para desarrolladores», solo aquí.
 Cómo publicar una versión: [docs/PUBLICAR-UNA-VERSION.md](docs/PUBLICAR-UNA-VERSION.md).
-Desde el lanzamiento oficial, cada versión tiene además su número público («WHIDER 1.0» es la 2.2.2): es el que se ve en
-la app, en la web, en Google Play y en el nombre de cada publicación.
+Cada versión tiene además su número público («WHIDER 1.0» es la 2.3.3, con la que WHIDER sale en Google Play): es el que
+se ve en la app, en la web, en Google Play y en el nombre de cada publicación. Antes, la 2.2.2 se publicó como «WHIDER
+1.0» y de la 2.2.3 a la 2.3.2 como «1.0.1»… «1.1.2».
+
+## [2.3.3] · 2026-12-15
+
+WHIDER 1.0: la versión con la que WHIDER llega a Google Play. Entrar es más rápido y solo se ofrece lo que funciona,
+y la app va más ágil con muchas tareas.
+
+### Correcciones
+
+- **Solo los métodos de acceso que funcionan**: la pantalla para entrar comprueba qué cuentas están listas y enseña
+  solo esas. Antes, «Continuar con Apple» se podía pulsar aunque Apple aún no estuviera listo y terminaba en «Este
+  método de acceso no está activado en Firebase». Si un método deja de estar disponible, el mensaje lo dice claro y te
+  invita a entrar con otro.
+- **Entrar es más rápido**: la ventana o el navegador para entrar se abren al momento, sin esperar a que cargue el
+  sistema de cuentas, que se prepara mientras eliges. La página para entrar desde la app de Android y desde el
+  ordenador pesa casi cinco veces menos.
+- **Si el navegador bloquea la ventana para entrar**, lo explica y basta con volver a pulsar el botón.
+- **La web empieza siempre en la portada**: whider-red.vercel.app enseña qué es WHIDER y cómo descargarlo, también si
+  ya la habías usado (antes saltaba directamente a la app). La app está a un toque, en «Abrir WHIDER».
+- **Los avisos de versión nueva** del ordenador y de Android (instalada desde GitHub) usan el número con el que se
+  publica cada versión, el mismo que ves en la app y en la web.
+- **Más ágil con muchas tareas**: Inicio, el Calendario y el Cuaderno se pintan antes al cambiar de pantalla y marcar
+  una tarea cuesta menos. En el móvil, la portada carga imágenes a su medida.
+
+### Para desarrolladores
+
+- Numeración pública: «WHIDER 1.0» es la 2.3.3 y `publicVersions` (package.json) empieza en ella; las anteriores ya no
+  se enseñan en la app. Los avisos de actualización prefieren el nombre de la publicación de GitHub («WHIDER 1.0» →
+  «1.0»): `releaseName()` en `desktop/lib/updates.js` y `js/ui/updates.js`.
+- Acceso: `Auth.checkProviders()` pregunta a Firebase qué proveedores tiene activados (`createAuthUri`, recordado 6 h)
+  y `Auth.available()` lo consulta; `Auth.preload()` y `Auth.prepareBrowser()` al abrir la pantalla; en Android,
+  Microsoft y Apple abren el navegador sin esperar al SDK.
+- Entrar en la misma pestaña (desactivado hasta registrar las direcciones de vuelta): `ownAuthDomain` en
+  `js/config.js`; `vercel.json` sirve `/__/auth/*` y `/__/firebase/*` desde `whider.firebaseapp.com` (el Service
+  Worker no los toca); en el móvil, `signInWithRedirect`; en Android, una Custom Tab (`AuthTab.java`,
+  `androidx.browser:browser:1.8.0`) y `/entrar/` empieza sola. Pasos en `docs/CONFIGURAR-CUENTAS.md` → «Entrar en la
+  misma pestaña».
+- `js/vendor/firebase-auth.js` (115 KB; `npm run build:auth` en `tools/firebase-bundle`) para `entrar/` y la página de
+  acceso del ordenador (`desktop/lib/acceso.js`).
+- Rendimiento: `U.deadlineTs()` recuerda los plazos durante un minuto; `U.cmp()` en lugar de `localeCompare` para
+  ordenar horas (la colación del idioma tardaba ~20 ms la primera vez); Inicio ordena con las claves calculadas una vez;
+  `Router.go()` ya no maqueta la pantalla anterior ni fuerza la animación; `segmented()` sin el `requestAnimationFrame`
+  repetido; `Topbar` pide `document.fonts.ready` solo en el ordenador y tras el primer pintado.
+- Portada: sin redirección a `/app` (solo las invitaciones antiguas `?c=`, `?s=` y `#i=`); `srcset` con
+  `pc-hoy-960.webp` y `movil-hoy-300.webp`, que genera `tools/capturas/portada.js`.
+- Pruebas: `tests/e2e/entrar-rapido.js` (grupo nube) y casos nuevos en `novedades.js`, `web-recorrido.js`,
+  `acceso-escritorio.test.js` y `versiones.test.js`.
 
 ## [2.3.2] · 2026-12-14
 

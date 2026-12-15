@@ -3,18 +3,12 @@
 <head>
   <meta charset="utf-8">
   <script>
-    /* Quien ya usa WHIDER en este navegador entra directo a la app (salvo que venga a descargarla).
-       Las invitaciones antiguas (?c=… / #i=…) van siempre a la app. */
+    /* La portada es siempre la portada (la app está en /app, con «Abrir WHIDER» arriba). Solo las invitaciones
+       antiguas (?c=… / ?s=… / #i=…) se abren directamente en la app. */
     (function () {
-      var d = document.documentElement; d.className += ' js';
-      try {
-        var s = location.search, h = location.hash;
-        var invite = /[?&](c|s)=/.test(s) || /^#i=/.test(h);
-        if (!invite && (/[?&]inicio\b/.test(s) || /^#(descargar|funciones|movil|novedades|ayuda|top)$/.test(h))) return;
-        var back = invite;
-        for (var i = 0; !back && i < localStorage.length; i++) if (/^whider\./.test(localStorage.key(i) || '')) back = true;
-        if (back) location.replace('/app' + s + h);
-      } catch (e) { /* sin almacenamiento: se queda en la portada */ }
+      document.documentElement.className += ' js';
+      var s = location.search, h = location.hash;
+      if (/[?&](c|s)=/.test(s) || /^#i=/.test(h)) location.replace('/app' + s + h);
     })();
   </script>
   <title>WHIDER · Tu día, bajo control</title>
@@ -87,7 +81,7 @@
 <main id="contenido">
   <section class="hero" aria-labelledby="t-hero">
     <div class="wrap">
-      <p class="eyebrow rise d1"><span data-version>WHIDER 1.1</span> · Gratis y sin anuncios</p>
+      <p class="eyebrow rise d1"><span data-version>WHIDER 1.0</span> · Gratis y sin anuncios</p>
       <h1 id="t-hero"><span class="l rise d2">Tu día,</span><span class="l rise d3">bajo control.</span></h1>
       <p class="lead rise d4">Nada más abrirla, lo que tienes que hacer hoy, de lo más importante a lo menos. Tus tareas de cada día, el calendario y tus notas, sincronizados entre el ordenador, el móvil y la web.</p>
       <div class="cta rise d5">
@@ -99,10 +93,10 @@
 
       <div class="shots rise d6">
         <figure class="pc" style="margin:0 0 0 auto">
-          <img src="/sitio/img/pc-hoy.webp" width="1920" height="1200" fetchpriority="high" alt="WHIDER en el ordenador: Inicio con el campo para añadir, «Cada día» y «Por hacer» ordenadas por importancia">
+          <img src="/sitio/img/pc-hoy.webp" srcset="/sitio/img/pc-hoy-960.webp 960w, /sitio/img/pc-hoy.webp 1920w" sizes="(min-width: 1140px) 1060px, 92vw" width="1920" height="1200" fetchpriority="high" alt="WHIDER en el ordenador: Inicio con el campo para añadir, «Cada día» y «Por hacer» ordenadas por importancia">
         </figure>
         <figure class="phone" style="margin:0">
-          <img src="/sitio/img/movil-hoy.webp" width="600" height="1222" alt="La misma pantalla, Inicio, en el móvil">
+          <img src="/sitio/img/movil-hoy.webp" srcset="/sitio/img/movil-hoy-300.webp 300w, /sitio/img/movil-hoy.webp 600w" sizes="(max-width: 720px) 36vw, (max-width: 1240px) 20vw, 234px" width="600" height="1222" alt="La misma pantalla, Inicio, en el móvil">
         </figure>
       </div>
     </div>
@@ -147,7 +141,7 @@
   <section class="sec" id="novedades" aria-labelledby="t-new">
     <div class="wrap">
       <p class="label rv">Novedades</p>
-      <h2 id="t-new" class="rv">Lo nuevo en<br><span data-version>WHIDER 1.1</span>.</h2>
+      <h2 id="t-new" class="rv">Lo nuevo en<br><span data-version>WHIDER 1.0</span>.</h2>
       <!-- novedades:inicio · las escribe tools/version.js desde CHANGELOG.md (la versión que anuncia la portada): no las edites a mano -->
       <ul class="news">
         <li class="rv"><b>Widget para la pantalla de inicio</b> (Android): tus tareas de hoy y las vencidas, con cuántas llevas hechas, y un toque en su círculo las completa sin abrir la app.</li>
@@ -241,7 +235,7 @@
 <footer class="foot">
   <div class="wrap">
     <a class="brand" href="#top"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12.5 22.5 23 45l9-15.5L41 45l11-28" fill="none" stroke="#F2F2F2" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round"/></svg>WHIDER</a>
-    <p>Tu día, bajo control · <span data-version>WHIDER 1.1</span> · © <span id="year">2026</span></p>
+    <p>Tu día, bajo control · <span data-version>WHIDER 1.0</span> · © <span id="year">2026</span></p>
     <nav aria-label="Pie de página">
       <a href="/app">Abrir WHIDER</a>
       <a href="#descargar">Descargar</a>

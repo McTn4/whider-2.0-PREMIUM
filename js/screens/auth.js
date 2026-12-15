@@ -57,35 +57,67 @@ window.Whider = window.Whider || {};
     return box;
   }
 
+  /** Cerrar la ventana del proveedor o volver sin terminar no es un error: se puede volver a intentar */
+  var CANCELLED = ['whider/google-cancelled', 'whider/browser-cancelled', 'auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/redirect-cancelled-by-user'];
+
   /** Entrar con Google, Microsoft o Apple: lo único con lo que se puede usar WHIDER */
   function renderProviders() {
     var errorBox = errorArea();
+    var byId = {};
+    /** ¿Fuera este botón? Solo si Firebase lo rechaza y queda otro con el que entrar (nunca una pantalla sin botones) */
+    var off = function (id, ok) {
+      return ok[id] === false && PROVIDERS.some(function (pv) { return ok[pv.id] !== false; });
+    };
+    var known = {};
+    PROVIDERS.forEach(function (pv) { known[pv.id] = A().available(pv.id); });
+    var fail = function (b, err) {
+      setBusy(b, false);
+      if (CANCELLED.indexOf(err && err.code) >= 0) return;
+      errorBox.show(A().message(err), err && (err.extra || (err.code === 'auth/operation-not-allowed' ? err.code : '')));
+      W.Audio.vibrate([30, 40, 30]);
+    };
     var buttons = PROVIDERS.map(function (pv) {
       var b = U.el('button.btn.block.provider-btn.' + pv.cls, { attrs: { type: 'button' } }, [
         U.el('span.spinner'), U.el('span.p-logo', { html: pv.logo }), U.el('span.btn-label', { text: W.t('Continuar con {name}', { name: pv.name }) })]);
+      // Lo que Firebase no tiene activado ni se ofrece (ver Auth.checkProviders)
+      b.hidden = off(pv.id, known);
+      byId[pv.id] = b;
       b.addEventListener('click', function () {
         if (busy) return;
         errorBox.show('');
         if (navigator.onLine === false) { errorBox.show(A().message({ code: 'auth/network-request-failed' })); return; }
         setBusy(b, true);
         // En el ordenador (y en Android, salvo Google) el acceso se completa en el navegador del sistema
-        var inBrowser = !!window.WhiderDesktop || (!!window.WhiderAndroid && pv.id !== 'google.com');
-        if (inBrowser) W.Toast.show({ text: W.t('Se ha abierto tu navegador: entra allí con {name} y vuelve a WHIDER.', { name: pv.name }), icon: 'info', duration: 20000,
+        var D = window.WhiderDesktop, And = window.WhiderAndroid;
+        var inBrowser = !!D || (!!And && pv.id !== 'google.com');
+        var text = And && A().inAppTab()
+          ? W.t('Entra con {name} en la pestaña que se ha abierto. Al terminar, vuelves aquí.', { name: pv.name })
+          : W.t('Se ha abierto tu navegador: entra allí con {name} y vuelve a WHIDER.', { name: pv.name });
+        if (inBrowser) W.Toast.show({ text: text, icon: 'info', duration: 20000,
           action: { label: W.t('Cancelar'), fn: function () {
-            var D = window.WhiderDesktop;
             if (!D) A().cancelBrowserSignIn();
             else if (pv.id === 'google.com') D.cancelGoogle(); else if (D.cancelBrowserSignIn) D.cancelBrowserSignIn();
           } } });
-        (pv.id === 'google.com' ? A().google() : A().oauth(pv.id)).catch(function (err) {
-          setBusy(b, false);
-          var code = err && err.code;
-          if (code === 'whider/google-cancelled' || code === 'whider/browser-cancelled' || code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
-          errorBox.show(A().message(err), err && err.extra);
-          W.Audio.vibrate([30, 40, 30]);
-        }).then(function () { setBusy(b, false); });
+        (pv.id === 'google.com' ? A().google() : A().oauth(pv.id)).then(function () { setBusy(b, false); }, function (err) { fail(b, err); });
       });
       return b;
     });
+    // Lo que Firebase tiene activado (se pregunta de vez en cuando): fuera lo que solo daría error, dentro lo nuevo
+    A().checkProviders().then(function (ok) {
+      PROVIDERS.forEach(function (pv) {
+        var b = byId[pv.id];
+        if (b && !b.classList.contains('loading')) b.hidden = off(pv.id, ok);
+      });
+    });
+    // Vuelta de un acceso en la misma pestaña (web): su botón espera al resultado (o enseña el error)
+    var back = A().redirecting();
+    if (back && byId[back]) {
+      setBusy(byId[back], true);
+      A().redirectResult().then(function (r) {
+        if (r && r.user) return; // la app cierra esta pantalla en cuanto ve la sesión
+        if (r && r.error) fail(byId[back], r.error); else setBusy(byId[back], false);
+      });
+    }
     return U.el('div.auth-card', [
       U.el('div.app-icon.sm', [U.svg('svg', { viewBox: '0 0 64 64' }, [U.svg('use', { href: '#logo' })])]),
       U.el('h1', { text: W.t('Entra en WHIDER') }),
@@ -186,6 +218,8 @@ window.Whider = window.Whider || {};
       view = opts.view || 'form';
       root.style.display = 'flex';
       document.body.classList.add('no-tabs');
+      // Que al pulsar un botón todo esté ya listo: el sistema de cuentas descargado y, en Android, el navegador
+      if (A()) { A().preload(); A().prepareBrowser(); }
       render();
       requestAnimationFrame(function () { root.classList.add('open'); });
     },

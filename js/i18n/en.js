@@ -962,7 +962,7 @@ window.Whider.I18n.add('en', {
   'Sin conexión. Comprueba tu internet e inténtalo de nuevo.': 'No connection. Check your internet and try again.',
   'Inicio de sesión cancelado.': 'Sign-in cancelled.',
   'Por seguridad, vuelve a iniciar sesión y repite la acción.': 'For security, sign in again and repeat the action.',
-  'Este método de acceso no está activado en Firebase.': 'This sign-in method isn\'t enabled in Firebase.',
+  'Este método de acceso aún no está disponible. Entra con otro.': 'This sign-in method isn\'t available yet. Use another one.',
   'Este dominio no está autorizado en Firebase (Authentication → Configuración).': 'This domain isn\'t authorized in Firebase (Authentication → Settings).',
   'Error del servidor de cuentas. Inténtalo de nuevo.': 'Account server error. Try again.',
   'No se pudo cargar el sistema de cuentas. Comprueba tu conexión.': 'Couldn\'t load the account system. Check your connection.',
@@ -1941,7 +1941,7 @@ window.Whider.I18n.add('en', {
   'Vuelve a la presentación: tu perfil, con quién la usas y los avisos': 'Go back to the welcome: your profile, who you use it with and reminders',
   // js/core/auth.js
   'Has cerrado la ventana de inicio de sesión.': 'You closed the sign-in window.',
-  'El navegador bloqueó la ventana de inicio de sesión.': 'The browser blocked the sign-in window.',
+  'Tu navegador ha bloqueado la ventana para entrar. Pulsa otra vez el botón.': 'Your browser blocked the sign-in window. Press the button again.',
   'Ya tienes una cuenta de WHIDER con ese correo. Entra con el método que usaste la primera vez (por ejemplo, Google).': 'You already have a WHIDER account with that email. Sign in with the method you used the first time (for example, Google).',
   'No se completó el acceso en el navegador. Inténtalo de nuevo.': 'Signing in in the browser wasn\'t completed. Try again.',
   'No se pudo abrir el acceso en el navegador. Inténtalo de nuevo.': 'Couldn\'t open sign-in in the browser. Try again.',
@@ -1959,6 +1959,7 @@ window.Whider.I18n.add('en', {
   // js/screens/auth.js
   'Continuar con {name}': 'Continue with {name}',
   'Se ha abierto tu navegador: entra allí con {name} y vuelve a WHIDER.': 'Your browser has opened: sign in there with {name} and come back to WHIDER.',
+  'Entra con {name} en la pestaña que se ha abierto. Al terminar, vuelves aquí.': 'Sign in with {name} in the tab that just opened. When you\'re done, you\'ll come back here.',
   'Entra en WHIDER': 'Sign in to WHIDER',
   'Tus tareas, tu calendario y tus notas, guardados en tu cuenta y en todos tus dispositivos.': 'Your tasks, calendar and notes, saved in your account and on all your devices.',
   'Al continuar, aceptas la {link}.': 'By continuing, you accept the {link}.',
@@ -2052,6 +2053,14 @@ window.Whider.I18n.add('en', {
   'Al cambiar de cuenta en el mismo dispositivo, lo que quedaba pendiente de la cuenta anterior (páginas por borrar o por traer de la nube) ya no se aplica a la nueva.': 'When you switch accounts on the same device, what was still pending from the previous account (pages to delete or to bring from the cloud) is no longer applied to the new one.',
   // js/core/pagesync.js
   'No se ha podido guardar «{name}» en la nube. El resto del Cuaderno sí se sincroniza.': 'Couldn\'t save “{name}” to the cloud. The rest of your Notebook still syncs.',
+  // js/core/version.js (notas de versión)
+  'WHIDER 1.0: la versión con la que WHIDER llega a Google Play. Entrar es más rápido y solo se ofrece lo que funciona, y la app va más ágil con muchas tareas.': 'WHIDER 1.0: the version WHIDER arrives on Google Play with. Signing in is faster, only what works is offered, and the app is snappier with lots of tasks.',
+  '**Solo los métodos de acceso que funcionan**: la pantalla para entrar comprueba qué cuentas están listas y enseña solo esas. Antes, «Continuar con Apple» se podía pulsar aunque Apple aún no estuviera listo y terminaba en «Este método de acceso no está activado en Firebase». Si un método deja de estar disponible, el mensaje lo dice claro y te invita a entrar con otro.': '**Only the sign-in options that work**: the sign-in screen checks which accounts are ready and shows only those. Before, “Continue with Apple” could be tapped even when Apple wasn’t ready yet and ended in “This sign-in method isn’t enabled in Firebase”. If a method stops being available, the message says so clearly and suggests signing in with another one.',
+  '**Entrar es más rápido**: la ventana o el navegador para entrar se abren al momento, sin esperar a que cargue el sistema de cuentas, que se prepara mientras eliges. La página para entrar desde la app de Android y desde el ordenador pesa casi cinco veces menos.': '**Signing in is faster**: the sign-in window or browser opens right away, without waiting for the account system to load, which gets ready while you choose. The sign-in page used by the Android app and the computer is almost five times lighter.',
+  '**Si el navegador bloquea la ventana para entrar**, lo explica y basta con volver a pulsar el botón.': '**If your browser blocks the sign-in window**, it tells you, and tapping the button again is enough.',
+  '**La web empieza siempre en la portada**: whider-red.vercel.app enseña qué es WHIDER y cómo descargarlo, también si ya la habías usado (antes saltaba directamente a la app). La app está a un toque, en «Abrir WHIDER».': '**The website always starts on the home page**: whider-red.vercel.app shows what WHIDER is and how to download it, even if you’d used it before (it used to jump straight into the app). The app is one tap away, in “Open WHIDER”.',
+  '**Los avisos de versión nueva** del ordenador y de Android (instalada desde GitHub) usan el número con el que se publica cada versión, el mismo que ves en la app y en la web.': '**New version notices** on the computer and on Android (installed from GitHub) use the number each version is published with, the same one you see in the app and on the website.',
+  '**Más ágil con muchas tareas**: Inicio, el Calendario y el Cuaderno se pintan antes al cambiar de pantalla y marcar una tarea cuesta menos. En el móvil, la portada carga imágenes a su medida.': '**Snappier with lots of tasks**: Home, Calendar and Notebook appear faster when you switch screens, and checking off a task takes less work. On phones, the home page loads images sized for them.',
   // js/core/version.js (notas de versión)
   'WHIDER 1.0.1: el Cuaderno vuelve a sincronizarse entre tus dispositivos, también con tablas en tus páginas.': 'WHIDER 1.0.1: your Notebook syncs between your devices again, tables included.',
   '**El Cuaderno, otra vez en todos tus dispositivos**: si una página tenía una tabla, la nube la rechazaba y, con ella, todo lo demás que ese dispositivo tenía por subir o por traer, así que las páginas nuevas y los cambios dejaban de llegar a tus otros dispositivos de la misma cuenta. Ahora las tablas se guardan en la nube sin problema y lo que se había quedado atascado se sincroniza solo al abrir esta versión. **Actualiza WHIDER en todos tus dispositivos**: en el móvil, instala la app de Android de esta versión.': '**The Notebook, on all your devices again**: if a page had a table, the cloud rejected it and, with it, everything else that device had to upload or download, so new pages and changes stopped reaching your other devices on the same account. Tables are now saved to the cloud without trouble, and whatever had got stuck syncs on its own when you open this version. **Update WHIDER on all your devices**: on your phone, install the Android app of this version.',

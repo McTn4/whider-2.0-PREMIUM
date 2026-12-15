@@ -39,6 +39,11 @@ window.Whider = window.Whider || {};
   var WEEKDAYS_LETTER = EN ? ['S', 'M', 'T', 'W', 'T', 'F', 'S'] : ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  /* Plazos ya calculados: las listas los piden miles de veces al ordenar. Se olvidan cada minuto (cambio de zona
+     horaria u hora de verano) o si se juntan demasiados. */
+  /** @type {Record<string, number>} */
+  var deadlines = Object.create(null);
+  var deadlinesN = 0, deadlinesAt = 0;
   function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 
   var U = {
@@ -130,10 +135,17 @@ window.Whider = window.Whider || {};
     weekday: function (s) { return U.parse(s).getDay(); },
     /** Marca de tiempo del plazo: con hora → esa hora; sin hora → fin del día */
     deadlineTs: function (date, time) {
+      var now = Date.now();
+      if (Math.abs(now - deadlinesAt) > 60000 || deadlinesN > 4000) { deadlines = Object.create(null); deadlinesN = 0; deadlinesAt = now; }
+      var k = date + ' ' + (time || ''), v = deadlines[k];
+      if (v !== undefined) return v;
       var d = U.parse(date);
       if (time) { var p = time.split(':'); d.setHours(+p[0], +p[1], 0, 0); } else d.setHours(23, 59, 59, 999);
-      return d.getTime();
+      deadlinesN++;
+      return (deadlines[k] = d.getTime());
     },
+    /** Orden simple de cadenas (horas «HH:MM», fechas «YYYY-MM-DD»): sin la colación del idioma, que es lenta */
+    cmp: function (a, b) { return a < b ? -1 : a > b ? 1 : 0; },
     hmToMin: function (hm) { var p = hm.split(':'); return (+p[0]) * 60 + (+p[1]); },
 
     /* ---------- Formato ---------- */
