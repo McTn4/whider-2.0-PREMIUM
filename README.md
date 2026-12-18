@@ -299,7 +299,7 @@ npm start
 │   ├── web-build.js        # Prepara la web para Vercel en dist/ (portada en /, app en /app)
 │   ├── servir-web.py       # Sirve dist/ en local con las mismas reglas que vercel.json
 │   ├── iconos/             # Generador de la colección de iconos y su muestrario
-│   ├── capturas/           # Capturas de la portada, imagen para compartir y recorrido por las pantallas
+│   ├── capturas/           # Capturas de la portada, imágenes de Google Play y de redes, y recorrido por las pantallas
 │   └── firebase-bundle/    # Cómo regenerar js/vendor/firebase.js
 ├── tests/
 │   ├── unit/               # Lógica sin navegador (node --test): fechas, lenguaje natural, tareas, sincronización…

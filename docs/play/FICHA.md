@@ -139,8 +139,9 @@ PRIVACY
 
 Las mismas en los dos idiomas: [`es/`](es/) para la ficha principal y [`en/`](en/) para la traducción al inglés
 (en «Gestionar traducciones», cada idioma tiene sus propias imágenes). Siguen lo que pide Google Play (JPEG sin
-transparencia, 9:16 o 16:9 y al menos 1080 px) y lo que aconseja: sin marcos de teléfono (envejecen pronto y no todo el
-mundo tiene ese modelo), solo la app de verdad, y en el gráfico de funciones nada importante cerca de los bordes.
+transparencia, 9:16 o 16:9 y al menos 1080 px) y lo que aconseja: las pantallas de la app de verdad sin el teléfono, la
+tableta ni el ordenador alrededor (envejecen pronto y no todo el mundo tiene ese modelo), poco texto, sin llamadas a la
+acción ni «gratis», «el mejor» o «nuevo», y en el gráfico de funciones nada importante cerca de los bordes.
 
 | Qué pide Play | Archivo | Tamaño |
 | --- | --- | --- |
@@ -150,18 +151,26 @@ mundo tiene ese modelo), solo la app de verdad, y en el gráfico de funciones na
 | Capturas de tablet de 7 pulgadas | `es/tableta-1-inicio.jpg` … `es/tableta-4-cuaderno.jpg` (y en `en/`) | 2560 × 1440 |
 | Capturas de tablet de 10 pulgadas | las mismas de tablet | 2560 × 1440 |
 
-Las capturas del teléfono, en este orden (las tres primeras son las que más se ven en la ficha):
+Las capturas del teléfono, en este orden (las tres primeras son las que más se ven en la ficha). Cada una cuenta una
+sola cosa con un titular corto y usa un principio de persuasión de Robert Cialdini **sin inventar nada**: ni cifras de
+usuarios, ni opiniones, ni premios. Se ven seguidas en la ficha y la cinta de luz pasa de una a la siguiente.
 
-1. **Tu día, por importancia** — Inicio, con «Cada día» y «Por hacer».
-2. **Escribe y listo** — una tarea nueva escrita de corrido: entiende el día, la hora, la categoría y la importancia.
-3. **Todo en su sitio** — Tareas: vistas automáticas y categorías.
-4. **Tu mes, de un vistazo** — el calendario del mes.
-5. **Lo de cada día, sin fallar** — las tareas de cada día.
-6. **Tus notas, ordenadas** — una página del Cuaderno.
-7. **Claro u oscuro** — Inicio con el tema claro.
-8. **En todos tus dispositivos** — el ordenador y el móvil, y dónde funciona.
+| # | Titular | Qué enseña | Principio |
+| --- | --- | --- | --- |
+| 1 | Lo **importante**, primero. | Inicio, con la tarea urgente ampliada | Contraste: lo urgente frente a lo que puede esperar |
+| 2 | Escríbelo **como lo dices**. | Una tarea escrita de corrido y lo que entiende WHIDER | Facilidad: el esfuerzo que te ahorras |
+| 3 | Tareas, calendario y notas. **Una sola app.** | Tareas, Calendario y Cuaderno en abanico | Contraste: una app en vez de varias |
+| 4 | Tu mes, **de un vistazo**. | El calendario del mes y «Añadir a hoy» | Facilidad |
+| 5 | Cada día, **un poco mejor**. | La racha, el objetivo diario y la gráfica de completadas | Compromiso y coherencia |
+| 6 | Tus ideas, **en orden**. | Una página del Cuaderno con casillas y un aviso | Contraste: de las notas sueltas al orden |
+| 7 | Tuyo. **Solo tuyo.** | Inicio en tema claro y lo que nunca hace WHIDER con tus datos | Autoridad y confianza |
+| 8 | Siempre **contigo**. | El ordenador y el móvil, y en qué sistemas funciona | Unidad |
 
-Las de tablet: Inicio, Tareas, la semana del calendario y el Cuaderno, con el diseño de pantalla grande.
+Las de tablet, con el diseño de pantalla grande: «Lo importante, primero» (Inicio), «Todo en su sitio» (Tareas),
+«Planifica tu semana» (la semana del calendario) y «Tus ideas, en orden» (el Cuaderno).
+
+Las imágenes para redes sociales (carrusel, historias y la que sale al compartir el enlace de la web) están en
+[`docs/marketing`](../marketing/README.md).
 
 ## Antes de pulsar «Enviar a revisión»
 

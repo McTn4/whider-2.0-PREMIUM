@@ -180,7 +180,9 @@ async function main() {
       fs.writeFileSync(out, await aWebp(b, path.join(DIR, captura + '.png'), ancho, 0.8));
       console.log(path.relative(process.cwd(), out), Math.round(fs.statSync(out).size / 1024) + ' KB');
     }
-    console.log('Si cambió pc-hoy.webp, regenera también la imagen para compartir: node tools/capturas/og.js');
+    console.log(
+      'Si cambió el diseño de la app, rehaz también las de Google Play, redes y compartir: node tools/capturas/play.js --capturar && node tools/capturas/redes.js'
+    );
   }
   await b.close();
   process.exit(errs ? 1 : 0);

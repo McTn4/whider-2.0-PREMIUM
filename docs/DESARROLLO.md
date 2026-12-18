@@ -128,9 +128,10 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
 - **Iconos.** La colección «Índice» se genera con `python3 tools/iconos/generar.py --escribir` (actualiza
   el sprite de `index.html`) y se revisa con `node tools/iconos/muestrario.js`.
 - **Capturas de la web.** `node tools/capturas/portada.js --guardar` rehace las imágenes de `sitio/img/`,
-  `node tools/capturas/og.js` la imagen para compartir, `node tools/capturas/readme.js` las del README
+  `node tools/capturas/redes.js` las de redes sociales (`docs/marketing/`) y la imagen para compartir
+  (`sitio/img/og.jpg` y `og-en.jpg`), `node tools/capturas/readme.js` las del README
   (`docs/capturas/`) y `node tools/capturas/recorrido.js` captura todas las pantallas para revisar el diseño
-  (todas necesitan `npm run dev` en el puerto 8642 o `WHIDER_URL`). Cuando cambie el diseño, rehaz las tres
+  (todas necesitan la app servida con `python3 serve.py 8642` o `WHIDER_URL`). Cuando cambie el diseño, rehaz las tres
   primeras para que la portada, la imagen para compartir y el README enseñen la app de verdad.
 
 ## 6. Convenciones
@@ -161,7 +162,7 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
 La versión es una sola, la de `package.json`: `node tools/version.js 1.2.0` la cambia en la app de escritorio, en
 Android (con su `versionCode`) y en la app; `npm run version:check` comprueba que todo coincide y que
 [`CHANGELOG.md`](../CHANGELOG.md) tiene su entrada. Paso a paso: [PUBLICAR-UNA-VERSION.md](PUBLICAR-UNA-VERSION.md).
-Los recursos de la ficha de Google Play (icono, gráfico de funciones y capturas de teléfono y tablet, en español e inglés) se regeneran con `node tools/capturas/play.js` ([docs/play/](play/FICHA.md)).
+Los recursos de la ficha de Google Play (icono, gráfico de funciones y capturas de teléfono y tablet, en español e inglés) se regeneran con `node tools/capturas/play.js` ([docs/play/](play/FICHA.md)), y las imágenes para redes sociales con `node tools/capturas/redes.js` ([docs/marketing/](marketing/README.md)). Las dos usan las mismas capturas de la app (`--capturar` las rehace) y el estilo de `tools/capturas/estudio.js`.
 
 ## 8. Problemas frecuentes
 
