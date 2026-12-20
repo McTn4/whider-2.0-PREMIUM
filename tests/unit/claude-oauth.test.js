@@ -4,6 +4,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const handler = require('../../api/oauth.js');
 const oauth = require('../../servidor/oauth.js');
 const claves = require('../../servidor/claves.js');
@@ -133,6 +135,22 @@ test('operacion: por la reescritura de vercel.json (?op=) o por la propia direcc
   assert.equal(op('/.well-known/oauth-protected-resource/mcp'), 'prm');
   assert.equal(op('/.well-known/oauth-authorization-server'), 'as');
   assert.equal(op('/oauth/borrar'), '');
+});
+
+test('vercel.json: las cabeceras de seguridad de /conectar/ cubren la propia página', () => {
+  const conf = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'vercel.json'), 'utf8'));
+  const regla = conf.headers.find((h) => h.headers.some((x) => x.key === 'X-Frame-Options'));
+  assert.ok(regla, 'falta la regla de cabeceras de /conectar/');
+  // Vercel compila las rutas en modo estricto: «/conectar/:path*» no casa con «/conectar/» (la barra final sin nada
+  // detrás) y la página se quedaba sin estas cabeceras; por eso la regla es una expresión regular
+  assert.doesNotMatch(regla.source, /:[a-z]+\*/i);
+  const re = new RegExp('^' + regla.source + '$');
+  for (const ruta of ['/conectar', '/conectar/', '/conectar/index.html']) assert.match(ruta, re);
+  assert.doesNotMatch('/conectarse', re);
+  const nombres = regla.headers.map((x) => x.key);
+  for (const k of ['Cache-Control', 'Content-Security-Policy', 'Referrer-Policy', 'X-Content-Type-Options']) {
+    assert.ok(nombres.includes(k), k);
+  }
 });
 
 test('registro dinámico: Claude y programas del propio ordenador, nada más', async () => {

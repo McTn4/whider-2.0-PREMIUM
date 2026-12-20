@@ -16,16 +16,20 @@ https://whider-red.vercel.app/mcp
 
 ### En claude.ai (web), Claude para ordenador y la app del móvil
 
-1. En Claude, abre **Ajustes → Conectores** y pulsa **Añadir conector personalizado**.
-2. Nombre: `WHIDER`. Dirección: `https://whider-red.vercel.app/mcp`. Pulsa **Añadir**.
+1. En Claude, abre la página de conectores ([claude.ai/customize/connectors](https://claude.ai/customize/connectors))
+   y pulsa **+ → Añadir conector personalizado**.
+2. Pega la dirección `https://whider-red.vercel.app/mcp` y pulsa **Continuar**. Comprueba que el nombre sea `WHIDER` y
+   deja el inicio de sesión que detecta Claude (**OAuth**; sirven tanto el cliente OAuth de Claude como el registro
+   automático). Pulsa **Añadir**.
 3. Pulsa **Conectar**. Se abre la página de WHIDER [`/conectar/`](../conectar/index.html): entra con tu cuenta de
    WHIDER (Google, Microsoft o Apple; si ya la tienes abierta en la web de ese navegador, sales directamente al permiso)
    y pulsa **Permitir**. Vuelves a Claude, ya conectado.
-4. En una conversación, activa WHIDER en el menú de herramientas (el botón de los conectores, junto al campo de texto).
+4. En una conversación, pulsa **+** (abajo a la izquierda) → **Conectores** y activa WHIDER.
 
-Lo que se añade en claude.ai sirve también en Claude para ordenador y en la app del móvil, con la misma cuenta de
-Claude. En los planes de empresa (Team y Enterprise), quien administra la organización añade el conector una vez y cada
-persona lo conecta con su propia cuenta de WHIDER.
+Se añade una vez y queda en tu cuenta de Claude: sirve en claude.ai, en Claude para ordenador (también en Cowork) y en
+la app del móvil. En el plan gratuito se puede tener un conector personalizado. En los planes de empresa (Team y
+Enterprise), quien administra la organización añade el conector una vez y cada persona lo conecta con su propia cuenta
+de WHIDER.
 
 ### En Claude Code
 
@@ -34,8 +38,16 @@ claude mcp add --transport http whider https://whider-red.vercel.app/mcp
 ```
 
 Después, dentro de Claude Code, escribe `/mcp`, elige **whider** y **Autenticar**: se abre el navegador con la misma
-página para dar permiso. También se puede instalar como plugin, con las instrucciones y los atajos del repositorio
-[McTn4/whiderplugin](https://github.com/McTn4/whiderplugin).
+página para dar permiso.
+
+También se puede instalar como **plugin** ([McTn4/whiderplugin](https://github.com/McTn4/whiderplugin)), que añade el
+conector y tres habilidades: planificar el día, la revisión semanal y pasar un texto a tareas.
+
+```bash
+claude plugin install whider --marketplace McTn4/whiderplugin
+```
+
+Las mismas habilidades se pueden subir a claude.ai como ZIP; los pasos están en el README del plugin.
 
 ### Si entras en WHIDER con correo y contraseña
 
@@ -80,8 +92,9 @@ tareas, categorías y tu progreso.
   de tu propio ordenador (`http://localhost`, como Claude Code), con PKCE (S256) y de un solo uso.
 - **Lo que lee Claude** lo trata Anthropic según su política de privacidad. La de WHIDER lo explica en
   [privacidad](../privacidad/index.html).
-- **Desconectar**: quita el conector en Claude (Ajustes → Conectores). Cerrar sesión en la app de WHIDER **no**
-  desconecta a Claude. Si se borra tu cuenta de WHIDER, la conexión deja de funcionar al momento.
+- **Desconectar**: en [tus conectores de Claude](https://claude.ai/customize/connectors/yours), abre el menú **⋯** de
+  WHIDER y quítalo. Cerrar sesión en la app de WHIDER **no** desconecta a Claude. Si se borra tu cuenta de WHIDER, la
+  conexión deja de funcionar al momento.
 
 ## Para quien mantiene el servidor
 

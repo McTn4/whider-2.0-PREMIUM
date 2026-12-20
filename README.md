@@ -234,11 +234,14 @@ Conecta WHIDER con [Claude](https://claude.ai) y pídele lo que harías tú en l
 a tareas», «reprograma lo vencido», «hazme la revisión de la semana». Claude usa tus tareas de verdad, con la misma lógica
 que la app (tareas de cada día, repeticiones, importancia), y lo que cambia llega al momento a todos tus dispositivos.
 
-1. En Claude: **Ajustes → Conectores → Añadir conector personalizado**, con la dirección `https://whider-red.vercel.app/mcp`.
+1. En Claude, abre la [página de conectores](https://claude.ai/customize/connectors), pulsa **+ → Añadir conector
+   personalizado**, pega la dirección `https://whider-red.vercel.app/mcp` y pulsa **Continuar** y **Añadir**.
 2. **Conectar**: entra con tu cuenta de WHIDER y pulsa **Permitir**.
+3. En cada conversación, actívalo en **+ → Conectores**.
 
 En Claude Code: `claude mcp add --transport http whider https://whider-red.vercel.app/mcp` (y `/mcp` para entrar), o el
-plugin de [McTn4/whiderplugin](https://github.com/McTn4/whiderplugin). Claude no ve tu Cuaderno, tus amigos ni tus
+plugin de [McTn4/whiderplugin](https://github.com/McTn4/whiderplugin), que trae además tres habilidades: planificar el
+día, la revisión semanal y pasar un texto a tareas. Claude no ve tu Cuaderno, tus amigos ni tus
 mensajes. Todo el detalle, la seguridad y cómo se mantiene: [docs/CONECTAR-CON-CLAUDE.md](docs/CONECTAR-CON-CLAUDE.md).
 
 ## 🛠️ Abrir y compilar la app de escritorio
