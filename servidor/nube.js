@@ -4,8 +4,9 @@
  *
  * El servidor no tiene una llave maestra de la base de datos: con la sesión que la persona abrió en /conectar/ (su
  * token de renovación de Firebase, que viaja cifrado dentro de los permisos de Claude) pide un token de identidad a
- * Google y con él lee y escribe SU documento, users/{uid}/state/app, por la API REST de Firestore. Así se aplican las
- * mismas reglas de seguridad que a la app (firestore.rules): solo puede tocar los datos de esa cuenta.
+ * Google y con él lee y escribe SUS documentos por la API REST de Firestore: users/{uid}/state/app (las tareas) y
+ * users/{uid}/conexiones/claude (las conexiones, servidor/conexion.js). Así se aplican las mismas reglas de seguridad
+ * que a la app (firestore.rules): solo puede tocar los datos de esa cuenta.
  *
  * Errores (code): reconnect (la sesión ya no vale: hay que volver a conectar), permission (las reglas no lo dejan),
  * conflict (otro dispositivo guardó a la vez), size (más de 1 MB), quota, network, server.
@@ -185,15 +186,39 @@ function deCampos(campos) {
   return out;
 }
 
-/* ---------- El documento de la app ---------- */
+/**
+ * Ejecuta fn con una sesión de Firebase de esa cuenta; si la nube dice que el token ya no vale, se pide uno nuevo una vez
+ * @template T
+ * @param {{ uid: string, rt: string }} cuenta
+ * @param {Deps | undefined} deps
+ * @param {(s: Sesion) => Promise<T>} fn
+ * @returns {Promise<T>}
+ */
+async function conSesion(cuenta, deps, fn) {
+  let s = await sesion(cuenta.rt, deps);
+  if (s.uid !== cuenta.uid) throw fallo('reconnect', 'La sesión es de otra cuenta');
+  try {
+    return await fn(s);
+  } catch (e) {
+    if (!e || e.code !== 'reconnect') throw e;
+    s = await sesion(cuenta.rt, deps, { nueva: true });
+    if (s.uid !== cuenta.uid) throw fallo('reconnect', 'La sesión es de otra cuenta');
+    return fn(s);
+  }
+}
+
+/* ---------- Documentos de la cuenta (users/{uid}/…) ---------- */
 
 /**
  * @param {Sesion} s
+ * @param {string} ruta  dentro de users/{uid}/, p. ej. 'state/app'
  * @param {Deps | undefined} deps
  */
-function rutaApp(s, deps) {
-  return urls(deps).documentos + '/users/' + encodeURIComponent(s.uid) + '/state/app';
+function rutaDoc(s, ruta, deps) {
+  return urls(deps).documentos + '/users/' + encodeURIComponent(s.uid) + '/' + ruta;
 }
+/** @param {Sesion} s @param {Deps | undefined} deps */
+const rutaApp = (s, deps) => rutaDoc(s, 'state/app', deps);
 
 /** @param {{ status: number, json: any }} r */
 function falloFirestore(r) {
@@ -210,18 +235,49 @@ function falloFirestore(r) {
 }
 
 /**
- * Lee users/{uid}/state/app. null si la cuenta todavía no ha guardado nada en la nube.
+ * Lee un documento de la cuenta. null si no existe.
  * @param {Sesion} s
+ * @param {string} ruta  dentro de users/{uid}/
  * @param {Deps} [deps]
  * @returns {Promise<{ datos: Record<string, any>, updateTime: string } | null>}
  */
-async function leerApp(s, deps) {
-  const r = await pedir(deps, rutaApp(s, deps), { headers: { Authorization: 'Bearer ' + s.idToken } });
+async function leerDoc(s, ruta, deps) {
+  const r = await pedir(deps, rutaDoc(s, ruta, deps), { headers: { Authorization: 'Bearer ' + s.idToken } });
   if (r.status === 200 && r.json)
     return { datos: deCampos(r.json.fields || {}), updateTime: String(r.json.updateTime || '') };
   if (r.status === 404) return null;
   throw falloFirestore(r);
 }
+
+/**
+ * Cambia solo los campos indicados (campos: rutas como 'clientes.c1.uso'; los que estén en la lista y no en datos se
+ * borran) y crea el documento si no existe. Con updateTime, solo si nadie lo ha cambiado desde que se leyó (si no,
+ * error conflict). Devuelve el updateTime nuevo.
+ * @param {Sesion} s
+ * @param {string} ruta  dentro de users/{uid}/
+ * @param {Record<string, any>} datos
+ * @param {{ campos: string[], updateTime?: string }} opciones
+ * @param {Deps} [deps]
+ */
+async function cambiarDoc(s, ruta, datos, opciones, deps) {
+  const q = new URLSearchParams();
+  opciones.campos.forEach((c) => q.append('updateMask.fieldPaths', c));
+  if (opciones.updateTime) q.set('currentDocument.updateTime', opciones.updateTime);
+  const r = await pedir(deps, rutaDoc(s, ruta, deps) + '?' + q.toString(), {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer ' + s.idToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: aCampos(datos) })
+  });
+  if (r.status === 200) return String((r.json && r.json.updateTime) || '');
+  throw falloFirestore(r);
+}
+
+/**
+ * Lee users/{uid}/state/app. null si la cuenta todavía no ha guardado nada en la nube.
+ * @param {Sesion} s
+ * @param {Deps} [deps]
+ */
+const leerApp = (s, deps) => leerDoc(s, 'state/app', deps);
 
 /**
  * Sustituye el documento entero (como tx.set en la app), solo si nadie lo ha cambiado desde que se leyó
@@ -247,7 +303,10 @@ async function guardarApp(s, datos, updateTime, deps) {
 
 module.exports = {
   sesion,
+  conSesion,
   permitido,
+  leerDoc,
+  cambiarDoc,
   leerApp,
   guardarApp,
   aCampos,

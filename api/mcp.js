@@ -12,13 +12,15 @@
  * con server/discover, reciben «método no encontrado» y siguen con initialize).
  *
  * Sin token válido responde 401 con la dirección de los metadatos (WWW-Authenticate) y Claude abre el inicio de
- * sesión (api/oauth.js). Si tu sesión de WHIDER deja de valer (por ejemplo, se borró la cuenta), también responde 401:
- * Claude intenta renovar el token y, si no puede, te pide volver a conectar.
- * Pruebas: tests/unit/claude-mcp.test.js.
+ * sesión (api/oauth.js). Antes de cada herramienta se comprueba que la conexión sigue apuntada en tu cuenta
+ * (servidor/conexion.js): si la quitaste en WHIDER (Ajustes → Claude) o tu sesión de WHIDER dejó de valer (por
+ * ejemplo, se borró la cuenta), también responde 401: Claude intenta renovar el token y, si no puede, te pide volver a
+ * conectar. Pruebas: tests/unit/claude-mcp.test.js.
  */
 'use strict';
 const PKG = require('../package.json');
 const claves = require('../servidor/claves.js');
+const conexion = require('../servidor/conexion.js');
 const herramientas = require('../servidor/herramientas.js');
 const { config } = require('../servidor/config.js');
 const { leerCuerpo, enviar, corsAbierto } = require('../servidor/http.js');
@@ -46,9 +48,16 @@ function cuentaDe(req, env) {
   const m = /^Bearer\s+(\S+)\s*$/i.exec(String(req.headers.authorization || ''));
   if (!m) return { error: 'missing' };
   const d = claves.abrir('access', m[1], env);
-  if (!d || d.aud !== config(env).recurso || typeof d.u !== 'string' || typeof d.r !== 'string')
+  // Sin identificador de conexión (los tokens de antes de poder desconectar desde la app): hay que volver a conectar
+  if (
+    !d ||
+    d.aud !== config(env).recurso ||
+    typeof d.u !== 'string' ||
+    typeof d.r !== 'string' ||
+    !conexion.valido(d.k)
+  )
     return { error: 'invalid' };
-  return { cuenta: { uid: d.u, rt: d.r, tz: d.tz, lang: d.lg } };
+  return { cuenta: { uid: d.u, rt: d.r, k: d.k, tz: d.tz, lang: d.lg } };
 }
 
 function sinPermiso(res, env, motivo) {
@@ -108,7 +117,10 @@ async function llamar(params, cuenta, deps) {
   if (typeof nombre !== 'string') throw errorRpc(-32602, 'Missing tool name');
   const args = params.arguments === undefined || params.arguments === null ? {} : params.arguments;
   if (typeof args !== 'object' || Array.isArray(args)) throw errorRpc(-32602, 'arguments must be an object');
+  if (!herramientas.definiciones().some((h) => h.name === nombre)) throw errorRpc(-32602, 'Unknown tool: ' + nombre);
   try {
+    // ¿Sigue conectado? (si lo desconectaste en WHIDER: 401 y Claude te pide volver a conectar)
+    await conexion.comprobar(cuenta, deps);
     const r = await herramientas.ejecutar(nombre, args, cuenta, deps);
     if (r === null) throw errorRpc(-32602, 'Unknown tool: ' + nombre);
     return { content: [{ type: 'text', text: JSON.stringify(r) }] };

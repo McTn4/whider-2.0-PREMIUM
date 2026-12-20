@@ -68,7 +68,8 @@ export const GRUPOS = {
     'cuaderno-dispositivos',
     'cuaderno-coedicion',
     'seguridad',
-    'ayuda'
+    'ayuda',
+    'claude-ajustes'
   ],
   // La web tal y como se publica en Vercel (dist/)
   web: ['web-recorrido', 'web-portada', 'web-accesibilidad'],

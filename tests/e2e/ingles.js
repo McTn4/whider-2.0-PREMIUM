@@ -13,7 +13,7 @@ const PANTALLAS = ['home', 'tasks', 'calendar:month', 'calendar:week', 'calendar
 // Hojas que se abren encima (Ajustes y sus páginas, la ayuda, los atajos, el importador, el editor de tareas…)
 const HOJAS = [
   ['ajustes', () => Whider.Settings.open()],
-  ...['appearance', 'custom', 'sounds', 'alerts', 'tasks', 'lists', 'calendars', 'start', 'data', 'privacy', 'desktop'].map((pg) => ['ajustes › ' + pg, (x) => Whider.Settings.open(x), pg]),
+  ...['appearance', 'custom', 'sounds', 'alerts', 'tasks', 'lists', 'calendars', 'start', 'data', 'privacy', 'desktop', 'claude'].map((pg) => ['ajustes › ' + pg, (x) => Whider.Settings.open(x), pg]),
   ['preguntas frecuentes', () => Whider.Help.faq()],
   ['enviar comentarios', () => Whider.Help.feedback()],
   ['atajos de teclado', () => Whider.Keys.help(), null, 'ordenador'],

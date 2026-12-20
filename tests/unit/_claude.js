@@ -1,8 +1,9 @@
 // @ts-check
 // Utilidades de las pruebas de la conexión con Claude (claude-*.test.js): peticiones HTTP como las de Vercel, un reloj
 // fijo y una nube de mentira (Google securetoken + Firestore) que se porta como la de verdad: mismas direcciones,
-// mismas reglas (cada cuenta solo su documento; correo y contraseña, solo verificado) y la misma condición al guardar
-// (currentDocument.updateTime). No sale nada a la red.
+// mismas reglas (cada cuenta solo sus documentos; correo y contraseña, solo verificado), las mismas condiciones al
+// guardar (currentDocument.updateTime / exists) y los cambios campo a campo (updateMask.fieldPaths). Documentos:
+// users/{uid}/state/app (las tareas) y users/{uid}/conexiones/claude (las conexiones). No sale nada a la red.
 'use strict';
 const nube = require('../../servidor/nube.js');
 
@@ -71,16 +72,47 @@ function relojFijo(iso) {
 
 /**
  * @typedef {{ uid: string, email: string, provider?: string, verified?: boolean, rota?: string }} CuentaFalsa
- * @typedef {{ cuentas: Record<string, CuentaFalsa>, datos?: Record<string, any> }} OpcionesNube
+ * @typedef {{ cuentas: Record<string, CuentaFalsa>, datos?: Record<string, any>, conexiones?: Record<string, any> }} OpcionesNube
  */
 
+/** Lo que hay en una ruta de campos ('clientes.c1.uso' → ['clientes', 'c1', 'uso']) @param {any} o @param {string[]} partes */
+function enRuta(o, partes) {
+  let x = o;
+  for (const p of partes) {
+    if (!x || typeof x !== 'object' || !Object.prototype.hasOwnProperty.call(x, p)) return { hay: false, valor: null };
+    x = x[p];
+  }
+  return { hay: true, valor: x };
+}
+/** Como Firestore con updateMask: lo que está en la máscara y en el cuerpo se pone; lo que no está en el cuerpo, se quita */
+function aplicarMascara(actual, cuerpo, rutas) {
+  rutas.forEach((ruta) => {
+    const partes = ruta.split('.');
+    const v = enRuta(cuerpo, partes);
+    let x = actual;
+    for (const p of partes.slice(0, -1)) {
+      if (!x[p] || typeof x[p] !== 'object') {
+        if (!v.hay) return;
+        x[p] = {};
+      }
+      x = x[p];
+    }
+    if (v.hay) x[partes[partes.length - 1]] = v.valor;
+    else delete x[partes[partes.length - 1]];
+  });
+  return actual;
+}
+
 /**
- * La nube de mentira. cuentas: por token de renovación. datos: el documento de la app de cada uid.
+ * La nube de mentira. cuentas: por token de renovación. datos: el documento de la app de cada uid. conexiones: el
+ * documento de las conexiones con Claude de cada uid.
  * @param {OpcionesNube} opciones
  */
 function nubeFalsa(opciones) {
   /** @type {Record<string, { fields: any, updateTime: string }>} */
   const docs = {};
+  /** @type {Record<string, { fields: any, updateTime: string }>} */
+  const conex = {};
   let n = 0;
   const marca = () => '2026-12-20T10:00:00.' + String(++n).padStart(6, '0') + 'Z';
   const estado = {
@@ -88,13 +120,20 @@ function nubeFalsa(opciones) {
     escrituras: 0,
     conflictos: 0,
     renovaciones: 0,
+    /** Lo mismo, del documento de las conexiones */
+    conexion: { lecturas: 0, escrituras: 0, conflictos: 0 },
     /** @type {null | ((uid: string) => void)} justo antes de la próxima escritura (otro dispositivo que se adelanta) */
     antesDeGuardar: null,
+    /** @type {null | ((uid: string) => void)} justo antes de la próxima escritura en las conexiones (la app que desconecta) */
+    antesDeAnotar: null,
     /** @type {null | number} la próxima respuesta de Firestore con este estado HTTP */
     fallarFirestore: null
   };
   Object.keys(opciones.datos || {}).forEach((uid) => {
     docs[uid] = { fields: nube.aCampos(/** @type {any} */ (opciones.datos)[uid]), updateTime: marca() };
+  });
+  Object.keys(opciones.conexiones || {}).forEach((uid) => {
+    conex[uid] = { fields: nube.aCampos(/** @type {any} */ (opciones.conexiones)[uid]), updateTime: marca() };
   });
   /** @param {number} status @param {any} [body] */
   const responder = (status, body) => ({ status, text: async () => (body === undefined ? '' : JSON.stringify(body)) });
@@ -120,9 +159,12 @@ function nubeFalsa(opciones) {
       return responder(200, { id_token: idToken, user_id: c.uid, refresh_token: c.rota || rt, expires_in: '3600' });
     }
     if (u.hostname === 'firestore.googleapis.com') {
-      const m = /\/documents\/users\/([^/]+)\/state\/app$/.exec(u.pathname);
+      const m = /\/documents\/users\/([^/]+)\/(state\/app|conexiones\/claude)$/.exec(u.pathname);
       if (!m) return responder(404, { error: { code: 404, status: 'NOT_FOUND', message: 'No such document' } });
       const uid = decodeURIComponent(m[1]);
+      const deApp = m[2] === 'state/app';
+      const tabla = deApp ? docs : conex;
+      const cuenta = deApp ? estado : estado.conexion;
       if (estado.fallarFirestore) {
         const s = estado.fallarFirestore;
         estado.fallarFirestore = null;
@@ -141,30 +183,36 @@ function nubeFalsa(opciones) {
           error: { code: 403, status: 'PERMISSION_DENIED', message: 'Missing or insufficient permissions.' }
         });
       if (!o.method || o.method === 'GET') {
-        estado.lecturas++;
-        const d = docs[uid];
+        cuenta.lecturas++;
+        const d = tabla[uid];
         return d
           ? responder(200, { fields: d.fields, updateTime: d.updateTime })
           : responder(404, { error: { code: 404, status: 'NOT_FOUND' } });
       }
       if (o.method === 'PATCH') {
-        if (estado.antesDeGuardar) {
-          const f = estado.antesDeGuardar;
-          estado.antesDeGuardar = null;
+        const antes = deApp ? 'antesDeGuardar' : 'antesDeAnotar';
+        if (estado[antes]) {
+          const f = estado[antes];
+          estado[antes] = null;
           f(uid);
         }
-        const d = docs[uid];
+        const d = tabla[uid];
         const pre = u.searchParams.get('currentDocument.updateTime');
         const noExiste = u.searchParams.get('currentDocument.exists') === 'false';
         if ((pre && (!d || d.updateTime !== pre)) || (noExiste && d)) {
-          estado.conflictos++;
+          cuenta.conflictos++;
           return responder(400, {
             error: { code: 400, status: 'FAILED_PRECONDITION', message: 'the stored version does not match' }
           });
         }
-        estado.escrituras++;
-        docs[uid] = { fields: JSON.parse(String(o.body)).fields, updateTime: marca() };
-        return responder(200, { fields: docs[uid].fields, updateTime: docs[uid].updateTime });
+        cuenta.escrituras++;
+        const cuerpo = JSON.parse(String(o.body)).fields || {};
+        const mascara = u.searchParams.getAll('updateMask.fieldPaths');
+        const fields = mascara.length
+          ? nube.aCampos(aplicarMascara(d ? nube.deCampos(d.fields) : {}, nube.deCampos(cuerpo), mascara))
+          : cuerpo;
+        tabla[uid] = { fields, updateTime: marca() };
+        return responder(200, { fields, updateTime: tabla[uid].updateTime });
       }
     }
     throw new Error('Red de prueba: dirección inesperada ' + url);
@@ -180,6 +228,21 @@ function nubeFalsa(opciones) {
       const d = nube.deCampos(docs[uid].fields);
       cambio(d);
       docs[uid] = { fields: nube.aCampos(d), updateTime: marca() };
+    },
+    /** Las conexiones apuntadas (como objeto), o null @param {string} uid */
+    conexiones: (uid) => (conex[uid] ? nube.deCampos(conex[uid].fields) : null),
+    /**
+     * Lo que hace la app en Ajustes → Claude: quitar una conexión (k) o todas (borra el documento)
+     * @param {string} uid @param {string} [k]
+     */
+    desconectar(uid, k) {
+      if (!k) {
+        delete conex[uid];
+        return;
+      }
+      const d = conex[uid] ? nube.deCampos(conex[uid].fields) : {};
+      if (d.clientes) delete d.clientes[k];
+      conex[uid] = { fields: nube.aCampos(d), updateTime: marca() };
     }
   };
 }

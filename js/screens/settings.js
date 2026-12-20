@@ -3,7 +3,8 @@
  * un buscador y cada apartado en su página (como los ajustes del teléfono). En el ordenador, una
  * ventana grande y centrada con los apartados a la izquierda y la página elegida a la derecha.
  * Apartados: general (apariencia, idioma, sonidos), tu organización (tareas, calendario, Cuaderno,
- * seguimiento, avisos), personalizar (Inicio, lo que ves, widget), este ordenador, privacidad y datos.
+ * seguimiento, avisos), personalizar (Inicio, lo que ves, widget), este ordenador, apps conectadas (Claude),
+ * privacidad y datos.
  */
 window.Whider = window.Whider || {};
 
@@ -58,7 +59,7 @@ window.Whider = window.Whider || {};
    * «keys»: otras palabras con las que se encuentra al buscar (lo que hay dentro de cada página).
    */
   function index() {
-    var st = S(), cfg = st.settings, desk = W.Layout.desktop, app = W.Layout.app;
+    var st = S(), cfg = st.settings, desk = W.Layout.desktop, app = W.Layout.app, A = W.Auth;
     var goal = Math.max(1, Math.min(50, cfg.dailyGoal || 5));
     return [
       { header: W.t('General'), items: [
@@ -92,6 +93,11 @@ window.Whider = window.Whider || {};
         app ? { id: 'desktop', icon: 'monitor', title: W.t('App de escritorio'), sub: W.t('Abrir al iniciar, bandeja y versión'), page: desktopPage, keys: W.t('actualizaciones bandeja iniciar') } : null,
         desk ? { id: 'keys', icon: 'keyboard', title: W.t('Atajos de teclado'), value: '?', keys: W.t('teclado atajos'), run: function (nav) { nav.close(); setTimeout(function () { W.Keys.help(); }, 120); } } : null
       ].filter(Boolean) } : null,
+      // Claude trabaja con tus tareas en la nube: solo donde hay cuentas
+      W.Claude && A && A.configured() ? { header: W.t('Apps conectadas'), items: [
+        { id: 'claude', icon: 'sparkle', title: 'Claude', sub: W.t('Gestiona tus tareas hablando con Claude'), value: W.Claude.last ? W.t('Conectado') : null, page: claudePage,
+          keys: W.t('ia inteligencia artificial asistente conector conectar desconectar chat anthropic mcp plugin') }
+      ] } : null,
       { header: W.t('Privacidad y datos'), items: [
         { id: 'privacy', icon: 'hand', title: W.t('Privacidad'), page: privacyPage, keys: W.t('bloqueadas informes de errores') },
         { id: 'data', icon: 'shield', title: W.t('Datos'), sub: W.t('Copia de seguridad, importar y exportar'), page: dataPage, keys: W.t('copia importar exportar archivo restablecer csv todoist') }
@@ -815,6 +821,117 @@ window.Whider = window.Whider || {};
     };
   }
 
+  /* ---------- Claude ---------- */
+  /** Copia un texto y lo dice («Dirección copiada») */
+  /** Copia un texto al portapapeles y lo dice (y el botón que lo copió enseña ✓ un momento) */
+  function copyText(text, said, btn) {
+    var ok = function () {
+      W.Toast.show({ text: said, icon: 'copy' });
+      if (!btn) return;
+      clearTimeout(btn._t); btn.classList.add('done'); U.clear(btn).appendChild(U.icon('check'));
+      btn._t = setTimeout(function () { btn.classList.remove('done'); U.clear(btn).appendChild(U.icon('copy')); }, 1600);
+    };
+    var old = function () {
+      var t = U.el('textarea', { style: { position: 'fixed', left: '-9999px' } }), done = false;
+      t.value = text; document.body.appendChild(t); t.select();
+      try { done = document.execCommand('copy'); } catch (e) { /* sin portapapeles */ }
+      t.parentNode.removeChild(t);
+      if (done) ok(); else W.Toast.show({ text: W.t('No se ha podido copiar'), icon: 'alert' });
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, old);
+    else old();
+  }
+  /** Botón de copiar (solo el icono; el nombre, para los lectores de pantalla y al pasar el ratón) */
+  function copyBtn(label, onCopy) {
+    var b = U.el('button.cl-copy', { attrs: { type: 'button', 'aria-label': label, title: label } }, [U.icon('copy')]);
+    b.addEventListener('click', function () { onCopy(b); });
+    return b;
+  }
+  /** La dirección, entera: en una pantalla estrecha se parte tras «https://», nunca por el guion de «whider-red» */
+  function urlText(url) {
+    var m = /^(https?:\/\/)([^./]+)(.*)$/.exec(url);
+    return U.el('span.cl-url', { attrs: { translate: 'no' } }, m ? [m[1], U.el('wbr'), U.el('span.nw', { text: m[2] }), m[3]] : [url]);
+  }
+  function claudeStep(icon, title, text) {
+    return U.el('li.in-step', [U.el('span.in-ic', { attrs: { 'aria-hidden': 'true' } }, [U.icon(icon)]), U.el('span.in-t', [U.el('b', { text: title }), U.el('small', { text: text })])]);
+  }
+  /** Una conexión: quién («Claude», «Claude Code»…), desde cuándo y su último uso (con «Quitar» si hay varias) */
+  function claudeCell(c, onRemove) {
+    var name = c.name || (c.kind === 'local' ? W.t('Un programa de tu ordenador') : c.kind === 'otro' ? W.t('Otro programa') : 'Claude');
+    var rel = function (at) { return U.fmtRel(Math.min(0, at - Date.now())); };
+    var when = W.t('Conectado {when}', { when: rel(c.since) }) + ' · ' + (c.used ? W.t('usado {when}', { when: rel(c.used) }) : W.t('todavía sin usar'));
+    return W.UI.cell({ icon: c.kind === 'local' ? 'monitor' : c.kind === 'otro' ? 'link' : 'sparkle', title: name, sub: c.since ? when : null,
+      right: onRemove ? U.el('button.btn.xs.soft', { text: W.t('Quitar'), attrs: { type: 'button', 'aria-label': W.t('Quitar la conexión de {name}', { name: name }) },
+        on: { click: function () { onRemove(c, name); } } }) : null });
+  }
+  /** Claude: qué es, si está conectado (y desde cuándo), los pasos para conectarlo y desconectarlo desde aquí */
+  function claudePage(nav) {
+    var A = W.Auth, C = W.Claude, signed = !!(A && A.user), verified = signed && A.isVerified();
+    var state = { list: null, error: null }, watcher = null;
+    var statusHost = U.el('div'), offHost = U.el('div');
+    var url = C.url();
+    function run(p, done) {
+      p.then(function () { W.Toast.show({ text: done, icon: 'check', type: 'success' }); if (watcher) watcher.refresh(); }, function (e) {
+        var code = String((e && e.code) || '').replace(/^firestore\//, '');
+        W.Toast.show({ text: /unavailable|network/.test(code) ? W.t('Sin conexión: no se ha podido desconectar. Inténtalo de nuevo.') : W.t('No se ha podido desconectar.') + (code ? ' (' + code + ')' : ''), type: 'danger' });
+      });
+    }
+    function remove(c, name) {
+      W.Sheet.confirm({ title: W.t('¿Quitar esta conexión?'), text: W.t('{name} dejará de poder ver y cambiar tus tareas al momento.', { name: name }), ok: W.t('Quitar'), danger: true })
+        .then(function (ok) { if (ok) run(C.disconnect(c.id), W.t('Conexión quitada')); });
+    }
+    function disconnectAll() {
+      W.Sheet.confirm({ title: W.t('¿Desconectar Claude?'), text: W.t('Claude dejará de ver y cambiar tus tareas al momento. Tus tareas no cambian. Para volver a usarlo, conéctalo otra vez desde Claude.'), ok: W.t('Desconectar'), danger: true })
+        .then(function (ok) { if (ok) run(C.disconnect(), W.t('Claude desconectado')); });
+    }
+    function draw() {
+      U.clear(statusHost); U.clear(offHost);
+      var list = state.list, rows, footer = null;
+      if (!signed) rows = [W.UI.cell({ icon: 'user', title: W.t('Necesitas una cuenta'), sub: W.t('Claude trabaja con tus tareas en la nube: inicia sesión para conectarlo.'), accent: true, onTap: function () { nav.close(); W.AuthScreen.open(); } })];
+      else if (!verified) rows = [W.UI.cell({ icon: 'mail', title: W.t('Verifica tu correo'), sub: W.t('Hace falta para conectar Claude'), onTap: function () { nav.close(); W.AuthScreen.showVerify(); } })];
+      else if (state.error) rows = [W.UI.cell({ icon: 'alert', title: W.t('No se ha podido comprobar'), sub: /unavailable/.test(state.error) ? W.t('Sin conexión') : W.t('Toca para volver a intentarlo'), onTap: function () { if (watcher) watcher.refresh(); } })];
+      else if (!list) rows = [W.UI.cell({ icon: 'sparkle', title: W.t('Comprobando…') })];
+      else if (!list.length) rows = [W.UI.cell({ icon: 'sparkle', title: W.t('Sin conectar'), sub: W.t('Sigue los pasos de abajo: son un par de minutos.') })];
+      else {
+        rows = list.map(function (c) { return claudeCell(c, list.length > 1 ? remove : null); });
+        footer = W.t('Claude solo ve y cambia tus tareas cuando se lo pides en una conversación. Cerrar sesión en WHIDER no lo desconecta.');
+      }
+      statusHost.appendChild(W.UI.section({ header: W.t('Estado'), items: rows, footer: footer }));
+      if (list && list.length) offHost.appendChild(W.UI.section({ items: [W.UI.cell({ title: W.t('Desconectar Claude'), center: true, danger: true, onTap: disconnectAll })],
+        footer: W.t('Si no vas a volver a usarlo, quita también el conector en Claude.') }));
+    }
+    draw();
+    if (signed && verified) {
+      watcher = C.watch(function (s) { state = s; draw(); });
+      // Solo mientras la página está a la vista: al salir de ella (o cerrar los ajustes) se deja de mirar
+      var alive = setInterval(function () { if (!statusHost.isConnected) { clearInterval(alive); watcher.stop(); } }, 2000);
+    }
+    return {
+      title: 'Claude',
+      body: [
+        U.el('p.sheet-lead-text', { text: W.t('Conecta WHIDER con Claude, el asistente de IA, y pídele en una conversación que planifique tu día, convierta un texto en tareas, reprograme lo vencido o repase tu semana. Los cambios llegan al momento a todos tus dispositivos.') }),
+        statusHost,
+        W.UI.section({ header: W.t('Cómo conectarlo'), items: U.el('div.group', [
+          U.el('ol.in-steps.cl-steps', [
+            claudeStep('external', W.t('Abre los conectores de Claude'), W.t('Con el botón de abajo, en el navegador o en la app de Claude para ordenador, con tu cuenta de Claude.')),
+            claudeStep('plus', W.t('Añade un conector personalizado'), W.t('Pulsa + y después «Añadir conector personalizado». Ponle de nombre WHIDER y pega la dirección de abajo.')),
+            claudeStep('check', W.t('Permite el acceso'), W.t('Pulsa «Añadir» y después «Conectar»: se abre WHIDER. Comprueba que es tu cuenta y pulsa «Permitir».')),
+            claudeStep('chat', W.t('Pídeselo a Claude'), W.t('En cada conversación, actívalo en + → Conectores. Por ejemplo: «¿Qué tengo hoy?» o «Pasa lo vencido a mañana».'))
+          ]),
+          U.el('div.cl-addr', [
+            U.el('span.cl-addr-t', { text: W.t('Dirección del conector') }),
+            U.el('div.cl-field', [urlText(url), copyBtn(W.t('Copiar la dirección del conector'), function (b) { copyText(url, W.t('Dirección copiada'), b); })]),
+            U.el('div.cl-acts', [U.el('button.btn.sm.primary', { attrs: { type: 'button' }, on: { click: function () { U.openExternal(C.connectors); } } }, [U.icon('external', 'sm'), W.t('Abrir Claude')])])
+          ])
+        ]), footer: W.t('Lo conectas una vez y vale en Claude para el navegador, el ordenador y el móvil.') }),
+        W.UI.group([W.UI.cell({ icon: 'code', title: 'Claude Code', sub: W.t('Copia el comando que instala el plugin de WHIDER, con tres habilidades: planificar el día, revisar la semana y convertir un texto en tareas.'),
+          right: U.el('span.cl-copy', { attrs: { 'aria-hidden': 'true' } }, [U.icon('copy')]), onTap: function (e, node) { copyText(C.plugin, W.t('Comando copiado'), node.querySelector('.cl-copy')); } })]),
+        offHost,
+        U.el('p.hint', { text: W.t('WHIDER solo guarda qué programa conectaste, desde cuándo y cuándo lo usó por última vez. Claude nunca ve tu contraseña.') })
+      ]
+    };
+  }
+
   // Cada párrafo, entero y con su HTML, es una clave del catálogo (js/i18n/en.js)
   W.PRIVACY_HTML = [
     W.t('<p><b>Qué guardamos.</b> Tu nombre, tu correo y lo que creas en la app: tareas (también las de cada día), categorías, tu Cuaderno, tus chats y ajustes. Si usaste una versión anterior, sus datos (hábitos, enfoque, marcas y personaje) se conservan en tu cuenta aunque la app ya no los muestre.</p>'),
@@ -823,6 +940,7 @@ window.Whider = window.Whider || {};
     W.t('<p><b>Bloquear y denunciar.</b> Quien bloqueas no puede escribirte ni mandarte mensajes en vuestro chat. Si denuncias, se guarda el motivo y, si es un mensaje, un extracto, para revisarlo.</p>'),
     W.t('<p><b>Comentarios e informes de errores.</b> Son opcionales y van sin tu nombre ni tu cuenta: el texto que escribas, la versión de WHIDER, el sistema y, si lo permites, los errores de la app. Nunca tus tareas ni tu Cuaderno.</p>'),
     W.t('<p><b>Calendarios suscritos.</b> Si añades uno, su enlace va con tus ajustes y sus eventos se quedan en tu dispositivo. El servidor de WHIDER lo descarga por ti sin guardarlo.</p>'),
+    W.t('<p><b>Claude.</b> Si conectas WHIDER con Claude (Ajustes → Claude), Claude puede ver y cambiar tus tareas cuando se lo pides en una conversación; no tiene acceso a tu Cuaderno ni a tus chats. En tu cuenta se guarda qué programa conectaste, desde cuándo y cuándo lo usó por última vez, y desde ahí lo desconectas cuando quieras. Anthropic trata lo que le pides a Claude según su propia política de privacidad.</p>'),
     W.t('<p><b>Para qué.</b> Solo para que la app funcione. No vendemos ni compartimos tus datos ni mostramos publicidad.</p>'),
     W.t('<p><b>Tus derechos.</b> Puedes exportar tus datos (Ajustes → Datos), cerrar sesión o eliminar tu cuenta y todos sus datos cuando quieras, desde tu cuenta (toca tu foto).</p>'),
     W.t('<p><b>Contraseñas.</b> WHIDER nunca ve ni guarda tu contraseña: la gestiona Firebase Authentication de forma cifrada.</p>')
@@ -838,7 +956,7 @@ window.Whider = window.Whider || {};
 
   var PAGES = { desktop: desktopPage, account: accountPage, appearance: appearancePage, tasks: tasksPage, lists: listsPage, alerts: alertsPage, start: startPage,
     data: dataPage, privacy: privacyPage, sounds: soundsPage, custom: customPage, calendars: function (nav) { return W.CalSubs.page(nav); },
-    calendar: calendarPage, notebook: notebookPage, progress: progressPage, home: homePage, widget: widgetPage, all: rootPage };
+    calendar: calendarPage, notebook: notebookPage, progress: progressPage, home: homePage, widget: widgetPage, claude: claudePage, all: rootPage };
   var current = null;
 
   W.Settings = {

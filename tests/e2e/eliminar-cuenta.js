@@ -32,6 +32,10 @@ async function register(p, name, email) {
   ok(await doc(`profiles/${uid}`) === 200, 'antes: perfil público');
   ok(await doc(`codes/${code}`) === 200, 'antes: código de contacto');
   ok(await doc(`spaces/${sid}`) === 200 && await list(`spaces/${sid}/pages`) >= 1, 'antes: equipo con su página');
+  // Una conexión con Claude, apuntada como lo hace el servidor al conectar (servidor/conexion.js)
+  await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/users/${uid}/conexiones/claude`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: { clientes: { mapValue: { fields: { c0123456789abcdef: { mapValue: { fields: { nombre: { stringValue: 'Claude' }, tipo: { stringValue: 'claude' }, desde: { integerValue: String(Date.now()) } } } } } } } } }) });
+  ok(await doc(`users/${uid}/conexiones/claude`) === 200, 'antes: conexión con Claude apuntada');
 
   // Inicio de sesión antiguo: no se borra nada y se pide entrar otra vez
   // (el token dice que se entró hace una hora; el reloj del dispositivo no cuenta)
@@ -40,12 +44,13 @@ async function register(p, name, email) {
   const skew = await A.evaluate(() => { const real = Date.now; const t0 = real(); Date.now = () => t0 + 3600000; return Whider.Auth.user.getIdTokenResult(true).then(t => { Date.now = real; return Date.parse(t.issuedAtTime) - Date.parse(t.authTime) < 4 * 60000; }, e => { Date.now = real; return 'error ' + e.code; }); });
   ok(skew === true, 'reloj del dispositivo desajustado: no impide borrar (' + skew + ')');
   ok(early === 'auth/requires-recent-login', 'sesión antigua: pide volver a entrar (' + early + ')');
-  ok(await doc(`profiles/${uid}`) === 200 && await list(`users/${uid}/pages`) >= 2, 'sesión antigua: no se ha borrado nada');
+  ok(await doc(`profiles/${uid}`) === 200 && await list(`users/${uid}/pages`) >= 2 && await doc(`users/${uid}/conexiones/claude`) === 200, 'sesión antigua: no se ha borrado nada');
 
   await A.evaluate(() => Whider.App.deleteAccount()); await sleep(3500);
   ok(await list(`users/${uid}/pages`) === 0, 'después: sin páginas en la nube');
   ok(await doc(`users/${uid}/state/pages`) === 404, 'después: sin índice del Cuaderno');
   ok(await doc(`users/${uid}/state/app`) === 404, 'después: sin datos de la app');
+  ok(await doc(`users/${uid}/conexiones/claude`) === 404, 'después: sin conexiones con Claude');
   ok(await doc(`profiles/${uid}`) === 404, 'después: sin perfil público');
   ok(await doc(`codes/${code}`) === 404, 'después: sin código de contacto');
   ok(await doc(`spaces/${sid}`) === 404 && await list(`spaces/${sid}/pages`) === 0, 'después: el equipo (solo suyo) y su página, borrados');

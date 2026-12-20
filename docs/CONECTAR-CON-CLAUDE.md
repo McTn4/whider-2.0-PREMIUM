@@ -12,6 +12,9 @@ la propia web de WHIDER:
 https://whider-red.vercel.app/mcp
 ```
 
+En la app, **Ajustes → Claude** (en «Apps conectadas») tiene los pasos, la dirección para copiar y un botón que abre
+Claude. Ahí ves si Claude está conectado, desde cuándo y cuándo lo usó por última vez, y lo desconectas.
+
 ## Cómo se conecta
 
 ### En claude.ai (web), Claude para ordenador y la app del móvil
@@ -85,16 +88,24 @@ tareas, categorías y tu progreso.
 - **Tu sesión, tus reglas**: el servidor no tiene ninguna llave maestra de la base de datos. Trabaja con la sesión que
   abres en `/conectar/`, así que las [reglas de Firestore](../firestore.rules) se aplican igual que en la app: solo puede
   tocar tu cuenta.
-- **No guarda nada**: no hay base de datos de sesiones. El permiso que recibe Claude (un token) va **cifrado con
+- **No guarda tus tareas**: no hay base de datos de sesiones. El permiso que recibe Claude (un token) va **cifrado con
   AES-256-GCM** y lleva dentro tu sesión, tu zona horaria y tu idioma; solo el servidor de WHIDER puede abrirlo. El token
   de acceso dura 1 hora y el de renovación, 90 días desde su último uso.
+- **Cada conexión queda apuntada en tu cuenta** (`users/{uid}/conexiones/claude`, con tus mismas reglas de Firestore):
+  qué programa es (Claude, Claude Code u otro), desde cuándo y su último uso (como mucho, cada 10 minutos). Es lo que ves
+  en Ajustes → Claude. Antes de cada uso, el servidor comprueba que la conexión sigue ahí. Se guardan como mucho 10;
+  las que llevan más de 90 días sin usarse se quitan solas al conectar otra.
 - **Solo vuelve a Claude**: los códigos de permiso solo se entregan a Claude (`claude.ai` y `claude.com`) y a programas
   de tu propio ordenador (`http://localhost`, como Claude Code), con PKCE (S256) y de un solo uso.
 - **Lo que lee Claude** lo trata Anthropic según su política de privacidad. La de WHIDER lo explica en
   [privacidad](../privacidad/index.html).
-- **Desconectar**: en [tus conectores de Claude](https://claude.ai/customize/connectors/yours), abre el menú **⋯** de
-  WHIDER y quítalo. Cerrar sesión en la app de WHIDER **no** desconecta a Claude. Si se borra tu cuenta de WHIDER, la
-  conexión deja de funcionar al momento.
+- **Desconectar**: en la app, **Ajustes → Claude → Desconectar Claude** (o **Quitar** en una de ellas, si tienes
+  varias). Deja de funcionar al momento: Claude no puede volver a usar tus tareas hasta que lo conectes otra vez desde
+  Claude. Si no vas a volver a usarlo, quita también el conector en
+  [tus conectores de Claude](https://claude.ai/customize/connectors/yours) (menú **⋯** de WHIDER). Cerrar sesión en la
+  app de WHIDER **no** desconecta a Claude. Si se borra tu cuenta de WHIDER, la conexión deja de funcionar al momento.
+- Las conexiones hechas antes de que existiera Ajustes → Claude no estaban apuntadas: Claude pide conectar otra vez
+  (una sola vez).
 
 ## Para quien mantiene el servidor
 
@@ -108,6 +119,8 @@ tareas, categorías y tu progreso.
 | [`servidor/oauth.js`](../servidor/oauth.js) | OAuth 2.1: clientes (registro dinámico firmado o ficha en su dirección), PKCE, códigos y tokens |
 | [`servidor/claves.js`](../servidor/claves.js) | Cifrado de los tokens y firmas, a partir de `WHIDER_MCP_CLAVE` |
 | [`servidor/nube.js`](../servidor/nube.js) | Firebase por REST con la sesión de la persona: token de Google, leer y guardar `users/{uid}/state/app` |
+| [`servidor/conexion.js`](../servidor/conexion.js) | El registro de las conexiones (`users/{uid}/conexiones/claude`): se apunta al conectar, se comprueba antes de cada uso y se anota el último uso |
+| [`js/core/claude.js`](../js/core/claude.js) y Ajustes → Claude ([`js/screens/settings.js`](../js/screens/settings.js)) | En la app: las conexiones en vivo, quitarlas y los pasos para conectar |
 | [`servidor/nucleo.js`](../servidor/nucleo.js) | Carga los archivos de `js/core/` de la app en un contexto aislado: mismas repeticiones, fusión y borrados |
 | [`servidor/herramientas.js`](../servidor/herramientas.js) | Las nueve herramientas y sus descripciones para Claude |
 
@@ -136,8 +149,10 @@ Sin `WHIDER_MCP_CLAVE`, `/mcp` y el registro responden 503 («el servidor no est
 ### Pruebas
 
 - `tests/unit/claude-herramientas.test.js`, `claude-oauth.test.js` y `claude-mcp.test.js`: las herramientas sobre la
-  lógica real de la app, el inicio de sesión y el protocolo, con una nube de mentira (`tests/unit/_claude.js`). Entran en
-  `npm run test:unit`.
+  lógica real de la app, el inicio de sesión, el registro de las conexiones (desconectar desde la app corta el acceso
+  al momento) y el protocolo, con una nube de mentira (`tests/unit/_claude.js`). Entran en `npm run test:unit`.
+- `tests/e2e/claude-ajustes.js` (grupo `nube`): Ajustes → Claude contra los emuladores de Firebase y sus reglas: estado
+  en vivo, quitar, desconectar, copiar la dirección y abrir Claude.
 - Comprobar producción (no hace falta ninguna clave):
 
   ```bash
@@ -160,6 +175,7 @@ Sin `WHIDER_MCP_CLAVE`, `/mcp` y el registro responden 503 («el servidor no est
 
 - El documento de la app en la nube tiene un máximo de 1 MB, igual que en la app; si se supera, Claude lo explica y no
   cambia nada.
-- Cada uso de una herramienta lee una vez el documento de la nube (y lo escribe una vez si hay cambios): cuenta para el
-  plan gratuito de Firebase como una sincronización de la app ([COSTES.md](COSTES.md)).
+- Cada uso de una herramienta lee una vez el documento de la nube (y lo escribe una vez si hay cambios), más una lectura
+  del registro de conexiones (y una escritura cada 10 minutos, como mucho, para el último uso): cuenta para el plan
+  gratuito de Firebase como una sincronización de la app ([COSTES.md](COSTES.md)).
 - El Cuaderno, los chats y los equipos quedan fuera a propósito.

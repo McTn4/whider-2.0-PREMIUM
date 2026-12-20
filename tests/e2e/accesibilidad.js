@@ -22,7 +22,7 @@ async function run(label, opts) {
   for (const id of ['home', 'tasks', 'calendar', 'notes', 'friends', 'chats']) {
     await p.evaluate(id => Whider.Router.go(id), id); await sleep(500); await audit(p, label + ':' + id);
   }
-  for (const pg of [null, 'appearance', 'custom', 'alerts', 'tasks', 'data', 'privacy']) {
+  for (const pg of [null, 'appearance', 'custom', 'alerts', 'tasks', 'data', 'privacy', 'claude']) {
     await p.evaluate(() => { while (Whider.Sheet.closeTop()); }); await sleep(450);
     await p.evaluate(pg => Whider.Settings.open(pg || undefined), pg); await sleep(600); await audit(p, label + ':ajustes-' + (pg || 'portada'));
   }

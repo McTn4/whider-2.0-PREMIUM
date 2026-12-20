@@ -14,16 +14,19 @@
  *   4. Claude cambia el código por un token de acceso (1 hora) y uno de renovación (90 días desde el último uso)
  *      en /oauth/token, demostrando que es quien empezó (PKCE S256).
  *
- * Código y tokens van cifrados (servidor/claves.js) y llevan dentro tu sesión de Firebase, tu zona horaria y tu
- * idioma: no hay base de datos de sesiones. Para desconectar, quita el conector en Claude. Solo se aceptan
- * redirecciones a Claude (claude.ai y claude.com) y a programas de tu propio ordenador (http://localhost…, como
- * Claude Code); se pueden añadir otras exactas con WHIDER_MCP_REDIRECCIONES.
+ * Código y tokens van cifrados (servidor/claves.js) y llevan dentro tu sesión de Firebase, tu zona horaria, tu idioma
+ * y el identificador de la conexión: no hay base de datos de sesiones. Al dar los primeros tokens, la conexión queda
+ * apuntada en tu cuenta (servidor/conexion.js) y cada renovación comprueba que sigue ahí: para desconectar, quítala en
+ * WHIDER (Ajustes → Claude) o quita el conector en Claude. Solo se aceptan redirecciones a Claude (claude.ai y
+ * claude.com) y a programas de tu propio ordenador (http://localhost…, como Claude Code); se pueden añadir otras
+ * exactas con WHIDER_MCP_REDIRECCIONES.
  */
 'use strict';
 const { config } = require('./config.js');
 const claves = require('./claves.js');
 const nube = require('./nube.js');
 const nucleo = require('./nucleo.js');
+const conexion = require('./conexion.js');
 
 const VIDA = { code: 5 * 60 * 1000, access: 60 * 60 * 1000, refresh: 90 * 24 * 3600 * 1000 };
 const ALCANCES = ['tareas', 'offline_access'];
@@ -64,6 +67,17 @@ function vaAClaude(uri) {
     return HOSTS_CLAUDE.test(new URL(uri).hostname) && new URL(uri).protocol === 'https:';
   } catch (e) {
     return false;
+  }
+}
+
+/** Qué se conecta, por adónde vuelve el código: Claude, un programa de tu ordenador u otro */
+function tipoDe(uri) {
+  if (vaAClaude(uri)) return 'claude';
+  try {
+    const u = new URL(uri);
+    return u.protocol === 'http:' && LOCALES.indexOf(u.hostname) >= 0 ? 'local' : 'otro';
+  } catch (e) {
+    return 'otro';
   }
 }
 
@@ -338,7 +352,7 @@ function yaUsado(j, exp) {
 /** @param {Record<string, any>} d @param {NodeJS.ProcessEnv} [env] */
 function emitirTokens(d, env) {
   const ahora = Date.now();
-  const base = { u: d.u, r: d.r, ci: d.ci, sc: d.sc, tz: d.tz, lg: d.lg, aud: d.aud };
+  const base = { u: d.u, r: d.r, k: d.k, ci: d.ci, sc: d.sc, tz: d.tz, lg: d.lg, aud: d.aud };
   return {
     access_token: claves.sellar('access', Object.assign({}, base, { iat: ahora, exp: ahora + VIDA.access }), env),
     token_type: 'Bearer',
@@ -389,7 +403,20 @@ async function token(p, autorizacion, env, deps) {
     if (p.resource !== undefined && p.resource !== '' && !recursoValido(p.resource, env))
       return mal(400, 'invalid_target', 'Unknown resource');
     if (yaUsado(String(d.j), d.exp)) return mal(400, 'invalid_grant', 'The code was already used');
-    return { estado: 200, cuerpo: emitirTokens(d, env) };
+    // La conexión queda apuntada en tu cuenta (para verla y quitarla en WHIDER) y los tokens llevan su identificador
+    let r;
+    try {
+      r = await nube.conSesion({ uid: d.u, rt: d.r }, deps, async (s) => ({
+        s,
+        k: await conexion.apuntar(s, { nombre: cliente.nombre, tipo: tipoDe(d.ru) }, deps)
+      }));
+    } catch (e) {
+      if (e && (e.code === 'reconnect' || e.code === 'permission'))
+        return mal(400, 'invalid_grant', 'The WHIDER session ended: connect again');
+      usados.delete(String(d.j)); // la nube no responde: el mismo código se puede volver a intentar
+      throw e;
+    }
+    return { estado: 200, cuerpo: emitirTokens(Object.assign({}, d, { r: r.s.rt, k: r.k }), env) };
   }
 
   if (p.grant_type === 'refresh_token') {
@@ -405,6 +432,16 @@ async function token(p, autorizacion, env, deps) {
       throw e;
     }
     if (s.uid !== d.u) return mal(400, 'invalid_grant', 'The WHIDER session belongs to another account');
+    // Y la conexión, seguir apuntada en tu cuenta (si la quitaste en WHIDER, en Ajustes → Claude, hay que volver a conectar)
+    let sigue;
+    try {
+      sigue = await conexion.sigue(s, d.k, deps);
+    } catch (e) {
+      if (e && (e.code === 'reconnect' || e.code === 'permission'))
+        return mal(400, 'invalid_grant', 'The WHIDER session ended: connect again');
+      throw e;
+    }
+    if (!sigue) return mal(400, 'invalid_grant', 'WHIDER was disconnected from the app: connect again');
     return { estado: 200, cuerpo: emitirTokens(Object.assign({}, d, { r: s.rt }), env) };
   }
 

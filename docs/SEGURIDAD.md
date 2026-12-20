@@ -44,21 +44,22 @@ España de Google) y responde `{"ok":true,"events":…}`.
 ## La conexión con Claude
 
 [`api/mcp.js`](../api/mcp.js) y [`api/oauth.js`](../api/oauth.js) dejan que Claude lea y cambie las tareas de quien lo
-conecta (guía completa: [CONECTAR-CON-CLAUDE.md](CONECTAR-CON-CLAUDE.md)). Es OAuth 2.1 sin base de datos:
+conecta (guía completa: [CONECTAR-CON-CLAUDE.md](CONECTAR-CON-CLAUDE.md)). Es OAuth 2.1 sin base de datos de sesiones:
 
 | Protección | Cómo |
 | --- | --- |
-| Sin llave maestra | El servidor no usa ninguna cuenta de servicio: trabaja con la sesión de Firebase que la persona abre en `/conectar/`, así que las reglas de Firestore se aplican igual que en la app (solo su documento `users/{uid}/state/app`) |
+| Sin llave maestra | El servidor no usa ninguna cuenta de servicio: trabaja con la sesión de Firebase que la persona abre en `/conectar/`, así que las reglas de Firestore se aplican igual que en la app (solo sus documentos `users/{uid}/state/app` y `users/{uid}/conexiones/claude`) |
 | Tokens que solo abre el servidor | Código, token de acceso (1 hora) y de renovación (90 días desde el último uso) van cifrados con AES-256-GCM con una clave derivada (HKDF) de `WHIDER_MCP_CLAVE`, una variable secreta de Vercel; cada tipo con su nombre como dato asociado, así uno no pasa por otro |
 | El código solo vuelve a Claude | Redirecciones exactas a `claude.ai` y `claude.com`, o `http://localhost` (programas del propio ordenador, con aviso en la página); PKCE S256 obligatorio; el código caduca a los 5 minutos y solo se canjea una vez |
 | Clientes sin guardar nada | El registro dinámico devuelve un identificador firmado (HMAC) que lleva sus redirecciones; el secreto de los clientes confidenciales se recalcula con la misma clave |
 | La página de permiso | `/conectar/` no se puede incrustar (`frame-ancestors 'none'`, `X-Frame-Options: DENY`), no se guarda en caché y sus llamadas (`/oauth/check`, `/oauth/code`) solo se aceptan desde la propia web |
 | Cuentas | Como en las reglas: Google, Microsoft, Apple o correo verificado. Si la sesión de Firebase deja de valer (cuenta borrada, contraseña cambiada), la renovación falla y hay que volver a conectar |
 | Lo que ve Claude | Tareas, subtareas, notas de las tareas, categorías y progreso; nunca el Cuaderno, los chats, los equipos ni los datos de otras personas |
+| Desconectar desde la app | Cada conexión se apunta en `users/{uid}/conexiones/claude` al dar permiso, y el token lleva su identificador. Antes de cada uso y de cada renovación, el servidor comprueba que sigue ahí: si se quita en Ajustes → Claude, el acceso se corta al momento. Anotar el último uso no puede deshacer una desconexión (escritura condicionada a la versión del documento) |
 
 Para cortar todas las conexiones a la vez (por ejemplo, si la clave se filtrara), basta con cambiar `WHIDER_MCP_CLAVE` en
-Vercel y volver a publicar. Las pruebas: `tests/unit/claude-oauth.test.js`, `claude-mcp.test.js` y
-`claude-herramientas.test.js`.
+Vercel y volver a publicar. Las pruebas: `tests/unit/claude-oauth.test.js`, `claude-mcp.test.js`,
+`claude-herramientas.test.js` y, con los emuladores de Firebase, `tests/e2e/claude-ajustes.js`.
 
 ## Moderación: denuncias
 

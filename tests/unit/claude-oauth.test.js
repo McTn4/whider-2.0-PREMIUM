@@ -342,6 +342,128 @@ test('flujo completo: código de un solo uso con PKCE → tokens → renovación
   assert.match(fuera.json.error_description, /connect again/);
 });
 
+/** Código → tokens (el canje que hace Claude) */
+async function canjear(c, p) {
+  const { code } = await codigo(c, p);
+  const r = await formulario({
+    grant_type: 'authorization_code',
+    code,
+    code_verifier: p.verifier,
+    client_id: c.client_id
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  return r.json;
+}
+const renovar = (c, refresh) =>
+  formulario({ grant_type: 'refresh_token', refresh_token: refresh, client_id: c.client_id });
+
+test('cada conexión queda apuntada en la cuenta (Ajustes → Claude) y sus tokens llevan su identificador', async () => {
+  const antes = Date.now();
+  const c = await publico();
+  const t = await canjear(c, pkce());
+  const k = claves.abrir('access', t.access_token, ENV).k;
+  assert.match(k, /^c[0-9a-f]{16}$/);
+  assert.equal(claves.abrir('refresh', t.refresh_token, ENV).k, k);
+  const apuntada = red.conexiones('U1').clientes[k];
+  assert.deepEqual([apuntada.nombre, apuntada.tipo, apuntada.uso], ['Claude', 'claude', undefined]);
+  assert.ok(apuntada.desde >= antes && apuntada.desde <= Date.now(), 'desde: la hora del servidor al canjear');
+  // Claude Code (un programa de tu ordenador) se apunta aparte, con el nombre con el que se registró
+  const local = (
+    await registrar({ redirect_uris: [LOCAL], client_name: 'Claude Code', token_endpoint_auth_method: 'none' })
+  ).json;
+  const t2 = await canjear(local, pkce());
+  const k2 = claves.abrir('access', t2.access_token, ENV).k;
+  assert.notEqual(k2, k);
+  assert.deepEqual(
+    [red.conexiones('U1').clientes[k2].nombre, red.conexiones('U1').clientes[k2].tipo],
+    ['Claude Code', 'local']
+  );
+  // La renovación mantiene la misma conexión
+  const nuevo = await renovar(c, t.refresh_token);
+  assert.equal(nuevo.status, 200, JSON.stringify(nuevo.json));
+  assert.equal(claves.abrir('access', nuevo.json.access_token, ENV).k, k);
+  assert.equal(Object.keys(red.conexiones('U1').clientes).length, 2, 'renovar no apunta otra');
+});
+
+test('desconectar en la app: la renovación ya no da tokens (Claude pide volver a conectar)', async () => {
+  const c = await publico();
+  const t = await canjear(c, pkce());
+  const k = claves.abrir('access', t.access_token, ENV).k;
+  const otro = await canjear(c, pkce());
+  red.desconectar('U1', k);
+  const fuera = await renovar(c, t.refresh_token);
+  assert.deepEqual([fuera.status, fuera.json.error], [400, 'invalid_grant']);
+  assert.match(fuera.json.error_description, /disconnected from the app: connect again/);
+  assert.equal((await renovar(c, otro.refresh_token)).status, 200, 'las demás conexiones siguen');
+  red.desconectar('U1'); // «Desconectar Claude»: todas
+  assert.equal((await renovar(c, otro.refresh_token)).json.error, 'invalid_grant');
+  // Volver a conectar apunta una conexión nueva
+  const de = await canjear(c, pkce());
+  assert.equal((await renovar(c, de.refresh_token)).status, 200);
+});
+
+test('tokens de antes de poder desconectar desde la app (sin identificador): hay que volver a conectar', async () => {
+  const c = await publico();
+  const viejo = claves.sellar(
+    'refresh',
+    {
+      u: 'U1',
+      r: RT_ROTADO,
+      ci: c.client_id,
+      sc: 'tareas',
+      tz: 'Europe/Madrid',
+      lg: 'es',
+      aud: RECURSO,
+      exp: Date.now() + 60000
+    },
+    ENV
+  );
+  const r = await renovar(c, viejo);
+  assert.deepEqual([r.status, r.json.error], [400, 'invalid_grant']);
+});
+
+test('si la nube no responde al canjear: 503 sin tokens, y el mismo código se puede volver a intentar', async () => {
+  const c = await publico();
+  const p = pkce();
+  const { code } = await codigo(c, p);
+  const canje = { grant_type: 'authorization_code', code, code_verifier: p.verifier, client_id: c.client_id };
+  red.estado.fallarFirestore = 503;
+  const caida = await formulario(canje);
+  assert.deepEqual([caida.status, caida.json.error], [503, 'temporarily_unavailable']);
+  assert.equal(caida.json.access_token, undefined);
+  assert.equal(red.conexiones('U1'), null);
+  const bien = await formulario(canje);
+  assert.equal(bien.status, 200, JSON.stringify(bien.json));
+  assert.equal((await formulario(canje)).json.error, 'invalid_grant', 'y después ya no');
+});
+
+test('las conexiones sin usar en 90 días se borran al apuntar otra, y nunca hay más de 10', async () => {
+  const dia = 24 * 3600 * 1000;
+  const ahora = Date.now();
+  /** @type {Record<string, any>} */
+  const clientes = {
+    c0000000000000099: { nombre: 'Claude', tipo: 'claude', desde: ahora - 200 * dia, uso: ahora - 91 * dia }
+  };
+  for (let i = 1; i <= 10; i++)
+    clientes['c' + String(i).padStart(16, '0')] = {
+      nombre: 'Claude',
+      tipo: 'claude',
+      desde: ahora - 30 * dia,
+      uso: ahora - i * dia
+    };
+  red = nubeFalsa({ cuentas, conexiones: { U1: { clientes, otro: 'se conserva' } } });
+  handler.deps = { fetch: red.fetch, env: ENV };
+  const t = await canjear(await publico(), pkce());
+  const k = claves.abrir('access', t.access_token, ENV).k;
+  const quedan = red.conexiones('U1');
+  assert.equal(quedan.otro, 'se conserva', 'solo se tocan las conexiones');
+  assert.equal(Object.keys(quedan.clientes).length, 10);
+  assert.ok(quedan.clientes[k], 'la nueva');
+  assert.equal(quedan.clientes.c0000000000000099, undefined, '91 días sin usarse');
+  assert.equal(quedan.clientes.c0000000000000010, undefined, 'la menos usada, para que quepa la nueva');
+  assert.ok(quedan.clientes.c0000000000000001 && quedan.clientes.c0000000000000009);
+});
+
 test('el código no sirve sin el verificador, a otro cliente, con otra vuelta ni caducado', async () => {
   const c = await publico();
   const otro = await publico();

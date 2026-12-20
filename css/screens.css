@@ -62,6 +62,21 @@
 .in-t { display: flex; flex-direction: column; gap: 3px; padding-top: 2px; }
 .in-t b { font-weight: 600; }
 .in-t small { color: var(--t3); font-size: var(--fs-foot); line-height: 1.4; }
+/* Ajustes → Claude: los pasos, la dirección y el botón, dentro de una tarjeta */
+.group > .cl-steps { margin: 0; padding: 16px; }
+.cl-addr { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 16px; }
+.cl-addr::before { content: ''; position: absolute; top: 0; right: 0; left: 16px; height: .5px; background: var(--sep); pointer-events: none; }
+.cl-addr-t { font-size: var(--fs-foot); color: var(--t3); }
+/* La dirección entera en su campo, con el botón de copiar dentro */
+.cl-field { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--fill-3); }
+.cl-url { flex: 1; min-width: 0; font-size: var(--fs-sub); line-height: 1.35; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.cl-url .nw { white-space: nowrap; }
+.cl-copy { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--fill-2); color: var(--t1); transition: background-color .15s, transform .15s; }
+.cl-copy .ic { width: 17px; height: 17px; }
+.cl-copy.done { color: var(--ok); }
+button.cl-copy:active { transform: scale(.92); }
+@media (hover: hover) { button.cl-copy:hover { background: var(--fill); } }
+.cl-acts { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
 
 /* ---------- Ayuda: preguntas frecuentes y comentarios ---------- */
 .hp-faq { display: flex; flex-direction: column; margin: 0 0 14px; border-radius: var(--r-cell); background: var(--cell); overflow: hidden; }

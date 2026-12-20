@@ -1,6 +1,7 @@
 // El servidor MCP (api/mcp.js): sin token responde 401 con la dirección de los metadatos (así Claude abre el inicio de
-// sesión), negocia la versión del protocolo, lista y ejecuta las herramientas con la cuenta del token, y responde
-// bien a lo raro (notificaciones, lotes, JSON mal escrito, métodos desconocidos, sesión de WHIDER revocada).
+// sesión), negocia la versión del protocolo, lista y ejecuta las herramientas con la cuenta del token, comprueba que la
+// conexión sigue apuntada (desconectar en Ajustes → Claude corta al momento) y responde bien a lo raro
+// (notificaciones, lotes, JSON mal escrito, métodos desconocidos, sesión de WHIDER revocada).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const handler = require('../../api/mcp.js');
@@ -17,6 +18,16 @@ const RT = 'token-de-renovacion-de-prueba-1';
 const RT_VACIA = 'token-de-renovacion-de-prueba-2';
 const RT_SIN_VERIFICAR = 'token-de-renovacion-de-prueba-3';
 const METADATOS = 'Bearer resource_metadata="' + BASE + '/.well-known/oauth-protected-resource/mcp", scope="tareas"';
+// La conexión de cada cuenta, ya apuntada (como tras «Permitir» y el canje del código)
+const K = 'c0123456789abcdef';
+const K_OTRA = 'cfedcba9876543210';
+const DESDE = Date.parse('2026-12-01T10:00:00Z');
+const conexionDe = (k, otra) => ({
+  clientes: Object.assign(
+    { [k]: { nombre: 'Claude', tipo: 'claude', desde: DESDE } },
+    otra ? { [otra]: { nombre: 'Claude Code', tipo: 'local', desde: DESDE } } : {}
+  )
+});
 
 /** Un token de acceso como los de /oauth/token */
 const token = (extra, tipo) =>
@@ -26,6 +37,7 @@ const token = (extra, tipo) =>
       {
         u: 'U1',
         r: RT,
+        k: K,
         ci: 'wcl_x',
         sc: 'tareas',
         tz: 'Europe/Madrid',
@@ -55,7 +67,8 @@ test.beforeEach(() => {
         sync: { deleted: {} }
       },
       U3: { v: 1, tasks: [], lists: [], sync: { deleted: {} } }
-    }
+    },
+    conexiones: { U1: conexionDe(K, K_OTRA), U2: conexionDe(K), U3: conexionDe(K) }
   });
   nube._sesiones.clear();
   handler.env = ENV;
@@ -103,6 +116,9 @@ test('token que no vale: alterado, caducado, de otro recurso, de otro tipo o de 
     token({ aud: 'https://otro.example.com/mcp' }),
     token({}, 'refresh'),
     token({ u: 42 }),
+    // Sin identificador de conexión (los de antes de poder desconectar desde la app) o con uno que no es de aquí
+    token({ k: undefined }),
+    token({ k: 'c123' }),
     claves.sellar(
       'access',
       { u: 'U1', r: RT, aud: BASE + '/mcp', exp: Date.now() + 60000 },
@@ -208,6 +224,7 @@ test('tools/call: herramienta desconocida o argumentos que no son un objeto → 
   assert.equal(a.json.error.code, -32602);
   const sinNombre = await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: {} });
   assert.equal(sinNombre.json.error.code, -32602);
+  assert.equal(red.estado.conexion.lecturas, 0, 'sin herramienta que ejecutar no se consulta la nube');
 });
 
 test('métodos que no existen (como server/discover de las versiones nuevas): -32601', async () => {
@@ -261,6 +278,47 @@ test('si la sesión de WHIDER ya no vale (cuenta borrada, sesión cerrada): 401 
   const r = await llamada('get_overview', {}, 1, tk);
   assert.equal(r.status, 401);
   assert.match(r.headers['www-authenticate'], /error="invalid_token"/);
+});
+
+test('Ajustes → Claude: quitar la conexión en la app corta el acceso al momento', async () => {
+  assert.equal((await llamada('get_overview', {})).status, 200);
+  // Quitar otra conexión (otro programa) no afecta a esta
+  red.desconectar('U1', K_OTRA);
+  assert.deepEqual(Object.keys(red.conexiones('U1').clientes), [K]);
+  assert.equal((await llamada('get_overview', {})).status, 200);
+  // Quitar esta: 401 para que Claude intente renovar (y, al no poder, pida volver a conectar)
+  red.desconectar('U1', K);
+  const r = await llamada('get_overview', {});
+  assert.equal(r.status, 401);
+  assert.match(r.headers['www-authenticate'], /error="invalid_token"/);
+  // «Desconectar Claude» borra todas (el documento entero): tampoco se guarda nada
+  red.desconectar('U1');
+  assert.equal((await llamada('create_tasks', { tasks: [{ text: 'No debería guardarse' }] })).status, 401);
+  assert.ok(!red.datos('U1').tasks.some((t) => t.text === 'No debería guardarse'));
+  // Lo que no toca tus datos (initialize, ping, tools/list) sigue respondiendo: Claude se entera con la primera herramienta
+  assert.equal((await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).status, 200);
+});
+
+test('último uso: se anota como mucho cada 10 minutos, sin tocar lo demás', async () => {
+  assert.equal(red.conexiones('U1').clientes[K].uso, undefined, 'recién conectada: todavía sin usar');
+  await llamada('get_overview', {});
+  const c = red.conexiones('U1').clientes[K];
+  assert.ok(Math.abs(c.uso - Date.now()) < 60000, 'anotado ahora (hora del servidor)');
+  assert.deepEqual([c.nombre, c.tipo, c.desde], ['Claude', 'claude', DESDE]);
+  const escrituras = red.estado.conexion.escrituras;
+  await llamada('get_overview', {});
+  await llamada('list_tasks', {});
+  assert.equal(red.estado.conexion.escrituras, escrituras, 'antes de 10 minutos no se vuelve a anotar');
+});
+
+test('una desconexión a la vez que se anota el uso no se deshace', async () => {
+  // La app quita la conexión justo entre la comprobación y la anotación del uso
+  red.estado.antesDeAnotar = (uid) => red.desconectar(uid, K);
+  const r = await llamada('get_overview', {});
+  assert.equal(r.status, 200, 'esta llamada ya había pasado la comprobación');
+  assert.equal(red.estado.conexion.conflictos, 1, 'la anotación exige que el documento no haya cambiado');
+  assert.equal(red.conexiones('U1').clientes[K], undefined, 'la conexión quitada no vuelve');
+  assert.equal((await llamada('get_overview', {})).status, 401);
 });
 
 test('cuenta sin datos o sin permiso en la nube: se explica qué hacer', async () => {

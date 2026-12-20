@@ -265,26 +265,7 @@ function aplicar(lang, remoto, fn, opciones) {
  * @typedef {import('./nube.js').Deps & { Date?: DateConstructor }} Deps
  */
 
-/**
- * Ejecuta fn con una sesión de Firebase; si la nube dice que el token ya no vale, se pide uno nuevo una vez
- * @template T
- * @param {Cuenta} cuenta
- * @param {Deps | undefined} deps
- * @param {(s: import('./nube.js').Sesion) => Promise<T>} fn
- * @returns {Promise<T>}
- */
-async function conSesion(cuenta, deps, fn) {
-  let s = await nube.sesion(cuenta.rt, deps);
-  if (s.uid !== cuenta.uid) throw nube.fallo('reconnect', 'La sesión es de otra cuenta');
-  try {
-    return await fn(s);
-  } catch (e) {
-    if (!e || e.code !== 'reconnect') throw e;
-    s = await nube.sesion(cuenta.rt, deps, { nueva: true });
-    if (s.uid !== cuenta.uid) throw nube.fallo('reconnect', 'La sesión es de otra cuenta');
-    return fn(s);
-  }
-}
+const conSesion = nube.conSesion;
 
 /**
  * Consulta (no guarda nada). fn recibe la app abierta y { vacia, claims }.

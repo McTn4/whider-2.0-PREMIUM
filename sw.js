@@ -25,6 +25,7 @@ var ASSETS = [
   './js/core/auth.js',
   './js/core/backup.js',
   './js/core/chat.js',
+  './js/core/claude.js',
   './js/core/community.js',
   './js/core/errors.js',
   './js/core/files.js',
