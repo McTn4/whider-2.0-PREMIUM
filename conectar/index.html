@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Conectar WHIDER con Claude</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#121316">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" type="image/svg+xml" href="../icons/icon.svg">
+  <!--
+    WHIDER · Conectar con Claude: la página de permiso del inicio de sesión (OAuth) del conector de Claude.
+    Claude la abre al añadir WHIDER como conector (https://whider-red.vercel.app/mcp), con su petición en la dirección
+    (client_id, redirect_uri, state, code_challenge…). Aquí entras con tu cuenta de WHIDER (si ya la tienes abierta en
+    la web de este navegador, es la misma sesión) y pulsas «Permitir»: la página manda tu sesión a /oauth/code, que la
+    comprueba con Google, y vuelves a Claude con un código de un solo uso. «Cancelar» vuelve sin dar permiso.
+    Lo explica servidor/oauth.js. Usa el paquete de Firebase solo para entrar (js/vendor/firebase-auth.js).
+  -->
+  <style>
+    @font-face { font-family: 'Inter'; src: url('../fonts/inter-latin-opsz-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+    :root { --bg: #121316; --s1: #1C1E22; --s2: #24272C; --t1: #ECEDEF; --t2: #A9ADB4; --t3: #9EA3AB; --line: #2E3138; --ok: #3DD68C; --bad: #FF8A80; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--t1); font-family: 'Inter', -apple-system, system-ui, 'Segoe UI', Roboto, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+    body { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 28px 16px calc(28px + env(safe-area-inset-bottom)); }
+    main { width: 100%; max-width: 440px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .card { width: 100%; padding: 30px 22px 24px; border-radius: 20px; background: var(--s1); box-shadow: 0 0 0 1px var(--line) inset; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
+    .pair { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+    .w { width: 52px; height: 52px; filter: drop-shadow(0 0 12px rgba(255,255,255,.3)); }
+    .link { width: 22px; height: 22px; color: var(--t3); }
+    .who { min-width: 52px; height: 52px; padding: 0 14px; border-radius: 14px; background: var(--s2); box-shadow: 0 0 0 1px var(--line) inset; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; }
+    h1 { margin: 2px 0 0; font-size: 1.5rem; font-weight: 800; line-height: 1.25; letter-spacing: -.02em; overflow-wrap: anywhere; }
+    p { margin: 0; color: var(--t2); line-height: 1.5; overflow-wrap: anywhere; }
+    .account { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--s2); color: var(--t1); font-size: 14px; max-width: 100%; }
+    .account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    ul.perms { list-style: none; margin: 8px 0 0; padding: 0; width: 100%; text-align: left; display: flex; flex-direction: column; gap: 10px; }
+    ul.perms li { display: flex; gap: 10px; align-items: flex-start; color: var(--t1); line-height: 1.45; font-size: 15px; }
+    ul.perms svg { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--ok); }
+    ul.perms li.no { color: var(--t2); }
+    ul.perms li.no svg { color: var(--t3); }
+    .btns { width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+    .btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 50px; padding: 0 20px; border-radius: 999px; font: inherit; font-size: 16px; text-decoration: none; cursor: pointer; }
+    .btn.provider { border: 1px solid #8E918F; background: #131314; color: #E3E3E3; font-weight: 500; }
+    .btn.primary { border: 0; background: #FFFFFF; color: #121316; font-weight: 700; }
+    .btn.quiet { border: 1px solid var(--line); background: transparent; color: var(--t1); font-weight: 600; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .btn svg { width: 20px; height: 20px; flex: none; }
+    .btn:focus-visible, .textlink:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 3px; }
+    .textlink { background: none; border: 0; padding: 4px; font: inherit; font-size: 14px; color: var(--t2); text-decoration: underline; cursor: pointer; }
+    .note { font-size: 13px; color: var(--t3); line-height: 1.5; text-align: center; }
+    .note a, .note code { color: var(--t1); }
+    .note code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; background: var(--s2); padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+    .error { color: var(--bad); }
+  </style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <div class="pair" aria-hidden="true">
+      <svg class="w" viewBox="4 8 56 46"><path d="M12.5 22.5 23 45l9-15.5L41 45l11-28" fill="none" stroke="#fff" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg class="link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10l-3-3M17 17H7l3 3"/></svg>
+      <div class="who" id="who">Claude</div>
+    </div>
+    <h1 id="title">Conectar WHIDER con Claude</h1>
+    <p id="msg" role="status" aria-live="polite">Un momento…</p>
+    <div class="account" id="account" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span id="email"></span></div>
+    <ul class="perms" id="perms" hidden></ul>
+    <div class="btns" id="providers" hidden></div>
+    <div class="btns" id="decide" hidden>
+      <button class="btn primary" id="allow" type="button">Permitir</button>
+      <button class="btn quiet" id="deny" type="button">Cancelar</button>
+    </div>
+    <button class="textlink" id="switch" type="button" hidden>Usar otra cuenta</button>
+  </div>
+  <p class="note" id="note" hidden></p>
+</main>
+<script src="../js/config.js"></script>
+<script src="../js/vendor/firebase-auth.js"></script>
+<script>
+(function () {
+  'use strict';
+  var q = new URLSearchParams(location.search);
+  var KEYS = ['response_type', 'client_id', 'redirect_uri', 'state', 'code_challenge', 'code_challenge_method', 'scope', 'resource'];
+  var req = {};
+  KEYS.forEach(function (k) { if (q.get(k) !== null) req[k] = q.get(k); });
+  var stored = '';
+  try { stored = localStorage.getItem('whider.lang') || ''; } catch (e) { /* sin almacenamiento */ }
+  var EN = stored ? stored === 'en' : /^en\b/i.test(navigator.language || '');
+  var LOGOS = {
+    'google.com': '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>',
+    'microsoft.com': '<svg viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#F25022"/><rect x="11" y="1" width="9" height="9" fill="#7FBA00"/><rect x="1" y="11" width="9" height="9" fill="#00A4EF"/><rect x="11" y="11" width="9" height="9" fill="#FFB900"/></svg>',
+    'apple.com': '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.37 12.73c-.03-2.86 2.34-4.24 2.45-4.31-1.33-1.95-3.41-2.22-4.15-2.25-1.77-.18-3.45 1.04-4.35 1.04-.9 0-2.28-1.01-3.75-.99-1.93.03-3.71 1.12-4.7 2.85-2 3.48-.51 8.62 1.44 11.44.95 1.38 2.09 2.93 3.58 2.87 1.44-.06 1.98-.93 3.72-.93 1.74 0 2.23.93 3.75.9 1.55-.03 2.53-1.4 3.47-2.79 1.1-1.6 1.55-3.15 1.57-3.23-.03-.02-3.01-1.16-3.04-4.6zM13.51 4.32c.79-.96 1.33-2.29 1.18-3.62-1.14.05-2.53.76-3.35 1.72-.73.85-1.38 2.2-1.2 3.51 1.27.1 2.57-.65 3.37-1.61z"/></svg>'
+  };
+  var NAMES = { 'google.com': 'Google', 'microsoft.com': 'Microsoft', 'apple.com': 'Apple' };
+  var YES = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg>';
+  var NO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  var T = EN ? {
+    title: 'Connect WHIDER to Claude',
+    titleLocal: 'Connect WHIDER to an app',
+    loading: 'One moment…',
+    signin: 'Sign in with your WHIDER account so Claude can help you with your tasks.',
+    signinLocal: 'Sign in with your WHIDER account to continue.',
+    provider: 'Continue with {name}',
+    choose: 'Choose your account in the {name} window…',
+    ask: 'Claude wants to access your WHIDER account',
+    askLocal: 'An app on this computer wants to access your WHIDER account',
+    localWho: 'It calls itself “{name}” and returns to {host}. Allow it only if you just started it yourself (for example, Claude Code).',
+    perms: ['See your tasks, subtasks, task notes and categories', 'Create, edit, complete and delete tasks', 'See your progress (completed tasks and streak)'],
+    nots: ['No access to your Notebook, friends, messages or password'],
+    revoke: 'You can disconnect it anytime in Claude (Settings → Connectors).',
+    allow: 'Allow', deny: 'Cancel', other: 'Use another account',
+    sending: 'Connecting…',
+    done: 'Done. Going back to Claude…',
+    doneLocal: 'Done. Going back to the app…',
+    closed: 'You closed the {name} window. Try again.',
+    blocked: 'Your browser blocked the {name} window. Press the button again.',
+    exists: 'You already have a WHIDER account with that email. Sign in with the method you used the first time.',
+    failed: "Couldn't sign in with {name}. Try again.",
+    unverified: 'Your account needs a verified email. Open WHIDER, verify your email (Settings → Account) and try again.',
+    expired: 'Your session has expired. Sign in again.',
+    network: "Couldn't reach WHIDER. Check your connection and try again.",
+    invalid: 'This connection link is not valid or has expired. Go back to Claude and connect WHIDER again.',
+    noconfig: "This copy of WHIDER doesn't have accounts set up.",
+    direct: 'This page opens from Claude when you add WHIDER as a connector.',
+    howto: 'In Claude, go to Settings → Connectors → Add custom connector and use this address: <code>{url}</code>',
+    password: 'Do you sign in with email and password? Sign in on the <a href="../app">WHIDER website</a> first and come back to this page.'
+  } : {
+    title: 'Conectar WHIDER con Claude',
+    titleLocal: 'Conectar WHIDER con una aplicación',
+    loading: 'Un momento…',
+    signin: 'Entra con tu cuenta de WHIDER para que Claude pueda ayudarte con tus tareas.',
+    signinLocal: 'Entra con tu cuenta de WHIDER para continuar.',
+    provider: 'Continuar con {name}',
+    choose: 'Elige tu cuenta en la ventana de {name}…',
+    ask: 'Claude quiere acceder a tu cuenta de WHIDER',
+    askLocal: 'Una aplicación de este ordenador quiere acceder a tu cuenta de WHIDER',
+    localWho: 'Se presenta como «{name}» y vuelve a {host}. Permítelo solo si la acabas de abrir tú (por ejemplo, Claude Code).',
+    perms: ['Ver tus tareas, subtareas, notas de las tareas y categorías', 'Crear, editar, completar y borrar tareas', 'Ver tu progreso (tareas completadas y racha)'],
+    nots: ['Sin acceso a tu Cuaderno, tus amigos, tus mensajes ni tu contraseña'],
+    revoke: 'Puedes desconectarlo cuando quieras en Claude (Ajustes → Conectores).',
+    allow: 'Permitir', deny: 'Cancelar', other: 'Usar otra cuenta',
+    sending: 'Conectando…',
+    done: 'Listo. Volviendo a Claude…',
+    doneLocal: 'Listo. Volviendo a la aplicación…',
+    closed: 'Has cerrado la ventana de {name}. Inténtalo otra vez.',
+    blocked: 'Tu navegador ha bloqueado la ventana de {name}. Pulsa otra vez el botón.',
+    exists: 'Ya tienes una cuenta de WHIDER con ese correo. Entra con el método que usaste la primera vez.',
+    failed: 'No se pudo entrar con {name}. Inténtalo otra vez.',
+    unverified: 'Tu cuenta necesita un correo verificado. Abre WHIDER, verifica tu correo (Ajustes → Cuenta) y vuelve a intentarlo.',
+    expired: 'Tu sesión ha caducado. Vuelve a entrar.',
+    network: 'No se pudo contactar con WHIDER. Revisa tu conexión e inténtalo otra vez.',
+    invalid: 'Este enlace de conexión no es válido o ha caducado. Vuelve a Claude y conecta WHIDER otra vez.',
+    noconfig: 'Esta copia de WHIDER no tiene cuentas configuradas.',
+    direct: 'Esta página se abre desde Claude al añadir WHIDER como conector.',
+    howto: 'En Claude, ve a Ajustes → Conectores → Añadir conector personalizado y usa esta dirección: <code>{url}</code>',
+    password: '¿Entras con correo y contraseña? Inicia sesión primero en la <a href="../app">web de WHIDER</a> y vuelve a esta página.'
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  var msg = $('msg'), title = $('title'), who = $('who'), note = $('note');
+  var providers = $('providers'), decide = $('decide'), allow = $('allow'), deny = $('deny'), sw = $('switch');
+  var fill = function (s, v) { return s.replace(/\{(\w+)\}/g, function (m, k) { return v && v[k] != null ? v[k] : m; }); };
+  var info = null, auth = null, F = window.WFB, cfg = window.WHIDER_CONFIG || {};
+  if (EN) document.documentElement.lang = 'en';
+  document.title = title.textContent = T.title;
+  msg.textContent = T.loading;
+  allow.textContent = T.allow;
+  deny.textContent = T.deny;
+  sw.textContent = T.other;
+
+  function show(text, isError) {
+    msg.textContent = text;
+    msg.classList.toggle('error', !!isError);
+  }
+  function hideAll() {
+    providers.hidden = decide.hidden = sw.hidden = $('account').hidden = $('perms').hidden = true;
+  }
+  function post(op, body) {
+    return fetch('../oauth/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'omit' })
+      .then(function (r) { return r.json().catch(function () { return { error: 'server_error' }; }); });
+  }
+  function leave(url) {
+    history.replaceState(null, '', location.pathname);
+    location.replace(url);
+  }
+
+  // Sin petición de Claude: cómo se añade el conector
+  if (!req.client_id || !req.redirect_uri) {
+    show(T.direct);
+    note.innerHTML = fill(T.howto, { url: (cfg.links && cfg.links.base ? cfg.links.base : location.origin) + '/mcp' });
+    note.hidden = false;
+    return;
+  }
+  if (!F || !cfg.firebase) { show(T.noconfig, true); return; }
+
+  var own = false;
+  try { own = !!cfg.ownAuthDomain && new URL(cfg.links.base).origin === location.origin; } catch (e) { own = false; }
+  var fc = {};
+  Object.keys(cfg.firebase).forEach(function (k) { fc[k] = cfg.firebase[k]; });
+  if (own) fc.authDomain = location.host;
+  // La app por defecto y la misma persistencia que la web (js/core/auth.js): si ya entraste en este navegador, sigues dentro
+  var app = F.initializeApp(fc);
+  auth = F.initializeAuth(app, { persistence: [F.indexedDBLocalPersistence, F.browserLocalPersistence], popupRedirectResolver: F.browserPopupRedirectResolver });
+  if (cfg.emulator) F.connectAuthEmulator(auth, cfg.emulator.auth, { disableWarnings: true });
+  auth.languageCode = EN ? 'en' : 'es';
+
+  function local() { return info && info.client && !info.client.claude; }
+  function signInView() {
+    hideAll();
+    show(local() ? T.signinLocal : T.signin);
+    providers.innerHTML = '';
+    var known = null;
+    try { known = (JSON.parse(localStorage.getItem('whider.providers') || 'null') || {}).ok || null; } catch (e) { known = null; }
+    ['google.com', 'microsoft.com', 'apple.com'].forEach(function (id) {
+      if (known && known[id] === false) return;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn provider';
+      b.innerHTML = LOGOS[id] + '<span></span>';
+      b.lastChild.textContent = fill(T.provider, { name: NAMES[id] });
+      b.addEventListener('click', function () { signIn(id, b); });
+      providers.appendChild(b);
+    });
+    providers.hidden = false;
+    note.innerHTML = T.password;
+    note.hidden = false;
+  }
+  function signIn(id, button) {
+    var p = id === 'google.com' ? new F.GoogleAuthProvider() : new F.OAuthProvider(id);
+    if (id === 'apple.com') { p.addScope('email'); p.addScope('name'); p.setCustomParameters({ locale: EN ? 'en_US' : 'es_ES' }); }
+    else p.setCustomParameters({ prompt: 'select_account' });
+    Array.prototype.forEach.call(providers.children, function (b) { b.disabled = true; });
+    show(fill(T.choose, { name: NAMES[id] }));
+    F.signInWithPopup(auth, p).then(function (r) { consentView(r.user); }).catch(function (e) {
+      Array.prototype.forEach.call(providers.children, function (b) { b.disabled = false; });
+      var code = (e && e.code) || '', v = { name: NAMES[id] };
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') show(fill(T.closed, v));
+      else if (code === 'auth/popup-blocked') show(fill(T.blocked, v), true);
+      else if (code === 'auth/account-exists-with-different-credential') show(T.exists, true);
+      else if (code === 'auth/network-request-failed') show(T.network, true);
+      else show(fill(T.failed, v) + (code ? ' (' + code + ')' : ''), true);
+      if (button) button.focus();
+    });
+  }
+  function consentView(user) {
+    hideAll();
+    note.hidden = true;
+    var isLocal = local();
+    title.textContent = isLocal ? T.titleLocal : T.title;
+    show(isLocal ? T.askLocal : T.ask);
+    $('email').textContent = user.email || user.displayName || user.uid;
+    $('account').hidden = false;
+    var list = $('perms');
+    list.innerHTML = '';
+    T.perms.forEach(function (s) { var li = document.createElement('li'); li.innerHTML = YES + '<span></span>'; li.lastChild.textContent = s; list.appendChild(li); });
+    T.nots.forEach(function (s) { var li = document.createElement('li'); li.className = 'no'; li.innerHTML = NO + '<span></span>'; li.lastChild.textContent = s; list.appendChild(li); });
+    list.hidden = false;
+    note.textContent = isLocal ? fill(T.localWho, { name: info.client.name || '?', host: info.redirect_host }) + ' ' + T.revoke : T.revoke;
+    note.hidden = false;
+    allow.disabled = deny.disabled = false;
+    decide.hidden = false;
+    sw.hidden = false;
+    allow.onclick = function () { permit(user); };
+    allow.focus();
+  }
+  function permit(user) {
+    allow.disabled = deny.disabled = true;
+    sw.hidden = true;
+    show(T.sending);
+    var tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { tz = ''; }
+    var body = {};
+    Object.keys(req).forEach(function (k) { body[k] = req[k]; });
+    body.rt = user.refreshToken;
+    body.tz = tz;
+    body.lang = EN ? 'en' : 'es';
+    post('code', body).then(function (r) {
+      if (r && r.ok && r.redirect) { show(local() ? T.doneLocal : T.done); decide.hidden = true; leave(r.redirect); return; }
+      if (r && r.redirect) { leave(r.redirect); return; }
+      var code = (r && r.error) || '';
+      if (code === 'login_required') { F.signOut(auth).catch(function () {}); signInView(); show(T.expired, true); return; }
+      allow.disabled = deny.disabled = false;
+      sw.hidden = false;
+      show(code === 'unverified' ? T.unverified : code === 'invalid_client' || code === 'invalid_request' ? T.invalid : T.network, true);
+    }, function () {
+      allow.disabled = deny.disabled = false;
+      sw.hidden = false;
+      show(T.network, true);
+    });
+  }
+  deny.addEventListener('click', function () {
+    allow.disabled = deny.disabled = true;
+    if (info && info.cancel) leave(info.cancel);
+  });
+  sw.addEventListener('click', function () {
+    F.signOut(auth).catch(function () {}).then(signInView);
+  });
+
+  // 1) ¿La petición es válida y quién la hace? 2) ¿Hay sesión abierta?
+  Promise.all([
+    post('check', req),
+    auth.authStateReady().then(function () { return auth.currentUser; })
+  ]).then(function (r) {
+    var c = r[0] || {};
+    if (!c.ok) {
+      if (c.redirect) { leave(c.redirect); return; }
+      show(T.invalid, true);
+      return;
+    }
+    info = c;
+    if (local()) { who.textContent = 'App'; document.title = title.textContent = T.titleLocal; }
+    if (r[1]) consentView(r[1]); else signInView();
+  }, function () { show(T.network, true); });
+})();
+</script>
+</body>
+</html>

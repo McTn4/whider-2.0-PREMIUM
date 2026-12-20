@@ -22,7 +22,7 @@ const esbuild = require('esbuild');
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'dist');
 // Solo lo que forma parte de la web (nada de android/, desktop/, docs/, herramientas ni registros)
-const WEB = ['index.html', 'manifest.json', 'sw.js', 'css', 'js', 'fonts', 'icons', 'i', 'entrar', 'privacidad', 'privacy', 'sitio', '.well-known'];
+const WEB = ['index.html', 'manifest.json', 'sw.js', 'css', 'js', 'fonts', 'icons', 'i', 'entrar', 'conectar', 'privacidad', 'privacy', 'sitio', '.well-known'];
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });

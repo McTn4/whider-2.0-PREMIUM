@@ -24,7 +24,8 @@ emulador con el archivo real.
 
 ## El servidor de los calendarios suscritos
 
-[`api/calendario.js`](../api/calendario.js) es la única parte de WHIDER con servidor (una función de Vercel): trae
+[`api/calendario.js`](../api/calendario.js) es una de las dos partes de WHIDER con servidor (funciones de Vercel; la
+otra es la conexión con Claude, más abajo): trae
 el `.ics` de un calendario suscrito, porque los navegadores no dejan que una web lo lea de otro sitio. Una función
 que descarga lo que le piden podría usarse para llegar a la red interna o como intermediario para otra cosa, así que:
 
@@ -39,6 +40,25 @@ que descarga lo que le piden podría usarse para llegar a la red interna o como 
 Las pruebas `tests/unit/calendario-api.test.js` cubren cada una (sin red de verdad). Para comprobar la de producción:
 `https://whider-red.vercel.app/api/calendario?comprobar` trae siempre el mismo calendario público (los festivos de
 España de Google) y responde `{"ok":true,"events":…}`.
+
+## La conexión con Claude
+
+[`api/mcp.js`](../api/mcp.js) y [`api/oauth.js`](../api/oauth.js) dejan que Claude lea y cambie las tareas de quien lo
+conecta (guía completa: [CONECTAR-CON-CLAUDE.md](CONECTAR-CON-CLAUDE.md)). Es OAuth 2.1 sin base de datos:
+
+| Protección | Cómo |
+| --- | --- |
+| Sin llave maestra | El servidor no usa ninguna cuenta de servicio: trabaja con la sesión de Firebase que la persona abre en `/conectar/`, así que las reglas de Firestore se aplican igual que en la app (solo su documento `users/{uid}/state/app`) |
+| Tokens que solo abre el servidor | Código, token de acceso (1 hora) y de renovación (90 días desde el último uso) van cifrados con AES-256-GCM con una clave derivada (HKDF) de `WHIDER_MCP_CLAVE`, una variable secreta de Vercel; cada tipo con su nombre como dato asociado, así uno no pasa por otro |
+| El código solo vuelve a Claude | Redirecciones exactas a `claude.ai` y `claude.com`, o `http://localhost` (programas del propio ordenador, con aviso en la página); PKCE S256 obligatorio; el código caduca a los 5 minutos y solo se canjea una vez |
+| Clientes sin guardar nada | El registro dinámico devuelve un identificador firmado (HMAC) que lleva sus redirecciones; el secreto de los clientes confidenciales se recalcula con la misma clave |
+| La página de permiso | `/conectar/` no se puede incrustar (`frame-ancestors 'none'`, `X-Frame-Options: DENY`), no se guarda en caché y sus llamadas (`/oauth/check`, `/oauth/code`) solo se aceptan desde la propia web |
+| Cuentas | Como en las reglas: Google, Microsoft, Apple o correo verificado. Si la sesión de Firebase deja de valer (cuenta borrada, contraseña cambiada), la renovación falla y hay que volver a conectar |
+| Lo que ve Claude | Tareas, subtareas, notas de las tareas, categorías y progreso; nunca el Cuaderno, los chats, los equipos ni los datos de otras personas |
+
+Para cortar todas las conexiones a la vez (por ejemplo, si la clave se filtrara), basta con cambiar `WHIDER_MCP_CLAVE` en
+Vercel y volver a publicar. Las pruebas: `tests/unit/claude-oauth.test.js`, `claude-mcp.test.js` y
+`claude-herramientas.test.js`.
 
 ## Moderación: denuncias
 

@@ -220,11 +220,26 @@ Se abre `http://localhost:8080` y la consola muestra también la dirección para
 | `/i/…` | Invitaciones: abren la app o la web y ofrecen las mismas descargas. |
 | `/privacidad/` | Política de privacidad; «Eliminar mi cuenta» abre `/app#cuenta`. |
 | `/en/` y `/privacy/` | La portada y la política de privacidad en inglés ([`sitio/en/index.html`](sitio/en/index.html), [`privacy/index.html`](privacy/index.html)). |
-| `/api/calendario` | La única parte con servidor: trae un calendario `.ics` para los calendarios suscritos ([`api/calendario.js`](api/calendario.js)), sin guardarlo, solo de direcciones públicas y con límites de tamaño, tiempo y uso. |
+| `/api/calendario` | Trae un calendario `.ics` para los calendarios suscritos ([`api/calendario.js`](api/calendario.js)), sin guardarlo, solo de direcciones públicas y con límites de tamaño, tiempo y uso. |
+| `/mcp` | El **conector de Claude** ([`api/mcp.js`](api/mcp.js)): Claude ve y gestiona tus tareas. Ver [WHIDER en Claude](#-whider-en-claude). |
+| `/conectar/` y `/oauth/…` | La página donde das permiso a Claude con tu cuenta de WHIDER y el inicio de sesión del conector ([`api/oauth.js`](api/oauth.js)). |
 
 Vercel ejecuta `node tools/web-build.js` (ver [`vercel.json`](vercel.json)), que deja en `dist/` la portada como `index.html` y la app como `app.html`, servida en `/app`. Para verla igual en local: `node tools/web-build.js` y sirve `dist/` con esas mismas reglas. Las direcciones de descarga están todas en [`sitio/descargas.js`](sitio/descargas.js): cuando WHIDER esté en Google Play, basta con poner su enlace en `play`.
 
 Si tienes [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) instalado, el servidor crea además un enlace HTTPS temporal: ábrelo en Chrome del móvil y usa **⋮ → Instalar aplicación** para instalarla como app.
+
+## 🤖 WHIDER en Claude
+
+Conecta WHIDER con [Claude](https://claude.ai) y pídele lo que harías tú en la app: «¿qué tengo hoy?», «pasa estas notas
+a tareas», «reprograma lo vencido», «hazme la revisión de la semana». Claude usa tus tareas de verdad, con la misma lógica
+que la app (tareas de cada día, repeticiones, importancia), y lo que cambia llega al momento a todos tus dispositivos.
+
+1. En Claude: **Ajustes → Conectores → Añadir conector personalizado**, con la dirección `https://whider-red.vercel.app/mcp`.
+2. **Conectar**: entra con tu cuenta de WHIDER y pulsa **Permitir**.
+
+En Claude Code: `claude mcp add --transport http whider https://whider-red.vercel.app/mcp` (y `/mcp` para entrar), o el
+plugin de [McTn4/whiderplugin](https://github.com/McTn4/whiderplugin). Claude no ve tu Cuaderno, tus amigos ni tus
+mensajes. Todo el detalle, la seguridad y cómo se mantiene: [docs/CONECTAR-CON-CLAUDE.md](docs/CONECTAR-CON-CLAUDE.md).
 
 ## 🛠️ Abrir y compilar la app de escritorio
 
@@ -294,6 +309,9 @@ npm start
 ├── fonts/                  # Inter (variable, 100–900 y tamaño óptico), local, con su licencia OFL
 ├── desktop/                # App de escritorio (Electron): ventana, bandeja, acceso por el navegador (lib/acceso.js)
 ├── entrar/                 # Página web para entrar con Microsoft o Apple desde la app de Android
+├── conectar/               # Página para dar permiso a Claude con tu cuenta de WHIDER (el conector de Claude)
+├── api/                    # Funciones de Vercel: calendario.js (calendarios suscritos), mcp.js y oauth.js (Claude)
+├── servidor/               # El conector de Claude: herramientas, inicio de sesión (OAuth) y la lógica de la app en el servidor
 ├── android/                # Proyecto nativo (WebView + recordatorios + notificaciones), API 36
 ├── tools/
 │   ├── web-build.js        # Prepara la web para Vercel en dist/ (portada en /, app en /app)

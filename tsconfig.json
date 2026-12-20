@@ -22,6 +22,7 @@
     "js/screens/**/*.js",
     "js/*.js",
     "api/**/*.js",
+    "servidor/**/*.js",
     "sitio/**/*.js",
     "tests/**/*.js",
     "tests/**/*.mjs",

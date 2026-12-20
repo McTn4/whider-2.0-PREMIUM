@@ -44,7 +44,7 @@ export default [
     rules: reglas
   },
   {
-    files: ['desktop/**/*.js', 'tools/**/*.js', 'tests/**/*.js', 'api/**/*.js'],
+    files: ['desktop/**/*.js', 'tools/**/*.js', 'tests/**/*.js', 'api/**/*.js', 'servidor/**/*.js'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'commonjs', globals: { ...globals.node } },
     rules: reglas
   },

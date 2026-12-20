@@ -93,6 +93,7 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
 - `tests/unit/`: lógica sin navegador con `node --test` (fechas, lectura de lenguaje natural, tareas
   repetidas, fusión de la sincronización, detección del dispositivo para las descargas). `_cargar.js` carga
   los scripts de la app en un contexto aislado con el reloj fijo y una zona horaria con cambio de hora.
+  `claude-*.test.js` prueban la conexión con Claude con una nube de mentira (`_claude.js`), sin red.
 - `tests/e2e/`: recorridos reales con Playwright. `_util.js` reúne las direcciones, los archivos de ejemplo
   (se generan en la carpeta temporal del sistema), la carpeta de capturas y `axePrep()`, que hay que llamar
   antes de pasar axe (sin ella, axe no puede calcular el contraste dentro de la app y no comprueba nada).
@@ -112,6 +113,11 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   archivos, tablas…), `js/ui/blocks-menus.js` (menús «/» y «@»), `js/ui/blocks.js` (el editor) y
   `js/ui/dbview.js` (bases de datos). Los bloques y los menús reciben del editor un objeto `ed` con lo que
   necesitan; lo que el editor reasigna (la lista de bloques) llega como función, `ed.blocks()`.
+- **Servidor.** Lo único que se ejecuta fuera del dispositivo son las funciones de Vercel de `api/`: los calendarios
+  suscritos (`api/calendario.js`) y la conexión con Claude (`api/mcp.js` y `api/oauth.js`, con su lógica en
+  `servidor/`). La conexión con Claude no reescribe nada de la app: `servidor/nucleo.js` carga los mismos archivos de
+  `js/core/` en un contexto aislado de Node y trabaja como un dispositivo más. Detalles en
+  [CONECTAR-CON-CLAUDE.md](CONECTAR-CON-CLAUDE.md).
 - **Tamaño de los archivos.** Ninguno pasa de 1.000 líneas: si uno crece, se separa por responsabilidades
   (como `schema.js` de `store.js` o los menús del editor) en lugar de partirlo a ciegas.
 - **La web publicada va empaquetada.** `tools/web-build.js` junta y minimiza con esbuild los scripts de
