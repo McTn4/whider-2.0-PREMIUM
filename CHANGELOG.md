@@ -11,6 +11,27 @@ Cada versión tiene además su número público («WHIDER 1.0» es la 2.3.3, con
 se ve en la app, en la web, en Google Play y en el nombre de cada publicación. Antes, la 2.2.2 se publicó como «WHIDER
 1.0» y de la 2.2.3 a la 2.3.2 como «1.0.1»… «1.1.2».
 
+## [Sin publicar]
+
+### Novedades
+
+- **Claude, desde Ajustes**: en **Ajustes → Claude** («Apps conectadas») están los pasos para conectar WHIDER con
+  Claude, la dirección del conector para copiar y un botón que abre Claude. Ahí ves si Claude está conectado, desde
+  cuándo y cuándo lo usó por última vez, y lo desconectas al momento (o quitas solo una conexión si tienes varias, por
+  ejemplo Claude y Claude Code). Necesita una cuenta de WHIDER.
+
+### Para desarrolladores
+
+- Ajustes → Claude (`js/core/claude.js` y `claudePage` en `js/screens/settings.js`) solo se enseña en las versiones
+  posteriores a la 2.3.3 (`W.Claude.available()`); `WHIDER_CONFIG.claude` la enseña (`true`) o la quita (`false`) en
+  cualquier versión. En la 1.0 ya publicada no aparece, aunque el conector de Claude funciona igual.
+- Al publicar esta versión, la privacidad (`privacidad/`, `privacy/`) y la página de permiso (`conectar/`, el texto
+  `revoke`) vuelven a nombrar Ajustes → Claude: cómo quedan está en un comentario junto a cada texto, y
+  `tests/unit/versiones.test.js` falla hasta que estén.
+- El servidor apunta cada conexión en `users/{uid}/conexiones/claude` (`servidor/conexion.js`) y antes de cada uso
+  comprueba que sigue ahí; eliminar la cuenta borra también ese documento. Pruebas: `tests/e2e/claude-ajustes.js`
+  (grupo `nube`, también que en la 1.0 no aparece) y las unitarias `claude-oauth` y `claude-mcp`.
+
 ## [2.3.3] · 2026-12-15
 
 WHIDER 1.0: la versión con la que WHIDER llega a Google Play. Entrar es más rápido y solo se ofrece lo que funciona,

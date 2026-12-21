@@ -239,8 +239,9 @@ que la app (tareas de cada día, repeticiones, importancia), y lo que cambia lle
 2. **Conectar**: entra con tu cuenta de WHIDER y pulsa **Permitir**.
 3. En cada conversación, actívalo en **+ → Conectores**.
 
-En la app, **Ajustes → Claude** tiene estos pasos con la dirección para copiar y un botón que abre Claude; ahí ves si
-está conectado (desde cuándo y su último uso) y lo desconectas al momento.
+Con la próxima versión de la app (la siguiente a la 1.0), **Ajustes → Claude** tendrá estos pasos con la dirección
+para copiar y un botón que abre Claude; ahí verás si está conectado (desde cuándo y su último uso) y lo desconectarás al
+momento. Hasta entonces, para desconectarlo, quita el conector en Claude.
 
 En Claude Code: `claude mcp add --transport http whider https://whider-red.vercel.app/mcp` (y `/mcp` para entrar), o el
 plugin de [McTn4/whiderplugin](https://github.com/McTn4/whiderplugin), que trae además tres habilidades: planificar el

@@ -16,7 +16,7 @@ async function audit(p, label) {
 }
 async function run(label, opts) {
   const b = await chromium.launch(); const ctx = await b.newContext(opts);
-  await ctx.addInitScript(() => { window.WHIDER_CONFIG = { firebase: null }; localStorage.setItem('whider.meta.v1', JSON.stringify({ onboarded: true, createdAt: Date.now() - 9e8 })); });
+  await ctx.addInitScript(() => { window.WHIDER_CONFIG = { firebase: null, claude: true }; localStorage.setItem('whider.meta.v1', JSON.stringify({ onboarded: true, createdAt: Date.now() - 9e8 })); });
   const p = await ctx.newPage(); await p.goto(APP); await sleep(1800);
   await p.evaluate(() => { const S = Whider.State, U = Whider.U, td = U.today(); [['Enviar el presupuesto', '10:00', 'danger'], ['Revisar el informe', '12:30', 'purple'], ['Leer', null, 'none']].forEach(x => S.addTask({ text: x[0], date: td, time: x[1], highlight: x[2], listId: 'work' })); S.addTask({ text: 'Beber agua', date: td, repeat: 'daily' }); S.addTask({ text: 'Gimnasio', date: td, repeat: 'weekly', days: [1, 3, 5] }); });
   for (const id of ['home', 'tasks', 'calendar', 'notes', 'friends', 'chats']) {

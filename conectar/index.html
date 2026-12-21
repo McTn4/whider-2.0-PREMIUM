@@ -95,6 +95,9 @@
   var NAMES = { 'google.com': 'Google', 'microsoft.com': 'Microsoft', 'apple.com': 'Apple' };
   var YES = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg>';
   var NO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  // Con la versión siguiente a la 1.0 (llega Ajustes → Claude), «revoke» vuelve a nombrarla: «You can disconnect it anytime in
+  // WHIDER (Settings → Claude) or on Claude’s connectors page.» y «Puedes desconectarlo cuando quieras en WHIDER (Ajustes →
+  // Claude) o en la página de conectores de Claude.» (lo exige tests/unit/versiones.test.js)
   var T = EN ? {
     title: 'Connect WHIDER to Claude',
     titleLocal: 'Connect WHIDER to an app',
@@ -108,7 +111,7 @@
     localWho: 'It calls itself “{name}” and returns to {host}. Allow it only if you just started it yourself (for example, Claude Code).',
     perms: ['See your tasks, subtasks, task notes and categories', 'Create, edit, complete and delete tasks', 'See your progress (completed tasks and streak)'],
     nots: ['No access to your Notebook, friends, messages or password'],
-    revoke: 'You can disconnect it anytime in WHIDER (Settings → Claude) or on Claude’s connectors page.',
+    revoke: 'You can disconnect it anytime on Claude’s connectors page (claude.ai/customize/connectors).',
     allow: 'Allow', deny: 'Cancel', other: 'Use another account',
     sending: 'Connecting…',
     done: 'Done. Going back to Claude…',
@@ -138,7 +141,7 @@
     localWho: 'Se presenta como «{name}» y vuelve a {host}. Permítelo solo si la acabas de abrir tú (por ejemplo, Claude Code).',
     perms: ['Ver tus tareas, subtareas, notas de las tareas y categorías', 'Crear, editar, completar y borrar tareas', 'Ver tu progreso (tareas completadas y racha)'],
     nots: ['Sin acceso a tu Cuaderno, tus amigos, tus mensajes ni tu contraseña'],
-    revoke: 'Puedes desconectarlo cuando quieras en WHIDER (Ajustes → Claude) o en la página de conectores de Claude.',
+    revoke: 'Puedes desconectarlo cuando quieras en la página de conectores de Claude (claude.ai/customize/connectors).',
     allow: 'Permitir', deny: 'Cancelar', other: 'Usar otra cuenta',
     sending: 'Conectando…',
     done: 'Listo. Volviendo a Claude…',

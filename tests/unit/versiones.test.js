@@ -406,3 +406,42 @@ test('portada: las dos páginas anuncian la misma versión que sitio/descargas.j
     new RegExp('data-news-version="' + V.minor(v).replace('.', '\\.') + '"')
   );
 });
+
+test('Ajustes → Claude: solo desde la versión siguiente a la 1.0 (o si la configuración lo pide)', () => {
+  const W = cargar(['js/core/claude.js']);
+  const win = /** @type {any} */ (W).__win;
+  /** ¿Se enseña con esta versión (y WHIDER_CONFIG.claude, si se da)? */
+  const con = (/** @type {string|undefined} */ v, /** @type {boolean|undefined} */ claude) => {
+    W.VERSION = v;
+    win.WHIDER_CONFIG = claude === undefined ? {} : { claude };
+    return W.Claude.available();
+  };
+  // WHIDER 1.0 (2.3.3) y las de antes: no
+  for (const v of ['2.3.3', '2.3.3-beta.2', '2.3.2', '2.2.9', undefined]) assert.equal(con(v), false, String(v));
+  // La siguiente, sea 1.0.1 (2.3.4) o 1.1 (2.4.0), también sus versiones de prueba: sí
+  for (const v of ['2.3.4', '2.4.0-beta.1', '2.4.0', '2.10.0', '3.0.0']) assert.equal(con(v), true, v);
+  // La configuración manda en cualquier versión
+  assert.equal(con('2.3.3', true), true);
+  assert.equal(con('2.5.0', false), false);
+});
+
+test('Ajustes → Claude: la privacidad y la página de permiso la nombran solo cuando la app la enseña', () => {
+  // Con la versión de ahora (package.json): en la 1.0 no está; al publicar la siguiente, estos textos vuelven a nombrarla
+  // (en un comentario junto a cada uno está cómo quedan)
+  const W = cargar(['js/core/claude.js']);
+  W.VERSION = PKG.version;
+  const sale = W.Claude.available();
+  const leer = (/** @type {string} */ f) => fs.readFileSync(path.join(RAIZ, f), 'utf8');
+  const punto = (/** @type {string} */ f, /** @type {RegExp} */ re) => [f, (re.exec(leer(f)) || [''])[0]];
+  const textos = [
+    punto('privacidad/index.html', /<li><b>Conexión con Claude<\/b>[\s\S]*?<\/li>/),
+    punto('privacy/index.html', /<li><b>Connection with Claude<\/b>[\s\S]*?<\/li>/),
+    ...[...leer('conectar/index.html').matchAll(/revoke: '([^']*)'/g)].map((m) => ['conectar/index.html', m[1]])
+  ];
+  assert.equal(textos.length, 4);
+  for (const [f, t] of textos) {
+    assert.ok(t, f);
+    const quiere = sale ? 'tiene que nombrar' : 'todavía no puede nombrar';
+    assert.equal(/(Ajustes|Settings) → Claude/.test(t), sale, `${f}: ${quiere} Ajustes → Claude (${PKG.version})`);
+  }
+});

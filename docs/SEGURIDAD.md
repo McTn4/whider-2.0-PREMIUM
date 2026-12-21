@@ -55,7 +55,7 @@ conecta (guía completa: [CONECTAR-CON-CLAUDE.md](CONECTAR-CON-CLAUDE.md)). Es O
 | La página de permiso | `/conectar/` no se puede incrustar (`frame-ancestors 'none'`, `X-Frame-Options: DENY`), no se guarda en caché y sus llamadas (`/oauth/check`, `/oauth/code`) solo se aceptan desde la propia web |
 | Cuentas | Como en las reglas: Google, Microsoft, Apple o correo verificado. Si la sesión de Firebase deja de valer (cuenta borrada, contraseña cambiada), la renovación falla y hay que volver a conectar |
 | Lo que ve Claude | Tareas, subtareas, notas de las tareas, categorías y progreso; nunca el Cuaderno, los chats, los equipos ni los datos de otras personas |
-| Desconectar desde la app | Cada conexión se apunta en `users/{uid}/conexiones/claude` al dar permiso, y el token lleva su identificador. Antes de cada uso y de cada renovación, el servidor comprueba que sigue ahí: si se quita en Ajustes → Claude, el acceso se corta al momento. Anotar el último uso no puede deshacer una desconexión (escritura condicionada a la versión del documento) |
+| Desconectar desde la app | Cada conexión se apunta en `users/{uid}/conexiones/claude` al dar permiso, y el token lleva su identificador. Antes de cada uso y de cada renovación, el servidor comprueba que sigue ahí: si se quita en Ajustes → Claude (en la app desde la versión siguiente a la 1.0), el acceso se corta al momento. Anotar el último uso no puede deshacer una desconexión (escritura condicionada a la versión del documento) |
 
 Para cortar todas las conexiones a la vez (por ejemplo, si la clave se filtrara), basta con cambiar `WHIDER_MCP_CLAVE` en
 Vercel y volver a publicar. Las pruebas: `tests/unit/claude-oauth.test.js`, `claude-mcp.test.js`,

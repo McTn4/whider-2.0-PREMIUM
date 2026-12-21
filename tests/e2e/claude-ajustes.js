@@ -2,12 +2,16 @@
 // dirección y el comando de Claude Code y abrir Claude. Contra los emuladores de Firebase y sus reglas: lo que
 // escribe la app tiene que estar permitido. Las conexiones las apunta el servidor (servidor/conexion.js) en
 // users/{uid}/conexiones/claude al conectar; aquí se escriben a mano, como lo haría él.
+// La sección llega con la versión siguiente a WHIDER 1.0 (2.3.3): para probarla, WHIDER_CONFIG.claude = true; al final,
+// que sin eso en la 1.0 no aparece por ningún lado (y con claude: false, en ninguna versión).
 const path = require('path');
 const { chromium } = require('playwright');
 const { APP, OUT } = require('./_util');
 const { simular, entrar } = require('./_cuentas');
 const EMU = 'http://127.0.0.1:9099', FS = 'http://127.0.0.1:8085', PROJECT = 'demo-whider';
 const cfg = { firebase: { apiKey: 'demo-key', authDomain: 'demo-whider.firebaseapp.com', projectId: PROJECT, appId: '1:1:web:1' }, googleWebClientId: 'x', requireAccount: true, emulator: { auth: EMU, firestoreHost: '127.0.0.1', firestorePort: 8085 } };
+// La de siempre, con Ajustes → Claude a la vista en cualquier versión
+const CON = Object.assign({}, cfg, { claude: true });
 const DOCS = `${FS}/v1/projects/${PROJECT}/databases/(default)/documents/`;
 const OWNER = { Authorization: 'Bearer owner' };
 const K1 = 'c0123456789abcdef', K2 = 'cfedcba9876543210';
@@ -76,10 +80,11 @@ async function confirmar(p, si) {
   await fetch(`${EMU}/emulator/v1/projects/${PROJECT}/accounts`, { method: 'DELETE' });
   await fetch(`${FS}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' });
   const browser = await chromium.launch();
-  const mk = async (opts) => {
+  const mk = async (opts, conf, antes) => {
     const ctx = await browser.newContext(Object.assign({ permissions: ['clipboard-read', 'clipboard-write'] }, opts));
-    await ctx.addInitScript(c => { window.WHIDER_CONFIG = c; }, cfg);
+    await ctx.addInitScript(c => { window.WHIDER_CONFIG = c; }, conf || CON);
     await ctx.addInitScript(simular);
+    if (antes) await antes(ctx);
     const p = await ctx.newPage();
     p.setDefaultTimeout(8000);
     p.on('pageerror', e => { console.log('pageerror', e.message); fails++; });
@@ -230,6 +235,44 @@ async function confirmar(p, si) {
   s = await estado(A);
   ok(s.cells && s.cells[0].t === 'Necesitas una cuenta' && !s.off, 'sin sesión: «Necesitas una cuenta»', s);
   ok(Object.keys((await leer(uid)) || {}).length === 2, 'cerrar sesión en WHIDER no desconecta Claude');
+
+  /* ---------- En la 1.0 no está; sí, sola, en la siguiente (con claude: false, en ninguna versión) ---------- */
+  // Se enseña en las versiones posteriores a la 2.3.3 (las de prueba cuentan como su versión: 2.4.0-beta.1 es 2.4.0)
+  const siguiente = ctx => ctx.route('**/js/core/version.js', async r => {
+    const res = await r.fetch();
+    await r.fulfill({ response: res, body: (await res.text()).replace(/VERSION = "[^"]+"/, 'VERSION = "2.4.0"') });
+  });
+  const num = v => String(v || '').replace(/-.*/, '').split('.').map(x => parseInt(x, 10) || 0);
+  const despues = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+  const casos = [
+    ['sin «claude» en la configuración', cfg],
+    ['la versión siguiente (simulada)', cfg, siguiente],
+    ['claude: false', Object.assign({}, cfg, { claude: false })],
+    ['claude: false en la versión siguiente', Object.assign({}, cfg, { claude: false }), siguiente]
+  ];
+  for (const [nombre, conf, antes] of casos) {
+    const V = await mk({ viewport: { width: 390, height: 844 }, hasTouch: true }, conf, antes);
+    await register(V, 'version@example.com', 'Prueba');
+    const version = await V.evaluate(() => Whider.VERSION);
+    const sale = conf.claude === false ? false : despues(version, '2.3.3');
+    const donde = nombre + ', versión ' + version;
+    ok(await V.evaluate(() => Whider.Claude.available()) === sale, donde + ': Ajustes → Claude ' + (sale ? 'se enseña' : 'no se enseña'));
+    await V.evaluate(() => Whider.Settings.open()); await sleep(700);
+    const grupo = await V.evaluate(() => [...document.querySelectorAll('.st-secs .sec-h')].some(h => h.textContent === 'Apps conectadas'));
+    ok(grupo === sale, donde + ': «Apps conectadas» en la portada de los ajustes: ' + (sale ? 'sí' : 'no'));
+    await V.fill('.st-search-input', 'claude'); await sleep(250);
+    const hit = await V.evaluate(() => [...document.querySelectorAll('.st-results .cell-title')].some(t => t.textContent === 'Claude'));
+    ok(hit === sale, donde + ': el buscador ' + (sale ? '' : 'no ') + 'encuentra Claude');
+    await V.fill('.st-search-input', ''); await sleep(250);
+    await V.evaluate(() => Whider.Settings.open('claude')); await sleep(700);
+    const pagina = await V.evaluate(() => !!document.querySelector('.cl-steps, .cl-field'));
+    ok(pagina === sale, donde + ': abrir la página de Claude ' + (sale ? 'la abre' : 'no hace nada'));
+    await V.evaluate(() => Whider.Settings.open('privacy')); await sleep(700);
+    const priv = await V.evaluate(() => [...document.querySelectorAll('.legal')].map(l => l.innerHTML).join(''));
+    ok(priv.includes('<b>Qué guardamos.</b>'), donde + ': la privacidad de la app se abre', priv.slice(0, 80));
+    ok(priv.includes('<b>Claude.</b>') === sale, donde + ': la privacidad de la app ' + (sale ? 'habla' : 'no habla') + ' de Claude');
+    await V.context().close();
+  }
 
   await browser.close();
   console.log(fails ? fails + ' FALLOS' : 'TODO OK');

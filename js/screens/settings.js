@@ -93,8 +93,8 @@ window.Whider = window.Whider || {};
         app ? { id: 'desktop', icon: 'monitor', title: W.t('App de escritorio'), sub: W.t('Abrir al iniciar, bandeja y versión'), page: desktopPage, keys: W.t('actualizaciones bandeja iniciar') } : null,
         desk ? { id: 'keys', icon: 'keyboard', title: W.t('Atajos de teclado'), value: '?', keys: W.t('teclado atajos'), run: function (nav) { nav.close(); setTimeout(function () { W.Keys.help(); }, 120); } } : null
       ].filter(Boolean) } : null,
-      // Claude trabaja con tus tareas en la nube: solo donde hay cuentas
-      W.Claude && A && A.configured() ? { header: W.t('Apps conectadas'), items: [
+      // Claude trabaja con tus tareas en la nube: solo donde hay cuentas (y desde la versión siguiente a la 1.0)
+      W.Claude && W.Claude.available() && A && A.configured() ? { header: W.t('Apps conectadas'), items: [
         { id: 'claude', icon: 'sparkle', title: 'Claude', sub: W.t('Gestiona tus tareas hablando con Claude'), value: W.Claude.last ? W.t('Conectado') : null, page: claudePage,
           keys: W.t('ia inteligencia artificial asistente conector conectar desconectar chat anthropic mcp plugin') }
       ] } : null,
@@ -940,11 +940,11 @@ window.Whider = window.Whider || {};
     W.t('<p><b>Bloquear y denunciar.</b> Quien bloqueas no puede escribirte ni mandarte mensajes en vuestro chat. Si denuncias, se guarda el motivo y, si es un mensaje, un extracto, para revisarlo.</p>'),
     W.t('<p><b>Comentarios e informes de errores.</b> Son opcionales y van sin tu nombre ni tu cuenta: el texto que escribas, la versión de WHIDER, el sistema y, si lo permites, los errores de la app. Nunca tus tareas ni tu Cuaderno.</p>'),
     W.t('<p><b>Calendarios suscritos.</b> Si añades uno, su enlace va con tus ajustes y sus eventos se quedan en tu dispositivo. El servidor de WHIDER lo descarga por ti sin guardarlo.</p>'),
-    W.t('<p><b>Claude.</b> Si conectas WHIDER con Claude (Ajustes → Claude), Claude puede ver y cambiar tus tareas cuando se lo pides en una conversación; no tiene acceso a tu Cuaderno ni a tus chats. En tu cuenta se guarda qué programa conectaste, desde cuándo y cuándo lo usó por última vez, y desde ahí lo desconectas cuando quieras. Anthropic trata lo que le pides a Claude según su propia política de privacidad.</p>'),
+    W.Claude && W.Claude.available() ? W.t('<p><b>Claude.</b> Si conectas WHIDER con Claude (Ajustes → Claude), Claude puede ver y cambiar tus tareas cuando se lo pides en una conversación; no tiene acceso a tu Cuaderno ni a tus chats. En tu cuenta se guarda qué programa conectaste, desde cuándo y cuándo lo usó por última vez, y desde ahí lo desconectas cuando quieras. Anthropic trata lo que le pides a Claude según su propia política de privacidad.</p>') : null,
     W.t('<p><b>Para qué.</b> Solo para que la app funcione. No vendemos ni compartimos tus datos ni mostramos publicidad.</p>'),
     W.t('<p><b>Tus derechos.</b> Puedes exportar tus datos (Ajustes → Datos), cerrar sesión o eliminar tu cuenta y todos sus datos cuando quieras, desde tu cuenta (toca tu foto).</p>'),
     W.t('<p><b>Contraseñas.</b> WHIDER nunca ve ni guarda tu contraseña: la gestiona Firebase Authentication de forma cifrada.</p>')
-  ].join('');
+  ].filter(Boolean).join('');
 
   /* ---------- Idioma ---------- */
   var LANGS = { es: 'Español', en: 'English' };
@@ -963,6 +963,7 @@ window.Whider = window.Whider || {};
     /** Abre los ajustes (opcionalmente directamente en una página: 'account', 'privacy'…) */
     open: function (page) {
       var pg = page && PAGES[page];
+      if (page === 'claude' && !(W.Claude && W.Claude.available())) pg = null;
       // Ya abiertos: se va a esa página
       if (current) { if (pg) current.open(pg); return current; }
       var closed = function () { current = null; searchQ = ''; };

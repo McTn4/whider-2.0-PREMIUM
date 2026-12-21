@@ -7,12 +7,24 @@
  * y antes de cada uso comprueba que sigue ahí. Quitar una (o borrar el documento entero, «Desconectar Claude») la
  * corta al momento: Claude ya no puede ver ni cambiar tus tareas hasta que vuelvas a conectarlo desde Claude.
  * Se lee al abrir la página y se escucha mientras está abierta (W.Live; sin él, se vuelve a leer al volver a la app).
+ *
+ * Ajustes → Claude llega con la versión siguiente a WHIDER 1.0 (2.3.3): en la 1.0 no se enseña (available()), aunque
+ * el conector de Claude funcione igual. WHIDER_CONFIG.claude la enseña (true) o la quita (false) en cualquier versión.
  */
 window.Whider = window.Whider || {};
 
 (function (W) {
   'use strict';
   var n = 0;
+  /** La última versión sin Ajustes → Claude (WHIDER 1.0) */
+  var SIN = '2.3.3';
+  function num(v) { return String(v || '').replace(/-.*/, '').split('.').map(function (x) { return parseInt(x, 10) || 0; }); }
+  /** ¿La versión a es posterior a la b? (las de prueba, 2.4.0-beta.1, cuentan como su versión: 2.4.0) */
+  function after(a, b) {
+    var x = num(a), y = num(b);
+    for (var i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+    return false;
+  }
 
   function base() { return ((window.WHIDER_CONFIG || {}).links || {}).base || 'https://whider-red.vercel.app'; }
   function F() { return W.Auth && W.Auth.sdk ? W.Auth.sdk() : null; }
@@ -45,6 +57,11 @@ window.Whider = window.Whider || {};
     url: function () { return base() + '/mcp'; },
     /** Cuántas conexiones había en la última lectura (null: todavía no se sabe) */
     last: null,
+    /** ¿Se enseña Ajustes → Claude en esta versión? */
+    available: function () {
+      var c = (window.WHIDER_CONFIG || {}).claude;
+      return c === true || c === false ? c : after(W.VERSION, SIN);
+    },
     parse: parse,
     /**
      * Mira las conexiones de tu cuenta: cb({ list, error }) al leerlas y con cada cambio (list null si no se pudo

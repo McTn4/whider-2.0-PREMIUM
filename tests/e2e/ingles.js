@@ -40,7 +40,8 @@ function icsDeHoy() {
 async function abrir(b, movil) {
   const ctx = await b.newContext(movil ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } });
   await ctx.addInitScript(() => {
-    window.WHIDER_CONFIG = { firebase: null };
+    // claude: true enseña Ajustes → Claude aunque la versión sea la 1.0 (en la 1.0 no está)
+    window.WHIDER_CONFIG = { firebase: null, claude: true };
     localStorage.setItem('whider.lang', 'en');
     localStorage.setItem('whider.meta.v1', JSON.stringify({ onboarded: true, createdAt: Date.now(), seenAchievements: [] }));
   });
