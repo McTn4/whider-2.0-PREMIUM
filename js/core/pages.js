@@ -151,7 +151,7 @@ window.Whider = window.Whider || {};
     if (!b || !ID_RE.test(String(b.id || ''))) return null;
     var t = BLOCKS[b.t] ? b.t : 'p';
     var out = { id: String(b.id), t: t, at: num(b.at, 0) };
-    if (TEXT_TYPES[t] || t === 'page' || t === 'bookmark' || t === 'img') out.x = typeof b.x === 'string' ? b.x.slice(0, 20000) : '';
+    if (TEXT_TYPES[t] || t === 'page' || t === 'bookmark' || t === 'img') out.x = safeHtml(b.x, 20000);
     if (b.i) out.i = Math.max(0, Math.min(8, num(b.i, 0)));
     if (t === 'todo') out.c = !!b.c;
     if (t === 'toggle') out.o = b.o !== false;
@@ -171,7 +171,7 @@ window.Whider = window.Whider || {};
     if (t === 'table') {
       var rows = Array.isArray(b.rows) ? b.rows.slice(0, 60) : [['', ''], ['', '']];
       // Cada fila, una lista de celdas (en la nube va como { c: [celdas] }: también se acepta así)
-      out.rows = rows.map(function (r) { return (Array.isArray(r) ? r : r && Array.isArray(r.c) ? r.c : []).slice(0, 12).map(function (c) { return typeof c === 'string' ? c.slice(0, 2000) : ''; }); });
+      out.rows = rows.map(function (r) { return (Array.isArray(r) ? r : r && Array.isArray(r.c) ? r.c : []).slice(0, 12).map(function (c) { return safeHtml(c, 2000); }); });
       out.head = b.head !== false;
       // Fila de totales y lo que se calcula en cada columna ('' = suma si la columna tiene números)
       if (b.tot) out.tot = true;
@@ -253,6 +253,41 @@ window.Whider = window.Whider || {};
     var s = out.innerHTML.replace(/(<br>)+$/, '');
     return s;
   }
+  // Lo que escribe la app en un texto con formato: estas etiquetas y, en ellas, solo estos atributos
+  var SAFE_TAGS = { B: 1, I: 1, U: 1, S: 1, CODE: 1, A: 1, MARK: 1, BR: 1, SPAN: 1 };
+  function safeAttr(tag, name, v) {
+    if (tag === 'A') return name === 'href' ? /^(https?:|mailto:)/i.test(v) : name === 'target' || name === 'rel';
+    if (tag !== 'SPAN') return false;
+    if (name === 'class') return v === 'mention';
+    if (name === 'contenteditable') return v === 'false';
+    return /^data-(page|task|user|date)$/.test(name) && /^[A-Za-z0-9_:-]{1,80}$/.test(v);
+  }
+  function isSafe(root) {
+    var all = root.querySelectorAll('*');
+    for (var i = 0; i < all.length; i++) {
+      var n = all[i];
+      if (!SAFE_TAGS[n.tagName]) return false;
+      for (var j = 0; j < n.attributes.length; j++) if (!safeAttr(n.tagName, n.attributes[j].name, n.attributes[j].value)) return false;
+    }
+    return true;
+  }
+  /**
+   * El texto con formato de un bloque, venga de donde venga (la nube, una página de equipo, una copia, algo pegado): el
+   * editor lo pinta como HTML, así que aquí solo pasa lo que escribe la propia app. Lo que ya está bien se deja tal
+   * cual (si se reescribiera, parecería un cambio y se subiría otra vez) y se recuerda, porque se pregunta a menudo.
+   */
+  var safeSeen = new Map();
+  function safeHtml(v, max) {
+    var s = typeof v === 'string' ? v.slice(0, max) : '';
+    if (s.indexOf('<') < 0) return s;
+    var hit = safeSeen.get(s);
+    if (hit !== undefined) return hit;
+    tpl.innerHTML = s;
+    var out = isSafe(tpl.content) ? s : sanitize(s);
+    if (safeSeen.size > 3000) safeSeen.clear();
+    safeSeen.set(s, out);
+    return out;
+  }
   function escapeHtml(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   /** Texto plano de un fragmento con formato */
   function plain(html) {
@@ -298,8 +333,15 @@ window.Whider = window.Whider || {};
   var idx = cleanIndex(st().read(IDX_KEY));
   var cache = {};
   var subs = [], saveTimer = null, notifyTimer = null, pendingReasons = {};
+  // El índice tal y como se leyó o se guardó aquí por última vez, y las páginas que tenía
+  var idxRaw = JSON.stringify(idx), savedIds = Object.assign({}, idx.items);
 
-  function saveIndex() { st().write(IDX_KEY, idx); }
+  function saveIndex() {
+    // Otra pestaña lo ha cambiado: primero se junta, para no pisar las páginas que acaba de crear allí
+    if (st().foreign(IDX_KEY)) joinIndex();
+    idxRaw = st().write(IDX_KEY, idx);
+    savedIds = Object.assign({}, idx.items);
+  }
   function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(function () { saveTimer = null; saveIndex(); }, 120); }
   /** Guarda ya lo pendiente del índice: títulos, fichas y qué falta por subir a la nube */
   function flushIndex() { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; saveIndex(); } }
@@ -307,18 +349,84 @@ window.Whider = window.Whider || {};
   // que hay algo por subir) se perdía y ese cambio no llegaba nunca a los demás dispositivos
   document.addEventListener('visibilitychange', function () { if (document.hidden) flushIndex(); });
   window.addEventListener('pagehide', flushIndex);
-  function emit(reason, id) {
+  var uploadAfter = false;
+  /** Avisa a las pantallas de lo que ha cambiado */
+  function tell(reason, id) {
     // Si en el mismo instante cambian varias páginas por el mismo motivo, el aviso dice «varias» (true): con solo la
     // última, la página abierta podía quedarse sin refrescar al traer de la nube el contenido de varias a la vez
     var v = id || true, prev = pendingReasons[reason];
     pendingReasons[reason] = prev && prev !== v ? true : v;
     clearTimeout(notifyTimer);
     notifyTimer = setTimeout(function () {
-      var r = pendingReasons; pendingReasons = {};
+      var r = pendingReasons, up = uploadAfter; pendingReasons = {}; uploadAfter = false;
       subs.slice().forEach(function (fn) { try { fn(r); } catch (e) { console.error(e); } });
-      if (W.PageSync) W.PageSync.schedule();
+      if (up && W.PageSync) W.PageSync.schedule();
     }, 30);
   }
+  /** Avisa y pide subir los cambios a la nube */
+  function emit(reason, id) { uploadAfter = true; tell(reason, id); }
+
+  /* ---------- Varias pestañas a la vez ---------- */
+  /*
+   * Cada pestaña tiene en memoria el índice y las páginas que ha abierto, y todas guardan en el mismo sitio. Lo que
+   * guarda otra se trae aquí; y si aquí hay algo a medio guardar, se juntan: de cada página, la ficha más reciente.
+   */
+  function takeMeta(id, m) {
+    var cur = idx.items[id];
+    if (cur) Object.keys(m).forEach(function (k) { cur[k] = m[k]; }); else idx.items[id] = m;
+  }
+  function drop(id) { delete idx.items[id]; delete idx.dirty[id]; delete cache[id]; }
+  /** Junta el índice de aquí con el que ha guardado otra pestaña */
+  function joinIndex() {
+    var o = cleanIndex(st().read(IDX_KEY));
+    Object.keys(o.del).forEach(function (k) { idx.del[k] = Math.max(idx.del[k] || 0, o.del[k]); });
+    // Lo que allí ya no está, y aquí se había guardado, se quitó allí; lo que se acaba de crear aquí se queda
+    Object.keys(idx.items).forEach(function (k) { if (!o.items[k] && savedIds[k]) drop(k); });
+    Object.keys(o.items).forEach(function (k) {
+      var r = o.items[k], m = idx.items[k];
+      if (!m && (savedIds[k] || idx.del[k] >= r.at)) return;   // se acaba de quitar aquí
+      var cv = Math.max(r.cv || 0, m ? m.cv || 0 : 0);
+      if (!m || r.at > m.at) takeMeta(k, r);
+      idx.items[k].cv = cv;
+      if (o.dirty[k]) idx.dirty[k] = (idx.dirty[k] || 0) | o.dirty[k];
+    });
+    Object.assign(idx.migrated, o.migrated);
+    tell('remote');
+  }
+  /** Lo que ha guardado otra pestaña → aquí. ids: páginas cuyo contenido ha cambiado */
+  function fromTab(ids) {
+    if (st().foreign(IDX_KEY)) {
+      if (saveTimer || JSON.stringify(idx) !== idxRaw) flushIndexNow();
+      else {
+        // Aquí no hay nada a medias: vale lo guardado, tal cual (sin volver a escribirlo)
+        var o = cleanIndex(st().read(IDX_KEY));
+        Object.keys(idx.items).forEach(function (k) { if (!o.items[k]) drop(k); });
+        Object.keys(o.items).forEach(function (k) { takeMeta(k, o.items[k]); });
+        idx.del = o.del; idx.dirty = o.dirty; idx.migrated = o.migrated;
+        idxRaw = JSON.stringify(idx); savedIds = Object.assign({}, idx.items);
+        tell('remote');
+      }
+    }
+    ids.forEach(function (id) {
+      if (!cache[id] || !st().foreign(PAGE_KEY + id)) return;
+      cache[id] = cleanContent(st().read(PAGE_KEY + id));
+      tell('remote', id);
+    });
+    // De subirlo se encarga la otra pestaña; si se cerró antes de hacerlo, esta (cuando ya habría dado tiempo)
+    clearTimeout(tabUp);
+    tabUp = setTimeout(function () { if (Object.keys(idx.dirty).length && W.PageSync) W.PageSync.schedule(); }, 6000);
+  }
+  function flushIndexNow() { clearTimeout(saveTimer); saveTimer = null; saveIndex(); }
+  var tabT = null, tabUp = null, tabIds = {};
+  window.addEventListener('storage', function (e) {
+    var page = e.key && e.key.indexOf(PAGE_KEY) === 0 && e.newValue != null;
+    if (!page && e.key !== IDX_KEY) return;
+    if (page) tabIds[e.key.slice(PAGE_KEY.length)] = 1;
+    clearTimeout(tabT);
+    tabT = setTimeout(function () { var ids = Object.keys(tabIds); tabIds = {}; fromTab(ids); }, 60);
+  });
+  // Al volver a una pestaña que el navegador tenía dormida, el aviso puede no haber llegado
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) fromTab(Object.keys(cache)); });
   function markDirty(id, what) { idx.dirty[id] = (idx.dirty[id] || 0) | (what === 'content' ? 2 : 1); }
   function content(id) {
     if (cache[id]) return cache[id];
@@ -326,7 +434,17 @@ window.Whider = window.Whider || {};
     cache[id] = c;
     return c;
   }
-  function writeContent(id) { if (cache[id]) st().write(PAGE_KEY + id, cache[id]); }
+  function writeContent(id) {
+    if (!cache[id]) return;
+    // Otra pestaña ha guardado esta página después de leerla aquí: se juntan bloque a bloque, como dos dispositivos
+    if (st().foreign(PAGE_KEY + id) && W.PageSync) {
+      var o = cleanContent(st().read(PAGE_KEY + id)), m = meta(id);
+      var mc = W.PageSync.mergeContent({ blocks: cache[id].blocks, del: cache[id].del, cv: (m && m.cv) || 1 }, { blocks: o.blocks, del: o.del, cv: 0 });
+      if (mc.blocks.length !== cache[id].blocks.length || JSON.stringify(mc.blocks) !== JSON.stringify(cache[id].blocks)) tell('remote', id);
+      cache[id] = { blocks: mc.blocks, del: mc.del };
+    }
+    st().write(PAGE_KEY + id, cache[id]);
+  }
   function meta(id) { return idx.items[id] || null; }
   function newId(p) { return U.uid(p || 'pg').replace(/[^A-Za-z0-9_-]/g, ''); }
 
@@ -812,10 +930,12 @@ window.Whider = window.Whider || {};
   ];
 
   /* ---------- Apuntes de versiones anteriores → páginas ---------- */
-  function importNotes() {
+  function importNotes(again) {
     var notes = W.State.notes || [], n = 0;
     notes.forEach(function (note) {
       var id = ('pg_n' + String(note.id)).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 58);
+      // Un apunte que vuelve de una copia de seguridad: también su página, aunque se hubiera borrado
+      if (again && again[note.id] && !idx.items[id]) { delete idx.migrated[note.id]; delete idx.del[id]; if (W.PageSync) W.PageSync.revived(id); }
       if (idx.migrated[note.id] || idx.items[id] || idx.del[id]) { idx.migrated[note.id] = idx.migrated[note.id] || Date.now(); return; }
       var blocks = fromMarkdown(note.body);
       var list = note.listId ? W.State.getList(note.listId) : null;
@@ -1010,6 +1130,53 @@ window.Whider = window.Whider || {};
       [m].concat(descendants(id)).forEach(function (x) { if (x.trash === ts || x === m) { x.trash = 0; x.at = Date.now(); markDirty(x.id, 'meta'); } });
       saveIndex(); emit('restore', id);
     },
+    /**
+     * Una página de una copia de seguridad. Si aquí ya no está (o está en la papelera), vuelve; si está, se juntan bloque
+     * a bloque y se queda lo más reciente. Devuelve { back: ha vuelto, more: traía algo que aquí faltaba, lost: bloques
+     * con contenido de la copia que aquí se borraron después } o null (no vale, o ahora es de un equipo).
+     */
+    revive: function (m, c) {
+      m = cleanMeta(Object.assign({}, m, { team: null }));
+      var now = Date.now(), cur = m && idx.items[m.id];
+      if (!m || (cur && cur.team)) return null;
+      var old = cleanContent(c), id = m.id;
+      var filled = function (b) { return !!(b.f || b.src || b.url || b.ref || plain(b.x || '').trim() || (b.rows || []).some(function (r) { return r.some(function (v) { return plain(v).trim(); }); })); };
+      if (!cur) {
+        delete idx.del[id];
+        m.at = now; m.cv = now;
+        idx.items[id] = m;
+        cache[id] = { blocks: old.blocks, del: {} };
+        if (W.PageSync) W.PageSync.revived(id);
+        writeContent(id); analyze(id);
+        markDirty(id, 'meta'); markDirty(id, 'content');
+        return { back: !m.trash, more: false, lost: [] };
+      }
+      var back = !!cur.trash && !m.trash, mine = content(id);
+      // Una página que se quedó vacía después de la copia recupera lo que tenía
+      var empty = !mine.blocks.some(filled) && old.blocks.some(filled);
+      var mc = empty ? { blocks: old.blocks.map(function (b) { return Object.assign({}, b, { at: now }); }), del: {} }
+        : W.PageSync.mergeContent({ blocks: mine.blocks, del: mine.del, cv: cur.cv || 1 }, { blocks: old.blocks, del: {}, cv: 0 });
+      var more = JSON.stringify(mc.blocks) !== JSON.stringify(mine.blocks), have = {};
+      mc.blocks.forEach(function (b) { have[b.id] = 1; });
+      if ((m.at || 0) > cur.at) { var cv = cur.cv; takeMeta(id, m); cur.cv = cv; markDirty(id, 'meta'); }
+      if (back) { cur.trash = 0; cur.at = now; markDirty(id, 'meta'); }
+      if (more) {
+        cache[id] = { blocks: mc.blocks, del: mc.del };
+        cur.cv = now;
+        writeContent(id); analyze(id);
+        markDirty(id, 'content');
+      }
+      return { back: back, more: more, lost: old.blocks.filter(function (b) { return !have[b.id] && filled(b); }) };
+    },
+    /** Después de recuperar una copia: las páginas cuya página madre ya no está (o está en la papelera) pasan al nivel de arriba */
+    afterRevive: function (ids) {
+      ids.forEach(function (id) {
+        var m = meta(id), p = m && m.parent ? meta(m.parent) : null;
+        if (!m || m.trash || !m.parent || (p && !p.trash)) return;
+        m.parent = null; m.at = Date.now(); markDirty(id, 'meta');
+      });
+      saveIndex(); emit('restore');
+    },
     /** Borrado definitivo (desde la papelera) */
     destroy: function (id) {
       var ids = [id].concat(descendants(id).map(function (x) { return x.id; })), ts = Date.now();
@@ -1063,7 +1230,8 @@ window.Whider = window.Whider || {};
     flush: flushIndex,
     clearLocal: function () {
       Object.keys(idx.items).forEach(function (id) { st().remove(PAGE_KEY + id); });
-      idx = cleanIndex(null); cache = {};
+      idx = cleanIndex(null); cache = {}; savedIds = {}; idxRaw = JSON.stringify(idx);
+      clearTimeout(saveTimer); saveTimer = null;
       st().remove(IDX_KEY);
       if (W.PageSync && W.PageSync.reset) W.PageSync.reset();
       emit('reset');

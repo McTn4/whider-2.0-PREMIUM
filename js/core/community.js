@@ -464,7 +464,15 @@ window.Whider = window.Whider || {};
       });
   }
 
+  /** Al cerrar la sesión: los perfiles, las solicitudes y los bloqueos de la cuenta no se quedan en este dispositivo */
+  function forget() {
+    profiles = {}; inbox = { requests: {} }; teamData = {}; lastPoll = lastProfiles = 0;
+    [CACHE_KEY, BKEY].forEach(function (k) { try { localStorage.removeItem(k); } catch (e) { /* bloqueado */ } });
+    emit('requests');
+  }
+
   var People = {
+    forget: forget,
     CHEERS: CHEERS,
     REASONS: REASONS,
     block: block, unblock: unblock, report: report, loadBlocked: loadBlocked, reportSheet: reportSheet, blockConfirm: blockConfirm,

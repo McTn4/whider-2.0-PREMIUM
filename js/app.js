@@ -264,22 +264,79 @@ window.Whider = window.Whider || {};
       } else if (!onboardingChecked) afterAuth();
     } else {
       W.Sync.stop();
-      // La sesión se cerró fuera de la app (caducada o revocada): se pide entrar otra vez
-      if (S.meta.owner && !W.AuthScreen.isOpen()) W.AuthScreen.open();
+      // La sesión se cerró fuera de la app (caducada o revocada): se pide entrar otra vez. Los datos siguen aquí
+      if (S.meta.owner && !W.AuthScreen.isOpen()) W.AuthScreen.open({ again: true });
     }
     applyAppearance();
     W.Router.refresh();
   }
 
-  function logout() {
-    // Antes de salir se sube lo pendiente (también los archivos del Cuaderno, como mucho 20 s)
-    W.Sync.flush().then(function () { return W.Files ? W.Files.flush(20000) : null; }).then(function () { return W.Auth.logout(); }).catch(function () { /* se cierra igualmente */ }).then(function () {
+  /*
+   * Al cerrar la sesión, los datos de la cuenta se quitan de este dispositivo. Por eso antes se sube lo que falte y, si
+   * algo no llega a la nube, se dice qué es y se elige: volver a intentarlo, guardar una copia o cerrarla igualmente.
+   */
+  /** Lo que solo está en este dispositivo, dicho con palabras ([] = todo está en la nube) */
+  function unsaved() {
+    var out = [], pages = W.PageSync ? W.PageSync.status().pending : 0, files = W.Files ? W.Files.unsaved() : 0;
+    if (W.Sync.pendingSince) out.push(W.t('Los últimos cambios en tus tareas y ajustes'));
+    if (pages) out.push(U.plural(pages, 'página del Cuaderno', 'páginas del Cuaderno'));
+    if (files) out.push(U.plural(files, 'archivo adjunto', 'archivos adjuntos'));
+    return out;
+  }
+  /** Sube todo lo pendiente: tareas y ajustes, Cuaderno y archivos (como mucho 25 s) */
+  function uploadAll() {
+    if (W.Notes && W.Notes.save) W.Notes.save();
+    var all = W.Sync.flush().then(function () { return W.PageSync ? W.PageSync.now() : null; }).then(function () { return W.Files ? W.Files.flush(20000) : null; });
+    return Promise.race([all, new Promise(function (r) { setTimeout(r, 25000); })]).catch(function () { /* queda pendiente */ });
+  }
+  /** Algo no ha llegado a la nube: 'retry' · 'again' (volver a entrar) · 'leave' (cerrar igualmente) · 'stay' */
+  function askLeave(left) {
+    return new Promise(function (resolve) {
+      var choice = 'stay', err = W.Sync.pendingSince ? W.Sync.lastError : null, off = navigator.onLine === false, expired = !off && !!err && err.kind === 'auth';
+      var pick = function (v) { return function () { choice = v; sh.close(); }; };
+      var btn = function (cls, text, fn) { return U.el('button.btn.block.' + cls, { text: text, attrs: { type: 'button' }, on: { click: fn } }); };
+      var sh = W.Sheet.open({
+        title: W.t('Hay cambios sin subir'),
+        body: [
+          U.el('p.sheet-lead-text', { text: off ? W.t('No hay conexión a internet.') : expired ? W.t('La sesión ha caducado.') : W.t('No se ha podido guardar todo en tu cuenta.') }),
+          W.UI.section({ header: W.t('Solo está en este dispositivo'), items: left.map(function (t) { return W.UI.cell({ title: t }); }),
+            footer: expired ? W.t('Entra otra vez con la misma cuenta y se subirá solo.') : W.t('Si cierras la sesión ahora, se borra.') }),
+          U.el('div.leave-actions', [
+            expired ? btn('primary', W.t('Volver a entrar'), pick('again')) : btn('primary', W.t('Volver a intentarlo'), pick('retry')),
+            btn('soft', W.t('Guardar una copia'), function () { W.Backup.download(); }),
+            btn('danger', W.t('Cerrar sesión y borrarlo'), pick('leave'))
+          ])
+        ],
+        onClose: function () { resolve(choice); }
+      });
+    });
+  }
+  /** Vuelve a pedir la cuenta sin tocar nada de lo que hay aquí: al entrar con la misma, se sube lo pendiente */
+  function signInAgain() {
+    return W.Auth.logout().catch(function () { /* se pide igualmente */ }).then(function () { if (!W.AuthScreen.isOpen()) W.AuthScreen.open({ again: true }); });
+  }
+  function leave() {
+    return W.Auth.logout().catch(function () { /* se cierra igualmente */ }).then(function () {
       W.Sync.stop();
       S.clearLocal();
       onboardingChecked = false;
       applyAppearance();
       W.Router.go('home');
       W.AuthScreen.open();
+    });
+  }
+  var leaving = false;
+  function logout() {
+    if (leaving) return Promise.resolve();
+    leaving = true;
+    var note = null, slow = setTimeout(function () { note = W.Toast.show({ text: W.t('Subiendo lo que falta…'), icon: 'cloud', duration: 26000 }); }, 700);
+    return uploadAll().then(function () {
+      clearTimeout(slow); W.Toast.hide(note);
+      var left = unsaved();
+      return left.length ? askLeave(left) : 'leave';
+    }).then(function (choice) {
+      leaving = false;
+      return choice === 'retry' ? logout() : choice === 'again' ? signInAgain() : choice === 'leave' ? leave() : null;
     });
   }
 
@@ -293,7 +350,8 @@ window.Whider = window.Whider || {};
       W.Toast.show({ text: W.t('Tu cuenta y sus datos se han eliminado'), icon: 'trash' });
     }).catch(function (e) {
       W.Toast.show({ text: W.Auth.message(e), type: 'danger', duration: 6000 });
-      if (e && e.code === 'auth/requires-recent-login') { W.Sync.restart(); logout(); }
+      // Firebase pide haber entrado hace poco: se vuelve a entrar y se repite (aquí no se ha borrado nada)
+      if (e && e.code === 'auth/requires-recent-login') signInAgain();
     });
   }
 
@@ -464,7 +522,7 @@ window.Whider = window.Whider || {};
     W.Editor.open(null, { text: name.slice(0, 160), notes: notes.slice(0, 2000), date: null });
   }
 
-  W.App = { handleBack: handleBack, applyAppearance: applyAppearance, afterAuth: afterAuth, logout: logout, deleteAccount: deleteAccount, newTask: newTaskFromContext, hideSplash: hideSplash, receiveShare: receiveShare,
+  W.App = { handleBack: handleBack, applyAppearance: applyAppearance, afterAuth: afterAuth, logout: logout, signInAgain: signInAgain, deleteAccount: deleteAccount, newTask: newTaskFromContext, hideSplash: hideSplash, receiveShare: receiveShare,
     openTask: openTask, openScreen: openScreen, widgetActions: widgetActions, widgetPayload: widgetPayload };
 
   // En otro idioma, primero su catálogo (js/i18n/<idioma>.js); en español no hay que esperar a nada

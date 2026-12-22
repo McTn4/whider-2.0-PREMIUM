@@ -33,6 +33,7 @@ window.Whider = window.Whider || {};
   function persist() {
     clearTimeout(saveT);
     saveT = setTimeout(function () {
+      if (!me()) return;   // se ha cerrado la sesión mientras tanto
       var slim = {}; Object.keys(msgs).forEach(function (k) { slim[k] = msgs[k].slice(-60); });
       try { localStorage.setItem(CACHE, JSON.stringify({ chats: chats, msgs: slim, owner: me() || owner })); } catch (e) { /* sin espacio */ }
     }, 400);
@@ -41,7 +42,7 @@ window.Whider = window.Whider || {};
   function forget() {
     clearTimeout(saveT); chats = {}; msgs = {}; openCid = null; notified = {};
     if (W.Live) { W.Live.stop('chats'); W.Live.stop('msgs'); }
-    listFor = msgsFor = null;
+    listFor = msgsFor = null; owner = null;
     try { localStorage.removeItem(CACHE); } catch (e) { /* nada que borrar */ }
     emit('list');
   }

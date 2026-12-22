@@ -17,6 +17,8 @@ window.Whider = window.Whider || {};
   }
 
   W.Toast = {
+    /** Quita un aviso antes de tiempo (el que devolvió show) */
+    hide: dismiss,
     /** Mientras se aplica un cambio a muchas tareas, los avisos de cada una se callan (luego va uno solo) */
     mute: function (on) { muted = !!on; },
     /** show({ text, type: 'success'|'danger'|'info', icon, action: { label, fn }, duration }) */

@@ -360,6 +360,7 @@ html[data-theme="light"] input[type="date"], html[data-theme="light"] input[type
 }
 .sheet-body > * { flex-shrink: 0; }
 .sheet-body > .sec { margin-top: 0; }
+.leave-actions { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
 .sheet-body.paging { animation: push-in .28s var(--ease-out) both; }
 .sheet-body.paging-back { animation: pop-in .28s var(--ease-out) both; }
 .sheet-foot { flex: none; display: flex; gap: 10px; padding: 12px 16px calc(14px + var(--safe-b)); border-top: .5px solid var(--line); background: var(--s2); }

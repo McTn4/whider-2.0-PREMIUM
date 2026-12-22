@@ -43,6 +43,29 @@ function relojFijo(iso) {
   return FDate;
 }
 
+/** Un <template> para textos sin etiquetas (lo justo para el Cuaderno: aquí no hay navegador que interprete HTML) */
+function plantilla() {
+  let texto = '';
+  return {
+    set innerHTML(v) {
+      if (/</.test(v)) throw new Error('Este <template> de prueba no entiende etiquetas: ' + v);
+      texto = String(v)
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&amp;/g, '&');
+    },
+    get content() {
+      return {
+        textContent: texto,
+        childNodes: texto ? [{ nodeType: 3, nodeValue: texto, textContent: texto, childNodes: [] }] : [],
+        querySelectorAll: () => []
+      };
+    }
+  };
+}
+
 function cargar(archivos, opts = {}) {
   const ua =
     opts.ua || 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
@@ -68,7 +91,8 @@ function cargar(archivos, opts = {}) {
     },
     clearTimeout,
     clearInterval,
-    localStorage: almacen(),
+    // opts.localStorage: el mismo almacén para dos cargas (como dos pestañas del navegador)
+    localStorage: opts.localStorage || almacen(),
     sessionStorage: almacen(),
     navigator: {
       userAgent: ua,
@@ -83,7 +107,8 @@ function cargar(archivos, opts = {}) {
       protocol: 'http:',
       hash: '',
       search: '',
-      pathname: '/app'
+      pathname: '/app',
+      reload() {}
     },
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
     addEventListener() {},
@@ -95,7 +120,7 @@ function cargar(archivos, opts = {}) {
       documentElement: nodo(),
       body: nodo(),
       head: nodo(),
-      createElement: nodo,
+      createElement: (/** @type {string} */ e) => (e === 'template' ? plantilla() : nodo()),
       createElementNS: nodo,
       createTextNode: nodo,
       querySelector: () => null,
@@ -121,6 +146,8 @@ function cargar(archivos, opts = {}) {
   win.window = win;
   win.self = win;
   win.globalThis = win;
+  // Lo que pone la app de Android o la de ordenador (WhiderAndroid, WhiderDesktop)
+  Object.assign(win, opts.ventana || {});
   // Datos guardados antes de cargar (p. ej. { 'whider.lang': 'en' } para probar otro idioma)
   for (const [k, v] of Object.entries(opts.almacen || {})) win.localStorage.setItem(k, v);
   const ctx = vm.createContext(win);
@@ -133,4 +160,4 @@ function cargar(archivos, opts = {}) {
   return win.Whider || win;
 }
 
-module.exports = { cargar, RAIZ };
+module.exports = { cargar, almacen, RAIZ };

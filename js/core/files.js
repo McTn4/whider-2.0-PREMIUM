@@ -788,6 +788,14 @@ window.Whider = window.Whider || {};
     },
     /** Hay archivos que aún no están en la nube */
     pendingCount: function () { var n = 0; Object.keys(recs).forEach(function (id) { var c = recs[id].cloud; if (Object.keys(c).some(function (k) { return c[k] === 'pending'; })) n++; }); return n; },
+    /** Archivos de tus páginas que no están en la nube: solo los tiene este dispositivo */
+    unsaved: function () {
+      var refs = references(), ids = {};
+      Object.keys(refs).forEach(function (sk) {
+        Object.keys(refs[sk]).forEach(function (id) { if (recs[id] && recs[id].cloud[sk] !== 'done') ids[id] = 1; });
+      });
+      return Object.keys(ids).length;
+    },
     /** Al cerrar sesión: fuera de este dispositivo (lo de la cuenta sigue en la nube) */
     clearLocal: function () {
       st = { del: {}, unref: {}, cloudUnref: {}, gcAt: {} }; saveState();

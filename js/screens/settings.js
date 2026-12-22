@@ -277,7 +277,7 @@ window.Whider = window.Whider || {};
     var syncCell = W.UI.cell({ icon: 'cloud', title: W.t('Copia en la nube'), sub: W.Sync.statusText(), subCls: W.Sync.unsaved() ? 'warn' : null, onTap: function () {
       if (!verified) { nav.close(); W.AuthScreen.showVerify(); return; }
       // Cada fallo, con lo que hay que hacer
-      if (err && err.kind === 'auth') { nav.close(); W.App.logout(); return; }
+      if (err && err.kind === 'auth') { nav.close(); W.App.signInAgain(); return; }
       if (err && err.kind === 'size') { nav.push(dataPage); return; }
       W.Sync.push().then(function () { nav.refresh(); });
     } });
@@ -654,38 +654,22 @@ window.Whider = window.Whider || {};
   }
   /** Copia completa: también el Cuaderno (fichas y contenido de cada página, salvo las de equipo) */
   function exportBackup() { W.Backup.download(); }
-  /** Páginas de una copia: se añaden las que faltan y se actualizan las más recientes */
-  function importPages(list) {
-    var n = 0;
-    (Array.isArray(list) ? list : []).forEach(function (x) {
-      if (!x || !x.meta || !x.meta.id) return;
-      var cur = W.Pages.get(x.meta.id);
-      if (cur && cur.at >= (x.meta.at || 0) && (cur.cv || 0) >= (x.meta.cv || 0)) return;
-      W.Pages.applyMeta(Object.assign({}, x.meta, { team: null }));
-      W.Pages.applyContent(x.meta.id, x.content || { blocks: [] }, x.meta.cv || Date.now());
-      var idx = W.Pages.index(); idx.dirty[x.meta.id] = 3;
-      n++;
-    });
-    if (n) { W.Pages.saveNow(); if (W.PageSync) W.PageSync.schedule(); }
-    return n;
-  }
   function importBackup() {
     pickFile('.json,application/json').then(function (f) { if (f) restoreText(f.text); });
   }
-  /** Recuperar una copia (de un archivo o de las copias automáticas del ordenador): se junta con lo que hay */
+  /** Recuperar una copia (de un archivo o de las copias automáticas del ordenador): se junta con lo que hay (W.Backup.restore) */
   function restoreText(text) {
-    (function () {
-      var data = null;
-      try { data = JSON.parse(text); } catch (e) { data = null; }
-      if (!data || !Array.isArray(data.tasks)) { W.Toast.show({ text: W.t('No es una copia de WHIDER'), type: 'danger' }); return; }
-      W.Sheet.confirm({ title: W.t('¿Recuperar la copia?'), text: W.t('Se juntará con lo que ya tienes ({what}). Gana siempre lo más reciente.', { what: U.plural(data.tasks.length, 'tarea', 'tareas') + (data.pages ? ', ' + U.plural(data.pages.length, 'página', 'páginas') : data.notes ? ', ' + U.plural(data.notes.length, 'apunte', 'apuntes') : '') }), ok: W.t('Recuperar') }).then(function (ok) {
-        if (!ok) return;
-        var merged = W.Sync.merge(S().snapshot(), data);
-        S().applySnapshot(merged, 'import');
-        var np = W.Pages && data.pages ? importPages(data.pages) : 0;
-        W.Toast.show({ text: np ? W.t('Copia recuperada ({n} del Cuaderno)', { n: U.plural(np, 'página', 'páginas') }) : W.t('Copia recuperada'), type: 'success', icon: 'upload' });
-      });
-    })();
+    var data = null;
+    try { data = JSON.parse(text); } catch (e) { data = null; }
+    if (!W.Backup.valid(data)) { W.Toast.show({ text: W.t('No es una copia de WHIDER'), type: 'danger' }); return; }
+    var what = U.plural(data.tasks.length, 'tarea', 'tareas') + (data.pages ? ', ' + U.plural(data.pages.length, 'página', 'páginas') : data.notes ? ', ' + U.plural(data.notes.length, 'apunte', 'apuntes') : '');
+    W.Sheet.confirm({ title: W.t('¿Recuperar la copia?'), text: W.t('La copia tiene {what}. Vuelve lo que hayas borrado desde entonces y, si algo está en los dos sitios, se queda lo más reciente. No se borra nada.', { what: what }), ok: W.t('Recuperar') }).then(function (ok) {
+      if (!ok) return;
+      var r = null;
+      try { r = W.Backup.restore(data); } catch (e) { console.error(e); }
+      if (!r) { W.Toast.show({ text: W.t('No se pudo leer la copia'), type: 'danger' }); return; }
+      W.Toast.show({ text: W.Backup.summary(r), type: 'success', icon: 'upload', duration: 7000 });
+    });
   }
   /** Ordenador: las copias automáticas guardadas, para recuperar una o abrir la carpeta */
   function backupsPage(nav) {
@@ -698,7 +682,7 @@ window.Whider = window.Whider || {};
           right: U.el('button.btn.xs.soft', { text: W.t('Recuperar'), attrs: { type: 'button', 'aria-label': W.t('Recuperar la copia del {0}', { 0: U.fmtDay(day) }) }, on: { click: function () {
             D.read(f.name).then(function (text) { if (text) restoreText(text); else W.Toast.show({ text: W.t('No se pudo leer la copia'), type: 'danger' }); });
           } } }) });
-      }), footer: W.t('Se guardan las 10 últimas. Recuperar una copia la junta con lo que tienes: gana lo más reciente.') }) : U.el('p.hint', { text: W.t('Todavía no hay copias automáticas.') }));
+      }), footer: W.t('Se guardan las 10 últimas. Al recuperar una, vuelve lo que hayas borrado desde entonces; no se borra nada.') }) : U.el('p.hint', { text: W.t('Todavía no hay copias automáticas.') }));
     }).catch(function () { U.clear(host); host.appendChild(U.el('p.hint', { text: W.t('No se pudieron leer las copias.') })); });
     return { title: W.t('Copias automáticas'), body: [host, U.el('div.cell-row', { style: { justifyContent: 'center', padding: '8px 0' } }, [
       U.el('button.btn.sm.soft', { text: W.t('Abrir la carpeta'), attrs: { type: 'button' }, on: { click: function () { D.open(); } } })])] };

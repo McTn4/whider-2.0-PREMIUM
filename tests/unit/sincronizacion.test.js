@@ -201,3 +201,86 @@ test('los días de una repetición semanal viajan con la repetición', () => {
   assert.equal(m.text, 'Gimnasio y sauna');
   assert.deepEqual(m.days, [1, 4]);
 });
+
+/* ---------- Categorías creadas o quitadas en dos dispositivos ---------- */
+const lista = (id, name) => ({ id, name, color: 'iris', icon: 'tag' });
+const conListas = (lists, listsAt, extra) =>
+  snap({
+    lists,
+    tasks: (extra && extra.tasks) || [],
+    sync: { listsAt, deleted: Object.assign({ 'list:*': listsAt }, extra && extra.deleted) }
+  });
+const idsDe = (m) => m.lists.map((l) => l.id);
+
+test('categorías: las creadas a la vez en dos dispositivos se conservan las dos, con sus tareas', () => {
+  const movil = conListas([lista('l_casa', 'Casa'), lista('l_gym', 'Gimnasio')], 200, {
+    tasks: [t('t1', 'Piernas', 200, { listId: 'l_gym' })]
+  });
+  const ordenador = conListas([lista('l_casa', 'Hogar'), lista('l_curso', 'Curso')], 300, {
+    tasks: [t('t2', 'Tema 1', 300, { listId: 'l_curso' })]
+  });
+  for (const m of [merge(movil, ordenador), merge(ordenador, movil)]) {
+    assert.deepEqual(idsDe(m), ['l_casa', 'l_curso', 'l_gym']);
+    assert.equal(m.lists[0].name, 'Hogar', 'el nombre, el del cambio más reciente');
+    assert.equal(m.tasks.find((x) => x.id === 't1').listId, 'l_gym');
+    assert.ok(m.sync.listsAt > 300, 'lo juntado va por delante de los dos lados');
+    // Y no cambia más: cada dispositivo, al volver a juntarse con el resultado, se queda igual
+    assert.deepEqual(idsDe(merge(movil, m)), idsDe(m));
+    assert.equal(merge(movil, m).sync.listsAt, m.sync.listsAt);
+    assert.equal(merge(m, ordenador).sync.listsAt, m.sync.listsAt);
+  }
+});
+
+test('categorías: la que se quita en un dispositivo no vuelve desde el otro', () => {
+  const quitada = conListas([lista('l_casa', 'Casa')], 400, { deleted: { 'list:l_gym': 400 } });
+  const antes = conListas([lista('l_casa', 'Casa'), lista('l_gym', 'Gimnasio'), lista('l_nueva', 'Nueva')], 350);
+  assert.deepEqual(idsDe(merge(quitada, antes)), ['l_casa', 'l_nueva']);
+  assert.deepEqual(idsDe(merge(antes, quitada)), ['l_casa', 'l_nueva']);
+  // Aunque el otro haya cambiado algo después (un color)
+  const despues = conListas([lista('l_casa', 'Casa'), lista('l_gym', 'Gimnasio')], 500);
+  assert.deepEqual(idsDe(merge(quitada, despues)), ['l_casa']);
+});
+
+test('categorías: si el último cambio es de una versión anterior (sin marcas), manda su lista entera', () => {
+  const nueva = conListas([lista('l_casa', 'Casa'), lista('l_gym', 'Gimnasio')], 200);
+  const vieja = snap({ lists: [lista('l_casa', 'Casa')], sync: { deleted: { 'list:*': 200 }, listsAt: 300 } });
+  const m = merge(nueva, vieja);
+  assert.deepEqual(idsDe(m), ['l_casa']);
+  assert.equal(m.sync.deleted['list:l_gym'], 300, 'queda anotado que se quitó');
+  // Un dispositivo recién estrenado, sin categorías y sin haberlas tocado, no aporta ni quita nada
+  assert.deepEqual(idsDe(merge(snap({ lists: [], sync: { deleted: {}, listsAt: 0 } }), nueva)), ['l_casa', 'l_gym']);
+});
+
+test('tareas hechas por día: desmarcar una también llega a los demás dispositivos', () => {
+  const ahora = new Date('2026-11-16T09:40:00').getTime();
+  const nube = snap({ doneLog: { '2026-11-16': 3, '2026-11-15': 2 } });
+  const aqui = snap({
+    doneLog: { '2026-11-16': 2, '2026-11-15': 1 },
+    sync: { deleted: {}, doneLogAt: { '2026-11-16': ahora } }
+  });
+  for (const m of [merge(aqui, nube), merge(nube, aqui)]) {
+    assert.equal(m.doneLog['2026-11-16'], 2, 'el día desmarcado, lo que dice quien lo desmarcó');
+    assert.equal(m.doneLog['2026-11-15'], 2, 'los demás días, el más alto');
+    assert.equal(m.sync.doneLogAt['2026-11-16'], ahora);
+  }
+  // Las marcas de hace meses no se guardan para siempre
+  const viejo = snap({ doneLog: { '2026-01-01': 1 }, sync: { deleted: {}, doneLogAt: { '2026-01-01': 5 } } });
+  assert.equal(merge(viejo, nube).sync.doneLogAt, undefined);
+});
+
+test('un hábito que vuelve de una copia conserva su historial aunque tuviera marca de borrado', () => {
+  const vuelve = snap({
+    habits: [{ id: 'h1', name: 'Agua', updatedAt: 900 }],
+    habitLog: { h1: { '2026-11-10': { n: 1, at: 100 } } }
+  });
+  const nube = snap({ sync: { deleted: { 'habit:h1': 500 } } });
+  const m = merge(vuelve, nube);
+  assert.equal(m.habits.length, 1);
+  assert.equal(m.habitLog.h1['2026-11-10'].n, 1);
+  // Y si sigue borrado, el historial se va con él
+  const viejo = snap({
+    habits: [{ id: 'h1', name: 'Agua', updatedAt: 400 }],
+    habitLog: { h1: { '2026-11-10': { n: 1, at: 100 } } }
+  });
+  assert.deepEqual(merge(viejo, nube).habitLog, {});
+});

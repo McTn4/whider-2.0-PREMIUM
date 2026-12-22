@@ -35,6 +35,8 @@ window.Whider = window.Whider || {};
   // Firestore admite hasta 1 MiB por documento: se avisa a partir de 700 KB y no se intenta pasar de 1 MB
   var SIZE_WARN = 700 * 1024, SIZE_MAX = 1000 * 1000;
   var retryTimer = null, retryN = 0, lastInput = Date.now();
+  // Desde cuándo hay cambios sin subir: se guarda para saberlo también al volver a abrir la app
+  var PENDING = 'whider.unsynced';
   // Escuchas: lo último que ha llegado de cada documento, la versión ya fusionada aquí y si hay que mirarlo al acabar una subida
   var remote = { app: undefined, notes: undefined }, seen = { app: -1, notes: -1 }, pullT = null, pullAfterPush = false;
 
@@ -49,7 +51,7 @@ window.Whider = window.Whider || {};
 
   /* Fusión de dos versiones de la misma tarea: gana la editada más tarde, pero los campos que la
      otra cambió después (según su hora, «ft») se conservan. Algunos campos van juntos. */
-  var FIELD_GROUPS = { done: ['done', 'doneOn', 'doneAt', 'spawnedId'], date: ['date', 'warnedAt', 'remindedAt'], repeat: ['repeat', 'days'] };
+  var FIELD_GROUPS = { done: ['done', 'doneOn', 'doneAt', 'spawnedId'], date: ['date', 'dom', 'warnedAt', 'remindedAt'], repeat: ['repeat', 'days'] };
   function stampOf(x) { return x.updatedAt || x.createdAt || 0; }
   function mergeTask(x, y) {
     var sx = stampOf(x), sy = stampOf(y);
@@ -113,6 +115,13 @@ window.Whider = window.Whider || {};
     }
     // Al día con la nube (también al recuperar la conexión, si no queda nada por subir)
     if (!dirty && !inFlight && (Sync.status === 'synced' || Sync.status === 'connecting' || Sync.status === 'offline')) Sync.setStatus('synced');
+  }
+
+  /** Desde cuándo hay cambios de este dispositivo sin subir. Se recuerda aunque se cierre la app */
+  function setPending(on) {
+    if (on && Sync.pendingSince) return;
+    Sync.pendingSince = on ? Date.now() : null;
+    try { if (on) localStorage.setItem(PENDING, String(Sync.pendingSince)); else localStorage.removeItem(PENDING); } catch (e) { /* bloqueado */ }
   }
 
   var Sync = {
@@ -194,12 +203,27 @@ window.Whider = window.Whider || {};
         .sort(function (x, y) { return (x.createdAt || 0) - (y.createdAt || 0); });
 
       var newer = function (key, field) { return (sa[key] || 0) >= (sb[key] || 0) ? a[field] : b[field]; };
-      // Categorías: las más recientes. Si nadie las ha tocado nunca (las dos en 0), las que tengan alguna: un
-      // dispositivo recién estrenado, que empieza sin categorías, no deja sin la suya a las tareas de la cuenta
+      // Categorías: el nombre, el color y el orden, los del lado que las cambió más tarde. Las que ha creado cada uno se
+      // juntan (si no, crear una en el móvil sin conexión y otra en el ordenador hacía desaparecer la primera, y sus
+      // tareas se quedaban sin categoría) y las quitadas (marca «list:<id>») no vuelven.
+      // Si nadie las ha tocado nunca (las dos en 0), las que tengan alguna: un dispositivo recién estrenado, que
+      // empieza sin categorías, no deja sin la suya a las tareas de la cuenta.
+      var listsAt = Math.max(sa.listsAt || 0, sb.listsAt || 0);
       var listsOf = function () {
         var la = sa.listsAt || 0, lb = sb.listsAt || 0;
         if (!la && !lb) return (a.lists && a.lists.length ? a.lists : b.lists) || a.lists;
-        return newer('listsAt', 'lists');
+        var base = la >= lb ? a : b, other = base === a ? b : a, have = {}, before = base.lists || [];
+        // ¿El último cambio lo hizo una versión que anota lo que quita («list:*»)? Si no, lo que falta en su lista es que lo quitó
+        var marks = (((base.sync || {}).deleted || {})['list:*'] || 0) >= listsAt;
+        var out = before.filter(function (l) { have[l.id] = true; return !deleted['list:' + l.id]; });
+        var changed = out.length !== before.length;
+        if (la && lb) (other.lists || []).forEach(function (l) {
+          if (!l || !l.id || have[l.id] || deleted['list:' + l.id]) return;
+          if (marks) { out.push(l); changed = true; } else deleted['list:' + l.id] = listsAt;
+        });
+        // Lo juntado va un paso por delante de los dos lados: así lo aceptan también las versiones anteriores
+        if (changed) { listsAt++; deleted['list:*'] = Math.max(deleted['list:*'] || 0, listsAt); }
+        return out;
       };
 
       // Si un dispositivo restableció los datos después de los cambios del otro, ese reinicio manda
@@ -218,6 +242,14 @@ window.Whider = window.Whider || {};
         });
         return out;
       };
+
+      // Completadas por día: el recuento más alto de los dos, salvo si uno desmarcó después una tarea de ese día (doneLogAt)
+      var doneLog = maxMap('doneLog', false), undoneA = sa.doneLogAt || {}, undoneB = sb.doneLogAt || {}, doneLogAt = {}, oldest = Date.now() - 120 * 86400000;
+      Object.keys(Object.assign({}, undoneA, undoneB)).forEach(function (d) {
+        var x = undoneA[d] || 0, y = undoneB[d] || 0;
+        if (Math.max(x, y) > oldest) doneLogAt[d] = Math.max(x, y);
+        if (x !== y && logsFrom.length === 2) doneLog[d] = ((x > y ? a : b).doneLog || {})[d] || 0;
+      });
 
       // Récords
       var ra = a.records || {}, rb = b.records || {};
@@ -257,11 +289,13 @@ window.Whider = window.Whider || {};
           .filter(function (x) { return !(deleted[prefix + x.id] && deleted[prefix + x.id] >= stamp(x)); })
           .sort(function (x, y) { return (x.order || 0) - (y.order || 0) || (x.createdAt || 0) - (y.createdAt || 0); });
       };
-      var habitLog = {};
+      // El registro de un hábito borrado se va con él (si ha vuelto de una copia, se queda)
+      var habits = newestById('habits', 'habit:'), habitLog = {}, alive = {};
+      habits.forEach(function (h) { alive[h.id] = true; });
       logsFrom.forEach(function (src) {
         var L = src.habitLog || {};
         Object.keys(L).forEach(function (hid) {
-          if (deleted['habit:' + hid]) return;
+          if (deleted['habit:' + hid] && !alive[hid]) return;
           var days = L[hid] || {}, out = habitLog[hid] || (habitLog[hid] = {});
           Object.keys(days).forEach(function (d) {
             var e = days[d];
@@ -283,20 +317,21 @@ window.Whider = window.Whider || {};
       var cheers = {};
       (soa.cheers || []).concat(sob.cheers || []).forEach(function (c) { if (c && c.id) cheers[c.id] = c; });
 
+      var lists = listsOf() || a.lists || b.lists;
       return {
         v: 1,
         tasks: tasks,
-        lists: listsOf() || a.lists || b.lists,
+        lists: lists,
         settings: newer('settingsAt', 'settings') || a.settings || b.settings,
         profile: newer('profileAt', 'profile') || a.profile || b.profile,
         focus: maxMap('focus', true),
-        doneLog: maxMap('doneLog', false),
+        doneLog: doneLog,
         records: {
           best: best,
           history: Object.keys(hist).map(function (k) { return hist[k]; }).sort(function (x, y) { return (x.at || 0) - (y.at || 0); }).slice(-300),
           custom: custom
         },
-        habits: newestById('habits', 'habit:'),
+        habits: habits,
         habitLog: habitLog,
         rules: newestById('rules', 'rule:'),
         filters: newestById('filters', 'filter:'),
@@ -327,10 +362,11 @@ window.Whider = window.Whider || {};
         sync: {
           deleted: deleted,
           settingsAt: Math.max(sa.settingsAt || 0, sb.settingsAt || 0),
-          listsAt: Math.max(sa.listsAt || 0, sb.listsAt || 0),
+          listsAt: listsAt,
           profileAt: Math.max(sa.profileAt || 0, sb.profileAt || 0),
           resetAt: Math.max(resetA, resetB),
-          archivedBefore: archivedBefore || undefined
+          archivedBefore: archivedBefore || undefined,
+          doneLogAt: Object.keys(doneLogAt).length ? doneLogAt : undefined
         }
       };
     },
@@ -368,10 +404,13 @@ window.Whider = window.Whider || {};
       Sync.setStatus('connecting');
       var resolveFirst;
       firstSyncPromise = new Promise(function (r) { resolveFirst = r; });
+      // Lo que quedó sin subir la última vez (se cerró la app sin conexión)
+      try { Sync.pendingSince = +localStorage.getItem(PENDING) || null; } catch (e) { /* bloqueado */ }
       // Si tarda más de 5 s, se sigue sin esperarla (y se toma como no hecha)
       setTimeout(function () { resolveFirst(false); }, 5000);
-      // true si la primera sincronización ha ido bien (con lo de la nube ya aquí); false si no
-      Sync.push(true).then(function () { resolveFirst(true); }, function () { resolveFirst(false); });
+      // true si la primera sincronización ha ido bien (con lo de la nube ya aquí); false si no (push no falla nunca:
+      // lo que no se pudo subir se ve en el estado)
+      Sync.push(true).then(function () { resolveFirst(Sync.status === 'synced' || Sync.status === 'pending'); }, function () { resolveFirst(false); });
       watch();
       clearInterval(poll);
       // Respaldo: solo se mira la nube cada cierto tiempo si no se está escuchando
@@ -394,7 +433,7 @@ window.Whider = window.Whider || {};
     schedule: function () {
       if (!active || applying) return;
       dirty = true;
-      if (!Sync.pendingSince) Sync.pendingSince = Date.now();
+      setPending(true);
       clearTimeout(timer);
       Sync.setStatus('pending');
       timer = setTimeout(function () { Sync.push(); }, PUSH_DELAY);
@@ -467,7 +506,7 @@ window.Whider = window.Whider || {};
           }
         }
         retryN = 0; Sync.lastError = null;
-        if (!dirty) Sync.pendingSince = null;
+        if (!dirty) setPending(false);
         Sync.setStatus(dirty ? 'pending' : 'synced');
         // Cerca del límite de 1 MB: se archivan solas las completadas de hace más de un año
         if (Sync.size > SIZE_WARN) Sync.autoArchive();
@@ -475,7 +514,7 @@ window.Whider = window.Whider || {};
         else if (S().meta.archivePending) Sync.archiveRemote(S().archived());
       }).catch(function (e) {
         dirty = true;
-        if (!Sync.pendingSince) Sync.pendingSince = Date.now();
+        setPending(true);
         var c = Sync.classify(e, { offline: navigator.onLine === false, verified: W.Auth.isVerified() });
         Sync.lastError = Object.assign({ code: (e && e.code) || '', at: Date.now() }, c);
         // Demasiado grande: se archiva lo completado hace tiempo y se vuelve a intentar una vez

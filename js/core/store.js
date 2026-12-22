@@ -60,6 +60,13 @@ window.Whider = window.Whider || {};
   var cleanTemplates = X.cleanTemplates;
   var isOverdue = X.isOverdue;
   var nextDate = X.nextDate;
+  /** Para buscar: sin mayúsculas ni tildes */
+  function fold(s) { s = String(s || ''); return W.Parse && W.Parse.fold ? W.Parse.fold(s) : s.toLowerCase(); }
+  /** Pasa a la tarea lo que queda tras limpiarla (y quita lo que ya no lleva: los días de la semana, el día del mes) */
+  function copyFields(t, c) {
+    Object.keys(c).forEach(function (k) { t[k] = c[k]; });
+    ['days', 'dom'].forEach(function (k) { if (!(k in c)) delete t[k]; });
+  }
 
   /*
    * Persistencia doble: localStorage + espejo nativo en Android (SharedPreferences).
@@ -71,6 +78,20 @@ window.Whider = window.Whider || {};
   }
   // Último valor escrito de cada clave: solo se guarda lo que realmente cambia
   var written = {};
+  // Lo que había en el almacén la última vez que esta pestaña lo leyó o lo escribió: si ya no coincide, lo cambió otra
+  var stored = {};
+  /** En Android y en la app de ordenador hay una sola ventana; en el navegador puede haber varias pestañas */
+  function tabs() { return !bridge() && !window.WhiderDesktop; }
+  /** ¿Ha cambiado esta clave otra pestaña desde la última vez que esta la leyó o la escribió? */
+  function foreign(key) {
+    if (!tabs()) return false;
+    try { var raw = localStorage.getItem(key); return raw != null && raw !== stored[key]; } catch (e) { return false; }
+  }
+  /** ¿Se cerró la sesión (o se entró con otra cuenta) en otra pestaña? Entonces aquí ya no se guarda nada */
+  function signedOut() {
+    if (!W.State || !W.State.meta.owner || !foreign(KEYS.meta)) return false;
+    try { return ((JSON.parse(localStorage.getItem(KEYS.meta)) || {}).owner || null) !== W.State.meta.owner; } catch (e) { return false; }
+  }
   // Cambios pendientes para el almacén nativo (se envían agrupados y sin bloquear)
   var nativeQueue = {}, nativeTimer = null;
 
@@ -100,17 +121,25 @@ window.Whider = window.Whider || {};
       try { raw = bridge().storeGet(key) || null; } catch (e) { raw = null; }
       if (raw != null) { try { localStorage.setItem(key, raw); } catch (e) { /* sin espacio */ } }
     }
-    if (raw != null) written[key] = raw;
+    if (raw != null) written[key] = stored[key] = raw;
     try { return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
   }
+  /** Guarda una clave si ha cambiado. Devuelve lo que ha quedado escrito (o lo que ya había) */
   function write(key, value) {
     var raw = JSON.stringify(value);
-    if (written[key] === raw) return;
-    try { localStorage.setItem(key, raw); written[key] = raw; } catch (e) {
-      // Lleno o bloqueado. En Android queda en el almacén de la app; si no, se avisa (una vez) y se reintenta la próxima
-      if (bridge()) written[key] = raw; else full(e, key);
+    if (written[key] === raw || signedOut()) return raw;
+    try { localStorage.setItem(key, raw); written[key] = stored[key] = raw; } catch (e) {
+      // Lleno o bloqueado: se avisa (una vez) y se reintenta la próxima
+      if (!bridge()) { full(e, key); return raw; }
+      // En Android manda el almacén de la app. Lo de aquí se quita: al abrir se leería primero, y ya es viejo
+      try { localStorage.removeItem(key); } catch (e2) { /* bloqueado */ }
+      written[key] = raw;
+      nativeQueue[key] = raw;
+      flushNative();
+      return raw;
     }
     queueNative(key, raw);
+    return raw;
   }
   var warnedFull = false;
   /** Sin espacio para guardar aquí: queda en «Errores recientes» y se avisa una vez por sesión */
@@ -123,7 +152,7 @@ window.Whider = window.Whider || {};
     }, 0);
   }
   function remove(key) {
-    delete written[key];
+    delete written[key]; delete stored[key];
     try { localStorage.removeItem(key); } catch (e) { /* bloqueado */ }
     queueNative(key, null);
   }
@@ -184,10 +213,33 @@ window.Whider = window.Whider || {};
   var subscribers = [];
   var batching = 0, batchReason = null;
 
+  /** Cambia lo que hay en memoria por otra versión de los datos (la nube, una copia u otra pestaña). true si traía tareas de ejemplo */
+  function adopt(snap) {
+    State.lists = cleanLists(snap.lists);
+    State.syncMeta = Object.assign({ deleted: {}, settingsAt: 0, listsAt: 0, profileAt: 0 }, snap.sync || {});
+    State.syncMeta.deleted = Object.assign({}, State.syncMeta.deleted);
+    var incoming = cleanTasks(snap.tasks, State.lists);
+    State.tasks = purgeSamples(incoming, State.syncMeta.deleted);
+    if (snap.settings) State.settings = mergeTyped(DEFAULT_SETTINGS, snap.settings);
+    focusLog = snap.focus && typeof snap.focus === 'object' ? snap.focus : {};
+    doneLog = snap.doneLog && typeof snap.doneLog === 'object' ? snap.doneLog : {};
+    healDoneLog(State.tasks);
+    State.records = cleanRecords(snap.records);
+    State.habits = cleanHabits(snap.habits);
+    State.habitLog = cleanHabitLog(snap.habitLog);
+    State.rules = cleanRules(snap.rules);
+    State.filters = cleanFilters(snap.filters);
+    State.notes = cleanNotes(snap.notes);
+    if (snap.character) State.character = cleanCharacter(snap.character);
+    if (snap.social) State.social = cleanSocial(snap.social);
+    State.templates = cleanTemplates(snap.templates);
+    return State.tasks.length !== incoming.length;
+  }
+
   var State = {
     KEYS: KEYS,
     /** Lectura y escritura con el espejo nativo de Android (lo usa también el Cuaderno) */
-    storage: { read: read, write: write, remove: remove, flush: function () { flushNative(); } },
+    storage: { read: read, write: write, remove: remove, foreign: foreign, flush: function () { flushNative(); } },
     ACCENTS: ACCENTS,
     LIST_TINTS: LIST_TINTS,
     PRIORITIES: PRIORITIES,
@@ -230,25 +282,12 @@ window.Whider = window.Whider || {};
       }
     },
     save: function () {
-      write(KEYS.tasks, { tasks: State.tasks });
-      write(KEYS.settings, State.settings);
-      write(KEYS.lists, State.lists);
-      write(KEYS.meta, State.meta);
-      write(KEYS.focus, focusLog);
-      write(KEYS.doneLog, doneLog);
-      write(KEYS.records, State.records);
-      write(KEYS.habits, { habits: State.habits, log: State.habitLog });
-      write(KEYS.rules, State.rules);
-      write(KEYS.filters, State.filters);
-      write(KEYS.notes, State.notes);
-      write(KEYS.character, State.character);
-      write(KEYS.social, State.social);
-      write(KEYS.templates, State.templates);
-      write(KEYS.sync, State.syncMeta);
+      // Otra pestaña ha guardado algo que aquí aún no se ha visto: primero se junta. Si allí se cerró la sesión, aquí ya no se guarda
+      if (otherTab() && !absorb()) { location.reload(); return; }
+      inMemory().forEach(function (x) { write(x[0], x[1]); });
     },
     saveSettings: function (reason) {
       State.syncMeta.settingsAt = Date.now();
-      write(KEYS.settings, State.settings);
       State.notify(reason || 'settings');
     },
     touch: function (t) { t.updatedAt = Date.now(); return t; },
@@ -270,25 +309,7 @@ window.Whider = window.Whider || {};
     /** Sustituye el estado local por uno ya fusionado */
     applySnapshot: function (snap, reason) {
       if (!snap) return;
-      State.lists = cleanLists(snap.lists);
-      State.syncMeta = Object.assign({ deleted: {}, settingsAt: 0, listsAt: 0, profileAt: 0 }, snap.sync || {});
-      State.syncMeta.deleted = Object.assign({}, State.syncMeta.deleted);
-      var incoming = cleanTasks(snap.tasks, State.lists);
-      State.tasks = purgeSamples(incoming, State.syncMeta.deleted);
-      var purged = State.tasks.length !== incoming.length;
-      if (snap.settings) State.settings = mergeTyped(DEFAULT_SETTINGS, snap.settings);
-      focusLog = snap.focus && typeof snap.focus === 'object' ? snap.focus : {};
-      doneLog = snap.doneLog && typeof snap.doneLog === 'object' ? snap.doneLog : {};
-      healDoneLog(State.tasks);
-      State.records = cleanRecords(snap.records);
-      State.habits = cleanHabits(snap.habits);
-      State.habitLog = cleanHabitLog(snap.habitLog);
-      State.rules = cleanRules(snap.rules);
-      State.filters = cleanFilters(snap.filters);
-      State.notes = cleanNotes(snap.notes);
-      if (snap.character) State.character = cleanCharacter(snap.character);
-      if (snap.social) State.social = cleanSocial(snap.social);
-      State.templates = cleanTemplates(snap.templates);
+      var purged = adopt(snap);
       if (snap.profile) {
         var sp = snap.profile;
         profile = Object.assign({}, profile, {
@@ -297,7 +318,6 @@ window.Whider = window.Whider || {};
           photoURL: typeof sp.photoURL === 'string' && sp.photoURL ? sp.photoURL : (profile.photoURL || ''),
           avatar: typeof sp.avatar === 'string' ? sp.avatar : (profile.avatar || '')
         });
-        write(KEYS.profile, profile);
       }
       if (snap.meta) {
         if (snap.meta.createdAt) State.meta.createdAt = Math.min(State.meta.createdAt || Date.now(), snap.meta.createdAt);
@@ -309,9 +329,11 @@ window.Whider = window.Whider || {};
     /** Borra los datos de este dispositivo (al cerrar sesión o cambiar de cuenta) */
     clearLocal: function () {
       ALL_KEYS.forEach(remove);
-      remove('whider.focus.timer');
+      ['whider.focus.timer', 'whider.unsynced', 'whider.lastPage'].forEach(remove);
       if (W.Pages) W.Pages.clearLocal();
       if (W.Files) W.Files.clearLocal();
+      // Lo demás de la cuenta que se guarda aparte: chats, personas y calendarios suscritos
+      [W.Chat, W.People, W.Calendars].forEach(function (M) { if (M && M.forget) M.forget(); });
       profile = {};
       State.tasks = []; State.lists = cleanLists(null); State.settings = clone(DEFAULT_SETTINGS);
       focusLog = {}; doneLog = {}; State.records = emptyRecords();
@@ -332,8 +354,6 @@ window.Whider = window.Whider || {};
     setProfile: function (p, opts) {
       profile = Object.assign({}, profile, p, { updatedAt: new Date().toISOString() });
       if (!opts || opts.stamp !== false) State.syncMeta.profileAt = Date.now();
-      write(KEYS.profile, profile);
-      write(KEYS.sync, State.syncMeta);
       State.notify('profile');
     },
     displayName: function () { return profile && profile.name ? String(profile.name).trim() : ''; },
@@ -343,6 +363,17 @@ window.Whider = window.Whider || {};
     flush: function () { State.save(); flushNative(); },
 
     /* ---------- Listas ---------- */
+    /**
+     * Las categorías han cambiado: la hora va en listsAt y en la marca «list:*» (así se sabe que este cambio lo hizo
+     * una versión que deja anotado lo que se quita: Sync.merge). Siempre por delante de lo que ya hubiera, aunque
+     * otro dispositivo tenga el reloj adelantado.
+     */
+    listsChanged: function () {
+      var at = Math.max(Date.now(), (State.syncMeta.listsAt || 0) + 1);
+      State.syncMeta.listsAt = at;
+      State.syncMeta.deleted['list:*'] = at;
+      State.notify('lists');
+    },
     getList: function (id) {
       for (var i = 0; i < State.lists.length; i++) if (State.lists[i].id === id) return State.lists[i];
       return null;
@@ -351,8 +382,7 @@ window.Whider = window.Whider || {};
       var l = { id: U.uid('l'), name: name.trim().slice(0, 24), color: ACCENTS[color] ? color : 'iris', icon: cleanIcon(icon) };
       if (LIST_TINTS[tint]) l.tint = tint;
       State.lists.push(l);
-      State.syncMeta.listsAt = Date.now();
-      State.notify('lists');
+      State.listsChanged();
       return l;
     },
     updateList: function (id, fields) {
@@ -363,8 +393,7 @@ window.Whider = window.Whider || {};
       if (fields.icon) l.icon = cleanIcon(fields.icon, l.id);
       // tint: nombre de un color de LIST_TINTS, o null para quitarlo
       if (fields.tint !== undefined) { if (LIST_TINTS[fields.tint]) l.tint = fields.tint; else delete l.tint; }
-      State.syncMeta.listsAt = Date.now();
-      State.notify('lists');
+      State.listsChanged();
     },
     removeList: function (id) {
       if (!State.getList(id)) return false;
@@ -373,9 +402,30 @@ window.Whider = window.Whider || {};
       // Sin categoría por defecto: las tareas nuevas quedan sin categoría
       if (State.settings.defaultList === id) { State.settings.defaultList = null; State.saveSettings('settings:defaultList'); }
       if (State.ui.listFilter === id) State.ui.listFilter = null;
-      State.syncMeta.listsAt = Date.now();
-      State.notify('lists');
+      State.markDeleted('list:' + id);
+      State.listsChanged();
       return true;
+    },
+    /**
+     * Categorías de una copia de seguridad: las que ya no están, vuelven. La que se quitó vuelve con otro id (la marca
+     * de borrado que hay en la nube se la llevaría otra vez) y, si ahora hay otra con el mismo nombre, se usa esa.
+     * Devuelve { map: { id en la copia: id aquí }, back: [ids en la copia de las que han vuelto] }
+     */
+    reviveLists: function (list) {
+      var map = {}, back = [], byName = {};
+      State.lists.forEach(function (l) { byName[fold(l.name).trim()] = l.id; });
+      cleanLists(list).forEach(function (l) {
+        var name = fold(l.name).trim();
+        if (State.getList(l.id)) { map[l.id] = l.id; return; }
+        if (byName[name]) { map[l.id] = byName[name]; return; }
+        var c = clone(l);
+        if (State.syncMeta.deleted['list:' + l.id]) c.id = U.uid('l');
+        State.lists.push(c);
+        map[l.id] = byName[name] = c.id;
+        back.push(l.id);
+      });
+      if (back.length) State.listsChanged();
+      return { map: map, back: back };
     },
     /** La categoría por defecto para una tarea nueva, si existe (si no, ninguna) */
     defaultListId: function () {
@@ -394,12 +444,11 @@ window.Whider = window.Whider || {};
       var gone = State.lists.filter(function (l) { return !used[l.id] && X.isExampleList(l); });
       if (!gone.length) return 0;
       var ids = {};
-      gone.forEach(function (l) { ids[l.id] = true; });
+      gone.forEach(function (l) { ids[l.id] = true; State.markDeleted('list:' + l.id); });
       State.lists = State.lists.filter(function (l) { return !ids[l.id]; });
       if (ids[State.settings.defaultList]) { State.settings.defaultList = null; State.saveSettings('settings:defaultList'); }
       if (ids[State.ui.listFilter]) State.ui.listFilter = null;
-      State.syncMeta.listsAt = Date.now();
-      State.notify('lists');
+      State.listsChanged();
       return gone.length;
     },
 
@@ -411,7 +460,9 @@ window.Whider = window.Whider || {};
     addTask: function (fields) {
       var listIds = {}; State.lists.forEach(function (l) { listIds[l.id] = true; });
       // "mine": escrita por el usuario; nunca se confunde con una tarea de ejemplo
-      var t = cleanTask(Object.assign({ id: U.uid(), createdAt: Date.now() }, fields, { mine: true }), listIds);
+      // Un texto más largo que un título queda entero en las notas
+      var fit = X.fitText(fields.text, fields.notes);
+      var t = cleanTask(Object.assign({ id: U.uid(), createdAt: Date.now() }, fields, fit, { mine: true }), listIds);
       if (!t) return null;
       State.tasks.push(t);
       State.notify('add');
@@ -426,7 +477,7 @@ window.Whider = window.Whider || {};
       var c = cleanTask(merged, listIds);
       if (!c) return null;
       var changed = changedFields(t, c);
-      Object.keys(c).forEach(function (k) { t[k] = c[k]; });
+      copyFields(t, c);
       stampFields(t, changed);
       // Un nuevo plazo rearma los avisos
       if ((t.date || '') + ' ' + (t.time || '') !== oldDeadline) { t.warnedAt = null; t.remindedAt = null; }
@@ -442,7 +493,11 @@ window.Whider = window.Whider || {};
     setDone: function (id, done, when) {
       var t = State.find(id);
       if (!t || t.done === !!done) return t;
-      if (!done && t.doneOn && doneLog[t.doneOn]) doneLog[t.doneOn] = Math.max(0, doneLog[t.doneOn] - 1);
+      if (!done && t.doneOn && doneLog[t.doneOn]) {
+        doneLog[t.doneOn] = Math.max(0, doneLog[t.doneOn] - 1);
+        // El recuento de cada día se sincroniza por el más alto: sin esta hora, lo desmarcado volvería desde la nube
+        (State.syncMeta.doneLogAt = State.syncMeta.doneLogAt || {})[t.doneOn] = Date.now();
+      }
       var at = typeof when === 'number' && when > 0 && when <= Date.now() && Date.now() - when < 90 * 86400000 ? when : Date.now();
       t.done = !!done;
       t.doneOn = t.done ? U.ymd(new Date(at)) : null;
@@ -455,7 +510,7 @@ window.Whider = window.Whider || {};
         var nd = nextDate(t);
         if (nd) {
           var next = cleanTask(Object.assign({}, t, {
-            id: U.uid(), date: nd, done: false, doneOn: null, doneAt: null, warnedAt: null, remindedAt: null,
+            id: U.uid(), date: nd, dom: X.monthDay(t), done: false, doneOn: null, doneAt: null, warnedAt: null, remindedAt: null,
             spawnedId: null, startedAt: null, focusMin: 0, createdAt: Date.now(), example: false,
             subtasks: t.subtasks.map(function (s) { return { text: s.text, done: false }; })
           }));
@@ -583,7 +638,7 @@ window.Whider = window.Whider || {};
         if (byDay) {
           d = U.addDays(d, 1);
           if (!X.repeatsOn(t, d)) { if (d > to) break; continue; }
-        } else d = t.repeat === 'daily' ? U.addDays(t.date, k) : t.repeat === 'weekly' ? U.addDays(t.date, 7 * k) : U.addMonths(t.date, k);
+        } else d = t.repeat === 'daily' ? U.addDays(t.date, k) : t.repeat === 'weekly' ? U.addDays(t.date, 7 * k) : U.addMonths(t.date, k, X.monthDay(t));
         k++;
         if (d > to) break;
         if (d >= from && d > t.date) out.push(d);
@@ -717,13 +772,13 @@ window.Whider = window.Whider || {};
     /** Tareas que cumple un filtro guardado */
     filterTasks: function (f) {
       var td = U.today(), weekEnd = U.addDays(td, 6 - ((U.weekday(td) - State.settings.weekStart + 7) % 7)), now = Date.now();
-      var q = (f.text || '').toLowerCase();
+      var q = fold(f.text).trim();
       return State.tasks.filter(function (t) {
         if (f.status === 'pending' && t.done) return false;
         if (f.status === 'done' && !t.done) return false;
         if (f.lists.length && f.lists.indexOf(t.listId || '') < 0) return false;
         if (f.priorities.length && f.priorities.indexOf(t.highlight) < 0) return false;
-        if (q && t.text.toLowerCase().indexOf(q) < 0 && (t.notes || '').toLowerCase().indexOf(q) < 0) return false;
+        if (q && fold(t.text).indexOf(q) < 0 && fold(t.notes).indexOf(q) < 0) return false;
         switch (f.when) {
           case 'today': return t.date === td || (!t.done && isOverdue(t, now));
           case 'week': return !!t.date && t.date >= td && t.date <= weekEnd;
@@ -750,8 +805,7 @@ window.Whider = window.Whider || {};
       var i = State.lists.findIndex(function (l) { return l.id === id; }), j = i + delta;
       if (i < 0 || j < 0 || j >= State.lists.length) return;
       var tmp = State.lists[i]; State.lists[i] = State.lists[j]; State.lists[j] = tmp;
-      State.syncMeta.listsAt = Date.now();
-      State.notify('lists');
+      State.listsChanged();
     },
 
     /* ---------- Varias tareas a la vez (un solo guardado y un solo aviso) ---------- */
@@ -765,7 +819,7 @@ window.Whider = window.Whider || {};
         var c = cleanTask(Object.assign({}, t, typeof fields === 'function' ? fields(t) : fields), listIds);
         if (!c) return;
         var changed = changedFields(t, c);
-        Object.keys(c).forEach(function (k) { t[k] = c[k]; });
+        copyFields(t, c);
         stampFields(t, changed);
         if ((t.date || '') + ' ' + (t.time || '') !== old) { t.warnedAt = null; t.remindedAt = null; }
         t.updatedAt = Date.now();
@@ -802,7 +856,7 @@ window.Whider = window.Whider || {};
       State.lists.forEach(function (l) { listIds[l.id] = true; });
       items.forEach(function (it) {
         if (it.id && State.find(it.id)) return;
-        var t = cleanTask(Object.assign({}, it, { id: it.id || U.uid(), mine: true, createdAt: it.createdAt || Date.now(), updatedAt: Date.now() }), listIds);
+        var t = cleanTask(Object.assign({}, it, X.fitText(it.text, it.notes), { id: it.id || U.uid(), mine: true, createdAt: it.createdAt || Date.now(), updatedAt: Date.now() }), listIds);
         if (t) { State.tasks.push(t); n++; }
       });
       if (n) State.notify('add');
@@ -810,16 +864,67 @@ window.Whider = window.Whider || {};
     }
   };
 
-  // Mantener sincronizadas varias pestañas/ventanas de la app
+  /* ---------- Varias pestañas o ventanas a la vez ---------- */
+  /*
+   * Todas escriben en el mismo almacén y cada una tiene su copia en memoria. Cuando otra guarda algo, aquí se vuelve a
+   * leer TODO junto (con solo las tareas, una categoría recién creada en la otra pestaña no existiría aquí, y sus
+   * tareas se quedarían sin ella). Se mira también antes de guardar y al volver a la pestaña, por si el aviso del
+   * navegador no llegó (pestañas dormidas): así ninguna pisa lo que otra acaba de guardar.
+   */
+  /** Lo que se guarda, tal y como está en memoria: [clave, valor] */
+  function inMemory() {
+    return [
+      [KEYS.tasks, { tasks: State.tasks }], [KEYS.settings, State.settings], [KEYS.lists, State.lists], [KEYS.meta, State.meta],
+      [KEYS.focus, focusLog], [KEYS.doneLog, doneLog], [KEYS.records, State.records], [KEYS.habits, { habits: State.habits, log: State.habitLog }],
+      [KEYS.rules, State.rules], [KEYS.filters, State.filters], [KEYS.notes, State.notes], [KEYS.character, State.character],
+      [KEYS.social, State.social], [KEYS.templates, State.templates], [KEYS.profile, profile], [KEYS.sync, State.syncMeta]
+    ];
+  }
+  var TAB_KEYS = inMemory().map(function (x) { return x[0]; });
+  /** ¿Ha guardado algo otra pestaña desde la última vez que esta leyó o escribió? */
+  function otherTab() { return tabs() && TAB_KEYS.some(foreign); }
+  /**
+   * Trae a memoria lo que ha guardado otra pestaña. Si aquí queda algo sin guardar (o no cupo), se juntan las dos
+   * como si fueran dos dispositivos; si no, vale lo guardado y no se vuelve a escribir (sin ecos entre pestañas).
+   * Devuelve { settings: true } si han cambiado los ajustes o el perfil, o null si la cuenta ya no es la misma.
+   */
+  function absorb() {
+    var mine = inMemory(), pending = mine.some(function (x) { return JSON.stringify(x[1]) !== written[x[0]]; });
+    var before = JSON.stringify([State.settings, profile]), owner = State.meta.owner || null;
+    var m = read(KEYS.meta) || {}, h = read(KEYS.habits) || {};
+    // En la otra pestaña se cerró la sesión o se entró con otra cuenta: lo de aquí ya no vale
+    if (owner && (m.owner || null) !== owner) return null;
+    var snap = {
+      tasks: (read(KEYS.tasks) || {}).tasks, lists: read(KEYS.lists), settings: read(KEYS.settings), focus: read(KEYS.focus), doneLog: read(KEYS.doneLog),
+      records: read(KEYS.records), habits: h.habits, habitLog: h.log, rules: read(KEYS.rules), filters: read(KEYS.filters), notes: read(KEYS.notes),
+      character: read(KEYS.character), social: read(KEYS.social), templates: read(KEYS.templates), sync: read(KEYS.sync), profile: read(KEYS.profile) || {}, meta: m
+    };
+    var join = pending && W.Sync && W.Sync.merge ? W.Sync.merge(State.snapshot(), snap) : null;
+    adopt(join || snap);
+    profile = Object.assign({}, profile, (join || snap).profile);
+    State.meta = Object.assign(State.meta, m);
+    // Lo leído es lo que hay: solo se guardará lo que cambie desde ahora (o lo que se ha juntado)
+    if (!join) inMemory().forEach(function (x) { written[x[0]] = JSON.stringify(x[1]); });
+    return { settings: before !== JSON.stringify([State.settings, profile]) };
+  }
+  var tabT = null;
+  function checkTabs() {
+    clearTimeout(tabT); tabT = null;
+    if (!otherTab()) return;
+    var r = absorb();
+    if (!r) { location.reload(); return; }
+    State.notify(r.settings ? 'settings' : 'sync');
+  }
+  /** Lo que ha guardado otra pestaña, ahora mismo (también para las pruebas) */
+  State.checkTabs = checkTabs;
   window.addEventListener('storage', function (e) {
-    if (e.key === KEYS.tasks) {
-      var fresh = read(KEYS.tasks);
-      if (fresh && Array.isArray(fresh.tasks)) { State.tasks = purgeSamples(cleanTasks(fresh.tasks, State.lists), State.syncMeta.deleted); State.notify('sync'); }
-    } else if (e.key === KEYS.settings) {
-      State.settings = mergeTyped(DEFAULT_SETTINGS, read(KEYS.settings));
-      State.notify('settings');
-    }
+    if (!e.key || TAB_KEYS.indexOf(e.key) < 0) return;
+    // Una acción toca varias claves: se espera a que lleguen todas
+    clearTimeout(tabT);
+    tabT = setTimeout(checkTabs, 40);
   });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkTabs(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) checkTabs(); });
 
   // La limpieza de tareas de ejemplo se guarda enseguida (y se sube a la nube al sincronizar)
   if (purgedOnLoad) State.save();

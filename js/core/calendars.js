@@ -243,7 +243,14 @@ window.Whider = window.Whider || {};
     });
   }
 
+  /** Al cerrar la sesión: fuera los eventos descargados (los enlaces van en los ajustes de la cuenta) */
+  function forget() {
+    cache = {}; memo = { key: '', out: [] }; version++;
+    try { localStorage.removeItem(KEY); } catch (e) { /* bloqueado */ }
+  }
+
   W.Calendars = {
+    forget: forget,
     MAX: MAX_CALS, list: list, get: get, normalize: normalize, test: test, add: add, update: update, remove: remove,
     refresh: refresh, refreshAll: refreshAll, status: status, between: between, byDate: byDate, any: any, init: init, endpoint: endpoint
   };

@@ -151,8 +151,14 @@ window.Whider = window.Whider || {};
     return out;
   }
 
-  var isDate = function (s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s); };
-  var isTime = function (s) { return typeof s === 'string' && /^\d{2}:\d{2}$/.test(s); };
+  /** Una fecha (AAAA-MM-DD) o una hora (HH:MM) que existan: ni 30 de febrero ni las 25:70 */
+  var isDate = function (s) {
+    var m = typeof s === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    return !!m && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= lastDay(+m[1], +m[2]);
+  };
+  var isTime = function (s) { return typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s); };
+  /** Último día de un mes (1–12) */
+  function lastDay(y, m) { return m === 2 ? ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28) : m === 4 || m === 6 || m === 9 || m === 11 ? 30 : 31; }
 
   /*
    * Hora de la última edición de cada campo de una tarea («ft»). Con ella, si dos dispositivos
@@ -193,6 +199,32 @@ window.Whider = window.Whider || {};
     return out.length ? out.sort() : null;
   }
 
+  /*
+   * «Cada mes» el día 29, 30 o 31: en los meses que no lo tienen toca el último día, y el elegido se recuerda en
+   * «dom» para volver a él (31 ene → 28 feb → 31 mar). Solo vale si la fecha es la que le toca a ese día en su mes:
+   * en cuanto cambias la fecha a otro día, el nuevo es el que cuenta.
+   */
+  function monthDay(t) {
+    if (!t.date) return 0;
+    var p = t.date.split('-'), day = +p[2], dom = t.dom | 0;
+    return dom > day && dom <= 31 && day === lastDay(+p[0], +p[1]) ? dom : day;
+  }
+
+  var MAX_TEXT = 160, MAX_NOTES = 2000;
+  /**
+   * El título de una tarea admite 160 caracteres. Si lo escrito es más largo, se corta en una palabra y el texto
+   * entero queda en las notas: nada de lo que escribes se pierde. Devuelve { text, notes }.
+   */
+  function fitText(text, notes) {
+    text = String(text || '').trim(); notes = typeof notes === 'string' ? notes : '';
+    if (text.length <= MAX_TEXT) return { text: text, notes: notes };
+    var cut = text.slice(0, MAX_TEXT - 1), sp = cut.search(/\s\S*$/);
+    // Un título de una sola línea: si hay un salto de línea, se corta ahí
+    var nl = cut.indexOf('\n');
+    if (nl > 0) cut = cut.slice(0, nl); else if (sp > MAX_TEXT / 2) cut = cut.slice(0, sp);
+    return { text: cut.replace(/[\s,;:.]+$/, '') + '…', notes: (notes.indexOf(text) >= 0 ? notes : text + (notes ? '\n\n' + notes : '')).slice(0, MAX_NOTES) };
+  }
+
   function cleanTask(item, listIds) {
     if (!item || typeof item.text !== 'string' || !item.text.trim()) return null;
     var t = cleanTaskFields(item, listIds);
@@ -200,6 +232,9 @@ window.Whider = window.Whider || {};
     // y repiten la tarea una vez por semana, así que no se pierde nada si una de ellas la abre.
     var days = t.repeat === 'weekly' ? cleanDays(item.days) : null;
     if (days) t.days = days;
+    // Solo «cada mes» en un mes más corto que el día elegido (las versiones anteriores tampoco lo conocen)
+    var dom = t.repeat === 'monthly' ? monthDay({ date: t.date, dom: item.dom }) : 0;
+    if (dom > 28 && dom !== +t.date.slice(8)) t.dom = dom;
     return t;
   }
   function cleanTaskFields(item, listIds) {
@@ -210,8 +245,8 @@ window.Whider = window.Whider || {};
     }) : [];
     return {
       id: typeof item.id === 'string' ? item.id : U.uid(),
-      text: item.text.trim().slice(0, 160),
-      notes: typeof item.notes === 'string' ? item.notes.slice(0, 2000) : '',
+      text: item.text.trim().slice(0, MAX_TEXT),
+      notes: typeof item.notes === 'string' ? item.notes.slice(0, MAX_NOTES) : '',
       date: isDate(item.date) ? item.date : null,
       time: isTime(item.time) ? item.time : null,
       done: !!item.done,
@@ -506,7 +541,7 @@ window.Whider = window.Whider || {};
       case 'daily': return true;
       case 'weekdays': return wd > 0 && wd < 6;
       case 'weekly': return t.days && t.days.length ? t.days.indexOf(wd) >= 0 : !t.date || wd === U.weekday(t.date);
-      case 'monthly': return !t.date || U.parse(ds).getDate() === U.parse(t.date).getDate();
+      case 'monthly': return !t.date || +ds.slice(8) === Math.min(monthDay(t), lastDay(+ds.slice(0, 4), +ds.slice(5, 7)));
       default: return false;
     }
   }
@@ -553,7 +588,7 @@ window.Whider = window.Whider || {};
     switch (t.repeat) {
       case 'daily': return U.addDays(base, 1);
       case 'weekly': return t.days && t.days.length ? firstDue(t, U.addDays(base, 1)) : U.addDays(base, 7);
-      case 'monthly': return U.addMonths(base, 1);
+      case 'monthly': return U.addMonths(base, 1, monthDay(t));
       case 'weekdays':
         var d = U.addDays(base, 1);
         while (U.weekday(d) === 0 || U.weekday(d) === 6) d = U.addDays(d, 1);
@@ -576,6 +611,8 @@ window.Whider = window.Whider || {};
     mergeTyped: mergeTyped,
     isDate: isDate,
     isTime: isTime,
+    fitText: fitText,
+    monthDay: monthDay,
     FT_KEYS: FT_KEYS,
     FT_DAYS: FT_DAYS,
     cleanFt: cleanFt,

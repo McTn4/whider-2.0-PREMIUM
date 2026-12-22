@@ -795,6 +795,8 @@ window.Whider.Screens = window.Whider.Screens || {};
     title: function (n) { return n && n.title ? n.title : W.t('Sin título'); },
     newPage: function (o) { if (S().activeScreen !== 'notes') W.Router.go('notes'); return create(o || {}); },
     openPage: open,
-    menu: newMenu
+    menu: newMenu,
+    /** Guarda ya lo que se está escribiendo (título y bloques) */
+    save: flushAll
   };
 })(window.Whider);

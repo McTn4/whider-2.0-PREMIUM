@@ -124,8 +124,10 @@ window.Whider = window.Whider || {};
     today: function () { return U.ymd(new Date()); },
     nowHM: function () { var n = new Date(); return pad(n.getHours()) + ':' + pad(n.getMinutes()); },
     addDays: function (s, n) { var d = U.parse(s); d.setDate(d.getDate() + n); return U.ymd(d); },
-    addMonths: function (s, n) {
-      var d = U.parse(s), day = d.getDate();
+    /** Suma meses. day (opcional): el día del mes que se quiere; si el mes no lo tiene, su último día */
+    addMonths: function (s, n, day) {
+      var d = U.parse(s);
+      day = day || d.getDate();
       d.setDate(1); d.setMonth(d.getMonth() + n);
       var last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
       d.setDate(Math.min(day, last));

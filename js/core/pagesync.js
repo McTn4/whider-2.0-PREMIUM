@@ -64,7 +64,24 @@ window.Whider = window.Whider || {};
   function notify() { try { document.dispatchEvent(new CustomEvent('whider:pagesync')); } catch (e) { /* sin documento */ } }
   var TOMB_DAYS = 45 * 86400000;
 
-  function savePend() { try { localStorage.setItem(KEY, JSON.stringify(pend)); } catch (e) { /* sin espacio */ } }
+  // Lo que este apunte tenía la última vez que esta pestaña lo leyó o lo guardó
+  var pendRaw = null;
+  try { pendRaw = localStorage.getItem(KEY); } catch (e) { /* bloqueado */ }
+  function savePend() {
+    try {
+      // Otra pestaña ha borrado páginas y aún no lo ha subido: esos borrados no se pierden al guardar los de aquí
+      var now = localStorage.getItem(KEY), o = now && now !== pendRaw ? JSON.parse(now) : null;
+      if (o && o.del) Object.keys(o.del).forEach(function (sk) {
+        Object.keys(o.del[sk] || {}).forEach(function (id) { var d = pend.del[sk] = pend.del[sk] || {}; d[id] = Math.max(d[id] || 0, o.del[sk][id] || 0); });
+      });
+      localStorage.setItem(KEY, pendRaw = JSON.stringify(pend));
+    } catch (e) { /* sin espacio */ }
+  }
+  /** Se olvida todo lo pendiente (otra cuenta) */
+  function clearPend() {
+    pend = { v: 2, del: {}, cvs: {}, seen: {}, miss: {}, bad: {} };
+    try { localStorage.setItem(KEY, pendRaw = JSON.stringify(pend)); } catch (e) { /* sin espacio */ }
+  }
   function ref() { var a = Array.prototype.slice.call(arguments); return F().doc.apply(null, [DB()].concat(a)); }
   function scopeKey(team) { return team ? 't:' + team : 'me'; }
   function idxRef(team) { return team ? ref('spaces', team) : ref('users', uid, 'state', 'pages'); }
@@ -500,7 +517,7 @@ window.Whider = window.Whider || {};
     /** ¿Se escucha la nube? (los cambios de otros dispositivos y del equipo llegan solos) */
     live: liveAll,
     /** Al cambiar de cuenta: se olvida lo pendiente de la anterior (borrados por subir, versiones vistas) */
-    reset: function () { pend = { v: 2, del: {}, cvs: {}, seen: {}, miss: {}, bad: {} }; savePend(); opened = {}; settled = {}; },
+    reset: function () { clearPend(); opened = {}; settled = {}; },
     /** Formato de la nube (para las pruebas) */
     toCloud: toCloud,
     fromCloud: fromCloud,
@@ -573,12 +590,19 @@ window.Whider = window.Whider || {};
       pend.del[sk][meta.id] = Date.now();
       savePend();
     },
+    /** Una página que vuelve de una copia: deja de estar pendiente de borrar y su contenido se sube otra vez entero */
+    revived: function (id) {
+      Object.keys(pend.del).forEach(function (sk) { delete pend.del[sk][id]; if (!Object.keys(pend.del[sk]).length) delete pend.del[sk]; });
+      ['cvs', 'seen', 'miss', 'bad'].forEach(function (k) { delete pend[k][id]; });
+      pendRaw = null; try { pendRaw = localStorage.getItem(KEY); } catch (e) { /* bloqueado */ }
+      savePend();
+    },
     /** Al eliminar la cuenta: se borran de la nube todas tus páginas y su índice */
     deleteRemote: function () {
       var u = W.Auth && W.Auth.user ? W.Auth.user.uid : null;
       if (!u || !DB()) return Promise.resolve();
       PageSync.stop();
-      pend = { v: 2, del: {}, cvs: {}, seen: {}, miss: {}, bad: {} }; savePend();
+      clearPend();
       return F().getDocs(F().collection(DB(), 'users', u, 'pages')).then(function (snap) {
         var refs = [];
         snap.forEach(function (d) { refs.push(d.ref); });

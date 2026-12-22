@@ -52,6 +52,86 @@ test('mensual respeta los meses cortos', () => {
   assert.equal(S.find(t.spawnedId).date, '2026-02-28');
 });
 
+test('«cada mes» el día 31: en los meses cortos toca el último día, y después vuelve al 31', () => {
+  const S = nuevo();
+  let t = S.addTask({ text: 'Alquiler', date: '2026-12-31', repeat: 'monthly' });
+  const fechas = [];
+  for (let i = 0; i < 6; i++) {
+    S.setDone(t.id, true);
+    t = S.find(t.spawnedId);
+    fechas.push(t.date);
+  }
+  assert.deepEqual(fechas, ['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30', '2027-05-31', '2027-06-30']);
+  // En el calendario se ven las mismas fechas que luego se crean
+  const abril = S.addTask({ text: 'Cuota', date: '2027-02-28', dom: 31, repeat: 'monthly' });
+  assert.equal(abril.dom, 31);
+  assert.deepEqual(JSON.parse(JSON.stringify(S.occurrences(abril, '2027-03-01', '2027-06-30'))), [
+    '2027-03-31',
+    '2027-04-30',
+    '2027-05-31',
+    '2027-06-30'
+  ]);
+});
+
+test('«cada mes»: el día elegido se olvida al cambiar la fecha o la repetición', () => {
+  const S = nuevo();
+  const t = S.addTask({ text: 'Alquiler', date: '2027-02-28', dom: 31, repeat: 'monthly' });
+  S.updateTask(t.id, { date: '2027-02-15' });
+  assert.equal('dom' in t, false);
+  S.setDone(t.id, true);
+  assert.equal(S.find(t.spawnedId).date, '2027-03-15');
+  const u = S.addTask({ text: 'Otra', date: '2027-02-28', dom: 31, repeat: 'monthly' });
+  S.updateTask(u.id, { repeat: 'weekly' });
+  assert.equal('dom' in u, false);
+  // Un 28 de febrero de verdad sigue siendo día 28
+  const v = S.addTask({ text: 'Día 28', date: '2027-02-28', repeat: 'monthly' });
+  assert.equal('dom' in v, false);
+  S.setDone(v.id, true);
+  assert.equal(S.find(v.spawnedId).date, '2027-03-28');
+});
+
+test('un texto más largo que un título no se pierde: queda entero en las notas', () => {
+  const S = nuevo();
+  const largo = 'Llamar al fontanero para que revise la caldera '.repeat(6).trim();
+  const t = S.addTask({ text: largo, date: '2026-11-20' });
+  assert.ok(t.text.length <= 160, String(t.text.length));
+  assert.ok(t.text.endsWith('…'));
+  assert.equal(t.notes, largo);
+  // Con notas propias, van las dos
+  const u = S.addTask({ text: largo, notes: 'Tiene la llave la vecina' });
+  assert.ok(u.notes.includes(largo) && u.notes.includes('Tiene la llave la vecina'));
+  // Uno normal no cambia
+  const v = S.addTask({ text: 'x'.repeat(160) });
+  assert.equal(v.text.length, 160);
+  assert.equal(v.notes, '');
+});
+
+test('fechas y horas que no existen no entran', () => {
+  const S = nuevo();
+  const t = S.addTask({ text: 'Rara', date: '2026-02-30', time: '25:70' });
+  assert.equal(t.date, null);
+  assert.equal(t.time, null);
+  assert.equal(S.addTask({ text: 'Bisiesto', date: '2028-02-29', time: '23:59' }).date, '2028-02-29');
+  assert.equal(S.addTask({ text: 'No bisiesto', date: '2027-02-29' }).date, null);
+});
+
+test('un filtro guardado busca sin mirar mayúsculas ni tildes', () => {
+  const W = cargar(
+    ['js/core/i18n.js', 'js/core/util.js', 'js/core/schema.js', 'js/core/store.js', 'js/core/parse.js'],
+    {
+      ahora: '2026-11-20T09:40:00'
+    }
+  );
+  const S = W.State;
+  S.addTask({ text: 'Reunión con el médico' });
+  S.addTask({ text: 'Otra cosa', notes: 'Llevar el CAFÉ' });
+  const f = (text) =>
+    S.filterTasks({ lists: [], priorities: [], when: 'any', status: 'pending', text }).map((t) => t.text);
+  assert.deepEqual([...f('reunion')], ['Reunión con el médico']);
+  assert.deepEqual([...f('MÉDICO ')], ['Reunión con el médico']);
+  assert.deepEqual([...f('cafe')], ['Otra cosa']);
+});
+
 test('las subtareas de la siguiente repetición empiezan sin marcar', () => {
   const S = nuevo();
   const t = S.addTask({

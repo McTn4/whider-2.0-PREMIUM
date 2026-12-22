@@ -8,7 +8,11 @@
  *    Sigue ahí aunque se desinstale la app.
  *  - Navegador: no puede guardar archivos sin preguntar, así que si pasa una semana sin copia, un aviso en Hoy.
  * Con cuenta, la nube ya guarda todo: la copia automática viene apagada (se puede encender en Ajustes → Datos).
- * La copia es la misma que «Guardar una copia» (tareas, Cuaderno, hábitos, sistemas y ajustes).
+ * La copia es la misma que «Guardar una copia» (tareas, también las archivadas, Cuaderno, hábitos, sistemas y ajustes).
+ * Los archivos adjuntos no van dentro (la copia solo los nombra).
+ *
+ * Recuperar una copia (restore): lo que ya no está vuelve, aunque se hubiera borrado; si algo está en los dos sitios,
+ * se queda lo más reciente; y nunca se borra nada.
  */
 window.Whider = window.Whider || {};
 
@@ -36,8 +40,142 @@ window.Whider = window.Whider || {};
       var mine = W.Pages.all().concat(W.Pages.all({ trash: true })).filter(function (m) { return !m.team; });
       snap.pages = mine.map(function (m) { return { meta: m, content: W.Pages.content(m.id) }; });
     }
+    // Las completadas hace tiempo no están en la lista, sino en el archivo de este dispositivo
+    var old = S().archived();
+    if (old.length) snap.archive = old;
     snap.backup = { app: 'WHIDER', version: W.VERSION, at: Date.now() };
     return snap;
+  }
+
+  /** Un registro por días de la copia (puede venir tocada a mano): solo fechas y números */
+  function byDay(m, inner) {
+    var out = {};
+    if (m && typeof m === 'object') Object.keys(m).forEach(function (d) {
+      if (!W.Schema.isDate(d) || m[d] == null) return;
+      out[d] = inner ? { min: +m[d].min || 0, sessions: +m[d].sessions || 0 } : +m[d] || 0;
+    });
+    return out;
+  }
+
+  /** Huella de lo que se ve, para saber si la copia ha cambiado algo */
+  function look() {
+    var st = S(), p = st.getProfile() || {};
+    return W.Sync.fingerprint({ tasks: st.tasks, settings: st.settings, name: [p.name || '', p.photo || '', p.avatar || ''] });
+  }
+
+  /** ¿Es una copia de WHIDER? */
+  function valid(d) { return !!d && typeof d === 'object' && Array.isArray(d.tasks); }
+
+  /**
+   * Junta una copia con lo que hay. Lo que falta aquí vuelve con la hora de ahora: así gana a la marca de borrado que ya
+   * hay en la nube y en los demás dispositivos (si no, se volvería a borrar solo al sincronizar).
+   * Devuelve cuánto ha vuelto: { tasks, lists, pages, other, changed, old } (old: la página con las versiones antiguas)
+   * @param {any} d
+   * @returns {{ tasks: number, lists: number, pages: number, other: number, changed: number, old: any }}
+   */
+  function restore(d) {
+    var st = S(), X = W.Schema, now = Date.now(), out = { tasks: 0, lists: 0, pages: 0, other: 0, changed: 0, old: null };
+    st.batch(function () {
+      var here = {}, filed = {}, gone = st.syncMeta.deleted, used = {}, noted = {};
+      st.tasks.forEach(function (t) { here[t.id] = t; });
+      st.archived().forEach(function (t) { if (t && t.id) filed[t.id] = true; });
+      var clean = function (list) { return (Array.isArray(list) ? list : []).map(function (t) { return X.cleanTask(t, null); }).filter(Boolean); };
+      var tasks = clean(d.tasks), old = clean(d.archive).filter(function (t) { return t.done; });
+      tasks.concat(old).forEach(function (t) { if (t.listId) used[t.listId] = true; });
+      // Categorías (las de ejemplo de versiones antiguas, solo si alguna tarea las usa)
+      var lists = st.reviveLists((Array.isArray(d.lists) ? d.lists : []).filter(function (l) { return used[l && l.id] || !X.isExampleList(l); }));
+      out.lists = lists.back.length;
+
+      // Tareas. Las que se completaron hace mucho van al archivo, no a la lista
+      var cut = Math.max(st.syncMeta.archivedBefore || 0, (d.sync && +d.sync.archivedBefore) || 0), toArchive = [], seen = {};
+      var before = look();
+      tasks = tasks.filter(function (t) {
+        if (seen[t.id] || filed[t.id]) return false;
+        seen[t.id] = true;
+        t.listId = t.listId ? lists.map[t.listId] || null : null;
+        if (here[t.id]) return true;
+        if (st.isArchived(t, cut)) { toArchive.push(t); return false; }
+        delete gone[t.id];
+        t.updatedAt = now;
+        out.tasks++;
+        return true;
+      });
+      old.forEach(function (t) { if (!seen[t.id] && !here[t.id] && !filed[t.id]) { seen[t.id] = true; t.listId = t.listId ? lists.map[t.listId] || null : null; toArchive.push(t); } });
+      // Lo demás que se puede borrar (hábitos, apuntes antiguos, filtros, plantillas, automatizaciones y marcas)
+      var back = function (list, mine, prefix, ids) {
+        var have = {};
+        mine.forEach(function (x) { have[x.id] = true; });
+        list.forEach(function (x) { if (!have[x.id]) { delete gone[prefix + x.id]; x.updatedAt = now; out.other++; if (ids) ids[x.id] = true; } });
+        return list;
+      };
+      var rec = X.cleanRecords(d.records), sync = d.sync || {};
+      back(rec.custom, st.records.custom || [], 'mark:');
+      var src = {
+        v: 1, tasks: tasks, lists: st.lists, settings: d.settings, focus: byDay(d.focus, true), doneLog: byDay(d.doneLog, false), records: rec,
+        habits: back(X.cleanHabits(d.habits), st.habits, 'habit:'), habitLog: X.cleanHabitLog(d.habitLog),
+        rules: back(X.cleanRules(d.rules), st.rules, 'rule:'), notes: back(X.cleanNotes(d.notes), st.notes, 'note:', noted),
+        filters: back(X.cleanFilters(d.filters).map(function (f) { f.lists = f.lists.map(function (id) { return id ? lists.map[id] || id : id; }); return f; }), st.filters, 'filter:'),
+        templates: back(X.cleanTemplates(d.templates), st.templates, 'tpl:'),
+        character: d.character ? X.cleanCharacter(d.character) : null, social: X.cleanSocial(d.social), profile: d.profile, meta: d.meta,
+        // Sin sus marcas de borrado (una copia no borra nada) ni las de reinicio: el historial se junta por lo más alto
+        sync: { deleted: {}, settingsAt: d.settings ? +sync.settingsAt || 0 : -1, profileAt: d.profile ? +sync.profileAt || 0 : -1, listsAt: st.syncMeta.listsAt, resetAt: st.syncMeta.resetAt, doneLogAt: st.syncMeta.doneLogAt }
+      };
+      st.applySnapshot(W.Sync.merge(st.snapshot(), src), 'import');
+      // Las tareas que perdieron la categoría al borrarla la recuperan con ella
+      var again = {};
+      lists.back.forEach(function (id) { again[lists.map[id]] = true; });
+      tasks.forEach(function (t) {
+        var cur = here[t.id] && t.listId && again[t.listId] ? st.find(t.id) : null;
+        if (cur && !cur.listId) st.updateTask(cur.id, { listId: t.listId });
+      });
+      if (toArchive.length) {
+        out.tasks += st.addToArchive(toArchive);
+        if (W.Sync.archiveRemote) W.Sync.archiveRemote(toArchive);
+      }
+      if (before !== look()) out.changed = 1;
+      if (W.Pages) {
+        if (Array.isArray(d.pages)) restorePages(d, out);
+        // Copias de versiones con los apuntes de antes: pasan al Cuaderno
+        out.pages += W.Pages.importNotes(noted);
+      }
+    });
+    return out;
+  }
+
+  /** Las páginas de la copia. De las que se han recortado después de ella, la versión antigua queda en una página aparte */
+  function restorePages(d, out) {
+    var P = W.Pages, ids = [], olds = [];
+    d.pages.forEach(function (x) {
+      if (!x || !x.meta) return;
+      var r = P.revive(x.meta, x.content);
+      if (!r) return;
+      if (r.back) out.pages++; else if (r.more) out.changed++;
+      if (r.back || r.more) ids.push(String(x.meta.id));
+      if (!r.back && r.lost.length) olds.push(x);
+    });
+    if (olds.length) {
+      var when = U.fmtDay(U.ymd(new Date(+(d.backup && d.backup.at) || Date.now())));
+      var top = P.create({ title: W.t('Versiones de la copia ({when})', { when: when }), icon: 'inbox', blocks: [
+        { id: 'b_' + U.randomChars(10), t: 'callout', ic: 'info', x: P.escape(W.t('Estas páginas siguen en tu Cuaderno, pero después de la copia se borró parte de lo que tenían. Aquí está cada una como estaba en la copia; si no las necesitas, borra esta página.')) }
+      ] });
+      olds.forEach(function (x) {
+        var c = P.cleanContent(x.content);
+        P.create({ title: x.meta.title, icon: x.meta.icon, cover: x.meta.cover, parent: top.id, blocks: c.blocks.map(function (b) { return Object.assign({}, b, { id: 'b_' + U.randomChars(10) }); }) });
+      });
+      out.old = { id: top.id, n: olds.length };
+    }
+    P.afterRevive(ids);
+  }
+
+  /** Qué ha pasado al recuperarla, para decirlo */
+  function summary(r) {
+    var parts = [];
+    if (r.tasks) parts.push(U.plural(r.tasks, 'tarea', 'tareas'));
+    if (r.pages) parts.push(U.plural(r.pages, 'página', 'páginas'));
+    if (r.lists) parts.push(U.plural(r.lists, 'categoría', 'categorías'));
+    var back = parts.length ? W.t('Copia recuperada: ha vuelto lo que faltaba ({what}).', { what: parts.join(', ') })
+      : r.changed || r.other ? W.t('Copia recuperada: se ha puesto al día lo que tenías.') : W.t('No faltaba nada: ya tenías todo lo de la copia.');
+    return back + (r.old ? ' ' + W.t('Hay páginas que has recortado desde entonces: cómo estaban, en «{page}».', { page: W.Pages.title(r.old.id) }) : '');
   }
   function hasData() { var st = S(); return !!(st && (st.tasks.length || (st.habits && st.habits.length) || (W.Pages && W.Pages.count && W.Pages.count() > 0))); }
 
@@ -108,5 +246,5 @@ window.Whider = window.Whider || {};
     document.addEventListener('visibilitychange', tick);
   }
 
-  W.Backup = { data: data, run: run, where: where, enabled: enabled, setEnabled: setEnabled, reminderDue: reminderDue, card: card, download: download, markManual: markManual, status: status, init: init, desktop: desktop };
+  W.Backup = { data: data, valid: valid, restore: restore, summary: summary, run: run, where: where, enabled: enabled, setEnabled: setEnabled, reminderDue: reminderDue, card: card, download: download, markManual: markManual, status: status, init: init, desktop: desktop };
 })(window.Whider);
