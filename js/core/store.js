@@ -884,8 +884,9 @@ window.Whider = window.Whider || {};
   /** ¿Ha guardado algo otra pestaña desde la última vez que esta leyó o escribió? */
   function otherTab() { return tabs() && TAB_KEYS.some(foreign); }
   /**
-   * Trae a memoria lo que ha guardado otra pestaña. Si aquí queda algo sin guardar (o no cupo), se juntan las dos
-   * como si fueran dos dispositivos; si no, vale lo guardado y no se vuelve a escribir (sin ecos entre pestañas).
+   * Trae a memoria lo que ha guardado otra pestaña y lo junta con lo de aquí, como si fueran dos dispositivos: aunque
+   * esta ya lo hubiera guardado, si las dos guardaron en el mismo instante, lo de una pisó lo de la otra (lo que falta
+   * sin su marca de borrado no se quitó: no llegó a verse). Si allí ya estaba todo, no se vuelve a escribir (sin ecos).
    * Devuelve { settings: true } si han cambiado los ajustes o el perfil, o null si la cuenta ya no es la misma.
    */
   function absorb() {
@@ -899,12 +900,15 @@ window.Whider = window.Whider || {};
       records: read(KEYS.records), habits: h.habits, habitLog: h.log, rules: read(KEYS.rules), filters: read(KEYS.filters), notes: read(KEYS.notes),
       character: read(KEYS.character), social: read(KEYS.social), templates: read(KEYS.templates), sync: read(KEYS.sync), profile: read(KEYS.profile) || {}, meta: m
     };
-    var join = pending && W.Sync && W.Sync.merge ? W.Sync.merge(State.snapshot(), snap) : null;
-    adopt(join || snap);
-    profile = Object.assign({}, profile, (join || snap).profile);
+    // En los empates gana lo que aquí está a medias; si no hay nada a medias, lo guardado
+    var S2 = W.Sync && W.Sync.merge ? W.Sync : null, here = S2 ? State.snapshot() : null;
+    var join = S2 ? (pending ? S2.merge(here, snap) : S2.merge(snap, here)) : snap;
+    // Si lo juntado es lo mismo que ya hay guardado, solo se guardará lo que cambie desde ahora
+    var same = !S2 || (!pending && S2.same(join, S2.merge(snap, snap)));
+    adopt(join);
+    profile = Object.assign({}, profile, join.profile);
     State.meta = Object.assign(State.meta, m);
-    // Lo leído es lo que hay: solo se guardará lo que cambie desde ahora (o lo que se ha juntado)
-    if (!join) inMemory().forEach(function (x) { written[x[0]] = JSON.stringify(x[1]); });
+    if (same) inMemory().forEach(function (x) { written[x[0]] = JSON.stringify(x[1]); });
     return { settings: before !== JSON.stringify([State.settings, profile]) };
   }
   var tabT = null;

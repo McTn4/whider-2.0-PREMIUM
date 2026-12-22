@@ -43,6 +43,8 @@ window.Whider = window.Whider || {};
   }
   /** Cómo se llama la versión nueva para quien usa la app */
   function newLabel() { return state.name || label(state.version || ''); }
+  /** ¿Es una corrección de la que ya se usa? (el mismo número público: otra WHIDER 1.0, con arreglos) */
+  function isFix() { return newLabel() === label(state.current); }
 
   function set(patch) {
     Object.assign(state, patch);
@@ -55,11 +57,11 @@ window.Whider = window.Whider || {};
     if (!state.version || told[k]) return;
     if (state.state === 'ready') {
       told[k] = true;
-      W.Toast.show({ text: W.t('WHIDER {0} está lista: se instalará al cerrar la app', { 0: newLabel() }), icon: 'download', duration: 12000,
+      W.Toast.show({ text: isFix() ? W.t('Correcciones para WHIDER {0} listas: se instalarán al cerrar la app', { 0: newLabel() }) : W.t('WHIDER {0} está lista: se instalará al cerrar la app', { 0: newLabel() }), icon: 'download', duration: 12000,
         action: { label: W.t('Reiniciar ahora'), fn: install } });
     } else if (state.state === 'available') {
       told[k] = true;
-      W.Toast.show({ text: W.t('Hay una versión nueva de WHIDER: la {0}', { 0: newLabel() }), icon: 'download', duration: 12000,
+      W.Toast.show({ text: isFix() ? W.t('Hay correcciones para WHIDER {0}', { 0: newLabel() }) : W.t('Hay una versión nueva de WHIDER: la {0}', { 0: newLabel() }), icon: 'download', duration: 12000,
         action: { label: W.t('Descargar'), fn: open } });
     }
   }
@@ -105,9 +107,9 @@ window.Whider = window.Whider || {};
     switch (state.state) {
       case 'checking': return W.t('Buscando actualizaciones…');
       case 'latest': return W.t('Tienes la última versión');
-      case 'downloading': return W.t('Descargando la {v}', { v: newLabel() }) + (state.percent ? ' · ' + state.percent + ' %' : '') + '…';
-      case 'ready': return W.t('La {v} está lista: se instala al cerrar WHIDER', { v: newLabel() });
-      case 'available': return W.t('Hay una versión nueva: la {v}', { v: newLabel() });
+      case 'downloading': return (isFix() ? W.t('Descargando correcciones') : W.t('Descargando la {v}', { v: newLabel() })) + (state.percent ? ' · ' + state.percent + ' %' : '') + '…';
+      case 'ready': return isFix() ? W.t('Correcciones listas: se instalan al cerrar WHIDER') : W.t('La {v} está lista: se instala al cerrar WHIDER', { v: newLabel() });
+      case 'available': return isFix() ? W.t('Hay correcciones para descargar') : W.t('Hay una versión nueva: la {v}', { v: newLabel() });
       case 'error': return state.error || W.t('No se pudo comprobar');
       case 'off': return W.t('Las actualizaciones automáticas solo funcionan en la app instalada');
       default: return state.mode === 'android' ? W.t('Se comprueba una vez al día') : W.t('Se comprueba al abrir la app y cada 6 horas');

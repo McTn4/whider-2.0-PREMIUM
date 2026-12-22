@@ -114,6 +114,28 @@ public class TodayWidget extends AppWidgetProvider {
         }
     }
 
+    /** ¿Se ha completado en el widget una tarea que la web aún cree pendiente? (para no avisar de algo ya hecho) */
+    static boolean doneHere(Context ctx, String id) {
+        synchronized (TodayWidget.class) {
+            return doneIn(prefs(ctx).getString(KEY_ACTIONS, "[]"), id);
+        }
+    }
+
+    /** Lo último que dice la cola de esa tarea: hecha (true), o pendiente o sin tocar (false) */
+    static boolean doneIn(String queue, String id) {
+        boolean done = false;
+        try {
+            JSONArray q = new JSONArray(queue);
+            for (int i = 0; i < q.length(); i++) {
+                JSONObject a = q.optJSONObject(i);
+                if (a != null && id.equals(a.optString("id"))) done = a.optBoolean("done", false);
+            }
+        } catch (Exception ignored) {
+            // Cola no válida: se avisa igualmente
+        }
+        return done;
+    }
+
     @Override
     public void onUpdate(Context ctx, AppWidgetManager m, int[] ids) {
         for (int id : ids) render(ctx, m, id);

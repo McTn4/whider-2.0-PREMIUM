@@ -51,7 +51,7 @@ async function abrir(extra) {
     NODE_OPTIONS: '', WHIDER_UPDATE_TEST: '1', XDG_CACHE_HOME: path.join(userData, 'cache') });
   delete env.APPIMAGE;
   for (const k of Object.keys(extra)) env[k] = extra[k];
-  const app = await electron.launch({ executablePath: path.join(DESK, 'node_modules', '.bin', 'electron'), args: [DESK, '--no-sandbox'], cwd: DESK, env });
+  const app = await electron.launch({ executablePath: path.join(DESK, 'node_modules', '.bin', 'electron'), args: [DESK, '--no-sandbox', '--lang=es-ES'], cwd: DESK, env });
   const win = await app.firstWindow();
   win.errs = [];
   win.on('pageerror', (e) => win.errs.push(e.message));

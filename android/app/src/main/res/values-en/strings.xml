@@ -14,6 +14,7 @@
     <string name="share_invite">Share invitation</string>
     <string name="open_with">Open “%1$s” with</string>
     <string name="no_app">There\'s no app to open this file</string>
+    <string name="no_picker">There is no app to choose files with</string>
     <string name="file_open_failed">Couldn\'t open the file</string>
     <string name="open_settings_hint">Open it in System settings → Apps → WHIDER</string>
     <string name="widget_open">Open WHIDER</string>

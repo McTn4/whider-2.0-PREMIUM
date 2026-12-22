@@ -91,6 +91,24 @@ test('la huella no cambia por el orden de las claves', () => {
   assert.equal(W.Sync.fingerprint(x), W.Sync.fingerprint(y));
 });
 
+test('comparar dos versiones: lo mismo que comparar las huellas (el orden y la hora de subida no cuentan)', () => {
+  const x = snap({ tasks: [t('t1', 'A', 5), t('t2', 'B', 6)], settings: { a: 1, b: 2 } });
+  const copia = () => JSON.parse(JSON.stringify(x));
+  const casos = [
+    [copia(), true, 'idénticas'],
+    [Object.assign(copia(), { settings: { b: 2, a: 1 } }), true, 'otro orden de claves'],
+    [Object.assign(copia(), { tasks: copia().tasks.reverse() }), true, 'otro orden de tareas'],
+    [Object.assign(copia(), { updatedAt: 9, device: 'web' }), true, 'la marca de la subida'],
+    [Object.assign(copia(), { settings: { a: 1, b: 3 } }), false, 'un ajuste'],
+    [Object.assign(copia(), { tasks: [t('t1', 'A', 5), t('t2', 'C', 6)] }), false, 'el texto de una tarea'],
+    [Object.assign(copia(), { tasks: [t('t1', 'A', 5)] }), false, 'una tarea menos']
+  ];
+  for (const [y, igual, que] of casos) {
+    assert.equal(W.Sync.same(x, y), igual, que);
+    assert.equal(W.Sync.fingerprint(x) === W.Sync.fingerprint(y), igual, que);
+  }
+});
+
 test('dos dispositivos cambian campos distintos de la misma tarea: se conservan los dos cambios', () => {
   // A cambia la fecha (más tarde en general); B la completa antes pero su campo «done» es más nuevo que el de A
   const base = { id: 't1', text: 'Informe', createdAt: 1000 };

@@ -1,8 +1,13 @@
 /**
- * WHIDER · Service Worker: funciona sin conexión y se actualiza solo
- * (estrategia "red primero" con respaldo en caché).
+ * WHIDER · Service Worker: funciona sin conexión y se actualiza solo.
+ *  - La red primero, con respaldo en lo guardado: si no responde en 3 segundos (una wifi sin internet, un tren) o el
+ *    servidor falla, se abre con lo último que se guardó y lo nuevo sigue llegando por detrás.
+ *  - Los paquetes de la web publicada llevan su huella en el nombre (assets/app.<huella>.js) y no cambian nunca: se usan
+ *    directamente los guardados.
+ *  - Solo se guardan direcciones sin «?»: las que llevan datos (un texto compartido, un código de acceso) no se quedan
+ *    aquí. Tampoco lo que el servidor marca como «no-store».
  */
-var CACHE_NAME = 'whider-v1.1-12';
+var CACHE_NAME = 'whider-v1.1-13';
 var ASSETS = [
   './app',
   './manifest.json',
@@ -88,11 +93,19 @@ var ASSETS = [
   './js/vendor/qrcode.js'
 ];
 
+/** Cuánto se espera a la red cuando hay algo guardado que enseñar */
+var WAIT = 3000;
+/** Hasta cuándo se da la red por mala (si no ha contestado a tiempo, el resto de archivos ya no la esperan) */
+var badUntil = 0;
+
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
       return Promise.all(ASSETS.map(function (url) {
-        return cache.add(new Request(url, { cache: 'reload' })).catch(function () { /* recurso opcional */ });
+        var add = cache.add(new Request(url, { cache: 'reload' }));
+        // Sin un icono o la fuente, la app funciona. Si falla otra cosa, esta versión no se instala a medias: sigue la
+        // anterior, entera, y se vuelve a intentar la próxima vez que se abra
+        return /\.(js|css)$|\/app$/.test(url) ? add : add.catch(function () { /* opcional */ });
       }));
     }).then(function () { return self.skipWaiting(); })
   );
@@ -101,36 +114,69 @@ self.addEventListener('install', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (names) {
-      return Promise.all(names.map(function (n) {
-        if (n.indexOf('whider-') === 0 && n !== CACHE_NAME) return caches.delete(n);
-      }));
+      var old = names.filter(function (n) { return n.indexOf('whider-') === 0 && n !== CACHE_NAME; });
+      // Se conserva la de la versión anterior: una pestaña abierta con ella aún puede pedir alguno de sus paquetes
+      old.pop();
+      return Promise.all(old.map(function (n) { return caches.delete(n); }));
     }).then(function () { return self.clients.claim(); })
   );
 });
+
+/** Lo guardado: primero lo de esta versión; si no está, lo de la anterior */
+function stored(req) {
+  var opts = { ignoreSearch: true };
+  return caches.open(CACHE_NAME).then(function (c) { return c.match(req, opts); }).then(function (hit) { return hit || caches.match(req, opts); });
+}
+
+/** Pide algo a la red y, si se puede, lo guarda para cuando no la haya */
+function fromNetwork(req, url) {
+  return fetch(req).then(function (res) {
+    badUntil = 0;
+    if (res.status === 200 && res.type === 'basic' && !url.search && !/no-store/.test(res.headers.get('Cache-Control') || '')) {
+      var copy = res.clone();
+      caches.open(CACHE_NAME).then(function (c) { return c.put(req, copy); }).catch(function () { /* sin sitio */ });
+    }
+    return res;
+  });
+}
+
+function answer(req, url, net) {
+  return new Promise(function (resolve) {
+    // A tiempo, lo de la red. Si tarda y hay algo guardado, eso; si no lo hay, se sigue esperando a la red
+    var late = setTimeout(function () {
+      badUntil = Date.now() + 30000;
+      stored(req).then(function (hit) { if (hit) resolve(hit); });
+    }, Date.now() < badUntil ? 0 : WAIT);
+    net.then(function (res) {
+      clearTimeout(late);
+      if (res.status < 500) { resolve(res); return; }
+      stored(req).then(function (hit) { resolve(hit || res); });
+    }, function () {
+      clearTimeout(late);
+      stored(req).then(function (hit) { return hit || (req.mode === 'navigate' ? stored('./app') : null); })
+        .then(function (hit) { resolve(hit || Response.error()); });
+    });
+  });
+}
 
 self.addEventListener('fetch', function (event) {
   var req = event.request;
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  // El acceso con Google, Microsoft o Apple (/__/auth/, /__/firebase/) va siempre directo a Firebase, sin caché
-  if (url.pathname.indexOf('/__/') === 0) return;
+  // El acceso con Google, Microsoft o Apple (/__/auth/, /__/firebase/) va siempre directo a Firebase, y las funciones
+  // del servidor (/api/), a él: sin caché
+  if (/^\/(__|api)\//.test(url.pathname)) return;
 
-  event.respondWith(
-    fetch(req).then(function (res) {
-      if (res && res.ok && res.type === 'basic') {
-        var copy = res.clone();
-        caches.open(CACHE_NAME).then(function (c) { c.put(req, copy); });
-      }
-      return res;
-    }).catch(function () {
-      return caches.match(req, { ignoreSearch: true }).then(function (hit) {
-        if (hit) return hit;
-        if (req.mode === 'navigate') return caches.match('./app');
-        return Response.error();
-      });
-    })
-  );
+  // Paquetes con huella: los guardados (también los de la versión anterior)
+  if (/\/assets\/[^/]+\.[0-9a-f]{8,}\.(js|css)$/.test(url.pathname)) {
+    event.respondWith(stored(req).then(function (hit) { return hit || fromNetwork(req, url); }));
+    return;
+  }
+  var net = fromNetwork(req, url);
+  // Aunque se responda con lo guardado, lo nuevo termina de llegar
+  event.waitUntil(net.catch(function () { /* sin red */ }));
+  event.respondWith(answer(req, url, net));
 });
 
 // Pulsar una notificación abre (o enfoca) la app en el centro de avisos

@@ -56,14 +56,14 @@
       <a class="btn soft" id="web" href="../app">Seguir en el navegador</a>
     </div>
   </div>
-  <p class="note">¿Aún no tienes la app? Descárgala gratis:</p>
+  <p class="note" id="get">¿Aún no tienes la app? Descárgala gratis:</p>
   <div class="downloads" id="downloads">
     <span class="soon" id="dl-android"><b>Android</b><small>Google Play · Próximamente</small></span>
     <a id="dl-windows" href="../#descargar"><b>Windows</b><small>Instalador</small></a>
     <a id="dl-mac" href="../#descargar"><b>macOS</b><small>DMG</small></a>
     <a id="dl-linux" href="../#descargar"><b>Linux</b><small>AppImage</small></a>
   </div>
-  <p class="note">Si ya tienes WHIDER instalada, «Abrir en la app» te conecta al momento.</p>
+  <p class="note" id="tip">Si ya tienes WHIDER instalada, «Abrir en la app» te conecta al momento.</p>
 </main>
 <script src="../sitio/descargas.js"></script>
 <script>
@@ -73,15 +73,42 @@
     var p = {};
     q.split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) { try { p[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' ')); } catch (e) { /* mal escrito */ } } });
     var $ = function (id) { return document.getElementById(id); };
+    // El idioma de WHIDER en este navegador (si ya se usó) o el del navegador: inglés o, si no, español
+    var lang = '';
+    try { lang = localStorage.getItem('whider.lang') || ''; } catch (e) { /* sin almacenamiento */ }
+    var EN = lang ? lang === 'en' : /^en\b/i.test(navigator.language || '');
+    var T = EN ? {
+      doc: 'Invitation to WHIDER', title: 'You’ve been invited to WHIDER', text: 'Tasks, calendar, Notebook, chats and teams in a single app.',
+      open: 'Open in the app', web: 'Continue in the browser', get: 'Don’t have the app yet? Download it for free:',
+      tip: 'If you already have WHIDER installed, “Open in the app” connects you right away.', soon: 'Google Play · Coming soon', win: 'Installer',
+      byTeam: ' invites you to the team', noByTeam: 'You’re invited to the team', team: 'Team', quote: ['“', '”'],
+      teamText: 'A team chat, shared tasks and Notebook pages you edit together.',
+      someone: 'Someone', byPerson: ' invites you to connect', work: 'Work', friends: 'Friends',
+      workText: 'To work together: chats, teams and shared pages.', friendsText: 'To chat and get organized together.'
+    } : {
+      byTeam: ' te invita al equipo', noByTeam: 'Te invitan al equipo', team: 'Equipo', quote: ['«', '»'],
+      teamText: 'Chat del equipo, tareas en común y páginas del Cuaderno que se editan a la vez.',
+      someone: 'Alguien', byPerson: ' te invita a conectar', work: 'Trabajo', friends: 'Amigos',
+      workText: 'Para trabajar juntos: chats, equipos y páginas compartidas.', friendsText: 'Para chatear y organizaros juntos.'
+    };
+    if (EN) {
+      document.documentElement.lang = 'en';
+      document.title = T.doc;
+      ['title', 'text', 'open', 'web', 'get', 'tip'].forEach(function (id) { $(id).textContent = T[id]; });
+      $('dl-android').querySelector('small').textContent = T.soon;
+      $('dl-windows').querySelector('small').textContent = T.win;
+      document.querySelector('.brand').href = '../en/';
+      ['windows', 'mac', 'linux'].forEach(function (k) { $('dl-' + k).href = '../en/#descargar'; });
+    }
     var name = (p.n || '').slice(0, 40), isTeam = !!p.s;
     if (isTeam) {
       $('who').outerHTML = '<div class="team-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="3"/><circle cx="5.5" cy="10" r="2.2"/><circle cx="18.5" cy="10" r="2.2"/><path d="M7 19.5a5 5 0 0 1 10 0M2.8 18a3.4 3.4 0 0 1 4.6-3M21.2 18a3.4 3.4 0 0 0-4.6-3"/></svg></div>';
-      $('title').textContent = (p.by ? p.by + ' te invita al equipo' : 'Te invitan al equipo') + ' «' + (name || 'Equipo') + '»';
-      $('text').textContent = 'Chat del equipo, tareas en común y páginas del Cuaderno que se editan a la vez.';
+      $('title').textContent = (p.by ? p.by + T.byTeam : T.noByTeam) + ' ' + T.quote[0] + (name || T.team) + T.quote[1];
+      $('text').textContent = T.teamText;
     } else if (p.c) {
-      $('title').textContent = (name || 'Alguien') + ' te invita a conectar';
-      $('text').textContent = p.t === 'w' ? 'Para trabajar juntos: chats, equipos y páginas compartidas.' : 'Para chatear y organizaros juntos.';
-      $('kind').hidden = false; $('kind').textContent = p.t === 'w' ? 'Trabajo' : 'Amigos';
+      $('title').textContent = (name || T.someone) + T.byPerson;
+      $('text').textContent = p.t === 'w' ? T.workText : T.friendsText;
+      $('kind').hidden = false; $('kind').textContent = p.t === 'w' ? T.work : T.friends;
       // La inicial de quien invita (como su foto de perfil cuando no tiene foto)
       $('who').textContent = (name.trim().charAt(0) || 'W').toUpperCase();
     }

@@ -41,6 +41,10 @@ export const GRUPOS = {
     'novedades',
     'instalar',
     'copias',
+    'dos-pestanas',
+    'android-puente',
+    'navegar-atras',
+    'detalles',
     'tema',
     'ingles',
     'calendarios',
@@ -49,6 +53,8 @@ export const GRUPOS = {
     'cuaderno-movil',
     'cuaderno-tablas',
     'cuaderno-portapapeles',
+    'cuaderno-seguro',
+    'base-de-datos',
     'movil-plus',
     'organizar',
     'widget',
@@ -59,6 +65,8 @@ export const GRUPOS = {
     'entrar',
     'entrar-rapido',
     'cerrar-sesion',
+    'compartir-e-invitar',
+    'idioma',
     'comunidad',
     'eliminar-cuenta',
     'adjuntos-nube',
@@ -73,7 +81,7 @@ export const GRUPOS = {
     'claude-ajustes'
   ],
   // La web tal y como se publica en Vercel (dist/)
-  web: ['web-recorrido', 'web-portada', 'web-accesibilidad'],
+  web: ['web-recorrido', 'web-portada', 'web-accesibilidad', 'sin-red'],
   // La app de escritorio (Electron); necesita «npm ci» dentro de desktop/
   escritorio: ['escritorio', 'escritorio-adjuntos', 'escritorio-actualizaciones', 'escritorio-copias']
 };

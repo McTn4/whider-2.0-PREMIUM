@@ -114,7 +114,7 @@ window.Whider = window.Whider || {};
       title: W.t('Errores recientes'),
       body: list.length ? [
         W.UI.section({ items: list.map(function (e) {
-          return W.UI.cell({ icon: 'alert', title: e.msg, sub: U.fmtRel(e.at - Date.now()) + ' · ' + e.v + (e.count > 1 ? ' · ' + e.count + ' veces' : '') });
+          return W.UI.cell({ icon: 'alert', title: e.msg, sub: U.fmtRel(e.at - Date.now()) + ' · ' + e.v + (e.count > 1 ? ' · ' + W.t('{n} veces', { n: e.count }) : '') });
         }), footer: W.Errors.enabled() ? W.t('Se envían sin tu nombre ni tu cuenta (Ajustes → Privacidad).') : W.t('Solo están en este dispositivo. Puedes copiarlos para contarnos qué pasó.') }),
         U.el('div.cell-row', { style: { justifyContent: 'center', gap: '10px', padding: '8px 0' } }, [
           U.el('button.btn.sm.soft', { text: W.t('Copiar'), attrs: { type: 'button' }, on: { click: function () {

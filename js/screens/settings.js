@@ -643,14 +643,19 @@ window.Whider = window.Whider || {};
     });
   }
 
+  /** Filas → CSV con «;», como lo esperan Excel y Numbers en español */
+  function csvText(rows) {
+    var cell = function (v) { var s = v == null ? '' : String(v); return /[";\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    return rows.map(function (r) { return r.map(cell).join(';'); }).join('\r\n');
+  }
   function exportCsv() {
-    var st = S(), cell = function (v) { var s = v == null ? '' : String(v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    var st = S();
     var rows = [[W.t('Tarea'), W.t('Categoría'), W.t('Prioridad'), W.t('Fecha'), W.t('Hora'), W.t('Duración (min)'), W.t('Repetición'), W.t('Estado'), W.t('Completada el'), W.t('Notas')]];
     st.tasks.forEach(function (t) {
       var l = st.getList(t.listId);
       rows.push([t.text, l ? l.name : '', st.PRIORITIES[t.highlight].label, t.date || '', t.time || '', t.duration || '', st.REPEATS[t.repeat], t.done ? W.t('Completada') : st.isOverdue(t) ? W.t('Vencida') : W.t('Pendiente'), t.doneAt ? new Date(t.doneAt).toLocaleString(W.I18n.locale) : '', t.notes || '']);
     });
-    U.saveFile('whider-tareas-' + U.today(), rows.map(function (r) { return r.map(cell).join(';'); }).join('\r\n'), 'csv');
+    U.saveFile('whider-tareas-' + U.today(), csvText(rows), 'csv');
   }
   /** Copia completa: también el Cuaderno (fichas y contenido de cada página, salvo las de equipo) */
   function exportBackup() { W.Backup.download(); }
@@ -715,9 +720,8 @@ window.Whider = window.Whider || {};
     });
     if (order.length > 24) body.push(U.el('p.hint', { text: W.t('Y más meses: exporta el archivo para verlo entero.') }));
     var csv = function () {
-      var esc = function (v) { v = String(v == null ? '' : v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
       var rows = [[W.t('Tarea'), W.t('Completada'), W.t('Fecha'), W.t('Hora'), W.t('Notas')]].concat(S().archived().map(function (t) { return [t.text, t.doneOn || '', t.date || '', t.time || '', t.notes || '']; }));
-      U.saveFile('whider-archivo.csv', '\ufeff' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n'), 'text/csv');
+      U.saveFile('whider-archivo-' + U.today(), csvText(rows), 'csv');
     };
     W.Sheet.open({ title: W.t('Archivo') + ' · ' + U.plural(list.length, 'tarea', 'tareas'), body: body.length ? body : [U.el('p.hint', { text: W.t('Todavía no hay nada archivado.') })],
       foot: [U.el('button.btn.primary', { text: W.t('Exportar (CSV)'), on: { click: csv } })] });
@@ -726,7 +730,7 @@ window.Whider = window.Whider || {};
   function dataPage(nav) {
     var st = S(), desk = W.Layout.desktop;
     var signed = !!(W.Auth && W.Auth.user), size = W.Sync ? W.Sync.size : 0, archived = st.archived().length;
-    var kb = function (b) { return b >= 1000 * 1000 ? (b / 1000000).toFixed(2).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1000)) + ' KB'; };
+    var kb = function (b) { return b >= 1000 * 1000 ? (b / 1000000).toLocaleString(W.I18n.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' MB' : Math.max(1, Math.round(b / 1000)) + ' KB'; };
     return {
       title: W.t('Datos'),
       body: [

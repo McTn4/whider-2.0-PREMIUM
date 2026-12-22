@@ -22,6 +22,19 @@ fs.mkdirSync(OUT, { recursive: true });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// WHIDER empieza en el idioma del navegador (inglés o, si no, español) y el de Playwright viene en inglés: las pruebas
+// van en español salvo que pidan otro con «locale» (lo del idioma de la primera vez se prueba en ingles.js)
+const { chromium } = require('playwright');
+const launch = chromium.launch.bind(chromium);
+chromium.launch = async (o) => {
+  const b = await launch(o),
+    contexto = b.newContext.bind(b),
+    pagina = b.newPage.bind(b);
+  b.newContext = (c) => contexto(Object.assign({ locale: 'es-ES' }, c));
+  b.newPage = (c) => pagina(Object.assign({ locale: 'es-ES' }, c));
+  return b;
+};
+
 /**
  * Antes de pasar axe: axe-core no sabe calcular el fondo de lo que hay dentro de un contenedor fijo (#app ocupa la
  * ventana con position: fixed) ni a través de un pseudo-elemento con fondo. Sin esto marca el contraste de casi

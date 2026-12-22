@@ -3,6 +3,7 @@ package com.whider.app;
 import android.Manifest;
 import android.app.AlarmManager;
 import android.annotation.SuppressLint;
+import android.annotation.TargetApi;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ContentResolver;
@@ -29,6 +30,7 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -75,7 +77,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 
 import java.util.concurrent.Executor;
@@ -121,6 +125,8 @@ public class MainActivity extends AppCompatActivity {
     private JSONObject pendingShare;
     /** Lo último que se pidió abrir (pantalla o tarea, desde el widget, un acceso directo o un aviso): gana lo más reciente */
     private int openSeq = 0;
+    /** Cuándo se cerró por última vez el proceso que pinta la web (para no reiniciar la pantalla en bucle) */
+    private static long rendererGoneAt = 0;
 
     private WebView webView;
     private WebViewAssetLoader assetLoader;
@@ -265,6 +271,22 @@ public class MainActivity extends AppCompatActivity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return openExternally(request.getUrl());
             }
+
+            /**
+             * Android ha cerrado el proceso que pinta la web (falta de memoria) o ha fallado. Sin esto se cerraba WHIDER
+             * entero: se vuelve a crear la pantalla, ahora mismo si está a la vista o al volver a ella (onResume).
+             */
+            @Override
+            @TargetApi(Build.VERSION_CODES.O)
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (view == webView) {
+                    webView = null;
+                    if (rootView != null) rootView.removeView(view);
+                }
+                view.destroy();
+                if (isForeground) restartScreen();
+                return true;
+            }
         });
         webView.setWebChromeClient(new WebChromeClient() {
             /** Cámara para el escáner de códigos QR (solo para la propia app) */
@@ -301,11 +323,12 @@ public class MainActivity extends AppCompatActivity {
                                 .build();
                         if (multiple) photosPicker.launch(req); else photoPicker.launch(req);
                     } else {
-                        filePicker.launch(params.createIntent());
+                        filePicker.launch(pickIntent(params.getAcceptTypes(), multiple));
                     }
                     return true;
                 } catch (Exception e) {
                     pendingFileCallback = null;
+                    toast(Lang.str(MainActivity.this, R.string.no_picker));
                     return false;
                 }
             }
@@ -323,9 +346,40 @@ public class MainActivity extends AppCompatActivity {
         });
 
         if (!migrated) webView.loadUrl(LEGACY_URL);          // Copia los datos de la versión anterior y vuelve
-        else if (savedInstanceState != null) webView.restoreState(savedInstanceState);
-        else webView.loadUrl(APP_URL);
+        // Al volver a crearse, sigue donde estaba; si no quedó nada guardado, se carga desde el principio (y no en blanco)
+        else if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) webView.loadUrl(APP_URL);
         handleLaunchIntent(getIntent());
+    }
+
+    /**
+     * Elegir archivos con la app de archivos del sistema. Los tipos de «accept» pueden ser extensiones (.csv, .json,
+     * .ics, .md), que Android no entiende: con ellas se dejan ver todos los archivos y la web comprueba el que se elige.
+     */
+    static Intent pickIntent(String[] accept, boolean multiple) {
+        List<String> types = new ArrayList<>();
+        boolean byExtension = false;
+        if (accept != null) for (String group : accept) {
+            if (group == null) continue;
+            for (String one : group.split(",")) {
+                String t = one.trim().toLowerCase(Locale.ROOT);
+                if (t.isEmpty()) continue;
+                if (t.matches("[a-z0-9.+*-]+/[a-z0-9.+*-]+")) types.add(t); else byExtension = true;
+            }
+        }
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*");
+        if (!byExtension && !types.isEmpty()) pick.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
+        if (multiple) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        return pick;
+    }
+
+    /** Vuelve a crear la pantalla cuando se ha cerrado el proceso de la web; si pasa dos veces seguidas, se cierra la app */
+    private void restartScreen() {
+        long now = System.currentTimeMillis();
+        boolean again = now - rendererGoneAt < 10000;
+        rendererGoneAt = now;
+        if (again) finish(); else recreate();
     }
 
     /** Primera instalación (no una actualización): en ella no puede haber datos de versiones anteriores */
@@ -343,7 +397,9 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         isForeground = true;
-        if (webView != null) webView.onResume();
+        // Android cerró el proceso de la web mientras la app estaba detrás
+        if (webView == null) { restartScreen(); return; }
+        webView.onResume();
         // Lo marcado en el widget mientras la app estaba cerrada o detrás
         if (TodayWidget.hasActions(this)) applyWidgetActions();
     }

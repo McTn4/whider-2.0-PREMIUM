@@ -9,16 +9,17 @@
  *   - js/core/version.js: la versión que enseña la app y las notas de «Novedades» (sacadas de CHANGELOG.md)
  *   - sitio/descargas.js: la versión que anuncia la portada (la última estable del CHANGELOG)
  *
- * Número público: el que ven las personas (la app, la web, Google Play y la publicación de GitHub). WHIDER se lanzó
- * oficialmente como 1.0 con la versión interna 2.2.2; la interna no puede bajar (las actualizaciones automáticas del
- * ordenador y Google Play la necesitan siempre creciente), así que cada versión interna tiene su número público en
- * package.json («publicVersions»). Si no se dice otro, el de una versión nueva sale del de la anterior con el mismo
- * salto: un parche (2.2.2 → 2.2.3) es 1.0 → 1.0.1; una menor (→ 2.3.0), 1.1; una mayor (→ 3.0.0), 2.0. Las versiones
- * anteriores al lanzamiento no tienen número público y la app no las enseña en Novedades.
+ * Número público: el que ven las personas (la app, la web, Google Play y la publicación de GitHub). Es un solo número:
+ * WHIDER 1.0, 2.0, 3.0… (nunca 1.0.1 ni 1.1). WHIDER salió como 1.0 con la versión interna 2.3.3; la interna no puede
+ * bajar (las actualizaciones automáticas del ordenador y Google Play la necesitan siempre creciente), así que cada
+ * versión interna tiene su número público en package.json («publicVersions»). Si no se dice otro, sale del de la
+ * anterior: un parche (2.3.3 → 2.3.4) corrige la misma versión y sigue siendo WHIDER 1.0; una menor o una mayor
+ * (→ 2.4.0, → 3.0.0) es la siguiente, WHIDER 2.0. Las versiones anteriores al lanzamiento no tienen número público y la
+ * app no las enseña en Novedades.
  *
  *   node tools/version.js               sincroniza todo con package.json
  *   node tools/version.js 1.2.0         cambia la versión (y package-lock.json) y sincroniza
- *   node tools/version.js 1.2.0 --public 1.1   … con ese número público
+ *   node tools/version.js 1.2.0 --public 2.0   … con ese número público
  *   node tools/version.js --public-name [v]    imprime el número público de una versión (para GitHub)
  *   node tools/version.js --check       solo comprueba (integración continua): falla si algo no coincide o si
  *                                       CHANGELOG.md no tiene una entrada para la versión
@@ -38,8 +39,8 @@ const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$/;
 const APP_GROUPS = ['Novedades', 'Mejoras', 'Correcciones', 'Seguridad'];
 /** Cuántas versiones caben en la pantalla de Novedades */
 const APP_RELEASES = 8;
-/** Número público: 1.0, 1.0.1, 1.1… */
-const PUBLIC = /^(\d+)\.(\d+)(?:\.(\d+))?$/;
+/** Número público: un solo número, 1.0, 2.0, 3.0… */
+const PUBLIC = /^([1-9]\d*)\.0$/;
 
 /**
  * Código de versión de Android: siempre mayor para una versión posterior.
@@ -121,8 +122,9 @@ function compare(/** @type {string} */ a, /** @type {string} */ b) {
 }
 
 /**
- * Número público de una versión interna (ver arriba): el de package.json o, si no está, el de la última anterior que lo
- * tiene con el mismo salto. null si es anterior al lanzamiento (o si aún no hay números públicos).
+ * Número público de una versión interna (ver arriba): el de package.json o, si no está, el que le toca después de la
+ * última anterior que lo tiene: el mismo si es un parche suyo y el siguiente si no. null si es anterior al lanzamiento
+ * (o si aún no hay números públicos).
  * @param {string} v
  * @param {Record<string, string>} [map]
  * @returns {string|null}
@@ -139,13 +141,8 @@ function publicOf(v, map) {
   if (!base) return null;
   const pb = /** @type {RegExpExecArray} */ (SEMVER.exec(base)),
     pp = /** @type {RegExpExecArray} */ (PUBLIC.exec(m[base]));
-  let maj = +pp[1],
-    min = +pp[2],
-    pat = +(pp[3] || 0);
-  if (+pv[1] > +pb[1]) ((maj += 1), (min = 0), (pat = 0));
-  else if (+pv[2] > +pb[2]) ((min += 1), (pat = 0));
-  else if (+pv[3] > +pb[3]) pat += +pv[3] - +pb[3];
-  return maj + '.' + min + (pat ? '.' + pat : '') + (pv[4] ? ' ' + pv[4] + ' ' + pv[5] : '');
+  const parche = pv[1] === pb[1] && pv[2] === pb[2];
+  return +pp[1] + (parche ? 0 : 1) + '.0' + (pv[4] ? ' ' + pv[4] + ' ' + pv[5] : '');
 }
 
 /** Las notas para la app: solo lo que interesa a quien la usa, y las betas ya publicadas como estable, fuera; con
@@ -185,8 +182,12 @@ function versionJs(/** @type {string} */ v, /** @type {any[]} */ releases, /** @
   );
 }
 
-/** «## [Sin publicar]» → «## [1.2.0] · 2026-12-01» (si existe esa sección) */
+/**
+ * «## [Sin publicar]» → «## [1.2.0] · 2026-12-01» (si existe esa sección). Si la versión ya tiene su entrada (unas
+ * correcciones, mientras en «Sin publicar» se junta lo de la versión siguiente), no se toca nada.
+ */
 function publicar(/** @type {string} */ text, /** @type {string} */ v, /** @type {string} */ fecha) {
+  if (parseChangelog(text).some((r) => r.v === v)) return text;
   return text.replace(/^## \[Sin publicar\][^\n]*$/m, '## [' + v + '] · ' + fecha);
 }
 
@@ -244,6 +245,10 @@ function targets(/** @type {string} */ v, /** @type {Record<string, string>} */ 
     // El número público, para «Acerca de WHIDER» (la versión de verdad sigue siendo la de arriba)
     if (pub) o.publicVersion = pub;
     else delete o.publicVersion;
+    // Y el nombre con el que se publica, en los datos de la actualización automática (latest.yml): la app instalada
+    // enseña ese y no el número que calcularía ella
+    if (pub) o.build.releaseInfo = { releaseName: 'WHIDER ' + pub };
+    else delete o.build.releaseInfo;
   });
   json('desktop/package-lock.json', (o) => {
     o.version = v;
@@ -364,7 +369,7 @@ function main(/** @type {string[]} */ argv) {
     const ip = argv.indexOf('--public');
     const quiero = ip > 0 ? String(argv[ip + 1] || '') : '';
     if (ip > 0 && !PUBLIC.test(quiero))
-      throw new Error('Número público no válido: «' + quiero + '». Usa 1.0, 1.1 o 1.0.1');
+      throw new Error('Número público no válido: «' + quiero + '». Es un solo número: 1.0, 2.0, 3.0…');
     pkg.version = nueva;
     // Su número público: el que se pide o el que le toca después del de la anterior
     const pub = quiero || publicOf(nueva, map);
@@ -413,6 +418,10 @@ function main(/** @type {string[]} */ argv) {
       .map((t) => t.file + ' no está al día')
       .concat(english);
     if (!all.some((r) => r.v === v)) problems.push('CHANGELOG.md no tiene una entrada «## [' + v + '] · AAAA-MM-DD»');
+    for (const k of Object.keys(map)) {
+      if (!PUBLIC.test(map[k].replace(/ (alpha|beta|rc) \d+$/, '')))
+        problems.push('package.json: el número público de la ' + k + ' («' + map[k] + '») no es 1.0, 2.0, 3.0…');
+    }
     const sorted = all.filter((r) => SEMVER.test(r.v));
     for (let i = 1; i < sorted.length; i++) {
       if (compare(sorted[i - 1].v, sorted[i].v) <= 0)

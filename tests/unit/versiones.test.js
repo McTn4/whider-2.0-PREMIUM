@@ -80,6 +80,9 @@ test('al cambiar de versión, «Sin publicar» pasa a ser esa versión con su fe
     ['1.1.0-beta.2', '1.1.0-beta.1']
   );
   assert.equal(V.publicar(nueva, '1.2.0', '2026-12-01'), nueva, 'sin «Sin publicar», no cambia nada');
+  // Una corrección con su propia sección: «Sin publicar» sigue guardando lo de la versión siguiente
+  const conDos = md.replace('## [1.1.0-beta.1]', '## [1.1.0-beta.2] · 2026-11-19\n\n### Correcciones\n\n- Tres\n\n$&');
+  assert.equal(V.publicar(conDos, '1.1.0-beta.2', '2026-11-19'), conDos, 'con su sección escrita, no cambia nada');
 });
 
 test('notas de la app: sin «Para desarrolladores» y sin las betas de una versión ya estable', () => {
@@ -152,18 +155,21 @@ test('todo el repositorio lleva la misma versión (lo que comprueba la integraci
 });
 
 /* ---------- Número público ---------- */
-test('número público: el de package.json y, si no, el que toca por el salto desde el anterior', () => {
-  const map = { '2.2.2': '1.0' };
-  assert.equal(V.publicOf('2.2.1', map), null, 'antes del lanzamiento no tiene');
-  assert.equal(V.publicOf('2.2.2', map), '1.0');
-  assert.equal(V.publicOf('2.2.3', map), '1.0.1');
-  assert.equal(V.publicOf('2.2.5', map), '1.0.3');
-  assert.equal(V.publicOf('2.3.0', map), '1.1');
-  assert.equal(V.publicOf('2.3.0-beta.2', map), '1.1 beta 2');
+test('número público: un solo número (1.0, 2.0, 3.0…); una corrección no lo cambia', () => {
+  const map = { '2.3.3': '1.0' };
+  assert.equal(V.publicOf('2.3.2', map), null, 'antes del lanzamiento no tiene');
+  assert.equal(V.publicOf('2.3.3', map), '1.0');
+  assert.equal(V.publicOf('2.3.4', map), '1.0', 'un parche corrige la 1.0');
+  assert.equal(V.publicOf('2.3.12', map), '1.0');
+  assert.equal(V.publicOf('2.4.0', map), '2.0', 'lo nuevo es la siguiente');
+  assert.equal(V.publicOf('2.4.0-beta.2', map), '2.0 beta 2');
   assert.equal(V.publicOf('3.0.0', map), '2.0');
-  assert.equal(V.publicOf('2.3.1', { '2.2.2': '1.0', '2.3.0': '1.1' }), '1.1.1');
-  assert.equal(V.publicOf('2.4.0', { '2.2.2': '1.0', '2.3.0': '2.0' }), '2.1', 'sigue al último que se puso a mano');
-  assert.equal(V.publicOf('2.2.2', {}), null, 'sin números públicos, ninguno');
+  assert.equal(V.publicOf('2.4.1', { '2.3.3': '1.0', '2.4.0': '2.0' }), '2.0');
+  assert.equal(V.publicOf('2.5.0', { '2.3.3': '1.0', '2.4.0': '2.0' }), '3.0', 'sigue al último');
+  assert.equal(V.publicOf('2.4.0', { '2.3.3': '1.0', '2.4.0-beta.1': '2.0 beta 1' }), '2.0', 'de prueba a estable');
+  assert.equal(V.publicOf('2.3.3', {}), null, 'sin números públicos, ninguno');
+  // Los que hay puestos cumplen la regla
+  for (const [v, p] of Object.entries(PKG.publicVersions)) assert.match(p, /^[1-9]\d*\.0( (alpha|beta|rc) \d+)?$/, v);
 });
 
 test('número público: el nombre de la publicación de GitHub manda («WHIDER 1.0» tras la 1.1.2)', () => {
@@ -178,15 +184,24 @@ test('número público: el nombre de la publicación de GitHub manda («WHIDER 1
 });
 
 test('número público: el aviso nativo del ordenador usa la misma regla que la app', () => {
-  assert.equal(UPD.shownVersion('2.2.2', '2.2.2', '1.0'), '1.0');
-  assert.equal(UPD.shownVersion('v2.2.3', '2.2.2', '1.0'), '1.0.1');
-  assert.equal(UPD.shownVersion('2.3.0', '2.2.2', '1.0'), '1.1');
-  assert.equal(UPD.shownVersion('3.0.0', '2.2.2', '1.0'), '2.0');
-  assert.equal(UPD.shownVersion('2.3.0-beta.1', '2.2.2', '1.0'), '1.1 beta 1');
-  assert.equal(UPD.shownVersion('2.2.3', '2.2.2', ''), '2.2.3', 'sin número público, tal cual');
+  assert.equal(UPD.shownVersion('2.3.3', '2.3.3', '1.0'), '1.0');
+  assert.equal(UPD.shownVersion('v2.3.4', '2.3.3', '1.0'), '1.0');
+  assert.equal(UPD.shownVersion('2.4.0', '2.3.3', '1.0'), '2.0');
+  assert.equal(UPD.shownVersion('3.0.0', '2.3.3', '1.0'), '2.0');
+  assert.equal(UPD.shownVersion('2.4.0-beta.1', '2.3.3', '1.0'), '2.0 beta 1');
+  assert.equal(UPD.shownVersion('2.4.0', '2.4.0-beta.1', '2.0 beta 1'), '2.0', 'de la de prueba a la estable');
+  assert.equal(UPD.shownVersion('2.3.4', '2.3.3', ''), '2.3.4', 'sin número público, tal cual');
   // Y coincide con tools/version.js para las siguientes versiones
-  for (const v of ['2.2.3', '2.2.9', '2.3.0', '2.4.0', '3.0.0', '2.3.0-rc.2'])
-    assert.equal(UPD.shownVersion(v, '2.2.2', '1.0'), V.publicOf(v, { '2.2.2': '1.0' }), v);
+  for (const v of ['2.3.4', '2.3.9', '2.4.0', '2.5.0', '3.0.0', '2.4.0-rc.2'])
+    assert.equal(UPD.shownVersion(v, '2.3.3', '1.0'), V.publicOf(v, { '2.3.3': '1.0' }), v);
+});
+
+test('número público: la actualización automática del ordenador lleva el nombre con el que se publica', () => {
+  // latest.yml (electron-builder) lo saca de build.releaseInfo; la app instalada lo enseña en vez de calcularlo
+  const pub = V.publicOf(PKG.version, PKG.publicVersions);
+  const info = require('../../desktop/package.json').build.releaseInfo;
+  assert.equal(info && info.releaseName, 'WHIDER ' + pub);
+  assert.equal(UPD.releaseName(info.releaseName), pub);
 });
 
 test('número público: la app enseña «1.0», no la versión interna, y solo las versiones desde el lanzamiento', () => {
@@ -198,11 +213,11 @@ test('número público: la app enseña «1.0», no la versión interna, y solo l
   });
   W.PUBLIC_VERSION = '1.0';
   assert.equal(W.WhatsNew.label('2.2.2'), '1.0');
-  // Una actualización que aún no tiene notas aquí: con el mismo salto que tools/version.js
-  assert.equal(W.WhatsNew.label('2.2.3'), '1.0.1');
-  assert.equal(W.WhatsNew.label('2.3.0'), '1.1');
+  // Una actualización que aún no tiene notas aquí: con la misma regla que tools/version.js
+  assert.equal(W.WhatsNew.label('2.2.3'), '1.0');
+  assert.equal(W.WhatsNew.label('2.3.0'), '2.0');
   assert.equal(W.WhatsNew.label('3.0.0'), '2.0');
-  assert.equal(W.WhatsNew.label('2.3.0-beta.1'), '1.1 beta 1');
+  assert.equal(W.WhatsNew.label('2.3.0-beta.1'), '2.0 beta 1');
   assert.deepEqual([...W.WhatsNew.pending().map((r) => r.v)], ['2.2.2']);
   // Las notas de la app solo llevan las versiones con número público
   const md =
@@ -407,29 +422,29 @@ test('portada: las dos páginas anuncian la misma versión que sitio/descargas.j
   );
 });
 
-test('Ajustes → Claude: solo desde la versión siguiente a la 1.0 (o si la configuración lo pide)', () => {
+test('Ajustes → Claude: solo desde WHIDER 2.0 (o si la configuración lo pide)', () => {
   const W = cargar(['js/core/claude.js']);
   const win = /** @type {any} */ (W).__win;
-  /** ¿Se enseña con esta versión (y WHIDER_CONFIG.claude, si se da)? */
+  /** ¿Se enseña con este número público (y WHIDER_CONFIG.claude, si se da)? */
   const con = (/** @type {string|undefined} */ v, /** @type {boolean|undefined} */ claude) => {
-    W.VERSION = v;
+    W.PUBLIC_VERSION = v;
     win.WHIDER_CONFIG = claude === undefined ? {} : { claude };
     return W.Claude.available();
   };
-  // WHIDER 1.0 (2.3.3) y las de antes: no
-  for (const v of ['2.3.3', '2.3.3-beta.2', '2.3.2', '2.2.9', undefined]) assert.equal(con(v), false, String(v));
-  // La siguiente, sea 1.0.1 (2.3.4) o 1.1 (2.4.0), también sus versiones de prueba: sí
-  for (const v of ['2.3.4', '2.4.0-beta.1', '2.4.0', '2.10.0', '3.0.0']) assert.equal(con(v), true, v);
+  // WHIDER 1.0, con todas sus correcciones, o sin número público: no
+  for (const v of ['1.0', '1.0 beta 2', '', undefined]) assert.equal(con(v), false, String(v));
+  // Desde la 2.0, también sus versiones de prueba: sí
+  for (const v of ['2.0 beta 1', '2.0', '3.0', '10.0']) assert.equal(con(v), true, v);
   // La configuración manda en cualquier versión
-  assert.equal(con('2.3.3', true), true);
-  assert.equal(con('2.5.0', false), false);
+  assert.equal(con('1.0', true), true);
+  assert.equal(con('2.0', false), false);
 });
 
 test('Ajustes → Claude: la privacidad y la página de permiso la nombran solo cuando la app la enseña', () => {
-  // Con la versión de ahora (package.json): en la 1.0 no está; al publicar la siguiente, estos textos vuelven a nombrarla
+  // Con la versión de ahora (package.json): en la 1.0 no está; al publicar la 2.0, estos textos vuelven a nombrarla
   // (en un comentario junto a cada uno está cómo quedan)
   const W = cargar(['js/core/claude.js']);
-  W.VERSION = PKG.version;
+  W.PUBLIC_VERSION = V.publicOf(PKG.version, PKG.publicVersions);
   const sale = W.Claude.available();
   const leer = (/** @type {string} */ f) => fs.readFileSync(path.join(RAIZ, f), 'utf8');
   const punto = (/** @type {string} */ f, /** @type {RegExp} */ re) => [f, (re.exec(leer(f)) || [''])[0]];

@@ -15,6 +15,13 @@ const EN = {
   'Nueva página del Cuaderno': 'New Notebook page',
   'Buscar actualizaciones': 'Check for updates',
   'Salir de WHIDER': 'Quit WHIDER',
+  '{n} tarea vencida': '{n} overdue task',
+  '{n} tareas vencidas': '{n} overdue tasks',
+  // Si la ventana se cae varias veces seguidas
+  'WHIDER se ha cerrado varias veces seguidas': 'WHIDER has closed several times in a row',
+  'Tus datos están guardados. Si vuelve a pasar, reinicia el ordenador o descarga otra vez WHIDER.':
+    'Your data is saved. If it happens again, restart your computer or download WHIDER again.',
+  'Volver a abrir': 'Open again',
   // Menús
   'Acerca de WHIDER': 'About WHIDER',
   'Ajustes…': 'Settings…',
@@ -71,6 +78,10 @@ const EN = {
   'Actualización lista': 'Update ready',
   'WHIDER {version} se instalará al cerrar la app.': 'WHIDER {version} will be installed when you close the app.',
   'Hay una versión nueva de WHIDER': "There's a new version of WHIDER",
+  // Correcciones de la misma versión pública (WHIDER 1.0 sigue siendo la 1.0)
+  'Las correcciones de WHIDER {version} se instalarán al cerrar la app.': 'The fixes for WHIDER {version} will be installed when you close the app.',
+  'Hay correcciones para WHIDER {version}': 'There are fixes for WHIDER {version}',
+  'Ya se pueden descargar.': 'They are ready to download.',
   'La {version} ya se puede descargar.': '{version} is ready to download.',
   // Página para entrar con Google, Microsoft o Apple en el navegador (lib/acceso.js)
   'Entrar en WHIDER': 'Sign in to WHIDER',

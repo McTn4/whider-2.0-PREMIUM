@@ -71,6 +71,8 @@ window.Whider.Screens = window.Whider.Screens || {};
       if (!raw) { input.focus(); return; }
       var p = W.Parse.task(raw, { lists: st.lists });
       if (!p.text) return;
+      // Vacío desde ya: un doble clic en la flecha no la añade dos veces (la pantalla tarda un instante en repintarse)
+      input.value = '';
       st.addTask({
         text: p.text, date: p.date !== undefined ? p.date : td, time: p.time || null, listId: p.listId || st.defaultListId(),
         highlight: p.highlight || draft.prio, repeat: p.repeat || (draft.daily ? 'daily' : 'none'), days: p.days,

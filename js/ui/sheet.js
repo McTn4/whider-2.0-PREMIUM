@@ -68,6 +68,10 @@ window.Whider = window.Whider || {};
       root().appendChild(layer);
 
       var closed = false;
+      // Mientras desaparece ya no atiende: el segundo clic de un doble clic en «Añadir» creaba otra tarea
+      ['click', 'keydown'].forEach(function (type) {
+        layer.addEventListener(type, function (e) { if (closed) { e.preventDefault(); e.stopPropagation(); } }, true);
+      });
       var closeBtn = U.el('button.circle-btn', { attrs: { 'aria-label': W.t('Cerrar') }, on: { click: function () { api.close(); } } }, [U.icon('close')]);
       var api = {
         el: sheet, body: body, back: null,
@@ -217,7 +221,7 @@ window.Whider = window.Whider || {};
         input.value = o.value || '';
         var submit = function () {
           var v = input.value.trim();
-          if (!v) { input.focus(); return; }
+          if (!v && !o.empty) { input.focus(); return; }
           result = v; s.close();
         };
         input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } });

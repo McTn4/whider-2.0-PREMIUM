@@ -2,8 +2,8 @@
 // dirección y el comando de Claude Code y abrir Claude. Contra los emuladores de Firebase y sus reglas: lo que
 // escribe la app tiene que estar permitido. Las conexiones las apunta el servidor (servidor/conexion.js) en
 // users/{uid}/conexiones/claude al conectar; aquí se escriben a mano, como lo haría él.
-// La sección llega con la versión siguiente a WHIDER 1.0 (2.3.3): para probarla, WHIDER_CONFIG.claude = true; al final,
-// que sin eso en la 1.0 no aparece por ningún lado (y con claude: false, en ninguna versión).
+// La sección llega con WHIDER 2.0: para probarla, WHIDER_CONFIG.claude = true; al final, que sin eso en la 1.0 (y en sus
+// correcciones) no aparece por ningún lado (y con claude: false, en ninguna versión).
 const path = require('path');
 const { chromium } = require('playwright');
 const { APP, OUT } = require('./_util');
@@ -236,26 +236,25 @@ async function confirmar(p, si) {
   ok(s.cells && s.cells[0].t === 'Necesitas una cuenta' && !s.off, 'sin sesión: «Necesitas una cuenta»', s);
   ok(Object.keys((await leer(uid)) || {}).length === 2, 'cerrar sesión en WHIDER no desconecta Claude');
 
-  /* ---------- En la 1.0 no está; sí, sola, en la siguiente (con claude: false, en ninguna versión) ---------- */
-  // Se enseña en las versiones posteriores a la 2.3.3 (las de prueba cuentan como su versión: 2.4.0-beta.1 es 2.4.0)
-  const siguiente = ctx => ctx.route('**/js/core/version.js', async r => {
+  /* ---------- En la 1.0 no está; sí, sola, en la 2.0 (con claude: false, en ninguna versión) ---------- */
+  const conVersion = (v, pub) => ctx => ctx.route('**/js/core/version.js', async r => {
     const res = await r.fetch();
-    await r.fulfill({ response: res, body: (await res.text()).replace(/VERSION = "[^"]+"/, 'VERSION = "2.4.0"') });
+    await r.fulfill({ response: res, body: (await res.text()).replace(/\.VERSION = "[^"]+"/, '.VERSION = "' + v + '"').replace(/PUBLIC_VERSION = "[^"]+"/, 'PUBLIC_VERSION = "' + pub + '"') });
   });
-  const num = v => String(v || '').replace(/-.*/, '').split('.').map(x => parseInt(x, 10) || 0);
-  const despues = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+  const siguiente = conVersion('2.4.0', '2.0');
   const casos = [
     ['sin «claude» en la configuración', cfg],
-    ['la versión siguiente (simulada)', cfg, siguiente],
+    ['una corrección de la 1.0 (simulada)', cfg, conVersion('2.3.9', '1.0')],
+    ['la 2.0 (simulada)', cfg, siguiente],
     ['claude: false', Object.assign({}, cfg, { claude: false })],
-    ['claude: false en la versión siguiente', Object.assign({}, cfg, { claude: false }), siguiente]
+    ['claude: false en la 2.0', Object.assign({}, cfg, { claude: false }), siguiente]
   ];
   for (const [nombre, conf, antes] of casos) {
     const V = await mk({ viewport: { width: 390, height: 844 }, hasTouch: true }, conf, antes);
     await register(V, 'version@example.com', 'Prueba');
-    const version = await V.evaluate(() => Whider.VERSION);
-    const sale = conf.claude === false ? false : despues(version, '2.3.3');
-    const donde = nombre + ', versión ' + version;
+    const [version, publica] = await V.evaluate(() => [Whider.VERSION, Whider.PUBLIC_VERSION]);
+    const sale = conf.claude === false ? false : (parseInt(publica, 10) || 0) >= 2;
+    const donde = nombre + ', WHIDER ' + publica + ' (' + version + ')';
     ok(await V.evaluate(() => Whider.Claude.available()) === sale, donde + ': Ajustes → Claude ' + (sale ? 'se enseña' : 'no se enseña'));
     await V.evaluate(() => Whider.Settings.open()); await sleep(700);
     const grupo = await V.evaluate(() => [...document.querySelectorAll('.st-secs .sec-h')].some(h => h.textContent === 'Apps conectadas'));

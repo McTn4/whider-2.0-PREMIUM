@@ -953,8 +953,9 @@ window.Whider.Screens = window.Whider.Screens || {};
         if (!moved) { W.Editor.open(t.id); return; }
         var hhmm = U.pad(Math.floor(curMin / 60)) + ':' + U.pad(curMin % 60);
         if (target && (target !== t.date || hhmm !== t.time)) {
+          var otherDay = target !== t.date;
           st.updateTask(t.id, { date: target, time: hhmm });
-          W.Toast.show({ text: (target !== t.date ? U.fmtLong(target) + ', ' : 'Hora cambiada a las ') + U.fmtTime(hhmm), icon: 'clock' });
+          W.Toast.show({ text: otherDay ? U.cap(U.fmtLong(target)) + ', ' + U.fmtTime(hhmm) : W.t('Hora cambiada a las {time}', { time: U.fmtTime(hhmm) }), icon: 'clock' });
         } else rerender();
       };
       window.addEventListener('mousemove', move);

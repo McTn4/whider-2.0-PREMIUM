@@ -7,8 +7,10 @@
  *  - W.tn(n, 'una tarea', '{n} tareas'): plurales con las reglas de cada idioma (Intl.PluralRules). U.plural ya
  *    traduce sus dos formas, así que sus llamadas no cambian.
  *  - El catálogo solo se descarga si se usa ese idioma, antes de pintar la app (W.I18n.ready()).
- *  - El idioma se elige en Ajustes → Idioma y se guarda en este dispositivo (whider.lang). Con ?lang=en (o ?lang=es)
- *    en la dirección, la app se abre en ese idioma y lo recuerda (lo usa la portada en inglés).
+ *  - La primera vez, el idioma del dispositivo: inglés si está en inglés y español si no (quien llega desde la ficha en
+ *    inglés de Google Play no podría cambiarlo hasta entrar). Después se elige en Ajustes → Idioma. Se guarda en este
+ *    dispositivo (whider.lang). Con ?lang=en (o ?lang=es) en la dirección, la app se abre en ese idioma y lo recuerda
+ *    (lo usa la portada en inglés).
  *  - Con otro idioma, lo que se pide y no está en su catálogo se apunta (W.I18n.missing()): lo usan las pruebas.
  */
 window.Whider = window.Whider || {};
@@ -32,8 +34,15 @@ window.Whider = window.Whider || {};
     var q = /[?&]lang=([a-z]{2})(?:&|$)/.exec(location.search);
     if (q && SUPPORTED.indexOf(q[1]) >= 0) localStorage.setItem(KEY, q[1]);
   } catch (e) { /* sin almacenamiento */ }
+  /** Idioma de la primera vez. Quien ya usaba WHIDER en este dispositivo sin elegirlo la tenía en español: así sigue. */
+  function first() {
+    try {
+      return !localStorage.getItem('whider.meta.v1') && /^en\b/i.test(navigator.language || '') ? 'en' : 'es';
+    } catch (e) { return 'es'; }
+  }
   var pref = stored();
-  var lang = SUPPORTED.indexOf(pref) >= 0 ? pref : 'es';
+  var lang = SUPPORTED.indexOf(pref) >= 0 ? pref : first();
+  try { if (lang !== pref) localStorage.setItem(KEY, lang); } catch (e) { /* sin almacenamiento */ }
   try { document.documentElement.lang = lang; } catch (e) { /* sin documento (pruebas) */ }
   // En otro idioma, su catálogo se carga justo detrás de este archivo y antes que el resto de la app (hay textos que los
   // módulos preparan al cargarse). En español no se descarga nada. Si no pudiera, ready() lo carga después.

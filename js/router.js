@@ -59,8 +59,38 @@ window.Whider = window.Whider || {};
     root._animT = setTimeout(function () { root.classList.remove(kind); }, 420);
   }
 
+  /*
+   * Atrás del navegador (y el gesto de atrás de la app instalada desde la web): cierra lo que haya abierto o vuelve al
+   * inicio, como en la app de Android, y solo sale de WHIDER cuando ya no queda nada que cerrar. Para enterarse, la app
+   * tiene siempre una entrada de más en el historial (desde el primer toque: los navegadores se saltan las que se crean
+   * solas) y la repone cada vez que se usa.
+   */
+  var guarded = false;
+  function guard() {
+    if (guarded) return;
+    try { history.pushState({ whider: 1 }, '', location.href); guarded = true; } catch (e) { /* sin historial */ }
+  }
+  function watchBack() {
+    if (window.WhiderAndroid || window.WhiderDesktop || !history.pushState || !/^https?:$/.test(location.protocol)) return;
+    guarded = !!(history.state && history.state.whider);
+    ['pointerup', 'keydown'].forEach(function (type) { document.addEventListener(type, guard, { capture: true, passive: true }); });
+    window.addEventListener('popstate', function (e) {
+      // Adelante, de vuelta a la entrada de más
+      if (e.state && e.state.whider) { guarded = true; return; }
+      if (!guarded) return;
+      guarded = false;
+      // La dirección, la de la pantalla que se ve (la entrada de abajo tenía la de cuando se creó)
+      try { history.replaceState(null, '', '#' + (W.State.activeScreen || 'home')); } catch (err) { /* sin historial */ }
+      if (W.App.handleBack()) { guard(); return; }
+      history.back();
+      // Sin nada detrás (la app instalada o una pestaña nueva), el siguiente Atrás la cierra
+      if (!W.Layout.desktop) setTimeout(function () { if (!document.hidden && !guarded) W.Toast.show({ text: W.t('Pulsa atrás otra vez para salir'), duration: 2200 }); }, 350);
+    });
+  }
+
   var Router = {
     init: function (initial) {
+      watchBack();
       // Un solo oyente para todas las pestañas
       var dock = document.querySelector('.dock');
       if (dock) dock.addEventListener('click', function (e) {
@@ -116,7 +146,7 @@ window.Whider = window.Whider || {};
       Router.markTabs(id);
 
       if (history.replaceState && location.protocol !== 'file:') {
-        try { history.replaceState(null, '', '#' + id); } catch (e) { /* sin historial */ }
+        try { history.replaceState(history.state, '', '#' + id); } catch (e) { /* sin historial */ }
       }
       setTitle(id === 'home' ? 'WHIDER' : W.Screens[id].title + ' · WHIDER');
       W.Screens[id].render(root, true);

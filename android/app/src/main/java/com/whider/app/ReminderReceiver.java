@@ -36,6 +36,10 @@ public class ReminderReceiver extends BroadcastReceiver {
         // Con la app en primer plano, el motor web ya muestra el aviso dentro de la app
         if (MainActivity.isForeground) return;
         String key = intent.getStringExtra("key");
+        if (key == null) return;
+        // Completada en el widget con la app cerrada: la web aún no ha podido quitar el aviso
+        int kind = key.lastIndexOf(':');
+        if (TodayWidget.doneHere(ctx, kind > 0 ? key.substring(0, kind) : key)) return;
         Notifier.show(ctx, "whider-" + key, intent.getStringExtra("title"), intent.getStringExtra("body"), true);
     }
 

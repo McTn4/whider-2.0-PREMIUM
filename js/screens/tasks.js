@@ -113,9 +113,9 @@ window.Whider.Screens = window.Whider.Screens || {};
 
   /* ---------- Filtrado, orden y agrupación ---------- */
   function matches(t, q) {
-    q = q.toLowerCase();
-    if (t.text.toLowerCase().indexOf(q) >= 0 || (t.notes && t.notes.toLowerCase().indexOf(q) >= 0)) return true;
-    return t.subtasks.some(function (s) { return s.text.toLowerCase().indexOf(q) >= 0; });
+    var fold = W.Parse.fold;
+    q = fold(q);
+    return fold(t.text).indexOf(q) >= 0 || fold(t.notes || '').indexOf(q) >= 0 || t.subtasks.some(function (s) { return fold(s.text).indexOf(q) >= 0; });
   }
   function sorter(st) {
     switch (st.settings.sort) {
@@ -387,7 +387,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     var items = doneList(st, from);
     var drawList = function () {
       U.clear(listHost);
-      var qq = input.value.trim().toLowerCase();
+      var qq = input.value.trim();
       var shown = qq ? items.filter(function (x) { return matches(x.t, qq); }) : items;
       if (!shown.length) { listHost.appendChild(W.UI.empty('check', qq ? W.t('Sin resultados') : W.t('Nada completado en este periodo'), qq ? W.t('Ninguna completada coincide con «{q}».', { q: input.value.trim() }) : W.t('Lo que completes aparecerá aquí, día a día.'), null, true)); return; }
       var byDay = {}, order = [];

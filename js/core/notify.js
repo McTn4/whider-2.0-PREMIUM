@@ -89,6 +89,7 @@ window.Whider = window.Whider || {};
     emit: function () { S().notify('permission'); },
 
     /* ---------- Notificación del sistema ---------- */
+    /** tag: «whider-<tarea>:pre» o «:due», como las alarmas de Android (ReminderReceiver): la misma no sale dos veces */
     system: function (title, body, tag) {
       var b = bridge();
       if (b) { try { b.showNotification(title, body, tag); } catch (e) { /* sin puente */ } return; }
@@ -142,7 +143,7 @@ window.Whider = window.Whider || {};
 
       reminders.forEach(function (t) {
         var mins = Math.max(1, Math.round((U.deadlineTs(t.date, t.time) - now) / 60000));
-        Notify.system(t.text, W.t('Vence en {n} ({time})', { n: U.plural(mins, 'minuto', 'minutos'), time: U.fmtTime(t.time) }), 'whider-pre-' + t.id);
+        Notify.system(t.text, W.t('Vence en {n} ({time})', { n: U.plural(mins, 'minuto', 'minutos'), time: U.fmtTime(t.time) }), 'whider-' + t.id + ':pre');
       });
       if (reminders.length) {
         var r0 = reminders[0], m0 = Math.max(1, Math.round((U.deadlineTs(r0.date, r0.time) - now) / 60000));
@@ -150,7 +151,7 @@ window.Whider = window.Whider || {};
       }
       alerts.forEach(function (t) {
         var reason = t.time && t.date === U.today() ? W.t('Superó la hora límite ({time})', { time: U.fmtTime(t.time) }) : W.t('Venció {day}', { day: U.inline(U.fmtDay(t.date)) });
-        Notify.system(t.text, reason + ' · ' + W.t('Sigue pendiente'), 'whider-due-' + t.id);
+        Notify.system(t.text, reason + ' · ' + W.t('Sigue pendiente'), 'whider-' + t.id + ':due');
       });
       // Dentro de la app, un único aviso aunque venzan varias tareas a la vez
       if (alerts.length === 1) {
@@ -189,6 +190,8 @@ window.Whider = window.Whider || {};
     },
 
     /* ---------- Recordatorios nativos con la app cerrada (Android) ---------- */
+    /** Lo último que se le pasó a Android: volver a poner decenas de alarmas en cada cambio frenaba la app */
+    scheduled: null,
     scheduleSync: U.debounce(function () {
       var b = window.WhiderAndroid;
       if (!b || typeof b.syncReminders !== 'function') return;
@@ -208,7 +211,10 @@ window.Whider = window.Whider || {};
           out.push({ key: t.id + ':due', at: due, title: t.text, body: W.t('El plazo ha terminado y sigue pendiente') });
         }
       });
-      try { b.syncReminders(JSON.stringify(out)); } catch (e) { /* sin puente */ }
+      // Android admite 200 (ReminderReceiver): las más próximas
+      var json = JSON.stringify(out.sort(function (x, y) { return x.at - y.at; }).slice(0, 200));
+      if (json === Notify.scheduled) return;
+      try { b.syncReminders(json); Notify.scheduled = json; } catch (e) { /* sin puente */ }
     }, 600)
   };
 

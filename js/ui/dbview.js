@@ -14,6 +14,15 @@ window.Whider = window.Whider || {};
   'use strict';
   var U = W.U, P = function () { return W.Pages; };
   var CARD = 'text/x-whider-row';
+  /** Número escrito a mano, con coma o con punto («12,5», «12.5», «1.234,56», «15 €», «3 h»); null si no hay ninguno */
+  function readNumber(x) {
+    var T = W.TableCalc, lang = W.I18n.lang, s = String(x == null ? '' : x).replace(/%\s*$/, '').trim();
+    var r = T.parseNumber(s, lang) || T.parseNumber((s.match(/[-−]?\d[\d.,]*\d|[-−]?\d/) || [''])[0], lang);
+    return r ? r.n : null;
+  }
+  /** Un número, listo para corregirlo: con la coma o el punto de tu idioma y sin separar los miles */
+  function numText(n) { return W.I18n.lang === 'en' ? String(n) : String(n).replace('.', ','); }
+  function notNumber() { W.Toast.show({ text: W.t('Eso no es un número. Escríbelo así: {n}', { n: numText(12.5) }), type: 'danger', icon: 'alert' }); }
   var TONES = [W.t('Gris'), W.t('Claro'), W.t('Medio'), W.t('Oscuro'), W.t('Intenso')];
   var OPS = {
     text: [['contains', W.t('contiene')], ['empty', W.t('está vacío')], ['notempty', W.t('no está vacío')]],
@@ -77,11 +86,14 @@ window.Whider = window.Whider || {};
       return;
     }
     // Texto, título, número y enlace
-    W.Sheet.prompt({ title: p.name, value: v == null ? '' : String(v), maxLength: p.type === 'title' ? 200 : 600, type: p.type === 'number' ? 'text' : 'text', ok: W.t('Guardar'),
+    W.Sheet.prompt({ title: p.name, value: v == null ? '' : p.type === 'number' ? numText(v) : String(v), maxLength: p.type === 'title' ? 200 : 600, empty: true, ok: W.t('Guardar'),
       placeholder: p.type === 'url' ? 'https://…' : p.type === 'number' ? '0' : '' }).then(function (x) {
       if (x == null) return;
-      if (p.type === 'number') { var n = parseFloat(String(x).replace(/\./g, '').replace(',', '.')); P().setProp(rowId, p.id, isFinite(n) ? n : null); }
-      else P().setProp(rowId, p.id, x);
+      if (p.type === 'number') {
+        var n = readNumber(x);
+        if (n == null && x) { notNumber(); return; }
+        P().setProp(rowId, p.id, n);
+      } else P().setProp(rowId, p.id, x || (p.type === 'title' ? '' : null));
       finish();
     });
   }
@@ -340,10 +352,10 @@ window.Whider = window.Whider || {};
           P().setDb(ctx.id, function (d) { d.props.forEach(function (x) { if (x.id === p.id) { x.type = t; x.opts = x.opts || []; } }); });
           rows.forEach(function (r) {
             var old = r.props[p.id]; if (old == null) return;
-            var txt = p.type === 'select' || p.type === 'status' ? P().optName(p, old) : p.type === 'multi' ? (old || []).map(function (o) { return P().optName(p, o); }).join(', ') : String(old);
+            var txt = p.type === 'select' || p.type === 'status' ? P().optName(p, old) : p.type === 'multi' ? (old || []).map(function (o) { return P().optName(p, o); }).join(', ') : p.type === 'number' ? numText(old) : String(old);
             var nv = null;
             if (t === 'text' || t === 'url') nv = txt;
-            else if (t === 'number') { var n = parseFloat(txt.replace(',', '.')); nv = isFinite(n) ? n : null; }
+            else if (t === 'number') nv = readNumber(txt);
             else if (t === 'check') nv = !!old && txt !== 'No';
             else if (t === 'date') nv = /^\d{4}-\d{2}-\d{2}$/.test(txt) ? txt : null;
             else if (t === 'select' || t === 'status' || t === 'multi') {
@@ -395,7 +407,7 @@ window.Whider = window.Whider || {};
       var items = (view.filter || []).map(function (f, i) {
         var p = P().getProp(ctx.id, f.p); if (!p) return null;
         var op = (OPS[p.type] || []).filter(function (x) { return x[0] === f.op; })[0];
-        var val = f.v == null ? '' : p.opts ? P().optName(p, f.v) : p.type === 'person' ? P().personName(f.v) : typeof f.v === 'string' && /^\d{4}-/.test(f.v) ? U.fmtShort(f.v) : String(f.v);
+        var val = f.v == null ? '' : p.opts ? P().optName(p, f.v) : p.type === 'person' ? P().personName(f.v) : typeof f.v === 'string' && /^\d{4}-/.test(f.v) ? U.fmtShort(f.v) : p.type === 'number' ? numText(f.v) : String(f.v);
         return W.UI.cell({ icon: 'filter', title: p.name + ' ' + (op ? op[1] : f.op) + (val ? ' «' + val + '»' : ''), right: U.el('button.circle-btn', { attrs: { 'aria-label': W.t('Quitar el filtro') }, on: { click: function () { setView(ctx, function (vw) { vw.filter.splice(i, 1); }); draw(); } } }, [U.icon('close')]) });
       }).filter(Boolean);
       items.push(W.UI.cell({ icon: 'plus', title: W.t('Añadir un filtro'), accent: true, chevron: false, onTap: function (e, node) { pickFilter(ctx, node, null, draw); } }));
@@ -415,7 +427,12 @@ window.Whider = window.Whider || {};
         if (p.opts) { W.Menu.open(anchor, p.opts.map(function (o) { return { value: o.id, label: o.name }; })).then(function (v) { if (v) add(v); }); return; }
         if (p.type === 'person') { W.Menu.open(anchor, [{ value: 'me', label: W.t('Yo') }].concat(W.State.friends().map(function (f) { return { value: f.uid, label: f.name || W.t('Contacto') }; }))).then(function (v) { if (v) add(v); }); return; }
         if (p.type === 'date' || p.type === 'created' || p.type === 'updated') { W.Sheet.prompt({ title: W.t('Fecha (AAAA-MM-DD)'), value: U.today(), maxLength: 10, ok: W.t('Añadir') }).then(function (v) { if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) add(v); }); return; }
-        W.Sheet.prompt({ title: W.t('Valor'), maxLength: 60, ok: W.t('Añadir') }).then(function (v) { if (v) add(v); });
+        W.Sheet.prompt({ title: W.t('Valor'), maxLength: 60, ok: W.t('Añadir') }).then(function (v) {
+          if (!v) return;
+          if (p.type !== 'number') { add(v); return; }
+          var n = readNumber(v);
+          if (n == null) notNumber(); else add(String(n));
+        });
       });
     };
     if (prop) { step2(prop); return; }

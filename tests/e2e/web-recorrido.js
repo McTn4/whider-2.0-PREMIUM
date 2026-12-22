@@ -55,6 +55,18 @@ const path = p => new URL(p.url()).pathname;
   ok(errs.length === 0, 'sin errores ' + JSON.stringify(errs));
   await c.close();
 
+  // La misma página, en inglés: con el navegador en inglés y sin haber usado WHIDER (si no, en el idioma de WHIDER)
+  ({ c, p, errs } = await fresh(Object.assign({}, devices['Pixel 7'], { locale: 'en-US' })));
+  await p.goto(BASE + '/i/?c=WH-ABC123&k=clave&t=w&n=Ana'); await sleep(900);
+  const ingles = await p.evaluate(() => ({ lang: document.documentElement.lang, title: document.title, texto: document.body.innerText.replace(/\s+/g, ' ') }));
+  ok(ingles.lang === 'en' && /^Invitation/.test(ingles.title) && /Ana invites you to connect/.test(ingles.texto) && !/[áéíóúñ¿¡«»]|\b(tienes|abrir|seguir|equipo|próximamente)\b/i.test(ingles.texto), 'invitación en inglés, sin restos en español', ingles);
+  await p.goto(BASE + '/i/?s=clave&by=Ana&n=Design'); await sleep(700);
+  ok(/Ana invites you to the team “Design”/.test(await p.innerText('#title')), 'y la de un equipo', await p.innerText('#title'));
+  await p.evaluate(() => localStorage.setItem('whider.lang', 'es')); await p.reload(); await sleep(700);
+  ok(/Ana te invita al equipo «Design»/.test(await p.innerText('#title')), 'con WHIDER en español en ese navegador, en español');
+  ok(errs.length === 0, 'sin errores ' + JSON.stringify(errs));
+  await c.close();
+
   // 5) Invitación antigua en la raíz y privacidad → /app
   ({ c, p, errs } = await fresh());
   await p.goto(BASE + '/?c=WH-ABC123&k=clave&n=Ana'); await p.waitForURL(u => new URL(u).pathname === '/app'); ok(path(p) === '/app', 'invitación antigua (/?c=…) va a la app aunque sea la primera visita');

@@ -12,7 +12,7 @@ la propia web de WHIDER:
 https://whider-red.vercel.app/mcp
 ```
 
-Con la próxima versión de la app (la siguiente a la 1.0), **Ajustes → Claude** (en «Apps conectadas») tendrá los
+Con WHIDER 2.0, **Ajustes → Claude** (en «Apps conectadas») tendrá los
 pasos, la dirección para copiar y un botón que abre Claude. Ahí verás si Claude está conectado, desde cuándo y cuándo lo
 usó por última vez, y lo desconectarás. En la 1.0 no aparece; el conector funciona igual
 ([cuándo aparece](#cuándo-aparece-ajustes--claude)).
@@ -95,14 +95,14 @@ tareas, categorías y tu progreso.
   de acceso dura 1 hora y el de renovación, 90 días desde su último uso.
 - **Cada conexión queda apuntada en tu cuenta** (`users/{uid}/conexiones/claude`, con tus mismas reglas de Firestore):
   qué programa es (Claude, Claude Code u otro), desde cuándo y su último uso (como mucho, cada 10 minutos). Es lo que
-  enseñará Ajustes → Claude con la próxima versión de la app. Antes de cada uso, el servidor comprueba que la conexión
+  enseñará Ajustes → Claude con WHIDER 2.0. Antes de cada uso, el servidor comprueba que la conexión
   sigue ahí. Se guardan como mucho 10; las que llevan más de 90 días sin usarse se quitan solas al conectar otra.
 - **Solo vuelve a Claude**: los códigos de permiso solo se entregan a Claude (`claude.ai` y `claude.com`) y a programas
   de tu propio ordenador (`http://localhost`, como Claude Code), con PKCE (S256) y de un solo uso.
 - **Lo que lee Claude** lo trata Anthropic según su política de privacidad. La de WHIDER lo explica en
   [privacidad](../privacidad/index.html).
 - **Desconectar**: quita el conector en [tus conectores de Claude](https://claude.ai/customize/connectors/yours) (menú
-  **⋯** de WHIDER). Con la próxima versión de la app, también en **Ajustes → Claude → Desconectar Claude** (o **Quitar**
+  **⋯** de WHIDER). Con WHIDER 2.0, también en **Ajustes → Claude → Desconectar Claude** (o **Quitar**
   en una de ellas, si tienes varias), que lo corta al momento: Claude no puede volver a usar tus tareas hasta que lo
   conectes otra vez desde Claude. Cerrar sesión en la app de WHIDER **no** desconecta a Claude. Si se borra tu cuenta
   de WHIDER, la conexión deja de funcionar al momento.
@@ -151,13 +151,14 @@ Sin `WHIDER_MCP_CLAVE`, `/mcp` y el registro responden 503 («el servidor no est
 ### Cuándo aparece Ajustes → Claude
 
 El servidor (el conector, el registro de las conexiones y sus comprobaciones) funciona desde el 20 de diciembre de 2026
-con cualquier versión de la app. La sección de los ajustes, en cambio, llega con la versión siguiente a WHIDER 1.0
-(2.3.3): `W.Claude.available()` en [`js/core/claude.js`](../js/core/claude.js) la enseña en cualquier versión posterior
-(las de prueba cuentan como su versión: 2.4.0-beta.1 es 2.4.0). En la 1.0 no está en la portada de los ajustes, el
-buscador no la encuentra, `Settings.open('claude')` no la abre y la privacidad de la app no la nombra.
+con cualquier versión de la app. La sección de los ajustes, en cambio, llega con **WHIDER 2.0**: `W.Claude.available()`
+en [`js/core/claude.js`](../js/core/claude.js) mira el [número público](PUBLICAR-UNA-VERSION.md#número-público-whider-10)
+(las de prueba cuentan como su versión: «2.0 beta 1» ya la enseña). En la 1.0 y en sus correcciones (2.3.4…) no está en
+la portada de los ajustes, el buscador no la encuentra, `Settings.open('claude')` no la abre y la privacidad de la app
+no la nombra.
 `WHIDER_CONFIG.claude` la enseña (`true`) o la quita (`false`) en cualquier versión; las pruebas la usan.
 
-Al publicar esa versión, la [privacidad](../privacidad/index.html), la [versión en inglés](../privacy/index.html) y la
+Al publicar la 2.0, la [privacidad](../privacidad/index.html), la [versión en inglés](../privacy/index.html) y la
 página de permiso ([`conectar/index.html`](../conectar/index.html), el texto `revoke`) vuelven a nombrarla: cómo quedan
 está en un comentario junto a cada texto, y `npm run check` falla hasta que estén
 ([`tests/unit/versiones.test.js`](../tests/unit/versiones.test.js)).
@@ -168,8 +169,8 @@ está en un comentario junto a cada texto, y `npm run check` falla hasta que est
   lógica real de la app, el inicio de sesión, el registro de las conexiones (desconectar desde la app corta el acceso
   al momento) y el protocolo, con una nube de mentira (`tests/unit/_claude.js`). Entran en `npm run test:unit`.
 - `tests/e2e/claude-ajustes.js` (grupo `nube`): Ajustes → Claude contra los emuladores de Firebase y sus reglas: estado
-  en vivo, quitar, desconectar, copiar la dirección y abrir Claude; y que en la 1.0 no aparece por ningún lado (sí, sola,
-  en la versión siguiente, simulada).
+  en vivo, quitar, desconectar, copiar la dirección y abrir Claude; y que en la 1.0 y en una corrección suya no aparece
+  por ningún lado (sí, sola, en la 2.0, simulada).
 - Comprobar producción (no hace falta ninguna clave):
 
   ```bash

@@ -2,8 +2,6 @@
 <html lang="es" data-text="m" data-density="comfortable">
 <head>
   <meta charset="utf-8">
-  <!-- Ningún atributo on…="" se ejecuta, venga de donde venga el texto (la primera barrera es Pages.cleanBlock) -->
-  <meta http-equiv="Content-Security-Policy" content="script-src-attr 'none'; object-src 'none'; base-uri 'self'">
   <title>WHIDER</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#121316">
@@ -28,6 +26,14 @@
   <link rel="stylesheet" href="css/social.css">
   <link rel="stylesheet" href="css/desktop.css" media="(min-width: 1000px)">
   <script>
+    /* Ningún atributo on…="" se ejecuta, venga de donde venga el texto (la primera barrera es Pages.cleanBlock). Se pone
+       desde aquí porque, escrita en el HTML, el navegador deja de adelantar la descarga de los archivos y tarda el doble */
+    (function () {
+      var m = document.createElement('meta');
+      m.httpEquiv = 'Content-Security-Policy';
+      m.content = "script-src-attr 'none'; object-src 'none'; base-uri 'self'";
+      document.head.appendChild(m);
+    })();
     /* Tamaño de texto y diseño (móvil u ordenador) antes de pintar: sin saltos al abrir */
     (function () {
       var html = document.documentElement;

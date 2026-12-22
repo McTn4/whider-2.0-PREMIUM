@@ -20,7 +20,7 @@ window.Whider = window.Whider || {};
   var FIRST_KEY = 'whider.updatedAt';
   var DIAS = 14;
   var SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$/;
-  var PUBLIC = /^(\d+)\.(\d+)(?:\.(\d+))?$/;
+  var PUBLIC = /^(\d+)\.0\b/;
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
   function releases() {
@@ -41,8 +41,9 @@ window.Whider = window.Whider || {};
   }
   /**
    * Número público de una versión («1.0»): el de sus notas; si es la que se usa, el de esta copia; y si es más nueva
-   * (una actualización que aún no tiene notas aquí), el que le toca con el mismo salto que dice tools/version.js
-   * (un parche, 1.0.1; una menor, 1.1; una mayor, 2.0). null si no tiene (versiones anteriores al lanzamiento).
+   * (una actualización que aún no tiene notas aquí), el que le toca con la regla de tools/version.js: un parche sigue
+   * siendo la misma versión (1.0) y cualquier otra es la siguiente (2.0). null si no tiene (las de antes del
+   * lanzamiento).
    */
   function publicOf(v) {
     var cur = current(), pub = /** @type {any} */ (W).PUBLIC_VERSION;
@@ -52,11 +53,8 @@ window.Whider = window.Whider || {};
     if (rel && rel.p) return String(rel.p);
     var pv = SEMVER.exec(String(v || '')), pc = SEMVER.exec(cur), pp = PUBLIC.exec(String(pub));
     if (!pv || !pc || !pp || cmp(v, cur) <= 0) return null;
-    var maj = +pp[1], min = +pp[2], pat = +(pp[3] || 0);
-    if (+pv[1] > +pc[1]) { maj += 1; min = 0; pat = 0; }
-    else if (+pv[2] > +pc[2]) { min += 1; pat = 0; }
-    else if (+pv[3] > +pc[3]) pat += +pv[3] - +pc[3];
-    return maj + '.' + min + (pat ? '.' + pat : '') + (pv[4] ? ' ' + pv[4] + ' ' + pv[5] : '');
+    var patch = pv[1] === pc[1] && pv[2] === pc[2];
+    return +pp[1] + (patch ? 0 : 1) + '.0' + (pv[4] ? ' ' + pv[4] + ' ' + pv[5] : '');
   }
   /** «1.0» (el número público) o, sin él, «1.1.0», «1.1.0 beta 2» */
   function label(v) {
@@ -159,6 +157,8 @@ window.Whider = window.Whider || {};
   function card() {
     if (!due()) return null;
     var list = pending(), top = list[0];
+    // Unas correcciones de la misma versión no cambian su número: «se ha actualizado a la 1.0» no diría nada
+    var same = publicOf(seen()) === label(current());
     var close = U.el('button.circle-btn.sm', { attrs: { type: 'button', 'aria-label': W.t('Cerrar el aviso de novedades') }, on: { click: function () {
       markSeen();
       W.Toast.show({ text: W.t('Las novedades quedan en Ajustes → Ayuda'), icon: 'info' });
@@ -168,7 +168,7 @@ window.Whider = window.Whider || {};
     return U.el('div.wn-card', { attrs: { role: 'status' } }, [
       U.el('span.wn-badge', { attrs: { 'aria-hidden': 'true' } }, [U.icon('star', 'xs')]),
       U.el('div.wn-text', [
-        U.el('b', { text: W.t('WHIDER se ha actualizado a la {0}', { 0: label(current()) }) }),
+        U.el('b', { text: same ? W.t('WHIDER se ha actualizado') : W.t('WHIDER se ha actualizado a la {0}', { 0: label(current()) }) }),
         top && top.summary ? U.el('small', { text: W.t(top.summary) }) : null
       ]),
       go, close

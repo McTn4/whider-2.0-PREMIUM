@@ -157,9 +157,9 @@ window.Whider = window.Whider || {};
       });
 
       var foot = U.el('div.pal-foot', [
-        U.el('span', [U.el('kbd', { text: '↑' }), U.el('kbd', { text: '↓' }), 'moverse']),
-        U.el('span', [U.el('kbd', { text: W.t('Intro') }), 'abrir']),
-        U.el('span', [U.el('kbd', { text: W.t('Esc') }), 'cerrar'])
+        U.el('span', [U.el('kbd', { text: '↑' }), U.el('kbd', { text: '↓' }), W.t('moverse')]),
+        U.el('span', [U.el('kbd', { text: W.t('Intro') }), W.t('abrir')]),
+        U.el('span', [U.el('kbd', { text: W.t('Esc') }), W.t('cerrar')])
       ]);
       var sheet = W.Sheet.open({
         title: W.t('Buscar'), className: 'palette', trail: null,

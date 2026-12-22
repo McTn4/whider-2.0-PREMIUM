@@ -22,6 +22,27 @@ test('en español, W.t devuelve el mismo texto (con sus {variables} rellenas) y 
   assert.deepEqual([...W.I18n.missing()], []);
 });
 
+test('la primera vez, el idioma del dispositivo; después, el que haya (elegido o no)', () => {
+  const abrir = (/** @type {string} */ language, /** @type {Record<string, string>} */ guardado = {}) => {
+    const W = cargar(ES, { almacen: guardado, ventana: { navigator: { userAgent: '', platform: '', language } } });
+    return W.I18n.lang + ' ' + W.__win.localStorage.getItem('whider.lang');
+  };
+  assert.equal(abrir('en-US'), 'en en');
+  assert.equal(abrir('en'), 'en en');
+  for (const l of ['es-ES', 'es-419', 'fr-FR', 'ca', 'enq', '']) assert.equal(abrir(l), 'es es', l);
+  assert.equal(abrir('en-US', { 'whider.meta.v1': '{}' }), 'es es', 'quien ya la usaba sin elegirlo sigue en español');
+  assert.equal(abrir('en-US', { 'whider.lang': 'es' }), 'es es', 'manda lo elegido');
+  assert.equal(abrir('es-ES', { 'whider.lang': 'en' }), 'en en');
+  assert.equal(abrir('en-GB', { 'whider.lang': 'xx' }), 'en en', 'un valor que no vale es como no tener ninguno');
+});
+
+test('el tamaño de los archivos, con los decimales de cada idioma', () => {
+  const F = ['js/core/schema.js', 'js/core/store.js', 'js/core/pages.js', 'js/core/files.js'];
+  const tam = (/** @type {any} */ W) => [900, 2048, 1572864, 26214400].map((n) => W.Files.fmtSize(n));
+  assert.deepEqual([...tam(cargar(ES.concat(F)))], ['900 B', '2 KB', '1,5 MB', '25 MB']);
+  assert.deepEqual([...tam(ingles(F))], ['900 B', '2 KB', '1.5 MB', '25 MB']);
+});
+
 test('en español, las fechas no cambian', () => {
   const W = cargar(ES, { ahora: '2026-11-16T09:40:00' });
   assert.equal(W.U.fmtLong('2026-03-02'), 'Lunes, 2 de marzo');

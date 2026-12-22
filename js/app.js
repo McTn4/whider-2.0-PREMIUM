@@ -211,7 +211,7 @@ window.Whider = window.Whider || {};
   /** Tras entrar (o al abrir, si no hay cuentas configuradas): presentación solo si hace falta */
   function afterAuth() {
     var go = function (synced) {
-      if (onboardingChecked) return;
+      if (onboardingChecked) { openShared(); return; }
       onboardingChecked = true;
       // Una vez por dispositivo, ya con lo de la nube: fuera las categorías de ejemplo de versiones anteriores
       // que nadie usa (si la nube no respondió, se intenta la próxima vez)
@@ -219,7 +219,7 @@ window.Whider = window.Whider || {};
         S.dropExampleLists();
         S.setMeta('exampleListsChecked', true);
       }
-      if (!S.meta.onboarded) W.Onboarding.start();
+      if (!S.meta.onboarded) W.Onboarding.start(); else openShared();
     };
     // Con cuenta, se espera a la primera sincronización: si ya hiciste la presentación en otro
     // dispositivo, no se repite (ni se piden de nuevo nombre y color)
@@ -506,23 +506,39 @@ window.Whider = window.Whider || {};
     // Lista para abrir lo que pidan el widget, los accesos directos o los avisos; y lo marcado en el widget
     booted = true;
     widgetActions();
+    // Lo que se compartió con WHIDER mientras la app se estaba abriendo
+    if (S.meta.onboarded) openShared();
   }
 
   /**
    * Algo compartido desde otra app («Compartir con WHIDER» en Android o en la web instalada): se abre
    * una tarea nueva con el asunto (o la primera línea) como título y el resto y el enlace en las notas.
+   * Si aún se está pidiendo la cuenta o presentando la app, espera (también si para entrar hay que ir a otra página y
+   * volver): openShared() lo abre en cuanto se puede, igual que una invitación que estuviera esperando.
    */
+  var SHARED = 'whider.shared';
+  function openShared() {
+    if (!canOpen()) return;
+    if (W.Invite && W.Auth.user && W.Auth.isVerified()) W.Invite.retryPending();
+    try {
+      var d = JSON.parse(sessionStorage.getItem(SHARED) || 'null');
+      sessionStorage.removeItem(SHARED);
+      if (d) receiveShare(d);
+    } catch (e) { /* sin almacenamiento */ }
+  }
   function receiveShare(d) {
     var text = String((d && d.text) || '').trim(), title = String((d && d.title) || '').trim();
     if (!text && !title) return;
+    if (!canOpen()) { try { sessionStorage.setItem(SHARED, JSON.stringify({ text: text, title: title })); } catch (e) { /* sin almacenamiento */ } return; }
     var url = (text.match(/https?:\/\/\S+/) || [])[0] || '';
     var rest = text.replace(url, '').trim();
     var name = title || rest.split('\n')[0] || url;
     var notes = [title ? rest : rest.split('\n').slice(1).join('\n'), url].filter(Boolean).join('\n').trim();
-    W.Editor.open(null, { text: name.slice(0, 160), notes: notes.slice(0, 2000), date: null });
+    var fit = W.Schema.fitText(name, notes);
+    W.Editor.open(null, { text: fit.text, notes: fit.notes.slice(0, 2000), date: null });
   }
 
-  W.App = { handleBack: handleBack, applyAppearance: applyAppearance, afterAuth: afterAuth, logout: logout, signInAgain: signInAgain, deleteAccount: deleteAccount, newTask: newTaskFromContext, hideSplash: hideSplash, receiveShare: receiveShare,
+  W.App = { handleBack: handleBack, applyAppearance: applyAppearance, afterAuth: afterAuth, logout: logout, signInAgain: signInAgain, deleteAccount: deleteAccount, newTask: newTaskFromContext, hideSplash: hideSplash, receiveShare: receiveShare, openShared: openShared,
     openTask: openTask, openScreen: openScreen, widgetActions: widgetActions, widgetPayload: widgetPayload };
 
   // En otro idioma, primero su catálogo (js/i18n/<idioma>.js); en español no hay que esperar a nada

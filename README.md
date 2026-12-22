@@ -239,7 +239,7 @@ que la app (tareas de cada día, repeticiones, importancia), y lo que cambia lle
 2. **Conectar**: entra con tu cuenta de WHIDER y pulsa **Permitir**.
 3. En cada conversación, actívalo en **+ → Conectores**.
 
-Con la próxima versión de la app (la siguiente a la 1.0), **Ajustes → Claude** tendrá estos pasos con la dirección
+Con WHIDER 2.0, **Ajustes → Claude** tendrá estos pasos con la dirección
 para copiar y un botón que abre Claude; ahí verás si está conectado (desde cuándo y su último uso) y lo desconectarás al
 momento. Hasta entonces, para desconectarlo, quita el conector en Claude.
 
@@ -358,9 +358,9 @@ Se entra con Google, Microsoft o Apple, y los datos se guardan en tu proyecto de
 
 Todas las versiones y lo que trae cada una: [`CHANGELOG.md`](CHANGELOG.md) (también en la app: Ajustes → Ayuda → Novedades).
 
-Cada versión tiene su **número público**, el que se ve en la app, en la web, en Google Play y en GitHub: **WHIDER 1.0**
-es la versión 2.3.3, con la que WHIDER sale en Google Play. Por dentro la numeración sigue (2.3.4, 2.4.0…) para que las
-actualizaciones automáticas funcionen; ver [`docs/PUBLICAR-UNA-VERSION.md`](docs/PUBLICAR-UNA-VERSION.md). Las de debajo
+Cada versión tiene su **número público**, uno solo (1.0, 2.0, 3.0…): el que se ve en la app, en la web, en Google Play y
+en GitHub. **WHIDER 1.0** es la versión 2.3.3, con la que WHIDER sale en Google Play, y sus correcciones (2.3.4…). Por
+dentro la numeración sigue para que las actualizaciones automáticas funcionen; ver [`docs/PUBLICAR-UNA-VERSION.md`](docs/PUBLICAR-UNA-VERSION.md). Las de debajo
 de «WHIDER 1.0» son las versiones anteriores, con su número de entonces.
 
 ### WHIDER 1.0 · llegada a Google Play (2.3.3)

@@ -7,9 +7,9 @@ Todas las versiones, de la más reciente a la más antigua. El formato sigue
 Este archivo es la fuente de las notas que enseña la app (Ajustes → Ayuda → Novedades) y de cada publicación en GitHub.
 Las secciones «Novedades», «Mejoras», «Correcciones» y «Seguridad» se ven en la app; «Para desarrolladores», solo aquí.
 Cómo publicar una versión: [docs/PUBLICAR-UNA-VERSION.md](docs/PUBLICAR-UNA-VERSION.md).
-Cada versión tiene además su número público («WHIDER 1.0» es la 2.3.3, con la que WHIDER sale en Google Play): es el que
-se ve en la app, en la web, en Google Play y en el nombre de cada publicación. Antes, la 2.2.2 se publicó como «WHIDER
-1.0» y de la 2.2.3 a la 2.3.2 como «1.0.1»… «1.1.2».
+Cada versión tiene además su número público, uno solo: 1.0, 2.0, 3.0… Es el que se ve en la app, en la web, en Google
+Play y en el nombre de cada publicación. «WHIDER 1.0» es la 2.3.3, con la que WHIDER sale en Google Play, y sus
+correcciones (2.3.4…). Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.3 a la 2.3.2 como «1.0.1»… «1.1.2».
 
 ## [Sin publicar]
 
@@ -22,15 +22,81 @@ se ve en la app, en la web, en Google Play y en el nombre de cada publicación. 
 
 ### Para desarrolladores
 
-- Ajustes → Claude (`js/core/claude.js` y `claudePage` en `js/screens/settings.js`) solo se enseña en las versiones
-  posteriores a la 2.3.3 (`W.Claude.available()`); `WHIDER_CONFIG.claude` la enseña (`true`) o la quita (`false`) en
-  cualquier versión. En la 1.0 ya publicada no aparece, aunque el conector de Claude funciona igual.
+- Ajustes → Claude (`js/core/claude.js` y `claudePage` en `js/screens/settings.js`) solo se enseña desde WHIDER 2.0
+  (`W.Claude.available()`); `WHIDER_CONFIG.claude` la enseña (`true`) o la quita (`false`) en cualquier versión. En la
+  1.0 y en sus correcciones no aparece, aunque el conector de Claude funciona igual.
 - Al publicar esta versión, la privacidad (`privacidad/`, `privacy/`) y la página de permiso (`conectar/`, el texto
   `revoke`) vuelven a nombrar Ajustes → Claude: cómo quedan está en un comentario junto a cada texto, y
   `tests/unit/versiones.test.js` falla hasta que estén.
 - El servidor apunta cada conexión en `users/{uid}/conexiones/claude` (`servidor/conexion.js`) y antes de cada uso
   comprueba que sigue ahí; eliminar la cuenta borra también ese documento. Pruebas: `tests/e2e/claude-ajustes.js`
   (grupo `nube`, también que en la 1.0 no aparece) y las unitarias `claude-oauth` y `claude-mcp`.
+
+## [2.3.4] · 2026-12-22
+
+Correcciones de WHIDER 1.0, después de revisarla entera: tus datos, mejor protegidos, y muchos detalles que ya no fallan.
+
+### Correcciones
+
+- **Varias ventanas a la vez**: con WHIDER abierta en dos pestañas o ventanas, lo que guardas en una ya no se pierde al
+  guardar en la otra. Las dos se ponen al día solas.
+- **Cerrar sesión sin perder nada**: antes de salir se sube lo que falte y, si algo no llega a la nube (sin conexión, por
+  ejemplo), te dice qué es y eliges: volver a intentarlo, guardar una copia o cerrarla igualmente.
+- **Recuperar una copia de seguridad** devuelve también lo que habías borrado después de hacerla: tareas, categorías,
+  hábitos y páginas del Cuaderno.
+- **Categorías en varios dispositivos**: las que creas sin conexión en cada uno se juntan, en lugar de quedarse solo las
+  de uno.
+- **En Android**, guardar y exportar archivos funciona en toda la app, elegir un archivo para importar abre siempre el
+  selector y, si el teléfono se queda sin espacio, lo último que escribes no se pierde.
+- **El botón Atrás del navegador** vuelve a la pantalla anterior o cierra lo que tengas abierto, en lugar de sacarte de
+  WHIDER.
+- **Con mala conexión**, WHIDER se abre con lo que ya tiene guardado aunque el servidor no responda.
+- **Un doble toque** en «Añadir» o «Guardar» ya no crea dos tareas.
+- **Bases de datos del Cuaderno**: los números con decimales se guardan tal y como los escribes, y una celda se puede
+  volver a dejar vacía.
+- **Tareas de cada mes, el día 29, 30 o 31**: después de un mes más corto vuelven a su día.
+- **Buscar sin escribir las tildes** funciona también en Completadas, en el Cuaderno y en las bases de datos.
+- **Lo que compartes con WHIDER y las invitaciones** esperan a que hayas entrado y se abren después, sin tapar la
+  pantalla de acceso.
+- **En tu idioma desde el principio**: la primera vez, WHIDER se abre en inglés si tu dispositivo está en inglés y, si no,
+  en español; también la página de las invitaciones y los correos de la cuenta. Se cambia en Ajustes → Idioma.
+- **En el ordenador**, si la ventana falla, se recupera sola.
+- **Más ágil**: el Cuaderno se abre en la mitad de tiempo cuando tienes cientos de páginas.
+
+### Seguridad
+
+- **El Cuaderno y las páginas de equipo** limpian todo lo que llega de otras personas, de una copia o de la nube antes de
+  guardarlo y de enseñarlo.
+- **Archivos adjuntos en el ordenador**: WHIDER reconoce más tipos de archivo que pueden instalar o ejecutar algo y no los
+  abre directamente.
+
+### Para desarrolladores
+
+- **Una corrección no cambia el número público**: la 2.3.4 sigue siendo WHIDER 1.0 y la siguiente que no sea un parche es
+  la 2.0 (`publicOf` en `tools/version.js`, `js/ui/whatsnew.js` y `desktop/lib/updates.js`). `latest.yml` lleva
+  `releaseName` (`build.releaseInfo` en `desktop/package.json`) y los avisos hablan de «correcciones» si el número
+  público es el mismo. `publicar()` no toca «Sin publicar» si la versión ya tiene su sección.
+- **Varias pestañas** (`js/core/store.js`, `js/core/pages.js`): antes de guardar y al volver a la pestaña se junta lo de
+  las demás con `Sync.merge` (`State.checkTabs`, `Pages.checkTabs`). `Sync.same(a, b)` compara dos versiones sin calcular
+  la huella si son idénticas.
+- **Copias** (`Backup.restore`): lo que vuelve gana a su marca de borrado; nunca se borra nada. **Categorías**: marcas
+  `list:<id>` y `list:*` en `sync.deleted`.
+- **Cerrar sesión**: `App.logout()` sube lo pendiente (`uploadAll`) y pregunta si queda algo (`askLeave`); con la sesión
+  caducada, `App.signInAgain()` no toca los datos locales.
+- **HTML del Cuaderno**: `Pages.cleanBlock` limpia cada bloque con una lista de etiquetas permitidas, y la página lleva
+  una Content-Security-Policy (`script-src-attr 'none'`) puesta desde el script de la cabecera: escrita en el HTML, el
+  navegador deja de adelantar la descarga de los archivos.
+- **Service Worker**: primero la red con un límite de tiempo y, si falla o responde con un error, la caché; la instalación
+  no se da por buena si falta un archivo, y las direcciones con parámetros no llenan la caché.
+- **Android**: `U.saveFile` usa el puente para guardar; `pickIntent` acepta extensiones; `onRenderProcessGone` vuelve a
+  crear la pantalla; el widget no avisa de lo que ya está hecho.
+- **Ordenador**: Electron 45.8.2; `render-process-gone` recarga la ventana; `desktop/lib/adjuntos.js` decide qué adjuntos
+  no se abren.
+- **Idioma de la primera vez**: `js/core/i18n.js` (ver `docs/decisiones/0003-idiomas.md`). Las pruebas fijan `es-ES`.
+- Fuera del catálogo inglés, 39 KB de notas de versiones que la app ya no enseña.
+- Pruebas nuevas: `dos-pestanas`, `navegar-atras`, `sin-red`, `cuaderno-seguro`, `base-de-datos`, `android-puente`,
+  `detalles`, `cerrar-sesion`, `compartir-e-invitar` e `idioma` (extremo a extremo); `pestanas`, `copias` y
+  `adjuntos-escritorio` (unitarias).
 
 ## [2.3.3] · 2026-12-15
 

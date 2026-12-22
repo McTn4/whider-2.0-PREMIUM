@@ -20,6 +20,7 @@ const prefs = require('./lib/prefs');
 const acceso = require('./lib/acceso');
 const updatesLib = require('./lib/updates');
 const backupsLib = require('./lib/backups');
+const adjuntos = require('./lib/adjuntos');
 const i18n = require('./lib/i18n');
 const t = i18n.t;
 
@@ -140,7 +141,29 @@ function createWindow(show) {
     e.preventDefault();
     openExternal(url);
   });
+  win.webContents.on('render-process-gone', function (_e, d) { recover(d && d.reason); });
   if (process.env.WHIDER_DEBUG === '1') win.webContents.openDevTools({ mode: 'detach' });
+}
+
+/**
+ * Si la página se cae (el sistema se queda sin memoria, un fallo del navegador interno…), la ventana se quedaría en
+ * blanco: se vuelve a cargar sola, con todo lo guardado. Si se cae tres veces en un minuto, se pregunta antes.
+ */
+let crashes = [];
+function recover(reason) {
+  if (quitting || reason === 'clean-exit') return;
+  const now = Date.now();
+  crashes = crashes.filter(function (x) { return now - x < 60000; }).concat(now);
+  const again = function () { if (win && !win.isDestroyed()) win.webContents.reload(); };
+  if (crashes.length < 3) { setTimeout(again, 300); return; }
+  crashes = [];
+  showWindow();
+  dialog.showMessageBox(win, {
+    type: 'warning', title: 'WHIDER', noLink: true, defaultId: 0, cancelId: 0,
+    message: t('WHIDER se ha cerrado varias veces seguidas'),
+    detail: t('Tus datos están guardados. Si vuelve a pasar, reinicia el ordenador o descarga otra vez WHIDER.'),
+    buttons: [t('Volver a abrir'), t('Salir de WHIDER')]
+  }).then(function (r) { if (r.response === 1) quit(); else again(); });
 }
 
 /* ---------- Invitaciones: enlaces whider://i?… ---------- */
@@ -385,15 +408,7 @@ ipcMain.handle('whider:print-pdf', function (_e, name) {
       .then(function () { return { ok: true, path: file }; });
   }).catch(function (e) { return { ok: false, error: String(e && e.message || e) }; });
 });
-/* ---------- Adjuntos del Cuaderno ---------- */
-// Lo que el sistema ejecutaría en vez de abrir: solo se puede descargar (podría llegar de un equipo)
-const RUNNABLE = /\.(exe|msi|msix|appx|bat|cmd|com|scr|pif|cpl|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|jar|lnk|reg|inf|app|command|tool|sh|bash|zsh|csh|run|bin|deb|rpm|appimage|pkg|dmg|workflow|scpt|desktop)$/i;
-function attachmentName(name) {
-  // eslint-disable-next-line no-control-regex -- se quitan a propósito los caracteres de control de los nombres de archivo
-  let n = String(name || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!n || /^\.+$/.test(n)) n = 'archivo';
-  return n.slice(0, 150);
-}
+/* ---------- Adjuntos del Cuaderno (cuáles no se abren, en lib/adjuntos.js) ---------- */
 function bytesOf(data) {
   if (data instanceof Uint8Array) return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
   if (data instanceof ArrayBuffer) return Buffer.from(data);
@@ -401,8 +416,8 @@ function bytesOf(data) {
 }
 /** Abre una copia temporal con la aplicación del sistema → { ok, path } · { ok: false, blocked } si es un programa */
 ipcMain.handle('whider:open-file', function (_e, name, data) {
-  const fileName = attachmentName(name);
-  if (RUNNABLE.test(fileName)) return { ok: false, blocked: true };
+  const fileName = adjuntos.nombre(name);
+  if (adjuntos.ejecutable(fileName)) return { ok: false, blocked: true };
   const dir = path.join(app.getPath('temp'), 'WHIDER', 'adjuntos');
   const file = path.join(dir, fileName);
   return fs.promises.mkdir(dir, { recursive: true })
@@ -416,7 +431,7 @@ ipcMain.handle('whider:open-file', function (_e, name, data) {
 });
 /** Guarda un adjunto donde elija el usuario (por defecto, en Descargas) → { ok, path } */
 ipcMain.handle('whider:save-binary', function (_e, name, data) {
-  const fileName = attachmentName(name);
+  const fileName = adjuntos.nombre(name);
   const ask = E2E
     ? Promise.resolve(path.join(app.getPath('userData'), 'exports', fileName))
     : dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('downloads'), fileName) }).then(function (r) { return r.canceled || !r.filePath ? null : r.filePath; });
@@ -432,12 +447,14 @@ ipcMain.on('whider:show-window', showWindow);
 ipcMain.on('whider:open-external', function (_e, url) { openExternal(url); });
 ipcMain.on('whider:set-badge', function (_e, n) {
   n = Math.max(0, n | 0);
+  const vencidas = n ? t(n === 1 ? '{n} tarea vencida' : '{n} tareas vencidas', { n: n }) : '';
   if (IS_MAC && app.dock) app.dock.setBadge(n ? String(n) : '');
   else if (IS_WIN && win) {
     if (!badge) badge = nativeImage.createFromPath(path.join(__dirname, 'assets', 'badge.png'));
-    win.setOverlayIcon(n ? badge : null, n ? n + (n === 1 ? ' tarea vencida' : ' tareas vencidas') : '');
+    win.setOverlayIcon(n ? badge : null, vencidas);
   } else { try { app.setBadgeCount(n); } catch (e) { /* sin insignia */ } }
-  if (tray) tray.setToolTip(n ? 'WHIDER · ' + n + (n === 1 ? ' tarea vencida' : ' tareas vencidas') : 'WHIDER');
+  if (E2E) global.__whider.badge = vencidas;
+  if (tray) tray.setToolTip(n ? 'WHIDER · ' + vencidas : 'WHIDER');
 });
 
 /**

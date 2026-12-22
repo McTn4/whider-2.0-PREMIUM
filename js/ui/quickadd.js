@@ -33,6 +33,8 @@ window.Whider = window.Whider || {};
         if (!raw) return;
         var p = W.Parse.task(raw, { lists: st.lists });
         if (!p.text) return;
+        // Vacío desde ya: un doble Intro no la añade dos veces (la pantalla tarda un instante en volver a pintarse)
+        input.value = '';
         st.addTask({
           text: p.text, date: p.date !== undefined ? p.date : (preset.date !== undefined ? preset.date : null),
           time: p.time || null, listId: p.listId || preset.listId || st.defaultListId(),

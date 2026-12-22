@@ -95,9 +95,12 @@ Mientras se hacía se probaba con `?lang=en` (`?lang=es` para volver); con la ap
   descripción y el atajo «Nueva tarea» de la app instalada desde el navegador (`manifest.json`): el navegador los lee
   una vez, al instalarla, y no admite uno por idioma.
 - **Ajustes → Idioma** (con el nombre de cada idioma en ese idioma): cambiarlo vuelve a abrir la app, porque los
-  textos se preparan al cargarla. Los botones de la portada en inglés abren `/app?lang=en`. No se elige solo por el
-  idioma del navegador: quien ya usaba WHIDER en español la seguiría viendo igual, y las pruebas en español no
-  dependen del idioma de la máquina.
+  textos se preparan al cargarla. Los botones de la portada en inglés abren `/app?lang=en`.
+- **La primera vez** (desde la 2.3.4), la app se abre en el idioma del dispositivo: inglés si está en inglés y español si
+  no. Antes empezaba siempre en español, y quien la instalaba desde la ficha en inglés de Google Play no podía cambiarlo
+  hasta después de entrar. Lo elegido manda siempre y quien ya la usaba sin elegirlo sigue en español
+  (`whider.meta.v1`). La página de invitación (`i/`) hace lo mismo. Las pruebas fijan `locale: 'es-ES'`
+  (`tests/e2e/_util.js`) para no depender del idioma de la máquina; lo de la primera vez, en `tests/e2e/idioma.js`.
 - **Para mantenerlo**: cada texto nuevo va en `W.t()` y en `js/i18n/en.js`; `npm run i18n:check` (dentro de
   `npm run check` y de la integración continua) falla si falta alguno. Las notas de cada versión nueva se traducen en
   el catálogo al publicarla (la clave es el texto del CHANGELOG): si no, en inglés esa versión no sale en «What's

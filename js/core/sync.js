@@ -107,7 +107,7 @@ window.Whider = window.Whider || {};
         var cut = (merged.sync && merged.sync.archivedBefore) || 0;
         var toArchive = cut ? (local.tasks || []).concat(rem.tasks || []).filter(function (t) { return t && t.done && (t.doneAt || 0) < cut; }) : [];
         if (toArchive.length && S().addToArchive(toArchive)) Sync.archiveRemote(toArchive);
-        if (Sync.fingerprint(merged) !== Sync.fingerprint(local)) {
+        if (!Sync.same(merged, local)) {
           applying = true;
           try { S().applySnapshot(merged, 'sync'); } finally { applying = false; }
         }
@@ -384,6 +384,8 @@ window.Whider = window.Whider || {};
       };
       return stable(copy);
     },
+    /** ¿Dicen lo mismo? Casi siempre son idénticos, y comparar el texto cuesta diez veces menos: la huella, solo si difiere */
+    same: function (x, y) { return JSON.stringify(x) === JSON.stringify(y) || Sync.fingerprint(x) === Sync.fingerprint(y); },
 
     /* ---------- Ciclo de vida ---------- */
     /** Se resuelve tras la primera sincronización (o a los pocos segundos si no hay red) */
@@ -465,7 +467,7 @@ window.Whider = window.Whider || {};
             // Lo que la marca de archivo deja fuera (de aquí o de la nube) se guarda en el archivo, no se pierde
             var cut = (merged.sync && merged.sync.archivedBefore) || 0;
             var toArchive = cut ? (local.tasks || []).concat((remote && remote.tasks) || []).filter(function (t) { return t && t.done && (t.doneAt || 0) < cut; }) : [];
-            var mergedFp = Sync.fingerprint(merged);
+            var changedLocal = !Sync.same(merged, local);
             // Documento principal (sin los apuntes)
             var mainOut = JSON.parse(JSON.stringify(merged));
             delete mainOut.notes;
@@ -475,7 +477,7 @@ window.Whider = window.Whider || {};
             var bytes = utf8Size(JSON.stringify(mainOut));
             Sync.size = bytes;
             if (bytes > SIZE_MAX) throw { code: 'size', bytes: bytes };
-            if (!mainPrev || Sync.fingerprint(mainOut) !== Sync.fingerprint(mainPrev)) {
+            if (!mainPrev || !Sync.same(mainOut, mainPrev)) {
               mainOut.updatedAt = Math.max(Date.now(), mainAt + 1);
               mainOut.device = /Android/i.test(navigator.userAgent) ? 'android' : window.WhiderDesktop ? 'desktop' : 'web';
               mainAt = mainOut.updatedAt;
@@ -483,12 +485,12 @@ window.Whider = window.Whider || {};
             }
             // Apuntes, en su propio documento
             var notesOut = { notes: JSON.parse(JSON.stringify(merged.notes || [])) };
-            if ((notesOut.notes.length || noteDoc) && Sync.fingerprint(notesOut) !== Sync.fingerprint({ notes: remoteNotes })) {
+            if ((notesOut.notes.length || noteDoc) && !Sync.same(notesOut, { notes: remoteNotes })) {
               notesOut.updatedAt = Math.max(Date.now(), notesAt + 1);
               notesAt = notesOut.updatedAt;
               tx.set(myNotes, notesOut);
             }
-            return { merged: merged, changedLocal: mergedFp !== Sync.fingerprint(local), toArchive: toArchive, mainAt: mainAt, notesAt: notesAt };
+            return { merged: merged, changedLocal: changedLocal, toArchive: toArchive, mainAt: mainAt, notesAt: notesAt };
           });
         });
       }).then(function (r) {
@@ -500,7 +502,7 @@ window.Whider = window.Whider || {};
           // Se vuelve a fusionar con el estado actual por si hubo cambios durante la subida
           var cur = S().snapshot();
           var finalMerged = Sync.merge(cur, r.merged);
-          if (Sync.fingerprint(finalMerged) !== Sync.fingerprint(cur)) {
+          if (!Sync.same(finalMerged, cur)) {
             applying = true;
             try { S().applySnapshot(finalMerged, 'sync'); } finally { applying = false; }
           }

@@ -62,7 +62,7 @@ window.Whider = window.Whider || {};
     duplicate: function (id, quiet) {
       var st = S(), t = st.find(id); if (!t) return null;
       var copy = st.addTask({ text: t.text, notes: t.notes, date: t.date, time: t.time, duration: t.duration, listId: t.listId, highlight: t.highlight,
-        repeat: t.repeat, days: t.days, warn: t.warn, remindBefore: t.remindBefore, subtasks: (t.subtasks || []).map(function (s) { return { id: U.uid('s'), text: s.text, done: false }; }) });
+        repeat: t.repeat, days: t.days, dom: t.dom, warn: t.warn, remindBefore: t.remindBefore, subtasks: (t.subtasks || []).map(function (s) { return { id: U.uid('s'), text: s.text, done: false }; }) });
       if (copy && !quiet) W.Toast.show({ text: W.t('Tarea duplicada'), icon: 'layers', action: { label: W.t('Abrir'), fn: function () { W.Editor.open(copy.id); } } });
       return copy;
     },

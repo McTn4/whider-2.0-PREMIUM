@@ -190,7 +190,8 @@ window.Whider = window.Whider || {};
     // (que descarga un iframe de Google en cada arranque)
     if (!isAndroid() && !isDesktopApp()) opts.popupRedirectResolver = F.browserPopupRedirectResolver;
     auth = F.initializeAuth(app, opts);
-    auth.languageCode = 'es';
+    // Los correos de la cuenta (verificarla, cambiar la contraseña), en el idioma de la app
+    auth.languageCode = W.I18n.lang;
     db = F.getFirestore(app);
     if (CFG.emulator) {
       F.connectAuthEmulator(auth, CFG.emulator.auth, { disableWarnings: true });

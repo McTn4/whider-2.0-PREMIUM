@@ -10,6 +10,7 @@
 .sec.first { margin-top: 8px; }
 .lt { margin-bottom: 10px; }
 .lt + *, .lt + .sec, .lt + .sec.first { margin-top: 0; }
+.cal-tools + .sec.first { margin-top: 22px; }
 /* Encabezado pequeño (ajustes): gris, en minúsculas */
 .sec-h { display: flex; align-items: center; gap: 8px; padding: 0 16px 7px; font-size: var(--fs-foot); font-weight: 400; color: var(--t3); letter-spacing: 0; }
 /* Título de sección (listas de tareas): grueso, como en X */
@@ -438,7 +439,9 @@ body.sheet-open .toast { animation-name: toast-in-top; }
 .toast-ic .ic { width: 1.125rem; height: 1.125rem; }
 .toast.success .toast-ic { color: var(--inv-t1); }
 .toast.danger .toast-ic { color: var(--imp-1); }
-.toast-text { flex: 1; min-width: 0; padding: 6px 4px 6px 0; font-size: var(--fs-sub); font-weight: 500; line-height: 1.4; letter-spacing: 0; }
+/* Como mucho cinco líneas (el título de una tarea puede ser larguísimo); los errores, enteros */
+.toast-text { flex: 1; min-width: 0; margin: 6px 4px 6px 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; font-size: var(--fs-sub); font-weight: 500; line-height: 1.4; letter-spacing: 0; }
+.toast.danger .toast-text { -webkit-line-clamp: none; }
 .toast-action { flex: none; padding: 8px 12px; border-radius: 8px; color: var(--inv-t1); background: rgba(127, 127, 127, .18); font-size: var(--fs-sub); font-weight: 700; }
 .toast-action:active { opacity: .6; }
 @keyframes toast-in { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: none; } }
@@ -612,7 +615,9 @@ html[data-theme="light"][data-contrast="high"] { --t2: #1F2933; --t3: #2F3A44; -
 
 /* ---------- Pantallas táctiles: área cómoda para el dedo (unos 44 px) en lo pequeño, sin cambiar cómo se ve ---------- */
 @media (pointer: coarse) {
-  .cp-send, .cal-title, .pt-tw, .pt-act, .cp-opt { position: relative; }
+  .cp-send, .cal-title, .pt-tw, .pt-act, .cp-opt, .circle-btn { position: relative; }
+  .circle-btn::before { content: ''; position: absolute; inset: -6px; }
+  .order-btns .circle-btn::before { inset: -7px -3px; }
   .cp-send::before { content: ''; position: absolute; inset: -5px; }
   .cp-opt::before { content: ''; position: absolute; inset: -7px 0; }
   .cal-title::before { content: ''; position: absolute; inset: -11px -4px; }

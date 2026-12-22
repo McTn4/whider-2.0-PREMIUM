@@ -10,7 +10,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++; };
 (async () => {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'whider100-'));
-  const LAUNCH = { executablePath: path.join(DESK, 'node_modules', '.bin', 'electron'), args: [DESK, '--no-sandbox'], cwd: DESK,
+  const LAUNCH = { executablePath: path.join(DESK, 'node_modules', '.bin', 'electron'), args: [DESK, '--no-sandbox', '--lang=es-ES'], cwd: DESK,
     env: Object.assign({}, process.env, { WHIDER_E2E: '1', WHIDER_USER_DATA: userData, WHIDER_E2E_CONFIG: 'window.WHIDER_CONFIG = { firebase: null };', NODE_OPTIONS: '' }) };
   const app = await electron.launch(LAUNCH);
   const win = await app.firstWindow(); const errs = []; win.on('pageerror', e => errs.push(e.message));
@@ -68,10 +68,29 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
   await win.waitForLoadState(); await sleep(1500);
   const en = await menus();
   ok(en.includes('File') && en.includes('Edit') && en.includes('View') && !en.includes('Archivo'), 'menús en inglés al cambiar el idioma ' + JSON.stringify(en));
+  // La insignia de vencidas (barra de tareas y bandeja), también en inglés
+  await win.evaluate(() => window.WhiderDesktop.setBadge(2)); await sleep(300);
+  const insignia = await app.evaluate(() => global.__whider.badge);
+  ok(insignia === '2 overdue tasks', 'el aviso de vencidas de la bandeja, en el idioma de la app («' + insignia + '»)');
   await win.evaluate(() => { localStorage.setItem('whider.lang', 'es'); location.reload(); });
   await win.waitForLoadState(); await sleep(1500);
   ok((await menus()).includes('Archivo'), 'y de vuelta en español');
   ok(!errs.length, 'sin errores ' + JSON.stringify(errs.slice(0, 3)));
+  // Si la página se cae (sin memoria, un fallo del navegador interno), la ventana no se queda en blanco: se vuelve a
+  // cargar sola con lo guardado. Tras la caída, a la página solo se le puede preguntar desde el proceso principal.
+  await win.evaluate(() => { Whider.State.addTask({ text: 'Sigo aquí' }); Whider.State.flush(); }); await sleep(700);
+  const viva = () => app.evaluate(({ BrowserWindow }) => {
+    const wc = BrowserWindow.getAllWindows()[0].webContents;
+    if (wc.isCrashed() || wc.isLoading()) return { viva: false };
+    return Promise.race([
+      wc.executeJavaScript("({ viva: !!(window.Whider && Whider.State && Whider.State.tasks), tarea: Whider.State.tasks.some((t) => t.text === 'Sigo aquí') })"),
+      new Promise((r) => setTimeout(() => r({ viva: false }), 1500))
+    ]);
+  }).catch(() => ({ viva: false }));
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
+  let caida = { viva: false };
+  for (let i = 0; i < 20 && !caida.viva; i++) { await sleep(500); caida = await viva(); }
+  ok(caida.viva && caida.tarea, 'si la página se cae, la ventana se recupera sola y con lo guardado ' + JSON.stringify(caida));
   await app.close();
   // Se recuerda: al abrir de nuevo, la ventana nace ya clara (sin destello oscuro antes de cargar la página)
   const saved = JSON.parse(fs.readFileSync(path.join(userData, 'whider-desktop.json'), 'utf8'));

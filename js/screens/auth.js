@@ -242,7 +242,7 @@ window.Whider = window.Whider || {};
     /** Atrás de Android: del acceso con correo se vuelve a los botones; a la app no se puede volver sin cuenta */
     back: function () {
       if (view === 'form' && mode === 'email') { mode = 'providers'; render(); return true; }
-      return view === 'verify';
+      return false;
     }
   };
 

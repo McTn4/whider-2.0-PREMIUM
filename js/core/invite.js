@@ -68,11 +68,15 @@ window.Whider = window.Whider || {};
     if (needAccount(inv)) return;
     if (inv.type === 'team') teamSheet(inv); else personSheet(inv);
   }
-  /** Sin cuenta (o sin verificar): la invitación espera a que entres */
+  /** Sin cuenta (o sin verificar), la invitación espera a que entres; recién entrado, a que acabe la presentación */
   function needAccount(inv) {
     var b = W.People.blocker();
+    // Primero tu nombre, que es el que verá quien te invita. Al acabar se abre sola (App.openShared)
+    if ((!b || b.soft) && !S().meta.onboarded) { savePending(inv); return true; }
     if (!b || b.soft) return false;
     savePending(inv);
+    // Hay sesión y todavía se está abriendo (o caducó y ya se está pidiendo entrar): se abrirá sola en cuanto esté
+    if (b.id === 'loading' || (b.id === 'guest' && S().meta.owner)) { W.Toast.show({ text: W.t('Abriendo la invitación…'), icon: 'users', duration: 4000 }); return true; }
     if (b.id === 'guest' && W.AuthScreen && W.Auth.configured()) {
       W.Toast.show({ text: W.t('Entra con tu cuenta y te conectamos enseguida'), icon: 'users', duration: 5000 });
       W.AuthScreen.open();
@@ -166,7 +170,7 @@ window.Whider = window.Whider || {};
       if (hole && r >= h0 && r < h1 && c >= h0 && c < h1) continue;
       d += 'M' + (c + pad) + ' ' + (r + pad) + 'h1v1h-1z';
     }
-    var svg = '<svg viewBox="0 0 ' + size + ' ' + size + '" shape-rendering="crispEdges" class="qr-svg" role="img" aria-label="Código QR"><rect width="' + size + '" height="' + size + '" fill="#FFFFFF"/><path d="' + d + '" fill="#000000"/></svg>';
+    var svg = '<svg viewBox="0 0 ' + size + ' ' + size + '" shape-rendering="crispEdges" class="qr-svg" role="img" aria-label="' + W.t('Código QR') + '"><rect width="' + size + '" height="' + size + '" fill="#FFFFFF"/><path d="' + d + '" fill="#000000"/></svg>';
     var box = U.el('div.qr-box', { html: svg });
     if (o.center) box.appendChild(U.el('span.qr-center', [o.center]));
     return box;

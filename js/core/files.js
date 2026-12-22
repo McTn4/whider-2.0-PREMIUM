@@ -184,7 +184,8 @@ window.Whider = window.Whider || {};
     n = +n || 0;
     if (n < 1024) return n + ' B';
     if (n < 1048576) return Math.max(1, Math.round(n / 1024)) + ' KB';
-    return (n / 1048576).toFixed(n < 10 * 1048576 ? 1 : 0).replace('.', ',') + ' MB';
+    var d = n < 10 * 1048576 ? 1 : 0;
+    return W.I18n.number(n / 1048576, { minimumFractionDigits: d, maximumFractionDigits: d }) + ' MB';
   }
   /** Tipo legible de un archivo: { label: 'Documento PDF', short: 'PDF' } */
   function kind(mime, name) {
@@ -560,7 +561,7 @@ window.Whider = window.Whider || {};
   }
   function get(id, sk) {
     return ready().then(function () {
-      if (!recs[id]) return fetchRemote(id, sk || 'me');
+      // Aunque esta pestaña no lo tenga apuntado: puede haberse añadido en otra, y aún no estar en la nube
       return readBlob(id).then(function (b) {
         if (b) return b;
         delete recs[id];

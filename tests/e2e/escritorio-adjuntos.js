@@ -9,7 +9,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
   { const { chromium } = require('playwright'); const tmp = await chromium.launch(); await fixtures(tmp); await tmp.close(); }
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'whider80-'));
   fs.writeFileSync(path.join(FX, 'instalar.bat'), '@echo off\r\necho hola\r\n');
-  const app = await electron.launch({ executablePath: path.join(DESK, 'node_modules', '.bin', 'electron'), args: [DESK, '--no-sandbox'], cwd: DESK,
+  const app = await electron.launch({ executablePath: path.join(DESK, 'node_modules', '.bin', 'electron'), args: [DESK, '--no-sandbox', '--lang=es-ES'], cwd: DESK,
     env: Object.assign({}, process.env, { WHIDER_E2E: '1', WHIDER_USER_DATA: userData, WHIDER_E2E_CONFIG: 'window.WHIDER_CONFIG = { firebase: null };', NODE_OPTIONS: '' }) });
   const win = await app.firstWindow(); const errs = []; win.on('pageerror', e => errs.push(e.message));
   await win.waitForLoadState('domcontentloaded'); await sleep(3500);
@@ -44,6 +44,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
   const opened2 = await app.evaluate(() => global.__whider.openedFiles || []);
   const toast2 = await win.evaluate(() => document.getElementById('toastRoot').textContent);
   ok(opened2.length === 1 && /no abre programas/.test(toast2), 'un .bat adjunto no se abre y se explica por qué → ' + toast2.slice(0, 70));
+  // Ni con un punto detrás (Windows lo quita al guardar) ni con otros tipos que el sistema ejecuta o sigue
+  const otros = await win.evaluate(async () => {
+    const out = {};
+    for (const n of ['factura.exe.', 'enlace.url', 'consola.msc', 'ayuda.chm', 'nota.txt']) out[n] = await window.WhiderDesktop.openFile(n, new Uint8Array([104, 111, 108, 97]));
+    return out;
+  });
+  ok(['factura.exe.', 'enlace.url', 'consola.msc', 'ayuda.chm'].every((n) => otros[n].blocked) && otros['nota.txt'].ok, 'ni «factura.exe.», .url, .msc o .chm; un .txt sí ' + JSON.stringify(otros).slice(0, 200));
   await win.screenshot({ path: path.join(OUT, 'electron-cuaderno.png') });
   ok(!errs.length, 'sin errores ' + JSON.stringify(errs.slice(0, 3)));
   await app.close();

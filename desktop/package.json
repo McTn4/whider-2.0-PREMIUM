@@ -1,7 +1,7 @@
 {
   "name": "whider-desktop",
   "productName": "WHIDER",
-  "version": "2.3.3",
+  "version": "2.3.4",
   "description": "WHIDER para ordenador: tareas, calendario, avisos y enfoque.",
   "main": "main.js",
   "author": "McTn4",
@@ -15,7 +15,7 @@
     "dist": "node scripts/sync-web.js && electron-builder --publish never"
   },
   "devDependencies": {
-    "electron": "45.2.2",
+    "electron": "45.8.2",
     "electron-builder": "26.18.1"
   },
   "dependencies": {
@@ -117,7 +117,10 @@
           "whider"
         ]
       }
-    ]
+    ],
+    "releaseInfo": {
+      "releaseName": "WHIDER 1.0"
+    }
   },
   "publicVersion": "1.0"
 }

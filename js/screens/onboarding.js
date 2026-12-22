@@ -27,6 +27,7 @@ window.Whider = window.Whider || {};
     document.body.classList.remove('no-tabs');
     setTimeout(function () { U.clear(root); root.style.display = 'none'; }, 320);
     W.Router.go(st.settings.startScreen || 'home');
+    setTimeout(W.App.openShared, 400);
     if (data.notify) W.Notify.request();
     else setTimeout(function () { W.Notify.check(); }, 1500);
   }
@@ -135,7 +136,8 @@ window.Whider = window.Whider || {};
 
   W.Onboarding = {
     isOpen: function () { return !!root && root.classList.contains('open'); },
-    back: function () { if (step > 0) { step--; render(); } return true; },
+    /** Atrás: al paso anterior; en el primero, se puede salir de la app */
+    back: function () { if (step < 1) return false; step--; render(); return true; },
     start: function () {
       root = document.getElementById('onboardingRoot');
       if (!root || W.Onboarding.isOpen()) return;   // nunca se reinicia a medias

@@ -153,3 +153,115 @@ test('Android: con el almacén de la página lleno, lo último queda en el de la
   const C = cargar(NUCLEO, { localStorage: ls, ventana });
   assert.deepEqual(nombres(C.State), ['Con el almacén lleno', 'Con sitio']);
 });
+
+/*
+ * El caso difícil: las pestañas guardan en el mismo instante. En el navegador cada una es un proceso con su copia del
+ * almacén: lo que escribe otra le llega un poco después, así que puede pisarlo sin haberlo visto. Aquí se hacen cosas al
+ * azar en dos y tres pestañas con los avisos atrasados y, cuando todas se han enterado: no falta nada, no vuelve nada de
+ * lo borrado, todas ven lo mismo y ninguna sigue escribiendo.
+ */
+function almacenesAtrasados(n) {
+  const comun = new Map();
+  const vistas = [];
+  let escrituras = 0;
+  for (let i = 0; i < n; i++) {
+    const m = new Map();
+    const cola = [];
+    const cambia = (k, x) => {
+      if (x == null) m.delete(k);
+      else m.set(k, x);
+      if (x == null) comun.delete(k);
+      else comun.set(k, x);
+      escrituras++;
+      vistas.forEach((o) => o !== v && o.cola.push(k));
+    };
+    const v = {
+      cola,
+      getItem: (k) => (m.has(k) ? m.get(k) : null),
+      setItem: (k, x) => cambia(k, String(x)),
+      removeItem: (k) => cambia(k, null),
+      key: (j) => [...m.keys()][j] || null,
+      get length() {
+        return m.size;
+      },
+      /** Llega lo que han escrito las demás */
+      llega() {
+        const claves = cola.splice(0);
+        claves.forEach((k) => (comun.has(k) ? m.set(k, comun.get(k)) : m.delete(k)));
+        return claves.length;
+      }
+    };
+    vistas.push(v);
+  }
+  return { vistas, escrituras: () => escrituras };
+}
+async function pestanasAlAzar(semilla, pasos) {
+  let s = semilla;
+  const azar = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const elige = (l) => l[Math.floor(azar() * l.length)];
+  const { vistas, escrituras } = almacenesAtrasados(2 + (semilla % 2));
+  const T = vistas.map((v) => cargar(CON_CUADERNO, { localStorage: v }));
+  const hay = new Set();
+  const borrado = new Set();
+  const entera = (i) => (T[i].State.checkTabs(), T[i].Pages.checkTabs());
+  for (let n = 0; n < pasos; n++) {
+    const { State: S, Pages: P } = elige(T);
+    const op = azar();
+    if (op < 0.3) hay.add(S.addTask({ text: 'Tarea ' + n, listId: S.lists.length ? elige(S.lists).id : null }).id);
+    else if (op < 0.4) hay.add(S.addList('Categoría ' + n, 'iris', 'home').id);
+    else if (op < 0.5 && S.tasks.length) {
+      const id = elige(S.tasks).id;
+      S.removeTask(id);
+      borrado.add(id);
+      hay.delete(id);
+    } else if (op < 0.6) hay.add(S.saveFilter({ name: 'Filtro ' + n, when: 'week' }).id);
+    else if (op < 0.75) hay.add(P.create({ title: 'Página ' + n, blocks: [P.block('p', 'Texto')] }).id);
+    else if (op < 0.9 && P.all().length) {
+      const m = elige(P.all());
+      P.setBlocks(m.id, P.content(m.id).blocks.concat([P.block('p', 'Bloque ' + n)]));
+      borrado.delete(m.id); // editarla después de borrarla en otra pestaña la conserva
+    } else if (P.all().length) {
+      const id = elige(P.all()).id;
+      P.remove(id);
+      P.destroy(id);
+      borrado.add(id);
+      hay.delete(id);
+    }
+    if (azar() < 0.3) {
+      const i = Math.floor(azar() * T.length);
+      vistas[i].llega();
+      if (azar() < 0.7) entera(i);
+    }
+    if (azar() < 0.1) await espera(125);
+  }
+  const quietas = async () => {
+    await espera(135);
+    for (let k = 0, algo = 1; algo && k < 40; k++) {
+      algo = 0;
+      vistas.forEach((v, i) => {
+        algo += v.llega();
+        entera(i);
+      });
+      await espera(1);
+    }
+  };
+  await quietas();
+  const antes = escrituras();
+  await quietas();
+  const donde = 'semilla ' + semilla;
+  assert.equal(escrituras(), antes, donde + ': nadie sigue escribiendo');
+  T.forEach((W, i) => {
+    const S = W.State;
+    const esta = (id) => !!(S.find(id) || S.getList(id) || S.filters.some((f) => f.id === id) || W.Pages.get(id));
+    assert.deepEqual(
+      [...hay].filter((id) => !esta(id)),
+      [],
+      donde + ': no falta nada en la pestaña ' + i
+    );
+    assert.deepEqual([...borrado].filter(esta), [], donde + ': no vuelve lo borrado en la pestaña ' + i);
+  });
+  assert.equal(new Set(T.map((W) => W.Sync.fingerprint(W.State.snapshot()))).size, 1, donde + ': todas ven lo mismo');
+}
+test('varias pestañas guardando a la vez, con los avisos atrasados: no se pierde ni vuelve nada', async () => {
+  await Promise.all([1, 2, 7, 23, 26, 33, 57, 118].map((x) => pestanasAlAzar(x, 45)));
+});

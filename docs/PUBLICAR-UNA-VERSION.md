@@ -26,34 +26,37 @@ La versión de verdad está en **`package.json`**. `node tools/version.js` la co
 
 ## Número público («WHIDER 1.0»)
 
-WHIDER sale en Google Play como **1.0** con la versión de verdad **2.3.3**. La de verdad no puede bajar: las
-actualizaciones automáticas del ordenador y Google Play (`versionCode`) la necesitan siempre creciente. Por eso cada
-versión tiene además su **número público**, el que ven las personas: en la app (Novedades, tu cuenta, Ajustes), en la
-web, en Google Play (`versionName`) y en el nombre de la publicación de GitHub («WHIDER 1.0»; la etiqueta sigue siendo
-`v2.3.3`). Está en `package.json` → `publicVersions`.
+Las versiones de WHIDER se nombran con **un solo número: 1.0, 2.0, 3.0…** (nunca 1.1 ni 1.0.1). WHIDER sale en Google
+Play como **1.0** con la versión de verdad **2.3.3**. La de verdad no puede bajar: las actualizaciones automáticas del
+ordenador y Google Play (`versionCode`) la necesitan siempre creciente. Por eso cada versión tiene además su **número
+público**, el que ven las personas: en la app (Novedades, tu cuenta, Ajustes), en la web, en Google Play
+(`versionName`) y en el nombre de la publicación de GitHub («WHIDER 1.0»; la etiqueta sigue siendo `v2.3.3`). Está en
+`package.json` → `publicVersions`.
 
 Antes de Google Play, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.3 a la 2.3.2 como «1.0.1»… «1.1.2». Con la
 2.3.3 la numeración pública volvió a empezar en 1.0: las anteriores ya no tienen número público y la app no las enseña
 en Novedades (en GitHub y en este CHANGELOG siguen con su nombre de entonces).
 
-No hace falta escribirlo: el de una versión nueva sale del de la anterior con el mismo salto.
+No hace falta escribirlo: sale del de la anterior. Un parche (solo correcciones) no lo cambia; cualquier otra versión es
+la siguiente.
 
 | Versión de verdad | Número público |
 | --- | --- |
 | 2.3.3 | 1.0 |
-| 2.3.4 (parche) | 1.0.1 |
-| 2.4.0 (menor) | 1.1 |
-| 2.4.0-beta.1 | 1.1 beta 1 |
-| 3.0.0 (mayor) | 2.0 |
+| 2.3.4 (parche) | 1.0 (sus correcciones) |
+| 2.4.0-beta.1 | 2.0 beta 1 |
+| 2.4.0 (menor o mayor) | 2.0 |
+| 2.5.0 | 3.0 |
 
-Para poner otro: `node tools/version.js 2.4.0 --public 2.0` (a partir de ahí, los siguientes salen de ese).
+Para poner otro: `node tools/version.js 2.4.0 --public 3.0` (a partir de ahí, los siguientes salen de ese).
 `node tools/version.js --public-name` imprime el de la versión actual. Las versiones de antes no tienen número público
 y la app no las enseña en Novedades; en los datos técnicos de «Enviar comentarios» va la de verdad entre paréntesis
 («WHIDER 1.0 (2.3.3)»), para saber exactamente qué compilación es.
 
-> El aviso de una versión nueva (Android instalado desde GitHub y el ordenador) usa el nombre de su publicación de
-> GitHub («WHIDER 1.0»). Si no lo tiene, las apps ya instaladas calculan el número con esa misma regla («Hay una
-> versión nueva: la 1.0.1»).
+> El aviso de una versión nueva usa el nombre con el que se publica: el de la publicación de GitHub en Android (el APK) y
+> el de `latest.yml` en el ordenador (`releaseName`, que `tools/version.js` escribe en `desktop/package.json` →
+> `build.releaseInfo`). Si es el mismo número que ya tienes, el aviso habla de correcciones («Hay correcciones para
+> WHIDER 1.0»).
 
 ## Pasos
 
@@ -75,16 +78,20 @@ y la app no las enseña en Novedades; en los datos técnicos de «Enviar comenta
    Las cuatro primeras secciones se ven en la app (Ajustes → Ayuda → Novedades y el aviso en Hoy); «Para
    desarrolladores», solo en GitHub. Escribe para quien usa la app: qué puede hacer ahora y dónde.
 
+   Lo que se va haciendo para la versión siguiente se apunta en `## [Sin publicar]`: al cambiar el número, esa sección
+   pasa a ser la de la versión nueva. Si lo que se publica es una **corrección** y ahí ya hay cosas de la siguiente
+   (hoy, las de la 2.0), escribe la corrección en su propia sección, justo debajo (`## [2.3.4] · 2026-12-22`, solo con
+   «Correcciones» y «Seguridad»): «Sin publicar» se queda como está.
+
 2. **Cambia el número** (y todo lo que depende de él):
 
    ```bash
    node tools/version.js 2.3.0
    ```
 
-   Pone también su número público (aquí, 1.1; ver arriba). Si es una versión **estable nueva menor o mayor**, traduce
-   también sus novedades en la portada en inglés: la lista `<ul class="news">` de `sitio/en/index.html`, con el
-   número público menor: `data-news-version="1.1"`. Hasta entonces `npm run version:check` lo recuerda y falla (las de
-   un parche, 1.1.1, valen las de la 1.1).
+   Pone también su número público (ver arriba). Si no es un parche, traduce también sus novedades en la portada en
+   inglés: la lista `<ul class="news">` de `sitio/en/index.html`, con su número público: `data-news-version="2.0"`.
+   Hasta entonces `npm run version:check` lo recuerda y falla (una corrección mantiene las de su versión).
 
 3. **Comprueba** que todo está en verde:
 

@@ -140,7 +140,8 @@ window.Whider.Screens = window.Whider.Screens || {};
       cur && cur.id === id && cur.editor ? { value: 'find', label: W.t('Buscar en la página'), icon: 'search', desc: W.Layout.desktop ? W.Layout.keys('F') : null, gap: true } : null,
       m.kind === 'db' ? null : { value: 'copy', label: W.t('Copiar el contenido'), icon: 'copy', desc: W.t('Para pegarlo en otra página o en otra app'), gap: !(cur && cur.id === id && cur.editor) },
       { value: 'md', label: W.t('Exportar a Markdown'), icon: 'download', gap: true },
-      W.Layout.desktop ? { value: 'print', label: W.t('Imprimir o guardar en PDF'), icon: 'print' } : null,
+      // En la app de Android no se puede imprimir desde la vista web
+      W.Layout.desktop && !window.WhiderAndroid ? { value: 'print', label: W.t('Imprimir o guardar en PDF'), icon: 'print' } : null,
       { value: 'trash', label: W.t('Mover a la papelera'), icon: 'trash', destructive: true, gap: true }
     ].filter(Boolean);
     W.Menu.open(anchor, items, { title: P().title(m) }).then(function (v) {
@@ -738,7 +739,8 @@ window.Whider.Screens = window.Whider.Screens || {};
       if (!W.Blocks || !W.DbView) {
         if (!root.querySelector('.pg-loading')) { U.clear(root); root.appendChild(U.el('div.pg-loading', [U.el('span.es-art', [U.icon('notebook')]), U.el('p', { text: W.t('Abriendo tu Cuaderno…') })])); }
         ensureEditor().then(function () { if (S().activeScreen === 'notes') W.Screens.notes.render(root, true); }).catch(function () {
-          U.clear(root); root.appendChild(W.UI.empty('alert', W.t('No se pudo abrir el Cuaderno'), W.t('Comprueba tu conexión y vuelve a intentarlo.'), null));
+          U.clear(root); root.appendChild(W.UI.empty('alert', W.t('No se pudo abrir el Cuaderno'), W.t('Comprueba tu conexión y vuelve a intentarlo.'),
+            U.el('button.btn.soft', { text: W.t('Volver a intentarlo'), attrs: { type: 'button' }, on: { click: function () { location.reload(); } } })));
         });
         return;
       }

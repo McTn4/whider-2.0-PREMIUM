@@ -25,7 +25,8 @@ html[data-layout="mobile"] #screen-notes > .inner { padding-bottom: calc(var(--d
 .pt-sec:hover .pt-h-add, .pt-h-add:focus-visible { opacity: 1; }
 .pt-h-add:hover { background: var(--fill-2); color: var(--t1); }
 .pt-h-add .ic { width: 15px; height: 15px; }
-.pt-item { position: relative; display: flex; align-items: center; min-height: 32px; border-radius: 9px; padding-left: calc(var(--d, 0) * 16px + 2px); }
+/* Las que no se ven no se maquetan (como las tareas): con cientos de páginas, el Cuaderno se abre en la mitad de tiempo */
+.pt-item { position: relative; display: flex; align-items: center; min-height: 32px; border-radius: 9px; padding-left: calc(var(--d, 0) * 16px + 2px); content-visibility: auto; contain-intrinsic-size: auto 32px; }
 .pt-item:hover { background: var(--fill-3); }
 /* Índice de páginas: cada nivel cuelga de una guía fina; la página abierta, marcada como en el panel de Tareas */
 .pt-item::after { content: ''; position: absolute; left: calc(var(--d, 0) * 16px - 3px); top: 0; bottom: 0; width: 1px; background: var(--line-2); opacity: calc(var(--d, 0)); pointer-events: none; }
@@ -33,13 +34,14 @@ html[data-layout="mobile"] #screen-notes > .inner { padding-bottom: calc(var(--d
 .pt-item.active .pt-t { color: var(--t1); font-weight: 600; }
 .pt-item.dragging { opacity: .4; }
 .pt-item.drop-in { background: var(--fill); box-shadow: inset 0 0 0 1px var(--line-2); }
-.pt-item.drop-before::before { content: ''; position: absolute; left: 6px; right: 6px; top: -1px; height: 2px; border-radius: 2px; background: var(--t1); }
+.pt-item.drop-before::before { content: ''; position: absolute; left: 6px; right: 6px; top: 0; height: 2px; border-radius: 2px; background: var(--t1); }
 .pt-tw { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--t3); flex: none; }
 .pt-tw .ic { width: 12px; height: 12px; transition: transform .18s var(--ease); }
 .pt-tw.open .ic { transform: rotate(90deg); }
 .pt-tw.leaf { visibility: hidden; }
 .pt-tw:hover { background: var(--fill-2); color: var(--t1); }
 .pt-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; text-align: left; color: var(--t2); }
+.pt-main:focus-visible { outline-offset: -2px; }
 .pt-ic { flex: none; width: 20px; height: 20px; display: grid; place-items: center; color: var(--t2); }
 .pt-ic .ic { width: 16px; height: 16px; }
 .pt-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sub); }
@@ -58,7 +60,7 @@ html[data-layout="mobile"] #screen-notes > .inner { padding-bottom: calc(var(--d
 .pt-count { margin-left: auto; color: var(--t3); font-size: var(--fs-cap); }
 .pt-foot { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); }
 .pt-list.mobile { padding: 4px; }
-.pt-list.mobile .pt-item { min-height: 44px; }
+.pt-list.mobile .pt-item { min-height: 44px; contain-intrinsic-size: auto 44px; }
 .pt-list.mobile .pt-main { height: 44px; }
 .pt-list.mobile .pt-acts { opacity: 1; }
 .pt-list.mobile .pt-t { font-size: var(--fs-body); }
@@ -633,3 +635,12 @@ html[data-layout="mobile"] .bk-find { left: 12px; right: 12px; width: auto; top:
 .bk-find-rep[hidden] { display: none; }
 ::highlight(whider-find) { background-color: color-mix(in srgb, var(--yellow) 38%, transparent); }
 ::highlight(whider-find-on) { background-color: var(--orange); color: var(--bg); }
+
+/* Pantallas táctiles: más sitio para el dedo en lo pequeño, sin cambiar cómo se ve */
+@media (pointer: coarse) {
+  .bk-check, .bk-callout-ic, .bk-lang, .bk-copy { position: relative; }
+  .bk-check::before { content: ''; position: absolute; inset: -5px -6px -5px -12px; }
+  .bk-callout-ic::before { content: ''; position: absolute; inset: -9px; }
+  .bk-lang::before { content: ''; position: absolute; inset: -6px -4px -8px; }
+  .bk-copy::before { content: ''; position: absolute; inset: -6px -8px -8px; }
+}

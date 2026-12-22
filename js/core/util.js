@@ -241,10 +241,6 @@ window.Whider = window.Whider || {};
       return tr(h < 6 ? 'Buenas noches' : h < 13 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches');
     },
 
-    /**
-     * Guarda un archivo: en la app de escritorio pregunta dónde; en el navegador lo descarga.
-     * kind: 'csv' · 'json' · 'txt' · 'ics' · 'md'
-     */
     /** Abre un enlace web fuera de la app: navegador del sistema en Android y en el ordenador */
     openExternal: function (url) {
       if (!/^https?:\/\//i.test(String(url || ''))) return;
@@ -253,16 +249,32 @@ window.Whider = window.Whider || {};
       else if (A && A.openUrl) A.openUrl(url);
       else window.open(url, '_blank', 'noopener');
     },
+    /**
+     * Guarda un archivo: en la app de escritorio pregunta dónde; en Android va a Descargas › WHIDER (o pregunta dónde,
+     * antes de Android 10); en el navegador se descarga. kind: 'csv' · 'json' · 'txt' · 'ics' · 'md'
+     */
     saveFile: function (name, text, kind) {
       var MIME = { csv: 'text/csv', json: 'application/json', txt: 'text/plain', ics: 'text/calendar', md: 'text/markdown' };
-      var D = window.WhiderDesktop;
+      var D = window.WhiderDesktop, A = window.WhiderAndroid, mime = MIME[kind] || 'text/plain';
+      // Excel solo lee bien los acentos de un CSV si empieza por la marca de UTF-8
+      if (kind === 'csv') text = '\ufeff' + text;
       if (D && D.saveFile) {
         return D.saveFile(name, text, kind).then(function (r) {
-          if (r && r.ok && W.Toast) W.Toast.show({ text: 'Guardado en ' + r.path.split(/[\\/]/).pop(), icon: 'download', action: D.showFile ? { label: 'Mostrar', fn: function () { D.showFile(r.path); } } : null });
+          if (r && r.ok && W.Toast) W.Toast.show({ text: tr('Guardado en {path}', { path: r.path.split(/[\\/]/).pop() }), icon: 'download', action: D.showFile ? { label: tr('Mostrar'), fn: function () { D.showFile(r.path); } } : null });
+          else if (r && r.error && W.Toast) W.Toast.show({ text: tr('No se pudo guardar: {error}', { error: r.error }), type: 'danger', icon: 'alert' });
           return r;
         });
       }
-      var blob = new Blob([kind === 'csv' ? '\ufeff' + text : text], { type: (MIME[kind] || 'text/plain') + ';charset=utf-8' });
+      var blob = new Blob([text], { type: mime + ';charset=utf-8' });
+      // La vista web de Android no descarga archivos: los guarda la app, que también dice dónde
+      if (A && typeof A.saveFile === 'function') {
+        return new Promise(function (resolve) {
+          var r = new FileReader();
+          r.onload = function () { A.saveFile(name + '.' + kind, mime, String(r.result).split(',')[1] || ''); resolve({ ok: true }); };
+          r.onerror = function () { resolve({ ok: false }); };
+          r.readAsDataURL(blob);
+        });
+      }
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = name + '.' + kind;

@@ -36,22 +36,19 @@ const PUBLIC = (function () {
   try { return String(require('../package.json').publicVersion || ''); } catch (e) { return ''; }
 })();
 /**
- * El número que se enseña de una versión, el mismo que la app («Hay una versión nueva: la 1.0.1»): sale del número
- * público de la versión actual con el mismo salto que tools/version.js (parche 1.0.1, menor 1.1, mayor 2.0). Sin
- * número público, la versión tal cual.
+ * El número que se enseña de una versión, el mismo que la app («Hay una versión nueva: la 2.0»): sale del número
+ * público de la versión actual con la regla de tools/version.js (un parche sigue siendo la misma, 1.0; cualquier otra es
+ * la siguiente, 2.0). Sin número público, la versión tal cual.
  */
 function shownVersion(v, current, pub) {
   const s = String(v || '').replace(/^v/, '');
-  const pv = SEMVER.exec(s), pc = SEMVER.exec(String(current || '')), pp = /^(\d+)\.(\d+)(?:\.(\d+))?$/.exec(String(pub || ''));
+  const pv = SEMVER.exec(s), pc = SEMVER.exec(String(current || '')), pp = /^(\d+)\.0\b/.exec(String(pub || ''));
   if (!pv || !pc || !pp) return s;
   const c = compare(s, current);
   if (c === 0) return String(pub);
   if (c < 0) return s;
-  let maj = +pp[1], min = +pp[2], pat = +(pp[3] || 0);
-  if (+pv[1] > +pc[1]) { maj += 1; min = 0; pat = 0; }
-  else if (+pv[2] > +pc[2]) { min += 1; pat = 0; }
-  else if (+pv[3] > +pc[3]) pat += +pv[3] - +pc[3];
-  return maj + '.' + min + (pat ? '.' + pat : '') + (pv[4] ? ' ' + pv[4] + ' ' + pv[5] : '');
+  const patch = pv[1] === pc[1] && pv[2] === pc[2];
+  return +pp[1] + (patch ? 0 : 1) + '.0' + (pv[4] ? ' ' + pv[4] + ' ' + pv[5] : '');
 }
 
 /**
@@ -111,6 +108,12 @@ function create(opts) {
     try { opts.notify(title, body); } catch (e) { /* sin notificaciones */ }
   }
 
+  /** El número público de la versión nueva y si es una corrección de la que ya se usa (el mismo número) */
+  function naming(v, name) {
+    const version = name || shownVersion(v, state.current, PUBLIC);
+    return { version: version, fix: !!PUBLIC && version === PUBLIC };
+  }
+
   function setupAuto() {
     updater = require('electron-updater').autoUpdater;
     updater.autoDownload = true;
@@ -137,7 +140,8 @@ function create(opts) {
     updater.on('update-downloaded', (i) => {
       const name = releaseName(i.releaseName) || (state.version === i.version ? state.name : '');
       set({ state: 'ready', version: i.version, name: name, percent: 100 });
-      tell(t('Actualización lista'), t('WHIDER {version} se instalará al cerrar la app.', { version: name || shownVersion(i.version, state.current, PUBLIC) }), 'ready:' + i.version);
+      const n = naming(i.version, name);
+      tell(t('Actualización lista'), t(n.fix ? 'Las correcciones de WHIDER {version} se instalarán al cerrar la app.' : 'WHIDER {version} se instalará al cerrar la app.', { version: n.version }), 'ready:' + i.version);
     });
     updater.on('error', (e) => { if (state.state !== 'ready') set({ state: 'error', error: errorText(e) }); });
   }
@@ -156,7 +160,9 @@ function create(opts) {
         const page = String(rel.html_url || '').indexOf('https://github.com/' + REPO + '/') === 0 ? rel.html_url : PAGE;
         const name = releaseName(rel.name);
         set({ state: 'available', version: v, name: name, url: pickAsset(rel.assets, process.platform, process.arch) || page, checkedAt: Date.now() });
-        tell(t('Hay una versión nueva de WHIDER'), t('La {version} ya se puede descargar.', { version: name || shownVersion(v, state.current, PUBLIC) }), 'available:' + v);
+        const n = naming(v, name);
+        if (n.fix) tell(t('Hay correcciones para WHIDER {version}', { version: n.version }), t('Ya se pueden descargar.'), 'available:' + v);
+        else tell(t('Hay una versión nueva de WHIDER'), t('La {version} ya se puede descargar.', { version: n.version }), 'available:' + v);
       })
       .catch((e) => set({ state: 'error', error: errorText(e) }));
   }

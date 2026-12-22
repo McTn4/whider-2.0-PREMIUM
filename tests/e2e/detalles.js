@@ -1,0 +1,129 @@
+// Detalles que se notan al usar WHIDER cada día: buscar sin tildes (completadas y Cuaderno), duplicar una tarea mensual
+// del día 31, el aviso al mover una tarea de día en la semana del ordenador, avisos que no tapan la pantalla, sitio para
+// el dedo en lo pequeño, y lo que se comparte con WHIDER mientras se presenta la app.
+const { chromium, devices } = require('playwright');
+const { APP } = require('./_util');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0;
+const ok = (c, m, x) => { console.log((c ? 'OK   ' : 'FAIL ') + m + (!c && x !== undefined ? '  → ' + JSON.stringify(x).slice(0, 400) : '')); if (!c) fails++; };
+
+async function abrir(b, opts, conf) {
+  conf = conf || {};
+  const ctx = await b.newContext(opts);
+  await ctx.addInitScript((c) => {
+    window.WHIDER_CONFIG = { firebase: null };
+    localStorage.setItem('whider.seenVersion', '999.0.0');
+    localStorage.setItem('whider.installHint', 'x');
+    if (c.idioma) localStorage.setItem('whider.lang', c.idioma);
+    if (!localStorage.getItem('whider.meta.v1')) localStorage.setItem('whider.meta.v1', JSON.stringify({ onboarded: !c.presentacion, createdAt: Date.now(), firstSteps: { hidden: true } }));
+  }, conf);
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(8000);
+  p.errs = [];
+  p.on('pageerror', (e) => p.errs.push(e.message));
+  await p.goto(APP + (conf.query || ''));
+  await p.waitForFunction(() => window.Whider && Whider.Pages && document.querySelector('.screen.active'));
+  await sleep(500);
+  return { ctx, p };
+}
+const MOVIL = { ...devices['Pixel 7'] }, PC = { viewport: { width: 1280, height: 860 } };
+
+(async () => {
+  const b = await chromium.launch();
+
+  const buscar = async () => {
+    const { ctx, p } = await abrir(b, PC);
+    const r = await p.evaluate(() => {
+      const S = Whider.State, P = Whider.Pages;
+      const t = S.addTask({ text: 'Reunión con el gestor' }); S.setDone(t.id, true);
+      const u = S.addTask({ text: 'Otra cosa', notes: 'Año nuevo' }); S.setDone(u.id, true);
+      P.create({ title: 'Diseño de la web', blocks: [P.block('p', 'Colores')] });
+      P.create({ title: 'Lista', blocks: [P.block('p', 'Comprar café y jamón')] });
+      return { titulo: P.search('diseno').map((x) => x.page.title), texto: P.search('CAFE').map((x) => [x.page.title, x.hit]) };
+    });
+    ok(r.titulo.join() === 'Diseño de la web' && r.texto.length === 1 && /café/.test(r.texto[0][1]), 'el Cuaderno encuentra «Diseño» con «diseno» y «café» con «CAFE»', r);
+    await p.evaluate(() => { Whider.State.ui.taskView = { type: 'smart', id: 'done' }; Whider.Router.go('tasks'); });
+    await sleep(400);
+    const caja = p.locator('input[aria-label="Buscar en las completadas"]');
+    await caja.fill('reunion'); await sleep(400);
+    let vistas = await p.locator('.dt-list .task, .dt-list li').allInnerTexts();
+    ok(vistas.length === 1 && /Reunión/.test(vistas[0]), 'y las completadas, «Reunión» con «reunion»', vistas);
+    await caja.fill('ano nuevo'); await sleep(400);
+    vistas = await p.locator('.dt-list .task, .dt-list li').allInnerTexts();
+    ok(vistas.length === 1 && /Otra cosa/.test(vistas[0]), 'también en las notas', vistas);
+
+    // Duplicar una tarea del día 31 de cada mes
+    const d = await p.evaluate(() => {
+      const S = Whider.State, t = S.addTask({ text: 'Alquiler', date: '2027-01-31', repeat: 'monthly' });
+      const feb = Object.assign({}, S.find(t.id)), n = Whider.Schema.nextDate ? Whider.Schema.nextDate(feb) : null;
+      S.updateTask(t.id, { date: '2027-02-28' }); const x = S.find(t.id); x.dom = 31;
+      const c = Whider.TaskActions ? Whider.TaskActions.duplicate(t.id, true) : Whider.TaskCard.actions.duplicate(t.id, true);
+      return { n, dom: S.find(c.id).dom, sig: Whider.Schema.nextDate(S.find(c.id)) };
+    }).catch((e) => ({ error: e.message.slice(0, 200) }));
+    ok(d.dom === 31 && d.sig === '2027-03-31', 'la copia de una tarea del día 31 sigue siendo del 31', d);
+    ok(!p.errs.length, 'sin errores', p.errs);
+    await ctx.close();
+  };
+
+  const semana = async () => {
+    const { ctx, p } = await abrir(b, PC);
+    await p.evaluate(() => { const td = Whider.U.today(); Whider.State.setSetting('weekStart', Whider.U.parse(td).getDay()); Whider.State.addTask({ text: 'Mover', date: td, time: '10:00', duration: 60 }); Whider.State.ui.calView = 'week'; Whider.State.ui.calSelected = td; Whider.Router.go('calendar'); });
+    await sleep(700);
+    const blk = p.locator('.wg-blk', { hasText: 'Mover' }).first();
+    await blk.scrollIntoViewIfNeeded(); await sleep(200);
+    const c = await blk.boundingBox();
+    const otra = await p.locator('.wg-col[data-date="' + (await p.evaluate(() => Whider.U.addDays(Whider.U.today(), 2))) + '"]').boundingBox();
+    await p.mouse.move(c.x + 20, c.y + 10); await p.mouse.down(); await p.mouse.move(otra.x + otra.width / 2, c.y + 12, { steps: 8 }); await p.mouse.up(); await sleep(300);
+    const r = await p.evaluate(() => ({ t: Whider.State.tasks[0].date, toca: Whider.U.addDays(Whider.U.today(), 2), aviso: [...document.querySelectorAll('.toast')].map((x) => x.innerText).join(' '), dia: Whider.U.fmtLong(Whider.U.addDays(Whider.U.today(), 2)) }));
+    ok(r.t === r.toca && r.aviso.toLowerCase().includes(r.dia.toLowerCase()), 'al llevar una tarea a otro día de la semana, el aviso dice el día', r);
+    await ctx.close();
+  };
+
+  const movil = async () => {
+    const { ctx, p } = await abrir(b, { ...MOVIL, viewport: { width: 360, height: 740 } });
+    const largo = await p.evaluate(() => { const n = Whider.Toast.show({ text: '«' + 'Palabra larga '.repeat(11) + '» eliminada', icon: 'trash', action: { label: 'Deshacer', fn() {} }, duration: 900 }); return n.getBoundingClientRect().height; });
+    ok(largo < 150, 'un aviso con un título larguísimo no tapa media pantalla', largo);
+    // Lo que ocupa de verdad para el dedo cada botón pequeño: se tantea alrededor con elementFromPoint
+    await p.evaluate(() => { const P = Whider.Pages; const m = P.create({ title: 'Toques', blocks: [P.block('todo', 'Pan'), P.block('p', 'Entre medias'), P.block('callout', 'Aviso'), P.block('code', 'x = 1')] }); Whider.Notes.openPage(m.id); });
+    await p.waitForSelector('#screen-notes .bk-check'); await sleep(600);
+    const zona = (sel, fijo) => p.evaluate(([q, quieto]) => {
+      const e = [...document.querySelectorAll(q)].filter((x) => x.getBoundingClientRect().width)[0]; if (!e) return null;
+      if (!quieto) e.scrollIntoView({ block: 'center' });
+      const r = e.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const es = (x, y) => { const k = document.elementFromPoint(x, y); return !!k && (k === e || e.contains(k)); };
+      let w = 0, h = 0; for (let d = -30; d <= 30; d++) { if (es(cx + d, cy)) w++; if (es(cx, cy + d)) h++; }
+      return { w, h };
+    }, [sel, !!fijo]);
+    for (const [sel, nom, w, h] of [['#screen-notes .bk-check', 'la casilla del Cuaderno', 36, 28], ['#screen-notes .bk-callout-ic', 'el icono del aviso', 40, 40], ['#screen-notes .bk-copy', '«Copiar» del código', 38, 36]]) {
+      const z = await zona(sel);
+      ok(!!z && z.w >= w && z.h >= h, nom + ' tiene sitio para el dedo (al menos ' + w + '×' + h + ')', z);
+    }
+    await p.evaluate(() => Whider.Settings.open('data')); await sleep(700);
+    const cerrar = await zona('.sheet-layer.open .circle-btn', true);
+    ok(!!cerrar && cerrar.w >= 40 && cerrar.h >= 40, 'y la X de las hojas también', cerrar);
+    await p.evaluate(() => { while (Whider.Sheet.closeTop()); Whider.State.addTask({ text: 'Vencida', date: Whider.U.addDays(Whider.U.today(), -2) }); Whider.State.ui.calView = 'agenda'; Whider.Router.go('calendar'); }); await sleep(700);
+    const hueco = await p.evaluate(() => { const s = document.querySelector('#screen-calendar .cal-tools + .sec'); return s ? Math.round(s.getBoundingClientRect().top - s.previousElementSibling.getBoundingClientRect().bottom) : null; });
+    ok(hueco >= 16, 'en la agenda, «Vencidas» no va pegada a los filtros', hueco);
+    ok(!p.errs.length, 'móvil: sin errores', p.errs);
+    await ctx.close();
+  };
+
+  const compartir = async () => {
+    // Web instalada: algo compartido la primera vez que se abre. Primero la presentación, y después la tarea
+    const { ctx, p } = await abrir(b, MOVIL, { presentacion: true, query: '?title=' + encodeURIComponent('Receta de croquetas') + '&text=' + encodeURIComponent('Mira esto') + '&url=' + encodeURIComponent('https://example.com/croquetas') });
+    await sleep(1200);
+    ok(await p.evaluate(() => Whider.Onboarding.isOpen() && !document.querySelector('.sheet-layer.open')), 'lo compartido espera a que acabe la presentación');
+    await p.locator('#onboardingRoot .nav-btn', { hasText: 'Omitir' }).click();
+    await p.waitForSelector('.sheet-layer.open', { timeout: 5000 }).catch(() => {});
+    const r = await p.evaluate(() => { const s = document.querySelector('.sheet-layer.open'); return s ? [...s.querySelectorAll('input,textarea')].map((x) => x.value).filter(Boolean) : []; });
+    ok(r.some((x) => x === 'Receta de croquetas') && r.some((x) => /https:\/\/example\.com\/croquetas/.test(x)), 'y después se abre la tarea nueva con todo', r);
+    ok(!p.errs.length, 'compartir: sin errores', p.errs);
+    await ctx.close();
+  };
+
+  await Promise.all([buscar(), semana(), movil(), compartir()]);
+  await b.close();
+  console.log(fails ? 'FALLOS: ' + fails : 'TODO BIEN');
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error('ERROR', e.message.slice(0, 800)); process.exit(1); });
