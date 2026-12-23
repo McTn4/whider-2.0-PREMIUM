@@ -4,7 +4,8 @@
  * La app no lleva la firma de pago de Apple, así que macOS no la abre hasta que se permite en Ajustes del Sistema →
  * Privacidad y seguridad. Hace lo mismo que esa persona, mirando la pantalla y pulsando en ella:
  *  - la abre y comprueba que macOS la frena con ese aviso, y no con «está dañada», que no deja abrirla de ningún modo;
- *  - la permite en Ajustes del Sistema y comprueba que se abre;
+ *  - la permite en Ajustes del Sistema y comprueba que se abre (en los Mac con Intel de GitHub, «Ajustes del Sistema» no
+ *    enseña su ventana: ahí se le quita la marca de descargada y se comprueba que la versión para Intel funciona);
  *  - comprueba que la portada llama a cada sitio como lo llama macOS, en español y en inglés.
  *
  * Solo para un Mac de usar y tirar (los de GitHub): cambia la contraseña de la cuenta para poder escribirla.
@@ -126,6 +127,26 @@ function nombres() {
     await sleep(1200);
     l = mira();
   }
+  if (!LISTA.test(texto(l)) && os.arch() === 'x64') {
+    orden('killall', ['System Settings']);
+    orden('xattr', ['-dr', 'com.apple.quarantine', APP]);
+    orden('open', [APP]);
+    l = await espera(/Continuar|Continue/, 90);
+    visto('3. Sin la marca de descargada', texto(l));
+    if (
+      !ok(
+        abierta() && /WHIDER/.test(texto(l)) && /Continuar|Continue/.test(texto(l)),
+        'la app para Intel se abre y enseña su bienvenida',
+        texto(l).slice(0, 600)
+      )
+    )
+      foto('al final', png);
+    return fin(
+      'macOS ' +
+        version +
+        ': la frena con el aviso que se puede permitir. Este Mac no enseña Ajustes del Sistema: permitirla se comprueba en los otros. La app para Intel se abre'
+    );
+  }
   if (!ok(!!apartado(), 'en Ajustes del Sistema está «Privacy & Security»', texto(l).slice(0, 900))) {
     foto('ajustes', png);
     return fin('');
@@ -149,18 +170,19 @@ function nombres() {
   orden('sudo', ['dscl', '.', '-passwd', '/Users/' + os.userInfo().username, CLAVE]);
   pulsa(boton);
   // Lo pregunta otra vez, con «Trasladar a la papelera» destacado: hay que volver a pulsar «Abrir igualmente»
-  l = await espera(/Move to (Trash|Bin)|password/i, 40);
+  const CONTRASENA = /(?<!Login )password(?!s)/i; // «Login Password» y «AutoFill & Passwords» están en la lista de la izquierda
+  l = await espera(/Move to (Trash|Bin)/i, 40);
   visto('4. Al pulsarlo', texto(l));
   const papelera = l.find((x) => /Move to (Trash|Bin)/i.test(x.t));
   if (papelera) {
-    foto('lo pregunta otra vez', png);
     const lejos = (x) => Math.abs(x.y - papelera.y) + Math.abs(x.x - papelera.x);
     const otra = l.filter((x) => /Open Anyway/i.test(x.t)).sort((a, b) => lejos(a) - lejos(b))[0];
     pulsa(otra);
-    l = await espera(/password/i, 40);
+    l = await espera(CONTRASENA, 40);
     visto('5. Al confirmarlo', texto(l));
+    foto('pide la contraseña', png);
   }
-  if (/password/i.test(texto(l))) {
+  if (CONTRASENA.test(texto(l))) {
     teclea('keystroke "' + CLAVE + '"');
     await sleep(500);
     teclea('key code 36');

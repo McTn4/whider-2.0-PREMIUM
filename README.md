@@ -79,7 +79,7 @@ La portada los ofrece en [whider-red.vercel.app/descargar](https://whider-red.ve
 
 **La app de escritorio**
 - Ventana con la franja de título integrada en el diseño (Windows y macOS); recuerda su tamaño y posición.
-- **Sigue en la bandeja del sistema** al cerrar la ventana para avisarte de tus tareas, y puede **abrirse al iniciar el ordenador** (Ajustes → Ordenador). Desde la bandeja: abrir, nueva tarea, buscar, las tareas de hoy, una página nueva y salir.
+- **Sigue en la bandeja del sistema** al cerrar la ventana para avisarte de tus tareas, y puede **abrirse al iniciar el ordenador** (Ajustes → App de escritorio). Desde la bandeja: abrir, nueva tarea, buscar, las tareas de hoy, una página nueva y salir.
 - Notificaciones del sistema y aviso en el icono de la barra de tareas cuando hay tareas vencidas.
 - **Entrar con Google, Microsoft o Apple**: se abre tu navegador, eliges la cuenta y vuelves a la app ya dentro (ninguno de los tres permite iniciar sesión dentro de otras apps). Las cuentas de correo y contraseña de antes entran directamente.
 - Funciona sin conexión: la app web va dentro y tus datos se guardan en el ordenador y en tu cuenta.
@@ -115,7 +115,7 @@ Arriba a la derecha de cada pantalla está **tu foto**: abre tu cuenta, con unos
 ## ✨ Funciones
 
 **Calendarios suscritos**
-- **Ajustes → Calendarios suscritos** (o «Calendarios» en el calendario): pega el enlace iCal (`.ics` o `webcal://`) de tu calendario de **Google**, **Outlook** o **Apple**, o el de los festivos, y sus eventos se ven en el calendario (mes, semana, día y agenda, con su hora y su duración) y en **Inicio**, en «Agenda de hoy». Hasta 10 calendarios, cada uno se puede ocultar o quitar.
+- **Ajustes → Calendario → Calendarios suscritos** (o «Calendarios» en el calendario): pega el enlace iCal (`.ics` o `webcal://`) de tu calendario de **Google**, **Outlook** o **Apple**, o el de los festivos, y sus eventos se ven en el calendario (mes, semana, día y agenda, con su hora y su duración) y en **Inicio**, en «Agenda de hoy». Hasta 10 calendarios, cada uno se puede ocultar o quitar.
 - Se actualizan solos cada hora y siguen ahí sin conexión. Se ven, no se cambian (para eso, su propia app); desde la ficha de un evento, **Crear una tarea** lo convierte en una tarea con su día, hora y notas.
 - Repeticiones, excepciones y zonas horarias como en el calendario original (también los cambios de hora). La lista va con tus ajustes, así que con cuenta la tienes en todos tus dispositivos.
 

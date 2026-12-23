@@ -1,6 +1,6 @@
 // El iPhone tapa dos sitios de la pantalla: la muesca, que al girarlo queda a un lado, y la barra de abajo. En los chats,
-// que ocupan todo el ancho, la muesca se comía el principio de los mensajes. Aquí se imitan las dos (Chrome lo permite) y,
-// en cada pantalla y ventana, ningún texto, icono ni campo puede quedar debajo.
+// que ocupan todo el ancho, la muesca se comía el principio de los mensajes. Aquí se imitan (Chrome lo permite), con la hora
+// y la barra del iPad, y en cada pantalla y ventana ningún texto, icono ni campo puede quedar debajo.
 const { chromium } = require('playwright');
 const { APP } = require('./_util');
 
@@ -9,15 +9,17 @@ let fails = 0;
 const ok = (c, m, extra) => { console.log((c ? 'OK   ' : 'FAIL ') + m + (!c && extra !== undefined ? '  → ' + JSON.stringify(extra) : '')); if (!c) fails++; };
 
 const lista = () => { Whider.Router.go('tasks'); Whider.Screens.tasks.open({ type: 'smart', id: 'all' }); };
-const vista = (v) => { Whider.Router.go('calendar'); return new Promise((r) => setTimeout(r, 300)).then(() => [...document.querySelectorAll('#screen-calendar button')].find((b) => b.innerText.trim() === v).click()); };
-const pagina = (foco) => {
+const vista = async (v) => {
+  Whider.Router.go('calendar');
+  for (let b; !b; await new Promise((r) => setTimeout(r, 100))) { b = [...document.querySelectorAll('#screen-calendar button')].find((x) => x.innerText.trim() === v); if (b) b.click(); }
+};
+const pagina = async (foco) => {
   const m = Whider.Pages.create({ title: 'Viaje', blocks: Array.from({ length: 8 }, (_, i) => Whider.Pages.block('p', 'Línea ' + i)) });
   Whider.Notes.openPage(m.id);
-  return new Promise((r) => setTimeout(r, 800)).then(() => {
-    const t = document.querySelectorAll('#screen-notes .bk-text')[2];
-    if (foco) t.focus();
-    if (foco === 'buscar') t.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, cancelable: true }));
-  });
+  let t = null;
+  while (!t) { await new Promise((r) => setTimeout(r, 200)); t = document.querySelectorAll('#screen-notes .bk-text')[2]; }
+  if (foco) t.focus();
+  if (foco === 'buscar') t.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, cancelable: true }));
 };
 /** Una conversación sin nube: los mensajes los pone la prueba */
 const chat = () => {
@@ -39,7 +41,7 @@ const SITIOS = {
   'buscar en una página': [pagina, 'buscar'],
   'un chat': [chat],
   'los ajustes': [() => Whider.Settings.open()],
-  'una página de los ajustes': [() => { Whider.Settings.open('notify'); }],
+  'una página de los ajustes': [() => { Whider.Settings.open('alerts'); }],
   'el buscador': [() => Whider.Palette.open()],
   'una tarea nueva': [() => Whider.QuickAdd.open()],
   'la ficha de una tarea': [() => Whider.Editor.open(Whider.State.tasks[0].id)],
@@ -67,9 +69,10 @@ const debajo = (p, tapa, final) => p.evaluate(async ([tapa, final]) => {
     const c = visible(c0, e);
     if (c.width < 2 || c.height < 2 || c.right <= 0 || c.left >= W || c.top >= H || c.bottom <= 0 || getComputedStyle(e).visibility === 'hidden') return;
     const lado = (c.left < tapa.left - 1 || c.right > W - tapa.right + 1) && !deLado(e);
+    const arriba = !final && c.top < tapa.top - 1;
     // La barra sobre el teclado va encima de él, no de la barra del iPhone
     const abajo = final && c.bottom > H - tapa.bottom + 1 && !e.closest('.kb-bar');
-    if ((lado || abajo) && seVe((c.left + c.right) / 2, (c.top + c.bottom) / 2, e)) mal.add((que || e.tagName).trim().slice(0, 40) + ' [' + [c.left, c.top, c.right, c.bottom].map(Math.round) + ']');
+    if ((lado || arriba || abajo) && seVe((c.left + c.right) / 2, (c.top + c.bottom) / 2, e)) mal.add((que || e.tagName).trim().slice(0, 40) + ' [' + [c.left, c.top, c.right, c.bottom].map(Math.round) + ']');
   };
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n; (n = w.nextNode());) {
@@ -83,8 +86,12 @@ const debajo = (p, tapa, final) => p.evaluate(async ([tapa, final]) => {
 
 (async () => {
   const b = await chromium.launch();
-  for (const [como, width, height, tapa] of [['girado', 852, 393, { top: 0, bottom: 21, left: 59, right: 59 }], ['recto', 393, 793, { top: 0, bottom: 34, left: 0, right: 0 }]]) {
-    console.log('\n### El iPhone ' + como);
+  for (const [como, width, height, tapa] of [
+    ['El iPhone girado', 852, 393, { top: 0, bottom: 21, left: 59, right: 59 }],
+    ['El iPhone recto, con la app instalada', 393, 852, { top: 59, bottom: 34, left: 0, right: 0 }],
+    ['El iPad, con la app instalada', 1180, 820, { top: 24, bottom: 20, left: 0, right: 0 }]
+  ]) {
+    console.log('\n### ' + como);
     const uno = async (sitio) => {
       const ctx = await b.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
       await ctx.addInitScript(() => {
@@ -96,7 +103,8 @@ const debajo = (p, tapa, final) => p.evaluate(async ([tapa, final]) => {
       p.on('pageerror', (e) => errs.push(e.message));
       await (await ctx.newCDPSession(p)).send('Emulation.setSafeAreaInsetsOverride', { insets: tapa });
       await p.goto(APP);
-      await sleep(1200);
+      await p.waitForFunction(() => window.Whider && Whider.State && Whider.Pages && document.querySelector('.screen.active'));
+      await sleep(600);
       await p.evaluate(() => { for (let i = 0; i < 14; i++) Whider.State.addTask({ text: 'Tarea ' + i + ', con un nombre que ocupa bastante', date: Whider.U.addDays(Whider.U.today(), i % 5), time: i % 3 ? '' : '1' + (i % 9) + ':00' }); });
       const [abre, dato] = SITIOS[sitio];
       if (typeof dato === 'function') { await p.evaluate(dato); await sleep(500); }

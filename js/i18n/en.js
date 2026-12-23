@@ -502,6 +502,8 @@ window.Whider.I18n.add('en', {
   'Hasta': 'Until',
   'Notificaciones': 'Notifications',
   'Están bloqueadas: actívalas en los ajustes del teléfono para recibir los avisos.': 'They\'re blocked: turn them on in your phone settings to get reminders.',
+  'Están bloqueadas: actívalas en los ajustes del navegador para recibir los avisos.': 'They\'re blocked: turn them on in your browser settings to get reminders.',
+  'Están bloqueadas: actívalas en la configuración de notificaciones del sistema para recibir los avisos.': 'They\'re blocked: turn them on in the system\'s notification settings to get reminders.',
   'Avisar en las tareas nuevas': 'Remind me about new tasks',
   'Recordatorio previo': 'Early reminder',
   'Repetir alerta vencida': 'Repeat overdue alert',

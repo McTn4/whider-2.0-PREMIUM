@@ -45,6 +45,43 @@ test('el tamaño de los archivos, con los decimales de cada idioma', () => {
   assert.deepEqual([...tam(ingles(F))], ['900 B', '2 KB', '1.5 MB', '25 MB']);
 });
 
+test('los menús que citan la portada, la privacidad y el README existen en la app, con su nombre en cada idioma', () => {
+  const leer = (/** @type {string} */ f) => fs.readFileSync(path.join(__dirname, '../..', f), 'utf8');
+  const es = [...leer('js/screens/settings.js').matchAll(/(?:title|header|text): W\.t\('([^'\\]+)'\)/g)].map(
+    (m) => m[1]
+  );
+  const W = ingles();
+  const en = es.map((n) => W.t(n));
+  const paginas = /** @type {[string, string, string[]][]} */ ([
+    ['sitio/index.html', 'Ajustes', es],
+    ['privacidad/index.html', 'Ajustes', es],
+    ['README.md', 'Ajustes', es],
+    ['sitio/en/index.html', 'Settings', en],
+    ['privacy/index.html', 'Settings', en]
+  ]);
+  for (const [f, raiz, nombres] of paginas) {
+    const texto = leer(f)
+      .replace(/<!--[\s\S]*?-->|<[^>]*>/g, '')
+      .replace(/&amp;/g, '&');
+    if (raiz === 'Settings') assert.doesNotMatch(texto, /Ajustes/, f + ': en inglés, los nombres de la app en inglés');
+    // «System Settings →» es del Mac, no de WHIDER
+    const citas = [...texto.matchAll(new RegExp(`(?<!System )${raiz}((?: → [^→.,;:()»”*\\n]+)+)`, 'g'))];
+    assert.ok(citas.length, f);
+    for (const [cita, menus] of citas) {
+      for (const m of menus
+        .split('→')
+        .slice(1)
+        .map((x) => x.trim())) {
+        // Lo que sigue a la cita («Ajustes → Ayuda tienes…») no es parte del nombre
+        assert.ok(
+          m === 'Claude' || nombres.some((n) => m === n || m.startsWith(n + ' ')),
+          `${f}: «${cita}»: no hay «${m}»`
+        );
+      }
+    }
+  }
+});
+
 test('en español, las fechas no cambian', () => {
   const W = cargar(ES, { ahora: '2026-11-16T09:40:00' });
   assert.equal(W.U.fmtLong('2026-03-02'), 'Lunes, 2 de marzo');

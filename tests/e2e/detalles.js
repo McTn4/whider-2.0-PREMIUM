@@ -1,6 +1,6 @@
 // Detalles que se notan al usar WHIDER cada día: buscar sin tildes (completadas y Cuaderno), duplicar una tarea mensual
 // del día 31, el aviso al mover una tarea de día en la semana del ordenador, avisos que no tapan la pantalla, sitio para
-// el dedo en lo pequeño, y lo que se comparte con WHIDER mientras se presenta la app.
+// el dedo en lo pequeño, lo que se comparte con WHIDER mientras se presenta la app y dónde se desbloquean las notificaciones.
 const { chromium, devices } = require('playwright');
 const { APP } = require('./_util');
 
@@ -122,7 +122,19 @@ const MOVIL = { ...devices['Pixel 7'] }, PC = { viewport: { width: 1280, height:
     await ctx.close();
   };
 
-  await Promise.all([buscar(), semana(), movil(), compartir()]);
+  const bloqueadas = async () => {
+    // Sin permiso para notificar: dónde se activan depende de dónde se use WHIDER
+    for (const [como, opts, donde] of [['en el ordenador', PC, 'del navegador'], ['en el móvil', MOVIL, 'del teléfono']]) {
+      const { ctx, p } = await abrir(b, opts);
+      await p.evaluate(() => { Whider.Notify.permission = () => 'denied'; Whider.Settings.open('alerts'); });
+      await sleep(600);
+      const t = await p.evaluate(() => (document.querySelector('.sheet-layer.open').innerText.match(/Están bloqueadas:[^\n]*/) || [''])[0]);
+      ok(t.includes('en los ajustes ' + donde), 'notificaciones bloqueadas, ' + como + ': se activan en los ajustes ' + donde, t);
+      await ctx.close();
+    }
+  };
+
+  await Promise.all([buscar(), semana(), movil(), compartir(), bloqueadas()]);
   await b.close();
   console.log(fails ? 'FALLOS: ' + fails : 'TODO BIEN');
   process.exit(fails ? 1 : 0);

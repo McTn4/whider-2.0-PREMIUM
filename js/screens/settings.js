@@ -412,6 +412,13 @@ window.Whider = window.Whider || {};
       footer: on ? W.t('Los recordatorios suenan a su hora aunque el teléfono esté ahorrando batería.') : W.t('Sin este permiso, Android puede retrasar los avisos hasta una hora. Tócalo y activa el permiso de alarmas y recordatorios.') });
   }
 
+  /** Dónde se desbloquean las notificaciones depende de dónde se use WHIDER */
+  function blockedText() {
+    if (W.Layout.app) return W.t('Están bloqueadas: actívalas en la configuración de notificaciones del sistema para recibir los avisos.');
+    return W.Layout.desktop ? W.t('Están bloqueadas: actívalas en los ajustes del navegador para recibir los avisos.')
+      : W.t('Están bloqueadas: actívalas en los ajustes del teléfono para recibir los avisos.');
+  }
+
   function alertsPage(nav) {
     var st = S(), cfg = st.settings, set = st.setSetting, q = cfg.quietHours;
     var perm = W.Notify.permission();
@@ -427,7 +434,7 @@ window.Whider = window.Whider || {};
       body: [
         W.UI.section({ items: [W.UI.cell({ icon: 'bell', title: W.t('Notificaciones'), value: permText,
           onTap: perm === 'default' ? function () { W.Notify.request(); } : null })],
-          footer: perm === 'denied' ? W.t('Están bloqueadas: actívalas en los ajustes del teléfono para recibir los avisos.') : null }),
+          footer: perm === 'denied' ? blockedText() : null }),
         exactCell(),
         W.UI.group([
           toggleCell({ icon: 'alert', title: W.t('Avisar en las tareas nuevas'), value: cfg.defaultWarn, onChange: function (v) { set('defaultWarn', v); } }),
