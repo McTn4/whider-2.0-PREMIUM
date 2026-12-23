@@ -99,23 +99,42 @@ function nombres() {
   await sleep(1500);
 
   /* ---------- Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente ---------- */
-  const enAjustes = () =>
-    l.filter((x) =>
-      /Privacy & Security|FileVault|Lockdown|Allow applications|Accessibility|Location Services/i.test(x.t)
-    );
-  for (let i = 0; i < 3 && !enAjustes().length; i++) {
-    orden('open', ['x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security']);
-    orden('osascript', ['-e', 'tell application "System Settings" to activate']);
-    l = await espera(/Privacy & Security|FileVault|Lockdown|Allow applications|Location Services/i, 50);
+  const LISTA = /Appearance|Bluetooth|Accessibility|Notifications|Wallpaper/;
+  const ventanas = () =>
+    orden('osascript', [
+      '-e',
+      'tell application "System Events" to tell process "System Settings" to get {name, position, size} of windows'
+    ]).texto;
+  for (let i = 0; i < 4 && !LISTA.test(texto(l)); i++) {
+    // Con el menú o, si ya estaba abierta sin ventana, con su icono del Dock
+    if (i % 2) teclea('tell process "Dock" to click UI element "System Settings" of list 1');
+    else orden('open', ['-a', 'System Settings']);
+    l = await espera(LISTA, 40);
+    console.log('     ventanas: ' + ventanas());
   }
-  for (let i = 0; i < 6 && !/Open Anyway/i.test(texto(l)); i++) {
-    // Está más abajo: se busca bajando la página, con el ratón a la derecha de la lista de apartados
-    const s = enAjustes().sort((a, b) => b.x - a.x)[0] || { x: 700, y: 300 };
-    baja({ x: s.x, y: s.y + 60 });
+  visto('2. Ajustes del Sistema', texto(l) + '\n' + ventanas());
+  // El apartado está en la lista de la izquierda, más abajo
+  const apartado = () => l.filter((x) => /Privacy & Security/i.test(x.t)).sort((a, b) => a.x - b.x)[0];
+  for (let i = 0; i < 5 && !apartado(); i++) {
+    const s = l.find((x) => LISTA.test(x.t));
+    if (!s) break;
+    baja(s, 6);
     await sleep(1200);
     l = mira();
   }
-  visto('2. En Privacidad y seguridad', texto(l));
+  if (!ok(!!apartado(), 'en Ajustes del Sistema está «Privacy & Security»', texto(l).slice(0, 900))) {
+    foto('ajustes', png);
+    return fin('');
+  }
+  const lado = apartado();
+  pulsa(lado);
+  l = await espera(/FileVault|Location Services|Lockdown|Allow applications|Open Anyway/i, 60);
+  for (let i = 0; i < 8 && !/Open Anyway/i.test(texto(l)); i++) {
+    baja({ x: lado.x + 420, y: lado.y - 60 }, 12);
+    await sleep(1200);
+    l = mira();
+  }
+  visto('3. En Privacidad y seguridad', texto(l));
   const boton = l.find((x) => /Open Anyway/i.test(x.t));
   if (!ok(!!boton, 'en Privacidad y seguridad sale el botón para permitirla', texto(l).slice(0, 900))) {
     foto('ajustes', png);
@@ -126,12 +145,12 @@ function nombres() {
   orden('sudo', ['dscl', '.', '-passwd', '/Users/' + os.userInfo().username, CLAVE]);
   pulsa(boton);
   l = await espera(/Open .?WHIDER|password|malware/i, 40);
-  visto('3. Al pulsarlo', texto(l));
+  visto('4. Al pulsarlo', texto(l));
   const otra = l.find((x) => /Open Anyway/i.test(x.t) && Math.abs(x.y - boton.y) + Math.abs(x.x - boton.x) > 25);
   if (otra) {
     pulsa(otra);
     l = await espera(/password/i, 40);
-    visto('4. Al confirmarlo', texto(l));
+    visto('5. Al confirmarlo', texto(l));
   }
   if (/password/i.test(texto(l))) {
     teclea('keystroke "' + CLAVE + '"');
@@ -141,7 +160,7 @@ function nombres() {
   for (let i = 0; i < 60 && !abierta(); i++) await sleep(1000);
   await sleep(8000);
   l = mira();
-  visto('5. Después', texto(l));
+  visto('6. Después', texto(l));
   if (!ok(abierta(), 'permitida ahí, WHIDER se abre', texto(l).slice(0, 600))) foto('al final', png);
   ok(/WHIDER/.test(texto(l)) && /Continuar|Continue/.test(texto(l)), 'y enseña su bienvenida', texto(l).slice(0, 600));
   return fin(

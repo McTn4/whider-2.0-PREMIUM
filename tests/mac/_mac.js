@@ -85,7 +85,7 @@ if a[1] == "lee" {
   let p = CGPoint(x: Double(a[2])!, y: Double(a[3])!)
   raton(.mouseMoved, p)
   if a[1] == "pulsa" { raton(.leftMouseDown, p); raton(.leftMouseUp, p) }
-  else { for _ in 0..<12 { CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -20, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap); usleep(60000) } }
+  else { for _ in 0..<Int(a[4])! { CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -20, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap); usleep(60000) } }
 }
 `;
 /** @typedef {{ x: number, y: number, t: string }} Texto  un texto de la pantalla y dónde está su centro */
@@ -120,7 +120,8 @@ function pantalla() {
       }
     },
     pulsa: (p) => orden(OJOS, ['pulsa', String(p.x), String(p.y)]),
-    baja: (p) => orden(OJOS, ['baja', String(p.x), String(p.y)]),
+    /** Rueda del ratón hacia abajo, ahí */
+    baja: (p, vueltas) => orden(OJOS, ['baja', String(p.x), String(p.y), String(vueltas || 12)]),
     /** Escribe en lo que tenga el foco («keystroke "hola"», «key code 36» es Intro) */
     teclea: (que) => orden('osascript', ['-e', 'tell application "System Events" to ' + que])
   };
