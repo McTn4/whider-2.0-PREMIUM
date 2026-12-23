@@ -82,6 +82,44 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
+      # Se instala como lo haría una persona y se abre de verdad (desktop/scripts/probar-instalada.js): recorre las
+      # secciones, guarda una tarea y comprueba que sigue al volver a abrir. Si no funciona, la versión no se publica
+      - name: Instalarla y abrirla (Windows)
+        if: runner.os == 'Windows'
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath dist\WHIDER-Setup.exe -ArgumentList '/S'
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter WHIDER.exe | Select-Object -First 1 -ExpandProperty FullName
+          node scripts/probar-instalada.js "$exe"
+
+      # En este Mac solo se puede abrir la de su procesador; de las dos se comprueban la firma y el procesador
+      - name: Instalarla y abrirla (Mac)
+        if: runner.os == 'macOS'
+        working-directory: desktop
+        run: |
+          for a in arm64 x64; do
+            hdiutil attach "dist/WHIDER-mac-$a.dmg" -nobrowse -quiet -mountpoint "$RUNNER_TEMP/dmg-$a"
+            mkdir "$RUNNER_TEMP/$a"
+            cp -R "$RUNNER_TEMP/dmg-$a/WHIDER.app" "$RUNNER_TEMP/$a/"
+            hdiutil detach "$RUNNER_TEMP/dmg-$a" -quiet
+            codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/$a/WHIDER.app"
+          done
+          test "$(lipo -archs "$RUNNER_TEMP/arm64/WHIDER.app/Contents/MacOS/WHIDER")" = arm64
+          test "$(lipo -archs "$RUNNER_TEMP/x64/WHIDER.app/Contents/MacOS/WHIDER")" = x86_64
+          if [ "$(uname -m)" = arm64 ]; then a=arm64; else a=x64; fi
+          node scripts/probar-instalada.js "$RUNNER_TEMP/$a/WHIDER.app/Contents/MacOS/WHIDER"
+
+      - name: Instalarla y abrirla (Linux, .deb y AppImage)
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ./dist/WHIDER-linux.deb xvfb
+          xvfb-run -a node scripts/probar-instalada.js /opt/WHIDER/whider
+          chmod +x dist/WHIDER-linux.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a node scripts/probar-instalada.js "$PWD/dist/WHIDER-linux.AppImage"
+
       - name: Tamaño de cada instalador
         shell: bash
         run: |

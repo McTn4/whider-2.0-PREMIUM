@@ -106,6 +106,7 @@ y la app no las enseña en Novedades; en los datos técnicos de «Enviar comenta
 4. **Sube los cambios a `main`.** El flujo [«Publicar versión»](../.github/workflows/release.yml) ve que la etiqueta
    `v1.2.0` no existe y entonces:
    - compila Windows, macOS (Apple Silicon e Intel), Linux (AppImage y .deb) y Android;
+   - instala las de ordenador, las abre y comprueba que funcionan (`desktop/scripts/probar-instalada.js`);
    - comprueba que `latest.yml` es de esa versión;
    - crea la publicación `v1.2.0` con las notas del CHANGELOG, las instrucciones de instalación y las sumas SHA-256.
 

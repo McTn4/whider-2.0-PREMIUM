@@ -50,7 +50,7 @@ export default [
   },
   {
     // Las pruebas y las capturas ejecutan código en la página (page.evaluate): también vale lo del navegador
-    files: ['tests/e2e/**/*.js', 'tools/capturas/**/*.js', 'tools/iconos/**/*.js'],
+    files: ['tests/e2e/**/*.js', 'tools/capturas/**/*.js', 'tools/iconos/**/*.js', 'desktop/scripts/probar-instalada.js'],
     languageOptions: { globals: { ...globals.node, ...globals.browser, Whider: 'readonly', axe: 'readonly' } }
   },
   {
