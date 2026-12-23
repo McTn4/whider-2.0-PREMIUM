@@ -37,7 +37,7 @@
   width: 100%; min-height: var(--row-h); padding: var(--cell-py) 16px;
   text-align: left; font-size: var(--fs-body); color: var(--t1); background: transparent;
 }
-.cell + .cell::before { content: ''; position: absolute; top: 0; right: 0; left: var(--inset, 16px); height: .5px; background: var(--sep); pointer-events: none; }
+.cell + .cell::before { content: ''; position: absolute; top: 0; right: 0; left: var(--inset, 16px); height: 0; border-top: var(--hair) solid var(--sep); pointer-events: none; }
 .cell.has-icon { --inset: 58px; }
 button.cell, .cell.tap { cursor: pointer; transition: background-color .15s; }
 button.cell:active, .cell.tap:active { background: var(--cell-hl); }
@@ -275,7 +275,7 @@ html[data-theme="light"] input[type="date"], html[data-theme="light"] input[type
 .task-list { --row-bg: var(--bg); position: relative; }
 .sheet .task-list, .side-card .task-list { --row-bg: transparent; }
 .task { position: relative; touch-action: pan-y; content-visibility: auto; contain-intrinsic-size: auto 60px; }
-.task + .task::before { content: ''; position: absolute; z-index: 2; top: 0; right: 0; left: 38px; height: .5px; background: var(--sep); pointer-events: none; }
+.task + .task::before { content: ''; position: absolute; z-index: 2; top: 0; right: 0; left: 38px; height: 0; border-top: var(--hair) solid var(--sep); pointer-events: none; }
 .task-body {
   position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 14px;
   padding: 12px 2px; background: var(--row-bg, var(--bg)); cursor: pointer;
@@ -416,7 +416,7 @@ html[data-theme="light"] input[type="date"], html[data-theme="light"] input[type
 .menu-item .prio { order: 1; margin: 0 4px; }
 .menu-item:disabled { color: var(--t4); }
 .menu-item:disabled .mi-ic { color: var(--t4); }
-.menu-gap { height: .5px; margin: 5px 8px; background: var(--line-2); }
+.menu-gap { margin: 5px 8px; border-top: var(--hair) solid var(--line-2); }
 
 /* ---------- Avisos breves (toast) ---------- */
 .toast-root {

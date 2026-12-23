@@ -204,12 +204,14 @@ window.Whider = window.Whider || {};
       /* ----- Subtareas ----- */
       var subGroup = U.el('div.group');
       var subInput = U.el('input.cell-input', { attrs: { type: 'text', maxlength: 120, placeholder: W.t('Añadir subtarea'), enterkeyhint: 'enter', 'aria-label': W.t('Añadir subtarea') } });
-      var addSub = function () {
+      var pushSub = function () {
         var v = subInput.value.trim();
-        if (!v) return;
+        if (!v) return false;
         d.subtasks.push({ id: U.uid('s'), text: v, done: false });
-        subInput.value = ''; renderSubs(); subInput.focus();
+        subInput.value = ''; renderSubs();
+        return true;
       };
+      var addSub = function () { if (pushSub()) subInput.focus(); };
       subInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addSub(); } });
       var renderSubs = function () {
         U.clear(subGroup);
@@ -228,17 +230,25 @@ window.Whider = window.Whider || {};
 
       /* ----- Guardar ----- */
       var collect = function () { d.text = title.value.trim(); d.notes = notes.value.trim(); return d; };
-      var dirty = function () { collect(); return JSON.stringify(d) !== original && (!isNew || !!d.text || !!d.notes || d.subtasks.length > 0); };
+      var dirty = function () { collect(); return !!subInput.value.trim() || (JSON.stringify(d) !== original && (!isNew || !!d.text || !!d.notes || d.subtasks.length > 0)); };
+      // Solo lo que se ha cambiado aquí: lo demás puede haberlo cambiado otro dispositivo con el editor abierto
+      var store = function () {
+        var was = JSON.parse(original), now = JSON.parse(JSON.stringify(d)), fields = {};
+        Object.keys(Object.assign({}, was, now)).forEach(function (k) { if (JSON.stringify(now[k]) !== JSON.stringify(was[k])) fields[k] = now[k]; });
+        st.updateTask(src.id, fields);
+      };
       var save = function () {
         collect();
         if (!d.text) { title.focus(); return; }
+        // Una subtarea escrita sin pulsar Intro también cuenta
+        pushSub();
         if (isNew) {
           var created = st.addTask(d);
           if (created) {
             W.Audio.vibrate([8]);
             if (created.warn && created.date && W.Notify.permission() === 'default') W.Notify.request();
           }
-        } else st.updateTask(src.id, d);
+        } else store();
         sheet.close();
       };
       var askDiscard = function () {
@@ -263,7 +273,7 @@ window.Whider = window.Whider || {};
       var lead = isNew ? null : U.el('button.circle-btn', { attrs: { 'aria-label': W.t('Más opciones de la tarea'), title: W.t('Más opciones') },
         on: { click: function (e) {
           W.TaskCard.actions.more(src.id, e.currentTarget, {
-            before: function () { if (dirty() && d.text) { st.updateTask(src.id, d); original = JSON.stringify(d); } },
+            before: function () { if (dirty() && d.text) { pushSub(); store(); original = JSON.stringify(d); } },
             leave: function () { sheet.close(); }
           });
         } } }, [U.icon('dots')]);

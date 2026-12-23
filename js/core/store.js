@@ -261,7 +261,8 @@ window.Whider = window.Whider || {};
     syncMeta: syncMeta,
     isNewUser: isNewUser,
     activeScreen: null,
-    ui: { filter: 'all', query: '', listFilter: null, calMonth: null, calSelected: U.today() },
+    // drafts: lo escrito a medias en los campos de la app, para que siga ahí al repintar o al volver a la pantalla
+    ui: { filter: 'all', query: '', listFilter: null, calMonth: null, calSelected: U.today(), drafts: {} },
 
     /* ---------- Suscripción ---------- */
     subscribe: function (fn) {
@@ -341,6 +342,8 @@ window.Whider = window.Whider || {};
       State.notes = []; State.character = cleanCharacter(null); State.social = cleanSocial(null); State.templates = [];
       State.syncMeta = { deleted: {}, settingsAt: 0, listsAt: 0, profileAt: 0 };
       State.meta = { onboarded: false, createdAt: Date.now(), celebrated: null, owner: null, guest: false };
+      // Ni lo que se estaba escribiendo o buscando: puede entrar otra persona sin que la app se vuelva a abrir
+      Object.assign(State.ui, { query: '', doneQuery: '', drafts: {} });
       State.save();
       State.notify('reset');
     },

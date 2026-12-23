@@ -184,7 +184,12 @@ window.Whider.Screens = window.Whider.Screens || {};
       var code = st.social.code || '…';
       var invite = function (kind) { W.Invite.share(W.Invite.personLink(kind)); };
       var input = U.el('input.input', { attrs: { type: 'text', placeholder: W.t('Código (WH-…) o enlace'), 'aria-label': W.t('Código o enlace de invitación'), autocapitalize: 'characters', spellcheck: 'false' } });
-      var go = function () { var v = input.value.trim(); if (!v) { input.focus(); return; } var inv = W.Invite.parse(v); if (inv && inv.type !== 'code') { W.Invite.open(inv); input.value = ''; return; } PE().addByCode(v, 'friend').then(function (okk) { if (okk) input.value = ''; }); };
+      // La pantalla se repinta al llegar un mensaje o una solicitud: lo escrito a medias sigue ahí
+      input.value = st.ui.drafts.code || '';
+      input.addEventListener('input', function () { st.ui.drafts.code = input.value; });
+      // Al añadir a alguien la pantalla puede haberse repintado: se vacía el campo que se ve
+      var sent = function () { st.ui.drafts.code = ''; U.$$('.pp-add input', root).concat(input).forEach(function (el) { el.value = ''; }); };
+      var go = function () { var v = input.value.trim(); if (!v) { input.focus(); return; } var inv = W.Invite.parse(v); if (inv && inv.type !== 'code') { W.Invite.open(inv); sent(); return; } PE().addByCode(v, 'friend').then(function (okk) { if (okk) sent(); }); };
       input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
       content.push(U.el('div.pp-top', [
         U.el('div.group.card.pp-me', [

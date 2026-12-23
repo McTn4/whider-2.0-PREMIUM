@@ -32,12 +32,20 @@ correcciones (2.3.4…). Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la
   comprueba que sigue ahí; eliminar la cuenta borra también ese documento. Pruebas: `tests/e2e/claude-ajustes.js`
   (grupo `nube`, también que en la 1.0 no aparece) y las unitarias `claude-oauth` y `claude-mcp`.
 
-## [2.3.4] · 2026-12-22
+## [2.3.4] · 2026-12-23
 
 Correcciones de WHIDER 1.0, después de revisarla entera: tus datos, mejor protegidos, y muchos detalles que ya no fallan.
 
 ### Correcciones
 
+- **Lo que escribes no se pierde**: lo que tengas a medias en Inicio, en el calendario, en tus listas, en un buscador o en
+  una página sigue ahí cuando la pantalla se pone al día (al marcar otra tarea o al llegar algo de otro dispositivo) y
+  cuando pasas a otro día o a otra sección. También una subtarea escrita sin pulsar Intro.
+- **El Cuaderno en varios dispositivos**: cambiar el nombre de una página, crearla, marcarla como favorita o mandarla a la
+  papelera se ve al momento en los demás, también en los enlaces a esa página, y abrirla en otro ya no le devuelve el
+  nombre anterior.
+- **La misma tarea en dos dispositivos**: si la tienes abierta en uno y la cambias en otro, al guardarla se queda con lo de
+  los dos.
 - **Varias ventanas a la vez**: con WHIDER abierta en dos pestañas o ventanas, lo que guardas en una ya no se pierde al
   guardar en la otra. Las dos se ponen al día solas.
 - **Cerrar sesión sin perder nada**: antes de salir se sube lo que falte y, si algo no llega a la nube (sin conexión, por
@@ -52,6 +60,11 @@ Correcciones de WHIDER 1.0, después de revisarla entera: tus datos, mejor prote
   WHIDER.
 - **Con mala conexión**, WHIDER se abre con lo que ya tiene guardado aunque el servidor no responda.
 - **Un doble toque** en «Añadir» o «Guardar» ya no crea dos tareas.
+- **La hora de una tarea nueva**, escrita con el teclado, se guarda tal y como la escribes.
+- **Tareas dentro de una página del Cuaderno**: al crearla queda puesta en su sitio, con su categoría si escribes #trabajo,
+  y sigues escribiendo debajo.
+- **A la primera**: pulsar otra página, otro día o el total de una tabla mientras estás escribiendo ya no necesita dos
+  clics.
 - **Bases de datos del Cuaderno**: los números con decimales se guardan tal y como los escribes, y una celda se puede
   volver a dejar vacía.
 - **Tareas de cada mes, el día 29, 30 o 31**: después de un mes más corto vuelven a su día.
@@ -79,6 +92,13 @@ Correcciones de WHIDER 1.0, después de revisarla entera: tus datos, mejor prote
 - **Varias pestañas** (`js/core/store.js`, `js/core/pages.js`): antes de guardar y al volver a la pestaña se junta lo de
   las demás con `Sync.merge` (`State.checkTabs`, `Pages.checkTabs`). `Sync.same(a, b)` compara dos versiones sin calcular
   la huella si son idénticas.
+- **Repintar sin cortar a quien escribe** (`js/ui/controls.js`): `UI.keepCaret(root, paint)` repinta y devuelve el cursor a
+  su campo; `UI.afterPress(fn)` espera a que se suelte el ratón (si el botón cambia entre pulsar y soltar, no hay clic).
+  Lo escrito a medias está en `State.ui.drafts`, que se vacía al cerrar sesión. El calendario vuelve a abrir su campo
+  con `reopen`.
+- **Fichas del Cuaderno que llegan de la nube**: `Pages.applyMeta` y `Pages.forget` avisan con la razón `index`, y
+  `refreshLinks()` del editor vuelve a pintar los enlaces a páginas que han cambiado. El título y el editor de tareas
+  solo guardan lo que se ha cambiado en ellos.
 - **Copias** (`Backup.restore`): lo que vuelve gana a su marca de borrado; nunca se borra nada. **Categorías**: marcas
   `list:<id>` y `list:*` en `sync.deleted`.
 - **Cerrar sesión**: `App.logout()` sube lo pendiente (`uploadAll`) y pregunta si queda algo (`askLeave`); con la sesión
@@ -94,9 +114,11 @@ Correcciones de WHIDER 1.0, después de revisarla entera: tus datos, mejor prote
   no se abren.
 - **Idioma de la primera vez**: `js/core/i18n.js` (ver `docs/decisiones/0003-idiomas.md`). Las pruebas fijan `es-ES`.
 - Fuera del catálogo inglés, 39 KB de notas de versiones que la app ya no enseña.
+- **Rayas entre filas**: un borde de `--hair` en vez de una altura de medio píxel, que Firefox y Safari dejan en nada si la
+  fila cae en una posición con decimales.
 - Pruebas nuevas: `dos-pestanas`, `navegar-atras`, `sin-red`, `cuaderno-seguro`, `base-de-datos`, `android-puente`,
-  `detalles`, `cerrar-sesion`, `compartir-e-invitar` e `idioma` (extremo a extremo); `pestanas`, `copias` y
-  `adjuntos-escritorio` (unitarias).
+  `detalles`, `a-medias`, `entre-dispositivos`, `cerrar-sesion`, `compartir-e-invitar` e `idioma` (extremo a extremo);
+  `pestanas`, `copias` y `adjuntos-escritorio` (unitarias).
 
 ## [2.3.3] · 2026-12-15
 

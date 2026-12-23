@@ -80,7 +80,7 @@ y la app no las enseña en Novedades; en los datos técnicos de «Enviar comenta
 
    Lo que se va haciendo para la versión siguiente se apunta en `## [Sin publicar]`: al cambiar el número, esa sección
    pasa a ser la de la versión nueva. Si lo que se publica es una **corrección** y ahí ya hay cosas de la siguiente
-   (hoy, las de la 2.0), escribe la corrección en su propia sección, justo debajo (`## [2.3.4] · 2026-12-22`, solo con
+   (hoy, las de la 2.0), escribe la corrección en su propia sección, justo debajo (`## [2.3.4] · 2026-12-23`, solo con
    «Correcciones» y «Seguridad»): «Sin publicar» se queda como está.
 
 2. **Cambia el número** (y todo lo que depende de él):

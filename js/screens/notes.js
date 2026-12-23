@@ -42,7 +42,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     editorLoading = Promise.all([css].concat(files.map(load)));
     return editorLoading;
   }
-  var screenRoot = null, treeEl = null, paneEl = null, searchQ = '', unsub = null, titleTimer = null, kbBar = null;
+  var screenRoot = null, treeEl = null, paneEl = null, unsub = null, titleTimer = null, kbBar = null;
   // Guarda ya el título que se está escribiendo (si lo hay pendiente)
   var flushTitle = null;
 
@@ -276,20 +276,28 @@ window.Whider.Screens = window.Whider.Screens || {};
     var tree = items.some(function (n) { return n && n.getAttribute && n.getAttribute('role') === 'treeitem'; });
     return U.el('div.pt-sec', [U.el('div.pt-h', [U.el('span', { text: title }), action || null]), U.el('div.pt-list', { attrs: { role: tree ? 'tree' : null, 'aria-label': tree ? title : null } }, items)]);
   }
-  function drawTree() {
-    if (!treeEl) return;
-    var st = S();
-    U.clear(treeEl);
+  /** El buscador y «Nueva página»: se crean una vez. Si se crearan al repintar, se cortaría lo que se está escribiendo */
+  function treeTop() {
     var search = U.el('input.input.pt-search', { attrs: { type: 'search', placeholder: W.t('Buscar en el Cuaderno'), 'aria-label': W.t('Buscar en el Cuaderno') } });
-    search.value = searchQ;
-    search.addEventListener('input', U.debounce(function () { searchQ = search.value; drawTree(); var s2 = treeEl.querySelector('.pt-search'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } }, 160));
-    treeEl.appendChild(U.el('div.pt-top', [search, U.el('button.btn.sm.primary.pt-new', { attrs: { title: W.t('Nueva página (Alt N)'), 'aria-label': W.t('Nueva página') }, on: { click: function (e) { newMenu(e.currentTarget, {}); } } }, [U.icon('plus', 'sm')])]));
-    if (searchQ.trim()) {
-      var res = P().search(searchQ, 40);
+    search.value = S().ui.drafts.pages || '';
+    var find = U.debounce(drawTree, 160);
+    search.addEventListener('input', function () { S().ui.drafts.pages = search.value; find(); });
+    return U.el('div.pt-top', [search, U.el('button.btn.sm.primary.pt-new', { attrs: { title: W.t('Nueva página (Alt N)'), 'aria-label': W.t('Nueva página') }, on: { click: function (e) { newMenu(e.currentTarget, {}); } } }, [U.icon('plus', 'sm')])]);
+  }
+  /** Se repinta al salir del título (se sale al pulsar en otro sitio): nunca a medio clic, o la página pulsada no se abriría */
+  function drawTree() { W.UI.afterPress(paintTree); }
+  function paintTree() {
+    if (!treeEl) return;
+    var st = S(), top = treeEl.querySelector('.pt-top');
+    if (!top) treeEl.appendChild(top = treeTop());
+    while (treeEl.lastChild !== top) treeEl.removeChild(treeEl.lastChild);
+    var q = (st.ui.drafts.pages || '').trim();
+    if (q) {
+      var res = P().search(q, 40);
       treeEl.appendChild(section(W.t('Resultados ({n})', { n: res.length }), res.length ? res.map(function (r) {
         return U.el('button.pt-res', { attrs: { type: 'button' }, on: { click: function () { open(r.page.id); } } }, [U.el('span.pt-ic', [U.icon(r.page.icon || (r.page.kind === 'db' ? 'database' : 'page'))]),
           U.el('span.pt-res-main', [U.el('b', { text: P().title(r.page) }), r.hit ? U.el('small', { text: r.hit }) : r.page.parent ? U.el('small', { text: W.t('En {name}', { name: P().title(r.page.parent) }) }) : null])]);
-      }) : [U.el('div.pt-none', { text: W.t('No hay nada con «{q}»', { q: searchQ.trim() }) })]));
+      }) : [U.el('div.pt-none', { text: W.t('No hay nada con «{q}»', { q: q }) })]));
       return;
     }
     var favs = P().favorites().filter(function (m) { return !P().isRow(m) || true; });
@@ -380,7 +388,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     if (m.team) { var tm = teams().filter(function (t) { return t.id === m.team; })[0]; crumbs.appendChild(U.el('span.pg-crumb.team', [U.icon('users', 'xs'), U.el('span', { text: tm ? tm.name : W.t('Equipo') })])); }
     path.forEach(function (p, i) {
       if (i) crumbs.appendChild(U.el('span.pg-sep', { text: '/' }));
-      crumbs.appendChild(U.el('button.pg-crumb' + (p.id === id ? '.on' : ''), { attrs: { type: 'button' }, on: { click: function () { open(p.id); } } }, [U.icon(p.icon || (p.kind === 'db' ? 'database' : 'page'), 'xs'), U.el('span', { text: P().title(p) })]));
+      crumbs.appendChild(U.el('button.pg-crumb' + (p.id === id ? '.on' : ''), { attrs: { type: 'button', 'data-of': p.id }, on: { click: function () { open(p.id); } } }, [U.icon(p.icon || (p.kind === 'db' ? 'database' : 'page'), 'xs'), U.el('span', { text: P().title(p) })]));
     });
     var edited = Math.max(m.at, m.cv);
     var actions = U.el('div.pg-acts', [
@@ -398,17 +406,20 @@ window.Whider.Screens = window.Whider.Screens || {};
     var tool = function (icon, label, fn, hint) { return U.el('button.pg-tool', { attrs: { type: 'button', title: hint || label }, on: { click: fn } }, [U.icon(icon, 'sm'), U.el('span', { text: label })]); };
     var title = U.el('h1.pg-title', { attrs: { contenteditable: ro ? 'false' : 'true', 'data-ph': m.kind === 'db' ? W.t('Base de datos sin título') : W.t('Sin título'), spellcheck: S().settings.notebook.spell !== false ? 'true' : 'false', role: 'textbox', 'aria-label': W.t('Título de la página') } });
     title.textContent = m.title || '';
+    // Solo se guarda si se ha escrito aquí: si no, entrar y salir del título desharía el que le ha puesto otro dispositivo
+    var typed = false;
     var syncTitle = function () {
       clearTimeout(titleTimer); titleTimer = null;
       if (!P().get(id)) return;
       var t = title.textContent.trim().slice(0, 200);
-      if (t !== (P().get(id) || {}).title) P().update(id, { title: t }, { reason: 'title' });
+      if (typed && t !== P().get(id).title) P().update(id, { title: t }, { reason: 'title' });
+      typed = false;
       drawTree();
-      // La ruta de arriba, solo si sigue abierta esta página (si ya se abrió otra, no se le pone este título)
-      var c = cur && cur.id === id && paneEl ? paneEl.querySelector('.pg-crumb.on span') : null; if (c) c.textContent = P().title(id);
+      freshTitle(id);
     };
     flushTitle = function () { if (titleTimer) syncTitle(); };
     title.addEventListener('input', function () {
+      typed = true;
       clearTimeout(titleTimer);
       title.classList.toggle('is-empty', !title.textContent.trim());
       titleTimer = setTimeout(syncTitle, 300);
@@ -464,10 +475,11 @@ window.Whider.Screens = window.Whider.Screens || {};
       }
     }
     if (!cur) cur = { id: id, editor: null };
+    cur.head = headKey(id);
     // Enlazado desde
     var back = P().backlinks(id);
     if (back.length) sheet.appendChild(U.el('div.pg-backlinks', [U.el('div.sec-h', { text: W.t('Enlazado desde') }), U.el('div.pg-bl-list', back.map(function (b) {
-      return U.el('button.pg-bl', { attrs: { type: 'button' }, on: { click: function () { open(b.id); } } }, [U.icon(b.icon || 'page', 'sm'), U.el('span', { text: P().title(b) })]);
+      return U.el('button.pg-bl', { attrs: { type: 'button', 'data-of': b.id }, on: { click: function () { open(b.id); } } }, [U.icon(b.icon || 'page', 'sm'), U.el('span', { text: P().title(b) })]);
     }))]));
     paneEl.appendChild(sheet);
     if (opts.focusTitle || wantFocus) { wantFocus = false; setTimeout(focusTitle, 30); }
@@ -499,6 +511,31 @@ window.Whider.Screens = window.Whider.Screens || {};
     P().update(id, { title: m.title || res.title || '', icon: m.icon || res.icon || null, cover: m.cover || res.cover || null });
     P().setBlocks(id, has ? blocks.concat(res.blocks || []) : res.blocks || []);
     drawPane(); drawTree();
+  }
+  /** De la ficha, lo que se ve alrededor del texto, y dónde está la página */
+  function headKey(id) { var m = P().get(id); return JSON.stringify([m.icon, m.cover, m.fav, m.opts, P().path(id).map(function (p) { return p.id; })]); }
+  /** Los nombres de otras páginas que se ven en la abierta (su ruta, sus subpáginas y las que la enlazan), al día */
+  function freshNames() {
+    if (!cur || !paneEl) return;
+    paneEl.querySelectorAll('[data-of] > span').forEach(function (s) { var m = P().get(s.parentNode.getAttribute('data-of')); if (m) s.textContent = P().title(m); });
+    if (cur.editor) cur.editor.refreshLinks();
+  }
+  /** El título de la página abierta, al día (mientras se está en él, no) */
+  function freshTitle(id) {
+    if (!cur || cur.id !== id || !paneEl) return;
+    var el = paneEl.querySelector('.pg-title'), t = P().get(id).title || '';
+    if (!el || el === document.activeElement || el.textContent.trim() === t) return;
+    el.textContent = t;
+    el.classList.toggle('is-empty', !t);
+  }
+  /** Otro dispositivo ha cambiado fichas: la página abierta, al día. Si se está escribiendo en ella, solo el título */
+  function freshPane() {
+    var id = openId();
+    if (!id || !cur || cur.id !== id || !paneEl) return;
+    if (cur.head === headKey(id) || paneEl.contains(document.activeElement)) { freshTitle(id); return; }
+    var y = paneEl.scrollTop;
+    drawPane();
+    paneEl.scrollTop = y;
   }
   function closePage() {
     var id = openId(), m = id ? P().get(id) : null;
@@ -748,9 +785,19 @@ window.Whider.Screens = window.Whider.Screens || {};
         if (S().activeScreen !== 'notes') return;
         var id = openId();
         if (r.remote && id && (r.remote === id || r.remote === true) && cur && cur.editor) { cur.editor.remote(); }
-        if (r.create || r.meta || r.title || r.trash || r.restore || r.destroy || r.move || r.import || r.remote || r.team || r.reset || r.schema) drawTree();
+        if (r.create || r.meta || r.title || r.trash || r.restore || r.destroy || r.move || r.import || r.remote || r.index || r.team || r.reset || r.schema) drawTree();
         if ((r.trash || r.destroy || r.reset || r.team) && ui().page && !openId()) drawPane();
-        if (r.remote && id && r.remote !== id && cur && !cur.editor) drawPane();
+        if (id && (r.title || r.meta || r.trash || r.restore || r.destroy || r.index)) freshNames();
+        // Lo que llega de otro dispositivo: el título y la cabecera de la página abierta o, si no hay ninguna, la portada.
+        // Las filas de una base de datos las pone al día ella sola (js/ui/dbview.js)
+        if (!r.index && !r.remote) return;
+        if (cur && cur.id === ui().page && !id) {
+          // Allí se ha mandado a la papelera (o se ha borrado) la página que aquí está abierta
+          var gone = P().get(cur.id);
+          open(null);
+          if (gone) W.Toast.show({ text: W.t('«{name}» está en la papelera', { name: P().title(gone) }), icon: 'trash' });
+        } else if (id) freshPane();
+        else W.Router.refresh();
       });
       var id = openId();
       if (desk()) {

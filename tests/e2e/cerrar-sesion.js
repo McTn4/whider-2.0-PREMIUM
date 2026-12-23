@@ -77,6 +77,12 @@ const boton = (p, texto) => p.locator('.leave-actions .btn', { hasText: texto })
   /* 2. En el dispositivo no queda nada de la cuenta */
   await dentro(M, correo);
   await espera(M, () => Whider.Pages.all().length === 1, null, 10000);
+  // Y algo a medio escribir: en el buscador de Tareas y en Inicio
+  await M.evaluate(() => { Whider.Router.go('tasks'); });
+  await M.locator('#screen-tasks input[type="search"]').fill('Algo privado');
+  await espera(M, () => Whider.State.ui.query === 'Algo privado', null, 3000);
+  await M.evaluate(() => { Whider.Router.go('home'); });
+  await M.locator('#screen-home .composer input').fill('Algo privado a medias');
   await M.evaluate(() => {
     // Como si hubiera chats, contactos y un calendario suscrito ya descargados
     localStorage.setItem('whider.chats.v1', JSON.stringify({ chats: { c1: { id: 'c1' } }, msgs: { c1: [{ text: 'Privado' }] }, owner: Whider.Auth.user.uid }));
@@ -92,6 +98,11 @@ const boton = (p, texto) => p.locator('.leave-actions .btn', { hasText: texto })
 
   /* 3. Sin conexión: se avisa de lo que falta y nada se borra sin decirlo */
   await dentro(M, correo);
+  const enInicio = await M.locator('#screen-home .composer input').inputValue();
+  await M.evaluate(() => { Whider.Router.go('tasks'); });
+  const enBuscar = await M.locator('#screen-tasks input[type="search"]').inputValue();
+  await M.evaluate(() => { Whider.Router.go('home'); });
+  ok(enInicio === '' && enBuscar === '', 'lo que quedó a medio escribir no le sale a quien entra después', { enInicio, enBuscar });
   await M.context().setOffline(true);
   await espera(M, () => navigator.onLine === false, null, 3000);
   await escribir(M, 'dos');

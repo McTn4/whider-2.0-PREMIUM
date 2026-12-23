@@ -39,6 +39,9 @@
   --line: #2E3138;
   --line-2: #3D4048;
   --sep: #2E3138;
+  /* Grosor de las rayas entre filas. Va siempre en un borde, que nunca se queda en nada: una altura de medio píxel
+     desaparece en Firefox y en Safari si la fila cae en una posición con decimales */
+  --hair: .5px;
   --rule: #2E3138;
   --rule-strong: #ECEDEF;
 
@@ -209,6 +212,9 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Móviles de mucha densidad: dos puntos de la pantalla */
+@media (min-resolution: 3dppx) { :root { --hair: .67px; } }
 
 /* ==========================================================================
    Tema claro (Ajustes → Apariencia → Tema): fondo blanco suave, tarjetas blancas y tinta casi negra.

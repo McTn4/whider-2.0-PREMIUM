@@ -501,7 +501,16 @@ window.Whider = window.Whider || {};
     var ctx = { id: dbId, el: host, state: st, ro: !!o.readOnly, onView: o.onView,
       open: function (id, opts) { if (o.onOpenPage) o.onOpenPage(id, opts); },
       redraw: function () { draw(); } };
-    var unsub = P().subscribe(function (r) { if (!host.isConnected) { unsub(); return; } if (r.props || r.create || r.schema || r.trash || r.restore || r.destroy || r.remote || r.meta || r.move) draw(); });
+    // Llega un cambio (de aquí, de otro dispositivo o del equipo): se repinta sin cortar a quien busca; si se está
+    // escribiendo el título, al salir de él
+    var behind = false;
+    var unsub = P().subscribe(function (r) {
+      if (!host.isConnected) { unsub(); return; }
+      if (!(r.props || r.create || r.schema || r.trash || r.restore || r.destroy || r.remote || r.index || r.meta || r.move)) return;
+      var a = document.activeElement;
+      if (a && a.classList.contains('dbv-title') && host.contains(a)) { behind = true; return; }
+      W.UI.keepCaret(host, draw);
+    });
     function draw() {
       var m = P().get(dbId);
       U.clear(host);
@@ -510,12 +519,20 @@ window.Whider = window.Whider || {};
       var view = db.views.filter(function (v) { return v.id === st.view; })[0] || db.views[0];
       st.view = view.id;
       ctx.db = db; ctx.view = JSON.parse(JSON.stringify(view));
-      ctx.rows = P().viewRows(dbId, view, st.q);
+      ctx.rows = P().viewRows(dbId, view, (st.q || '').trim());
       // Cabecera: título (en las insertadas), pestañas de vistas y herramientas
       if (o.inline) {
         var title = U.el('div.dbv-title', { attrs: { contenteditable: ctx.ro ? 'false' : 'true', 'data-ph': W.t('Base de datos sin título'), spellcheck: 'false' }, text: m.title || '' });
         title.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); title.blur(); } e.stopPropagation(); });
-        title.addEventListener('blur', function () { var t = title.textContent.trim(); if (t !== (m.title || '')) P().update(dbId, { title: t }, { reason: 'title' }); });
+        var typed = false;
+        title.addEventListener('input', function () { typed = true; });
+        title.addEventListener('blur', function () {
+          var t = title.textContent.trim();
+          // Solo si se ha escrito aquí: si no, desharía el nombre que le ha puesto otro dispositivo
+          if (typed && t !== (m.title || '')) P().update(dbId, { title: t }, { reason: 'title' });
+          typed = false;
+          if (behind) { behind = false; W.UI.afterPress(draw); }
+        });
         host.appendChild(U.el('div.dbv-head', [U.el('span.dbv-head-ic', [U.icon(m.icon || 'database')]), title,
           U.el('button.nav-icon', { attrs: { 'aria-label': W.t('Abrir a pantalla completa'), title: W.t('Abrir a pantalla completa') }, on: { click: function () { ctx.open(dbId); } } }, [U.icon('expand')])]));
       }
@@ -527,7 +544,10 @@ window.Whider = window.Whider || {};
       if (!ctx.ro) tabs.appendChild(U.el('button.dbv-tab.add', { attrs: { type: 'button', 'aria-label': W.t('Nueva vista'), title: W.t('Nueva vista') }, on: { click: function (e) { addView(ctx, e.currentTarget); } } }, [U.icon('plus', 'xs')]));
       var search = U.el('input.dbv-search', { attrs: { type: 'search', placeholder: W.t('Buscar'), 'aria-label': W.t('Buscar en la base de datos') } });
       search.value = st.q || '';
-      search.addEventListener('input', U.debounce(function () { st.q = search.value.trim(); var pos = search.selectionStart; draw(); var s2 = host.querySelector('.dbv-search'); if (s2) { s2.focus(); try { s2.setSelectionRange(pos, pos); } catch (e) { /* sin posición */ } } }, 200));
+      var find = U.debounce(function () { if (host.isConnected) W.UI.keepCaret(host, draw); }, 200);
+      // A mitad de un acento (´ y después la letra) no se repinta: se rompería. En el móvil toda palabra se compone, y allí sí
+      search.addEventListener('input', function (e) { st.q = search.value; if (!e.isComposing || !W.Layout.desktop) find(); });
+      search.addEventListener('compositionend', find);
       search.addEventListener('keydown', function (e) { e.stopPropagation(); });
       var nf = (view.filter || []).length;
       var tools = U.el('div.dbv-tools', [search,
@@ -577,7 +597,7 @@ window.Whider = window.Whider || {};
       });
       if (!o.readOnly) host.appendChild(U.el('button.dbv-rp-add', { attrs: { type: 'button' }, on: { click: function (e) { addProp({ id: db.id, redraw: draw }, e.currentTarget); } } }, [U.icon('plus', 'xs'), W.t('Añadir propiedad')]));
     };
-    var unsub = P().subscribe(function (r) { if (!host.isConnected) { unsub(); return; } if (r.props || r.schema) draw(); });
+    var unsub = P().subscribe(function (r) { if (!host.isConnected) { unsub(); return; } if (r.props || r.schema || r.index) draw(); });
     draw();
     return host;
   }

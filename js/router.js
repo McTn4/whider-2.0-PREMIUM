@@ -88,6 +88,20 @@ window.Whider = window.Whider || {};
     });
   }
 
+  /** Vuelve a pintar la pantalla abierta, sin cortar lo que se esté escribiendo en ella */
+  function repaint() {
+    refreshQueued = false;
+    var id = W.State.activeScreen;
+    if (!id || !W.Screens[id]) return;
+    var root = document.getElementById('screen-' + id);
+    var y = root.scrollTop;
+    W.UI.keepCaret(root, function () { W.Screens[id].render(root, false); });
+    // Solo si había bajado: asignarlo obliga a maquetar en el acto
+    if (y) root.scrollTop = y;
+    if (W.Topbar) W.Topbar.refresh();
+    if (W.Select && W.Select.active()) W.Select.repaint();
+  }
+
   var Router = {
     init: function (initial) {
       watchBack();
@@ -180,22 +194,11 @@ window.Whider = window.Whider || {};
       if (W.Topbar) W.Topbar.refresh();
     },
 
-    /** Vuelve a pintar la pantalla actual tras un cambio (varios cambios seguidos = un solo pintado) */
+    /** Vuelve a pintar la pantalla actual tras un cambio (varios cambios seguidos = un solo pintado; nunca a medio clic) */
     refresh: function () {
       if (refreshQueued) return;
       refreshQueued = true;
-      requestAnimationFrame(function () {
-        refreshQueued = false;
-        var id = W.State.activeScreen;
-        if (!id || !W.Screens[id]) return;
-        var root = document.getElementById('screen-' + id);
-        var y = root.scrollTop;
-        W.Screens[id].render(root, false);
-        // Solo si había bajado: asignarlo obliga a maquetar en el acto
-        if (y) root.scrollTop = y;
-        if (W.Topbar) W.Topbar.refresh();
-        if (W.Select && W.Select.active()) W.Select.repaint();
-      });
+      requestAnimationFrame(function () { W.UI.afterPress(repaint); });
     }
   };
 

@@ -28,13 +28,17 @@ window.Whider = window.Whider || {};
     inline: function (preset, placeholder) {
       var st = S();
       var input = U.el('input', { attrs: { type: 'text', maxlength: 200, placeholder: placeholder || W.t('Añadir una tarea…'), enterkeyhint: 'done', 'aria-label': placeholder || W.t('Añadir una tarea') } });
+      // Lo escrito a medias (uno por lista) sigue ahí al repintar o al volver
+      var drafts = st.ui.drafts, key = 'add:' + (placeholder || '');
+      input.value = drafts[key] || '';
+      input.addEventListener('input', function () { drafts[key] = input.value; });
       var add = function () {
         var raw = input.value.trim();
         if (!raw) return;
         var p = W.Parse.task(raw, { lists: st.lists });
         if (!p.text) return;
         // Vacío desde ya: un doble Intro no la añade dos veces (la pantalla tarda un instante en volver a pintarse)
-        input.value = '';
+        input.value = drafts[key] = '';
         st.addTask({
           text: p.text, date: p.date !== undefined ? p.date : (preset.date !== undefined ? preset.date : null),
           time: p.time || null, listId: p.listId || preset.listId || st.defaultListId(),
@@ -103,7 +107,7 @@ window.Whider = window.Whider || {};
         U.clear(chips);
         var date = value('date'), time = value('time'), listId = value('listId'), hl = value('highlight'), repeat = value('repeat');
         var l = listId ? st.getList(listId) : null;
-        chips.appendChild(chip('calendar', dayLabel(date), !!date, function (b) {
+        var dayChip = chip('calendar', dayLabel(date), !!date, function (b) {
           var opts = [{ value: U.today(), label: W.t('Hoy'), icon: 'sun' }, { value: U.addDays(U.today(), 1), label: W.t('Mañana'), icon: 'calendar' },
             { value: U.addDays(U.today(), (8 - new Date().getDay()) % 7 || 7), label: W.t('Próximo lunes'), icon: 'week' },
             { value: '', label: W.t('Sin fecha'), icon: 'inbox' }, { value: 'pick', label: W.t('Elegir día…'), icon: 'today', gap: true }];
@@ -112,12 +116,24 @@ window.Whider = window.Whider || {};
             if (v === 'pick') { pickDate(date); return; }
             manual.date = v || null; if (!v) manual.time = null; drawChips();
           });
-        }));
-        var timeChip = U.el('span.chip' + (time ? '.on' : ''), [U.icon('clock'), U.el('span', { text: time ? U.fmtTime(time) : W.t('Hora') })]);
+        });
+        chips.appendChild(dayChip);
+        var timeText = U.el('span', { text: time ? U.fmtTime(time) : W.t('Hora') });
+        var timeChip = U.el('span.chip' + (time ? '.on' : ''), [U.icon('clock'), timeText]);
         var ti = U.el('input.overlay-input', { attrs: { type: 'time', 'aria-label': W.t('Hora') } });
         ti.value = time || '';
         ti.addEventListener('click', function () { try { if (ti.showPicker) ti.showPicker(); } catch (e) { /* lo abre el sistema */ } });
-        ti.addEventListener('change', function () { manual.time = ti.value || null; if (manual.time && !value('date')) manual.date = U.today(); drawChips(); });
+        // Cada número que se escribe y cada toque en el selector ya es un cambio: el campo no se vuelve a crear, porque se
+        // cerraría a medio elegir («10:03» en vez de «10:30»)
+        ti.addEventListener('change', function () {
+          manual.time = ti.value || null;
+          timeText.textContent = manual.time ? U.fmtTime(manual.time) : W.t('Hora');
+          timeChip.classList.toggle('on', !!manual.time);
+          if (!manual.time || value('date')) return;
+          manual.date = U.today();
+          dayChip.querySelector('span').textContent = dayLabel(manual.date);
+          dayChip.classList.add('on');
+        });
         timeChip.appendChild(ti);
         chips.appendChild(timeChip);
         chips.appendChild(chip(l ? W.Lists.icon(l) : 'list', l ? l.name : W.t('Sin categoría'), !!l, function (b) {

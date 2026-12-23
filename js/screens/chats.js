@@ -12,7 +12,7 @@ window.Whider.Screens = window.Whider.Screens || {};
 (function (W) {
   'use strict';
   var U = W.U, S = function () { return W.State; }, C = function () { return W.Chat; };
-  var unsub = null, unsubPeople = null, listEl = null, convEl = null, replyTo = null, editing = null, draftFor = {}, lastRendered = {};
+  var unsub = null, unsubPeople = null, listEl = null, convEl = null, replyTo = null, editing = null, lastRendered = {};
 
   function openId() { return S().ui.chat || null; }
   function desk() { return W.Layout.desktop; }
@@ -194,7 +194,8 @@ window.Whider.Screens = window.Whider.Screens || {};
     U.clear(composerHost);
     var ta = U.el('textarea.ct-input', { attrs: { rows: '1', maxlength: '4000', placeholder: c.type === 'team' ? W.t('Mensaje al equipo') : W.t('Mensaje'), 'aria-label': W.t('Escribe un mensaje'), enterkeyhint: 'send',
       title: desk() ? W.t('Intro: enviar · Mayús + Intro: salto de línea') : null } });
-    ta.value = editing ? editing.text : (draftFor[c.id] || '');
+    var drafts = S().ui.drafts, key = 'chat:' + c.id;
+    ta.value = editing ? editing.text : (drafts[key] || '');
     var grow = function () { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; };
     var submit = function () {
       var v = ta.value.trim(); if (!v) return;
@@ -202,10 +203,10 @@ window.Whider.Screens = window.Whider.Screens || {};
       var typing = document.activeElement === ta;
       if (editing) { C().edit(c.id, editing.id, v); editing = null; }
       else { C().send(c.id, { text: v, reply: replyTo }).catch(function () {}); replyTo = null; }
-      ta.value = ''; draftFor[c.id] = ''; grow(); drawComposer(c);
+      ta.value = ''; drafts[key] = ''; grow(); drawComposer(c);
       var f = composerHost.querySelector('.ct-input'); if (f && (desk() || typing)) f.focus();
     };
-    ta.addEventListener('input', function () { draftFor[c.id] = editing ? draftFor[c.id] : ta.value; grow(); });
+    ta.addEventListener('input', function () { if (!editing) drafts[key] = ta.value; grow(); });
     // Intro envía (en el móvil, la tecla «Enviar» del teclado); Mayús + Intro hace un salto de línea. Mientras se
     // compone una letra (un acento, un idioma con IME), Intro es del teclado y no envía.
     var shiftEnter = false;

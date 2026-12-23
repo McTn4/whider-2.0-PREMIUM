@@ -1,0 +1,298 @@
+// Lo que se está escribiendo no se pierde. WHIDER vuelve a pintar la pantalla cuando algo cambia (una tarea marcada, lo que
+// llega de otro dispositivo o del equipo): en cada campo se escribe una frase entera mientras se repinta sin parar y tiene
+// que quedar igual, con el cursor en su sitio. Y los clics, como los de una persona (con el botón pulsado un instante): el
+// que saca de un campo hace lo suyo a la primera y lo escrito se guarda.
+const { chromium, devices } = require('playwright');
+const { APP } = require('./_util');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0;
+const ok = (c, m, x) => { console.log((c ? 'OK   ' : 'FAIL ') + m + (!c && x !== undefined ? '  → ' + JSON.stringify(x).slice(0, 400) : '')); if (!c) fails++; };
+
+const PC = { viewport: { width: 1360, height: 860 } }, MOVIL = { ...devices['Pixel 7'] };
+const FRASE = 'Llevar el informe de gastos al despacho y pedir la copia';
+const CLIC = { delay: 80 };
+
+async function abrir(b, opts) {
+  const ctx = await b.newContext(opts);
+  await ctx.addInitScript(() => {
+    window.WHIDER_CONFIG = { firebase: null };
+    localStorage.setItem('whider.seenVersion', '999.0.0');
+    localStorage.setItem('whider.installHint', 'x');
+    if (!localStorage.getItem('whider.meta.v1')) localStorage.setItem('whider.meta.v1', JSON.stringify({ onboarded: true, createdAt: Date.now(), firstSteps: { hidden: true } }));
+  });
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(6000);
+  p.errs = [];
+  p.on('pageerror', (e) => p.errs.push(e.message));
+  await p.goto(APP);
+  await p.waitForFunction(() => window.Whider && Whider.Pages && document.querySelector('.screen.active'));
+  await p.evaluate(() => {
+    const S = Whider.State, P = Whider.Pages, td = Whider.U.today();
+    ['Regar las plantas', 'Pagar la luz', 'Pedir cita'].forEach((t) => S.addTask({ text: t, date: td }));
+    const v = P.create({ title: 'Vecina', blocks: [P.block('p', 'Una')] });
+    window.vecina = v.id;
+    window.ir = (s) => Whider.Router.go(s);
+    // Como si llegaran cambios de otro dispositivo: en las tareas y en otra página del Cuaderno
+    window.llegan = (cada) => {
+      let n = 0;
+      window.reloj = setInterval(() => {
+        const x = P.content(v.id).blocks[0], at = Date.now();
+        P.applyContent(v.id, { blocks: [Object.assign({}, x, { x: 'Cambio ' + ++n, at })] }, at);
+        S.notify('sync');
+      }, cada);
+    };
+  });
+  await sleep(400);
+  return { ctx, p };
+}
+
+/** Escribe la frase en el campo que abre «entra» mientras no paran de llegar cambios: tiene que quedar igual */
+function escritor(p, donde) {
+  return async (campo, entra) => {
+    try {
+      await entra();
+      await sleep(260);
+      await p.evaluate(() => window.llegan(70));
+      await p.keyboard.type(FRASE, { delay: 28 });
+      const r = await p.evaluate(() => {
+        clearInterval(window.reloj);
+        const a = document.activeElement, texto = a.value !== undefined ? a.value : a.textContent;
+        return { texto, cursor: a.value !== undefined ? a.selectionStart : null, en: a.tagName + '.' + a.className };
+      });
+      ok(r.texto === FRASE && (r.cursor === null || r.cursor === FRASE.length), donde + ' · ' + campo + ': la frase queda entera', r);
+    } catch (e) { ok(false, donde + ' · ' + campo + ' (excepción)', e.message); await p.evaluate(() => clearInterval(window.reloj)); }
+    // Fuera del campo y, si era una hoja, cerrada (con lo escrito, pregunta antes de descartarlo)
+    await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
+    if (await p.locator('.sheet-layer.open').count()) {
+      await p.evaluate(() => { Whider.Sheet.closeTop(); });
+      await sleep(350);
+      const descartar = p.locator('.alert-layer.open button.danger-fill');
+      if (await descartar.count()) await descartar.click();
+      await p.waitForFunction(() => !document.querySelector('.sheet-layer'));
+    }
+    await sleep(240);
+  };
+}
+
+/** Los campos que hay en el ordenador y en el móvil */
+async function comunes(p, escribe, movil) {
+  const ver = async (f, a) => { await p.evaluate(f, a); await sleep(movil ? 420 : 300); };
+  await ver(() => window.ir('home'));
+  await escribe('Inicio, «Añadir una tarea…»', () => p.locator('#screen-home .composer input').click());
+  await ver(() => { Whider.State.ui.taskView = null; window.ir('tasks'); });
+  await escribe('Tareas, buscar', () => p.locator('#screen-tasks input[type=search]').first().click());
+  await ver(() => { Whider.State.ui.query = ''; Whider.State.setDone(Whider.State.tasks[2].id, true); Whider.State.ui.taskView = { type: 'smart', id: 'done' }; Whider.Router.refresh(); });
+  await escribe('Completadas, buscar', () => p.locator('input[aria-label="Buscar en las completadas"]').click());
+  await ver(() => {
+    const P = Whider.Pages, m = P.create({ title: '', blocks: [P.block('p', ''), P.block('task', ''), P.block('bookmark', '')] });
+    window.ir('notes');
+    Whider.Notes.openPage(m.id);
+  });
+  await sleep(500);
+  await escribe('Cuaderno, título', () => p.locator('.pg-pane .pg-title').click());
+  await escribe('Cuaderno, texto', () => p.locator('.pg-pane .bk-text').first().click());
+  await escribe('Cuaderno, bloque de tarea', () => p.locator('.pg-pane .bk-task-input').nth(0).click());
+  await escribe('Cuaderno, enlace', () => p.locator('.pg-pane .bk-task-input').nth(1).click());
+  await ver(() => { const m = Whider.Pages.newDb('Inventario'); window.db = m.id || m; Whider.Notes.openPage(window.db); });
+  await escribe('Base de datos, buscar', () => p.locator('.dbv-search').first().click());
+  await ver(() => window.ir('home'));
+  await escribe('«Nueva tarea»', async () => { await p.evaluate(() => { Whider.QuickAdd.open({}); }); await sleep(420); });
+  await escribe('Editor, título', async () => { await p.evaluate(() => { Whider.Editor.open(Whider.State.tasks[0].id); }); await sleep(420); await p.locator('.sheet-layer.open textarea, .sheet-layer.open input[type=text]').first().fill(''); });
+  await escribe('Editor, subtarea', async () => { await p.evaluate(() => { Whider.Editor.open(Whider.State.tasks[0].id); }); await sleep(420); await p.locator('.sub-add input').click(); });
+}
+
+(async () => {
+  const b = await chromium.launch();
+
+  /* ---------- Escribir mientras la pantalla se repinta ---------- */
+  const ordenador = async () => {
+    const { ctx, p } = await abrir(b, PC), escribe = escritor(p, 'ordenador');
+    const vista = async (v) => { await p.evaluate((x) => { Whider.State.ui.calView = x; Whider.State.ui.calSelected = Whider.U.today(); window.ir('home'); window.ir('calendar'); }, v); await sleep(360); };
+    const hueco = (y) => async () => { const c = await p.locator('#screen-calendar .wg-col[data-date="' + (await p.evaluate(() => Whider.U.today())) + '"]').boundingBox(); await p.mouse.click(c.x + c.width / 2, y); };
+    await vista('month');
+    await escribe('Calendario, mes', () => p.locator('#screen-calendar .mg-cell.today .mg-add').click());
+    await vista('week');
+    await escribe('Calendario, semana', hueco(520));
+    await vista('day');
+    await escribe('Calendario, día', hueco(660));
+    await p.evaluate(() => { Whider.State.ui.taskView = { type: 'smart', id: 'all' }; window.ir('tasks'); });
+    await sleep(300);
+    await escribe('Tareas, «Añadir una tarea…»', () => p.locator('#screen-tasks .inline-add input').click());
+    await p.evaluate(() => { window.ir('notes'); });
+    await sleep(700);
+    await escribe('Cuaderno, buscar', () => p.locator('#screen-notes .pt-search').click());
+    await comunes(p, escribe, false);
+    ok(!p.errs.length, 'ordenador: sin errores', p.errs);
+    await ctx.close();
+  };
+  const movil = async () => {
+    const { ctx, p } = await abrir(b, MOVIL), escribe = escritor(p, 'móvil');
+    await p.evaluate(() => { Whider.State.ui.calView = 'month'; Whider.State.ui.calSelected = Whider.U.today(); window.ir('calendar'); });
+    await sleep(400);
+    await escribe('Calendario, «Añadir a hoy…»', () => p.locator('#screen-calendar .cal-new input').first().click());
+    await p.evaluate(() => { window.ir('home'); Whider.State.ui.calView = 'week'; window.ir('calendar'); });
+    await sleep(400);
+    await escribe('Calendario, el día por horas', async () => { const h = p.locator('#screen-calendar .hours'); await h.scrollIntoViewIfNeeded(); await h.click({ position: { x: 200, y: 260 } }); });
+    await comunes(p, escribe, true);
+    ok(!p.errs.length, 'móvil: sin errores', p.errs);
+    await ctx.close();
+  };
+
+  /* ---------- Salir de un campo con un clic ---------- */
+  const hay = (p, t) => p.evaluate((x) => Whider.State.tasks.filter((y) => y.text === x).map((y) => ({ date: y.date, time: y.time })), t);
+  const tareas = async () => {
+    const { ctx, p } = await abrir(b, PC), campo = p.locator('#screen-home .composer input');
+    // Inicio: marcar otra tarea o irse no borra lo escrito
+    await campo.click();
+    await p.keyboard.type('Comprar tinta');
+    await p.locator('#screen-home .task', { hasText: 'Pagar la luz' }).locator('.check').first().click(CLIC);
+    await sleep(500);
+    ok(await p.evaluate(() => Whider.State.tasks.find((t) => t.text === 'Pagar la luz').done) && (await campo.inputValue()) === 'Comprar tinta', 'Inicio: al marcar otra tarea, lo escrito sigue en el campo', await campo.inputValue());
+    await p.evaluate(() => window.ir('tasks'));
+    await sleep(300);
+    await p.evaluate(() => window.ir('home'));
+    await sleep(300);
+    ok((await campo.inputValue()) === 'Comprar tinta', 'y al volver de otra sección', await campo.inputValue());
+    await campo.press('Enter');
+    await sleep(300);
+    ok((await hay(p, 'Comprar tinta')).length === 1 && !(await campo.inputValue()), 'con Intro se añade una vez y el campo queda vacío', await hay(p, 'Comprar tinta'));
+
+    // Editor: la subtarea escrita sin Intro
+    await p.evaluate(() => { Whider.Editor.open(Whider.State.tasks[0].id); });
+    await sleep(450);
+    await p.locator('.sub-add input').click();
+    await p.keyboard.type('Primer paso');
+    await p.locator('.sheet-layer.open button', { hasText: /^Guardar/ }).first().click(CLIC);
+    await sleep(400);
+    ok(await p.evaluate(() => Whider.State.tasks[0].subtasks.map((s) => s.text).join() === 'Primer paso'), 'Editor: una subtarea escrita sin Intro se guarda con la tarea', await p.evaluate(() => Whider.State.tasks[0].subtasks));
+
+    ok(!p.errs.length, 'tareas: sin errores', p.errs);
+    await ctx.close();
+  };
+  const calendario = async () => {
+    const { ctx, p } = await abrir(b, PC);
+    const vista = async (v) => { await p.evaluate((x) => { window.ir('home'); Object.assign(Whider.State.ui, { calView: x, calSelected: '2027-03-10', calMonth: null }); window.ir('calendar'); }, v); await sleep(380); };
+    const mas = (ds) => p.locator('#screen-calendar .mg-cell[data-date="' + ds + '"] .mg-add'), titulo = () => p.locator('#screen-calendar .ct-title').innerText();
+    await vista('month');
+    await mas('2027-03-10').click(CLIC);
+    await sleep(200);
+    await p.keyboard.type('Primera');
+    await p.locator('#screen-calendar .nav-icon[aria-label^="Mes siguiente"]').click(CLIC);
+    await sleep(500);
+    ok((await hay(p, 'Primera'))[0]?.date === '2027-03-10' && /abril/i.test(await titulo()), 'Calendario: al pasar de mes, lo escrito se guarda en su día', [await hay(p, 'Primera'), await titulo()]);
+    await vista('month');
+    await mas('2027-03-10').click(CLIC);
+    await sleep(200);
+    await p.keyboard.type('Segunda');
+    await mas('2027-03-18').click(CLIC);
+    await sleep(400);
+    ok((await hay(p, 'Segunda'))[0]?.date === '2027-03-10', 'al abrir otro día, también', await hay(p, 'Segunda'));
+    await p.keyboard.type('Tercera');
+    await p.keyboard.press('Enter');
+    await sleep(300);
+    await p.keyboard.type('Cuarta');
+    await p.keyboard.press('Enter');
+    await sleep(400);
+    ok((await hay(p, 'Tercera'))[0]?.date === '2027-03-18' && (await hay(p, 'Cuarta'))[0]?.date === '2027-03-18', 'y el otro día se abre a la primera, para añadir varias seguidas', [await hay(p, 'Tercera'), await hay(p, 'Cuarta')]);
+    await p.keyboard.type('No la quiero');
+    await p.keyboard.press('Escape');
+    await sleep(400);
+    ok(!(await hay(p, 'No la quiero')).length && !(await p.locator('.cal-new').count()), 'con Escape no se guarda nada');
+    await vista('week');
+    const col = await p.locator('#screen-calendar .wg-col[data-date="2027-03-10"]').boundingBox(), sig = await p.locator('#screen-calendar .wg-col[data-date="2027-03-11"]').boundingBox();
+    await p.mouse.click(col.x + col.width / 2, 430, CLIC);
+    await sleep(200);
+    await p.keyboard.type('Quinta');
+    await p.mouse.click(sig.x + sig.width / 2, 560, CLIC);
+    await sleep(450);
+    const q = (await hay(p, 'Quinta'))[0] || {};
+    await p.keyboard.type('Sexta');
+    await p.locator('#screen-calendar .ct-today').click(CLIC);
+    await sleep(450);
+    const s = (await hay(p, 'Sexta'))[0] || {};
+    ok(q.date === '2027-03-10' && q.time && s.date === '2027-03-11' && s.time > q.time, 'en la semana, cada una en su día y a su hora', [q, s]);
+    ok(!p.errs.length, 'calendario: sin errores', p.errs);
+    await ctx.close();
+  };
+  const cuaderno = async () => {
+    const { ctx, p } = await abrir(b, PC);
+    await p.evaluate(() => {
+      const P = Whider.Pages, m = P.create({ title: 'Obra', blocks: [P.block('p', 'Texto'), P.block('task', '')] });
+      if (!Whider.State.lists.some((l) => l.name === 'Casa')) Whider.State.addList('Casa');
+      window.obra = m.id;
+      window.ir('notes');
+      Whider.Notes.openPage(m.id);
+    });
+    await sleep(900);
+    const pagina = (t) => p.locator('#screen-notes .pt-item', { hasText: t }).first(), abierta = () => p.locator('.pg-pane .pg-title').innerText();
+    await p.locator('.pg-pane .pg-title').click();
+    await p.keyboard.press('End');
+    await p.keyboard.type(' nueva');
+    await pagina('Vecina').click(CLIC);
+    await sleep(500);
+    ok((await abierta()).trim() === 'Vecina' && (await p.evaluate(() => Whider.Pages.get(window.obra).title)) === 'Obra nueva', 'Cuaderno: con el cursor en el título, otra página se abre al primer clic y el título se guarda', await abierta());
+    await pagina('Obra nueva').click(CLIC);
+    await sleep(500);
+    await p.locator('.pg-pane .bk-task-input').click();
+    await p.keyboard.type('Medir la pared');
+    await pagina('Vecina').click(CLIC);
+    await sleep(500);
+    await pagina('Obra nueva').click(CLIC);
+    await sleep(500);
+    const t = p.locator('.pg-pane .bk-task-input');
+    ok((await t.inputValue()) === 'Medir la pared', 'una tarea a medias en la página sigue ahí al volver a ella', await t.count());
+    await t.click();
+    await p.keyboard.press('End');
+    await p.keyboard.type(' a las 17:30 #casa');
+    await p.keyboard.press('Enter');
+    await sleep(400);
+    const hecha = await p.evaluate(() => {
+      const S = Whider.State, x = S.tasks.filter((y) => y.text === 'Medir la pared'), l = x[0] && S.getList(x[0].listId);
+      return { veces: x.length, hora: x[0] && x[0].time, categoria: l && l.name, campo: !!document.querySelector('.pg-pane .bk-task-input'), fila: (document.querySelector('.pg-pane .bk-taskrow') || {}).innerText, debajo: !!document.activeElement.closest('.bk-p') };
+    });
+    ok(hecha.veces === 1 && hecha.hora === '17:30' && hecha.categoria === 'Casa', 'con Intro se crea una vez, con su hora y su categoría', hecha);
+    ok(!hecha.campo && /Medir la pared/.test(hecha.fila) && hecha.debajo, 'se ve ya como tarea y el cursor pasa a la línea de debajo', hecha);
+    // Base de datos: un espacio al final y una pausa no se come el espacio
+    await p.evaluate(() => {
+      const P = Whider.Pages, m = P.newDb('Almacén'), id = m.id || m;
+      P.addRow(id, {}, 'Caja fuerte');
+      P.addRow(id, {}, 'Cajas');
+      Whider.Notes.openPage(id);
+    });
+    await sleep(600);
+    await p.locator('.dbv-search').click();
+    await p.keyboard.type('caja ');
+    await sleep(450);
+    await p.keyboard.type('fuerte');
+    await sleep(450);
+    const filas = await p.evaluate(() => ({ busca: document.querySelector('.dbv-search').value, texto: document.querySelector('.dbv').innerText }));
+    ok(filas.busca === 'caja fuerte' && /Caja fuerte/.test(filas.texto) && !/Cajas/.test(filas.texto), 'Bases de datos: buscar dos palabras con una pausa en medio', filas);
+    ok(!p.errs.length, 'cuaderno: sin errores', p.errs);
+    await ctx.close();
+  };
+
+  await Promise.all([ordenador(), movil()]);
+  await Promise.all([tareas(), calendario(), cuaderno()]);
+  await b.close();
+
+  /* ---------- La hora, escrita número a número (con reloj de 24 horas) ---------- */
+  const e = await chromium.launch({ args: ['--lang=es-ES'], env: Object.assign({}, process.env, { LANG: 'es_ES.UTF-8', LANGUAGE: 'es' }) });
+  const { p } = await abrir(e, PC);
+  await p.evaluate(() => { Whider.QuickAdd.open({}); });
+  await sleep(450);
+  await p.keyboard.type('Llamar al taller');
+  await p.locator('.sheet-layer.open input[type=time]').focus();
+  await p.keyboard.type('0930', { delay: 60 });
+  const valor = await p.evaluate(() => (document.querySelector('.sheet-layer.open input[type=time]') || {}).value);
+  // Si este navegador la pide con «a. m.», falta escribirlo
+  if (!valor) await p.keyboard.type('a');
+  await p.locator('.sheet-layer.open .btn.primary').click(CLIC);
+  await sleep(400);
+  const h = await hay(p, 'Llamar al taller');
+  ok(h.length === 1 && h[0].time === '09:30' && h[0].date === (await p.evaluate(() => Whider.U.today())), '«Nueva tarea»: la hora escrita con el teclado es la que se guarda', h);
+  await e.close();
+
+  console.log(fails ? '\n' + fails + ' FALLOS' : '\nTODO OK');
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error('ERROR', e); process.exit(2); });

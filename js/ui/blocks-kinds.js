@@ -9,14 +9,22 @@ window.Whider = window.Whider || {};
   'use strict';
   var U = W.U, P = function () { return W.Pages; }, C = W.Caret;
 
+  /** Lo escrito a medias en un bloque de tarea o de enlace (aún sin Intro) sigue ahí al repintar o al volver a la página */
+  function keepDraft(input, id) {
+    input.value = W.State.ui.drafts[id] || '';
+    input.addEventListener('input', function () { W.State.ui.drafts[id] = input.value; });
+  }
+
   /** ed: el editor que lo usa (js/ui/blocks.js). Lo que el editor reasigna llega como función: ed.blocks() */
   W.BlockKinds = function (ed) {
     var o = ed.o, pageId = ed.pageId, ro = ed.ro;
-    var byId = ed.byId, childrenOf = ed.childrenOf, decorate = ed.decorate, focusBlock = ed.focusBlock, indexOf = ed.indexOf, insertAt = ed.insertAt;
-    var newBlock = ed.newBlock, refreshBlock = ed.refreshBlock, removeBlock = ed.removeBlock, renderBlock = ed.renderBlock, save = ed.save;
+    var byId = ed.byId, childrenOf = ed.childrenOf, focusBlock = ed.focusBlock, indexOf = ed.indexOf, insertAt = ed.insertAt;
+    var newBlock = ed.newBlock, refreshBlock = ed.refreshBlock, removeBlock = ed.removeBlock, save = ed.save;
     var structural = ed.structural, textEl = ed.textEl;
     var isEmpty = C.isEmpty, setCaret = C.setCaret;
 
+    /** Lo que enseña el enlace a otra página: si es otro, hay que pintarlo de nuevo */
+    function linkKey(b) { var m = b.ref ? P().get(b.ref) : null; return m ? [P().title(m), m.icon, m.kind, !!m.trash].join('|') : ''; }
     function pageLink(b) {
       var m = b.ref ? P().get(b.ref) : null;
       var a = U.el('button.bk-pagelink' + (m && m.trash ? '.gone' : ''), { attrs: { type: 'button' } }, [
@@ -24,6 +32,7 @@ window.Whider = window.Whider || {};
         U.el('span.bk-pl-t', { text: m ? P().title(m) : W.t('Página no encontrada') }),
         m && m.trash ? U.el('small', { text: W.t('En la papelera') }) : U.icon('right', 'bk-pl-go')
       ]);
+      a._key = linkKey(b);
       a.addEventListener('click', function () { if (m && !m.trash && o.onOpenPage) { save(true); o.onOpenPage(m.id); } });
       return a;
     }
@@ -38,12 +47,13 @@ window.Whider = window.Whider || {};
       if (!t) {
         if (ro) return U.el('div.bk-missing', { text: W.t('Tarea') });
         var input = U.el('input.bk-task-input', { attrs: { type: 'text', maxlength: 200, placeholder: W.t('Escribe la tarea: «Llamar a Ana mañana a las 10 #trabajo»'), 'aria-label': W.t('Nueva tarea') } });
+        keepDraft(input, b.id);
         var create = function () {
           var v = input.value.trim(); if (!v) return;
-          var pr = W.Parse.task(v);
+          W.State.ui.drafts[b.id] = '';
+          var pr = W.Parse.task(v, { lists: W.State.lists });
           var task = W.State.addTask({ text: pr.text || v, date: pr.date !== undefined ? pr.date : U.today(), time: pr.time || null, listId: pr.listId || null, highlight: pr.highlight || 'none', repeat: pr.repeat || 'none', days: pr.days, warn: W.State.settings.defaultWarn, notes: W.t('Desde el Cuaderno: {name}', { name: P().title(pageId) }) });
-          structural(); b.ref = task.id; save(true);
-          var fresh = renderBlock(b); ed.els()[b.id].parentNode.replaceChild(fresh, ed.els()[b.id]); decorate();
+          structural(); b.ref = task.id; save(true); refreshBlock(b);
           W.Toast.show({ text: task.date ? W.t('Tarea creada para {day}', { day: U.inline(U.fmtDay(task.date)) }) : W.t('Tarea creada'), icon: 'check', type: 'success' });
           var nb = newBlock('p'); insertAt(indexOf(b) + 1, nb); focusBlock(nb, 'start');
         };
@@ -242,9 +252,12 @@ window.Whider = window.Whider || {};
       if (!b.url) {
         if (ro) return U.el('div.bk-missing', { text: W.t('Enlace') });
         var input = U.el('input.bk-task-input', { attrs: { type: 'url', placeholder: W.t('Pega un enlace (https://…) y pulsa Intro'), 'aria-label': W.t('Enlace') } });
+        keepDraft(input, b.id);
         input.addEventListener('keydown', function (ev) {
           if (ev.key !== 'Enter') return; ev.preventDefault();
-          var v = input.value.trim(); if (!/^https?:\/\//.test(v)) v = 'https://' + v;
+          var v = input.value.trim(); if (!v) return;
+          if (!/^https?:\/\//.test(v)) v = 'https://' + v;
+          W.State.ui.drafts[b.id] = '';
           structural(); b.url = v; b.x = ''; refreshBlock(b); save();
         });
         return U.el('div.bk-taskrow.new', [U.icon('link'), input]);
@@ -554,12 +567,13 @@ window.Whider = window.Whider || {};
         });
         wrap.addEventListener('focusout', function (ev) {
           if (!cellOf(ev.target)) return;
-          setTimeout(function () {
+          setTimeout(function () { W.UI.afterPress(function () {
             if (!wrap.isConnected) return;
-            // Al salir de la celda, todo con lo que se ha escrito (también una fórmula a medias: su error se ve ahora)
+            // Al salir de la celda, todo con lo que se ha escrito (también una fórmula a medias: su error se ve ahora). Si se
+            // sale pulsando un total, después del clic: los totales se vuelven a crear
             recalc();
             if (!wrap.contains(document.activeElement)) wrap.classList.remove('editing', 'formula');
-          }, 0);
+          }); }, 0);
         });
         wrap.addEventListener('input', function (ev) {
           var cell = cellOf(ev.target); if (!cell) return;
@@ -653,6 +667,6 @@ window.Whider = window.Whider || {};
       return wrap;
     }
 
-    return { pageLink: pageLink, dbBlock: dbBlock, taskBlock: taskBlock, agendaBlock: agendaBlock, fillToc: fillToc, scope: scope, fref: fref, openAttachment: openAttachment, imageBlock: imageBlock, fileBlock: fileBlock, paintStatus: paintStatus, removeAttachment: removeAttachment, pickImage: pickImage, pickInto: pickInto, emptyText: emptyText, attachFiles: attachFiles, bookmarkBlock: bookmarkBlock, tableBlock: tableBlock };
+    return { pageLink: pageLink, linkKey: linkKey, dbBlock: dbBlock, taskBlock: taskBlock, agendaBlock: agendaBlock, fillToc: fillToc, scope: scope, fref: fref, openAttachment: openAttachment, imageBlock: imageBlock, fileBlock: fileBlock, paintStatus: paintStatus, removeAttachment: removeAttachment, pickImage: pickImage, pickInto: pickInto, emptyText: emptyText, attachFiles: attachFiles, bookmarkBlock: bookmarkBlock, tableBlock: tableBlock };
   };
 })(window.Whider);

@@ -1108,18 +1108,21 @@ window.Whider = window.Whider || {};
       scheduleSave();
       emit('remote', id);
     },
+    /** Una ficha que llega de la nube (nombre, icono, sitio, papelera…): se queda la más reciente y las pantallas se enteran */
     applyMeta: function (m) {
       var c = cleanMeta(m); if (!c) return;
       if (idx.del[c.id] && idx.del[c.id] >= c.at) return;
       var cur = idx.items[c.id];
       if (cur) Object.keys(c).forEach(function (k) { cur[k] = c[k]; }); else idx.items[c.id] = c;
       scheduleSave();
+      tell('index', c.id);
     },
     forget: function (id, ts) {
       delete idx.items[id]; delete cache[id]; delete idx.dirty[id];
       st().remove(PAGE_KEY + id);
       if (ts) idx.del[id] = ts;
       scheduleSave();
+      tell('index', id);
     },
     move: function (id, parent, beforeId) {
       var m = meta(id); if (!m) return;

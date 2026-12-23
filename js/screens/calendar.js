@@ -215,9 +215,36 @@ window.Whider.Screens = window.Whider.Screens || {};
   }
 
   /* ---------- Añadir en el propio calendario: el campo aparece justo donde tocas ---------- */
-  // Tras añadir se vuelve a pintar el calendario: «reopen» dice dónde volver a abrir el campo (para seguir añadiendo)
+  /*
+   * El calendario se pinta entero cada vez: al añadir, al marcar una tarea o cuando llega algo de otro dispositivo.
+   * «reopen» dice dónde volver a abrir el campo y, si se estaba escribiendo, con qué texto y dónde iba el cursor.
+   */
   var reopen = null, openBox = null, afterMount = [];
-  function closeInline() { if (openBox) openBox.close(); }
+  /** Se deja el campo abierto (se abre otro): lo escrito no se pierde, se añade a su día */
+  function closeInline() { if (openBox) openBox.leave(); }
+  /** Antes de pintar: si se está escribiendo, se sigue después donde iba; si ya se ha salido, lo escrito se añade */
+  function holdInline() {
+    if (openBox && (reopen || !openBox.hold())) openBox.leave();
+    openBox = null;
+    afterMount = [];
+  }
+  /** Ya en pantalla: se abre el campo pendiente. Si su sitio no se ve (otro mes, otra vista), lo escrito se añade a su día */
+  function resumeInline(st) {
+    var r = reopen, list = afterMount;
+    reopen = null;
+    afterMount = [];
+    list.forEach(function (fn) { try { fn(); } catch (e) { console.error(e); } });
+    if (r && r.text) addInline(st, r, r.text);
+  }
+  /** Añade lo escrito a su día y, si es un hueco, a su hora; false si no hay nada que añadir */
+  function addInline(st, o, raw) {
+    var p = raw.trim() ? W.Parse.task(raw.trim(), { lists: st.lists }) : null;
+    if (!p || !p.text) return false;
+    st.addTask({ text: p.text, date: o.date, time: p.time || o.time || null, listId: p.listId || st.ui.calList || st.defaultListId(),
+      highlight: p.highlight || 'none', repeat: p.repeat || 'none', days: p.days, warn: st.settings.defaultWarn, notes: '', subtasks: [] });
+    W.Audio.vibrate([8]);
+    return true;
+  }
   /**
    * inlineAdd(st, host, { date, time, kind, keep, persistent, cls, style, focus })
    *  - date / time: el día (y la hora, en un hueco del día por horas) de la tarea nueva
@@ -241,49 +268,54 @@ window.Whider.Screens = window.Whider.Screens || {};
         gone = true;
         if (box.parentNode) box.parentNode.removeChild(box);
         if (openBox === api) openBox = null;
+      },
+      /** Se sale del campo: lo escrito se añade; si está vacío, se cierra */
+      leave: function () {
+        if (gone) return;
+        if (input.value.trim()) add(false); else if (!o.persistent) api.close();
+      },
+      /** ¿Se está escribiendo aquí? Entonces, al volver a pintar, se sigue por donde iba */
+      hold: function () {
+        if (gone || document.activeElement !== input) return false;
+        gone = true;
+        reopen = { date: o.date, time: o.time, kind: o.kind, text: input.value, from: input.selectionStart, to: input.selectionEnd };
+        return true;
+      },
+      resume: function (r) {
+        input.focus({ preventScroll: true });
+        if (r.text) { input.value = r.text; input.setSelectionRange(r.from, r.to); }
       }
     };
+    /** Con keepOpen el campo se queda, ya vacío, para la siguiente */
     var add = function (keepOpen) {
-      var raw = input.value.trim();
-      if (!raw || gone) return false;
-      var p = W.Parse.task(raw, { lists: st.lists });
-      if (!p.text) return false;
+      if (gone || !addInline(st, o, input.value)) return false;
+      if (keepOpen) { input.value = ''; return true; }
       gone = true;
       if (openBox === api) openBox = null;
-      reopen = keepOpen ? { date: o.date, kind: o.kind } : null;
-      st.addTask({ text: p.text, date: o.date, time: p.time || o.time || null, listId: p.listId || st.ui.calList || st.defaultListId(),
-        highlight: p.highlight || 'none', repeat: p.repeat || 'none', days: p.days, warn: st.settings.defaultWarn, notes: '', subtasks: [] });
-      W.Audio.vibrate([8]);
       return true;
     };
     input.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); if (!add(o.keep) && !input.value.trim()) api.close(); }
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); api.close(); }
     });
-    // Al salir del campo, lo escrito no se pierde; si está vacío, se cierra
+    // Al salir del campo, lo escrito no se pierde; si está vacío, se cierra. Con el ratón pulsado, al soltarlo: así el clic
+    // que saca del campo llega a su sitio (al añadir se repinta y el botón ya no sería el mismo)
     input.addEventListener('blur', function () {
-      setTimeout(function () {
-        if (gone || !box.isConnected) return;
-        if (input.value.trim()) add(false); else if (!o.persistent) api.close();
-      }, 150);
+      setTimeout(function () { W.UI.afterPress(function () { if (document.activeElement !== input || !document.hasFocus()) api.leave(); }); }, 150);
     });
     // Lo que se toca dentro del campo no llega al calendario (no elige otro día ni abre otro campo)
     ['click', 'pointerdown', 'pointerup', 'dblclick'].forEach(function (ev) { box.addEventListener(ev, function (e) { e.stopPropagation(); }); });
     host.appendChild(box);
-    if (!o.persistent) openBox = api;
+    openBox = api;
     if (o.focus !== false) input.focus({ preventScroll: true });
     return api;
   }
-  /** ¿Toca volver a abrir aquí el campo (después de añadir)? Se abre en cuanto el calendario está en pantalla */
-  function reopenHere(kind, ds, fn) {
-    if (!reopen || reopen.kind !== kind || reopen.date !== ds) return;
+  /** ¿Toca volver a abrir aquí el campo? En cuanto el calendario esté en pantalla: open() lo abre y lo devuelve */
+  function reopenHere(kind, ds, open) {
+    var r = reopen;
+    if (!r || r.kind !== kind || r.date !== ds) return;
     reopen = null;
-    afterMount.push(fn);
-  }
-  function flushAfterMount() {
-    var list = afterMount;
-    afterMount = [];
-    list.forEach(function (fn) { try { fn(); } catch (e) { console.error(e); } });
+    afterMount.push(function () { open(r).resume(r); });
   }
 
   function dayPanel(st, ds, data) {
@@ -357,7 +389,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     row = inlineAdd(st, holder, { date: sel, kind: 'row', keep: true, persistent: true, cls: 'row', focus: false });
     var head = panel.querySelector('.day-head');
     panel.insertBefore(holder, head ? head.nextSibling : panel.firstChild);
-    reopenHere('row', sel, function () { row.input.focus({ preventScroll: true }); });
+    reopenHere('row', sel, function () { return row; });
     return [card, panel];
   }
   function shiftMonth(st, delta) {
@@ -494,19 +526,20 @@ window.Whider.Screens = window.Whider.Screens || {};
     if (ds === U.today() && nowM >= startMin && nowM <= (lastH + 1) * 60) hours.appendChild(U.el('div.now-line', { style: { top: ((nowM - startMin) / 60 * HOUR_H) + 'px' } }));
 
     // Tocar un hueco: ahí mismo, un campo para la tarea nueva a esa hora
+    var openSlot = function (m) {
+      return inlineAdd(st, hours, { date: ds, time: U.pad(Math.floor(m / 60)) + ':' + U.pad(m % 60), kind: 'slot', cls: 'slot',
+        style: { top: ((m - startMin) / 60 * HOUR_H + 1) + 'px', height: Math.max(34, HOUR_H * 0.75 - 2) + 'px' } });
+    };
     hours.addEventListener('click', function (e) {
       if (e.target.closest('.blk, .ev-blk, .cal-new')) return;
       var r = hours.getBoundingClientRect(), y = e.clientY - r.top;
       var m = startMin + Math.max(0, Math.floor(y / HOUR_H * 2)) * 30;
-      if (m > 23 * 60 + 30) m = 23 * 60 + 30;
-      inlineAdd(st, hours, { date: ds, time: U.pad(Math.floor(m / 60)) + ':' + U.pad(m % 60), kind: 'slot', cls: 'slot',
-        style: { top: ((m - startMin) / 60 * HOUR_H + 1) + 'px', height: Math.max(34, HOUR_H * 0.75 - 2) + 'px' } });
+      openSlot(Math.min(m, 23 * 60 + 30));
     });
-    allday.addEventListener('click', function (e) {
-      if (e.target.closest('.chip, .cal-new')) return;
-      inlineAdd(st, allday, { date: ds, kind: 'allday', keep: true });
-    });
-    reopenHere('allday', ds, function () { inlineAdd(st, allday, { date: ds, kind: 'allday', keep: true }); });
+    reopenHere('slot', ds, function (r) { return openSlot(U.hmToMin(r.time)); });
+    var openAllday = function () { return inlineAdd(st, allday, { date: ds, kind: 'allday', keep: true }); };
+    allday.addEventListener('click', function (e) { if (!e.target.closest('.chip, .cal-new')) openAllday(); });
+    reopenHere('allday', ds, openAllday);
 
     var head = U.el('div.day-head', [U.el('div', [U.el('strong', { text: dayName(ds) }),
       U.el('span', { text: (real.length || proj.length ? W.t('{n} · mantén pulsada una para cambiar su hora', { n: U.plural(real.length + proj.length, 'tarea', 'tareas') }) : W.t('Toca una hora para añadir una tarea'))
@@ -686,6 +719,7 @@ window.Whider.Screens = window.Whider.Screens || {};
         } else if (ds <= td && rtMode(st) === 'group' && rtDoneOn(st, ds)) list.appendChild(rtChip(st, ds, [], 'mg-chip'));
         cell.appendChild(list);
         // Un clic en el día: se elige y, dentro de la casilla, un campo para escribir la tarea (Intro y sigue abierto)
+        var addHere = function () { return inlineAdd(st, cell, { date: ds, kind: 'cell', keep: true, cls: 'cell' }); };
         var openCell = function () {
           if (ds !== st.ui.calSelected || !inMonth) {
             reopen = { date: ds, kind: 'cell' };
@@ -693,10 +727,10 @@ window.Whider.Screens = window.Whider.Screens || {};
             W.Audio.select(); rerender();
             return;
           }
-          inlineAdd(st, cell, { date: ds, kind: 'cell', keep: true, cls: 'cell' });
+          addHere();
         };
         cell.addEventListener('click', function (e) { if (!e.target.closest('.cal-new')) openCell(); });
-        reopenHere('cell', ds, function () { inlineAdd(st, cell, { date: ds, kind: 'cell', keep: true, cls: 'cell' }); });
+        reopenHere('cell', ds, addHere);
         W.Sidebar.dropTarget(cell, function (id) { moveToDay(st, id, ds); });
         grid.appendChild(cell);
       })(U.addDays(start, k));
@@ -831,11 +865,9 @@ window.Whider.Screens = window.Whider.Screens || {};
         cell.appendChild(rtChip(st, ds, uParts.routines, 'mg-chip'));
         if (rtOpen[ds]) uParts.routines.forEach(function (x) { cell.appendChild(mgChip(st, x)); });
       }
-      cell.addEventListener('click', function (e) {
-        if (e.target.closest('.mg-chip, .cal-new')) return;
-        inlineAdd(st, cell, { date: ds, kind: 'adcell', keep: true, cls: 'cell' });
-      });
-      reopenHere('adcell', ds, function () { inlineAdd(st, cell, { date: ds, kind: 'adcell', keep: true, cls: 'cell' }); });
+      var addHere = function () { return inlineAdd(st, cell, { date: ds, kind: 'adcell', keep: true, cls: 'cell' }); };
+      cell.addEventListener('click', function (e) { if (!e.target.closest('.mg-chip, .cal-new')) addHere(); });
+      reopenHere('adcell', ds, addHere);
       W.Sidebar.dropTarget(cell, function (id) { var t = st.find(id); if (t) { st.updateTask(id, { date: ds, time: null }); W.Toast.show({ text: W.t('«{text}» pasa al {day}, sin hora', { text: t.text, day: U.inline(U.fmtLong(ds)) }), icon: 'calendar' }); } });
       return cell;
     })));
@@ -867,13 +899,16 @@ window.Whider.Screens = window.Whider.Screens || {};
       });
       if (ds === td && nowM >= startMin && nowM <= (lastH + 1) * 60) col.appendChild(U.el('div.now-line', { style: { top: ((nowM - startMin) / 60 * HOUR_H) + 'px' } }));
       // Un clic en un hueco: ahí mismo, un campo para la tarea nueva ese día a esa hora
+      var openSlot = function (m) {
+        return inlineAdd(st, col, { date: ds, time: U.pad(Math.floor(m / 60)) + ':' + U.pad(m % 60), kind: 'slot', cls: 'slot',
+          style: { top: ((m - startMin) / 60 * HOUR_H + 1) + 'px', height: Math.max(26, HOUR_H * 0.75 - 2) + 'px' } });
+      };
       col.addEventListener('click', function (e) {
         if (e.target.closest('.blk, .ev-blk, .cal-new')) return;
         var r = col.getBoundingClientRect(), m = startMin + Math.max(0, Math.floor((e.clientY - r.top) / HOUR_H * 2)) * 30;
-        m = Math.min(m, 23 * 60 + 30);
-        inlineAdd(st, col, { date: ds, time: U.pad(Math.floor(m / 60)) + ':' + U.pad(m % 60), kind: 'slot', cls: 'slot',
-          style: { top: ((m - startMin) / 60 * HOUR_H + 1) + 'px', height: Math.max(26, HOUR_H * 0.75 - 2) + 'px' } });
+        openSlot(Math.min(m, 23 * 60 + 30));
       });
+      reopenHere('slot', ds, function (r) { return openSlot(U.hmToMin(r.time)); });
       // Soltar una tarea de una lista o de otro día: ese día, a la hora del punto donde se suelta
       W.Sidebar.dropTarget(col, function (id, e) {
         var t = st.find(id); if (!t) return;
@@ -1026,8 +1061,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     key: function (e) { return W.Layout.desktop && calendarKey(e); },
     render: function (root) {
       rootEl = root;
-      openBox = null;
-      afterMount = [];
+      holdInline();
       var st = S(), v = ui(st), td = U.today();
       var cm = v.calMonth;
       var all = pool(st).filter(function (t) { return t.date && t.date.slice(0, 7) === cm.y + '-' + U.pad(cm.m + 1); });
@@ -1055,8 +1089,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       if (desk) {
         var deskBody = v.calView === 'week' ? deskWeek(st) : v.calView === 'day' ? deskWeek(st, true) : v.calView === 'agenda' ? [U.el('div.cal-agenda', agendaView(st))] : deskMonth(st);
         W.UI.mount(root, head, [deskToolbar(st, v, listChip, doneChip)].concat(deskBody));
-        reopen = null;
-        flushAfterMount();
+        resumeInline(st);
         return;
       }
       var seg = W.UI.segmented(VIEWS, v.calView, function (val) { v.calView = val; rerender(); });
@@ -1066,8 +1099,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       var first = body[0];
       if (first && first.classList && first.classList.contains('group')) first.style.marginTop = '14px';
       W.UI.mount(root, head, [seg, tools].concat(body));
-      reopen = null;
-      flushAfterMount();
+      resumeInline(st);
     }
   };
 

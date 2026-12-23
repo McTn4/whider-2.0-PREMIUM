@@ -15,8 +15,8 @@ window.Whider.Screens = window.Whider.Screens || {};
   'use strict';
   var U = W.U, S = function () { return W.State; };
   var showDone = false, MAX_LATE = 5;
-  // Lo elegido junto al campo (importancia y «Cada día") vale para la siguiente tarea
-  var draft = { prio: 'none', daily: false };
+  /** Lo escrito a medias en el campo y lo elegido a su lado (importancia y «Cada día»): siguen ahí al repintar y al volver */
+  function draftOf(st) { return st.ui.drafts.home || (st.ui.drafts.home = { text: '', prio: 'none', daily: false }); }
   var IMPORTANCE = ['danger', 'purple', 'star', 'none'];
 
   function rank(st, t) { return (st.PRIORITIES[t.highlight] || { rank: 3 }).rank; }
@@ -46,8 +46,10 @@ window.Whider.Screens = window.Whider.Screens || {};
 
   /* ---------- Escribir una tarea ---------- */
   function composer(st) {
-    var td = U.today();
+    var td = U.today(), draft = draftOf(st);
     var input = U.el('input', { attrs: { type: 'text', maxlength: 200, placeholder: W.t('Añadir una tarea…'), enterkeyhint: 'done', 'aria-label': W.t('Nueva tarea para hoy') } });
+    input.value = draft.text;
+    input.addEventListener('input', function () { draft.text = input.value; });
     var prioBtn = U.el('button.cp-opt', { attrs: { type: 'button', title: W.t('Importancia de la tarea') } });
     var dailyBtn = U.el('button.cp-opt', { attrs: { type: 'button', title: W.t('Se repite todos los días') } });
     var paint = function () {
@@ -78,7 +80,8 @@ window.Whider.Screens = window.Whider.Screens || {};
         highlight: p.highlight || draft.prio, repeat: p.repeat || (draft.daily ? 'daily' : 'none'), days: p.days,
         warn: st.settings.defaultWarn, notes: '', subtasks: []
       });
-      draft = { prio: 'none', daily: false };
+      st.ui.drafts.home = null;
+      draft = draftOf(st);
       W.Audio.vibrate([8]);
       // La pantalla se vuelve a pintar: el foco vuelve al campo para seguir escribiendo
       requestAnimationFrame(function () { requestAnimationFrame(function () { var i = U.$('.screen.active .composer input'); if (i) i.focus(); }); });
@@ -192,6 +195,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     /** Al campo de arriba, con la importancia ({ prio }) o «Cada día» ({ daily }) ya elegidos */
     compose: function (opts) {
       opts = opts || {};
+      var draft = draftOf(S());
       if (opts.prio) draft.prio = 'purple';
       if (opts.daily) draft.daily = true;
       W.Router.refresh();

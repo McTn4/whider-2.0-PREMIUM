@@ -818,7 +818,7 @@ window.Whider = window.Whider || {};
         else if (v === 'down') { var end = i + 1 + childrenOf(b).length; if (end < blocks.length) { structural(); moveBlock(b, end + 1 + childrenOf(blocks[end]).length); } }
         else if (v === 'in') indent(b, 1);
         else if (v === 'out') indent(b, -1);
-        else if (v === 'task') { var text = P().plain(b.x).trim(); if (text) { var pr = W.Parse.task(text); var task = W.State.addTask({ text: pr.text || text, date: pr.date !== undefined ? pr.date : U.today(), time: pr.time || null, listId: pr.listId || null, highlight: pr.highlight || 'none', warn: W.State.settings.defaultWarn }); structural(); b.t = 'task'; b.ref = task.id; delete b.x; refreshBlock(b); save(); W.Toast.show({ text: W.t('Tarea creada'), icon: 'check', type: 'success' }); } }
+        else if (v === 'task') { var text = P().plain(b.x).trim(); if (text) { var pr = W.Parse.task(text, { lists: W.State.lists }); var task = W.State.addTask({ text: pr.text || text, date: pr.date !== undefined ? pr.date : U.today(), time: pr.time || null, listId: pr.listId || null, highlight: pr.highlight || 'none', warn: W.State.settings.defaultWarn }); structural(); b.t = 'task'; b.ref = task.id; delete b.x; refreshBlock(b); save(); W.Toast.show({ text: W.t('Tarea creada'), icon: 'check', type: 'success' }); } }
         else if (v === 'subpage') { var titleTxt = P().plain(b.x).trim(); structural(); var sp = P().create({ title: titleTxt, parent: pageId }); b.t = 'page'; b.ref = sp.id; b.x = ''; refreshBlock(b); save(true); }
         else if (v === 'open') openAttachment(b);
         else if (v === 'dl') W.Files.download(fref(b), scope());
@@ -1052,7 +1052,15 @@ window.Whider = window.Whider || {};
           { value: 'file', label: W.t('Archivos'), icon: 'file', desc: W.t('PDF, documentos, hojas de cálculo… hasta {size}', { size: W.Files.fmtSize(W.Files.MAX) }) }
         ] }).then(function (v) { if (v) go(v === 'img'); });
       },
-      refreshLive: function () { blocks.forEach(function (b) { if (b.t === 'task' || b.t === 'agenda' || b.t === 'page' || b.t === 'db') refreshBlock(b); }); },
+      /** Lo que depende del resto de la app (tareas, agenda, páginas), al día; el bloque en el que se está escribiendo, no */
+      refreshLive: function () {
+        var a = document.activeElement, writing = a && a.closest && a.matches('input, [contenteditable="true"]') ? a.closest('.bk') : null;
+        blocks.forEach(function (b) { if ((b.t === 'task' || b.t === 'agenda' || b.t === 'page' || b.t === 'db') && els[b.id] !== writing) refreshBlock(b); });
+      },
+      /** Los enlaces a otras páginas que ya no son como se ven: otro nombre, otro icono o en la papelera */
+      refreshLinks: function () {
+        blocks.forEach(function (b) { var a = b.t === 'page' && els[b.id] ? els[b.id].querySelector('.bk-pagelink') : null; if (a && a._key !== K.linkKey(b)) refreshBlock(b); });
+      },
       destroy: function () {
         if (destroyed) return;
         save(true);

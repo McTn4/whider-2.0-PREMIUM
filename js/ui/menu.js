@@ -84,6 +84,7 @@ window.Whider = window.Whider || {};
           if (!items.length) return;
           i = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : e.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1);
           items[i].focus();
+          items[i].scrollIntoView({ block: 'nearest' });
         });
         root().appendChild(layer);
         place(menu, anchor);

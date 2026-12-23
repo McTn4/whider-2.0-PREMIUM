@@ -46,6 +46,15 @@ async function register(p, name, email) {
   const link = await A.evaluate(() => Whider.Invite.personLink('work'));
   ok('A: enlace de invitación', /^https:\/\/whider-red\.vercel\.app\/i\/\?c=WH-[A-Z0-9]{6}&k=/.test(link || ''), link);
   const q = link.split('?')[1];
+  // Un código a medio escribir sigue ahí aunque la pantalla se ponga al día (al llegar un mensaje, una solicitud…)
+  await A.evaluate(() => Whider.Router.go('friends')); await sleep(900);
+  await A.click('.pp-add input');
+  await A.keyboard.type('WH-A2', { delay: 40 });
+  await A.evaluate(() => Whider.Router.refresh()); await sleep(250);
+  await A.keyboard.type('B3', { delay: 40 });
+  const codigo = await A.evaluate(() => { const i = document.querySelector('.pp-add input'); return { texto: i.value, dentro: document.activeElement === i }; });
+  ok('A: el código a medio escribir sigue ahí al ponerse al día la pantalla', codigo.texto === 'WH-A2B3' && codigo.dentro, codigo);
+  await A.fill('.pp-add input', '');
 
   // B (móvil, sin cuenta) abre el enlace: la invitación espera a que entre
   const B = await device(browser, { width: 390, height: 844 }, true, '#i=' + encodeURIComponent(q));

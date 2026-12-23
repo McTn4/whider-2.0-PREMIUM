@@ -405,7 +405,8 @@ window.Whider.Screens = window.Whider.Screens || {};
         listHost.appendChild(W.UI.section({ title: d === td ? W.t('Hoy') : d === U.addDays(td, -1) ? W.t('Ayer') : U.cap(U.fmtLong(d)), first: i === 0, side: U.el('small', { text: String(n) }), items: ul }));
       });
     };
-    input.addEventListener('input', U.debounce(function () { st.ui.doneQuery = input.value; drawList(); }, 120));
+    var drawSoon = U.debounce(drawList, 120);
+    input.addEventListener('input', function () { st.ui.doneQuery = input.value; drawSoon(); });
     drawList();
     var chartCard = U.el('div.group.dt-card', [
       U.el('div.dt-card-head', [U.el('strong', { text: range === '12w' ? W.t('Completadas por semana') : W.t('Completadas por día') }),
@@ -585,12 +586,10 @@ window.Whider.Screens = window.Whider.Screens || {};
       browse.style.display = q ? 'none' : '';
       results(resHost);
     };
-    input.addEventListener('input', U.debounce(function () { st.ui.query = input.value; update(); }, 120));
-
-    var focused = document.activeElement && root.contains(document.activeElement) && document.activeElement.type === 'search';
+    var updateSoon = U.debounce(update, 120);
+    input.addEventListener('input', function () { st.ui.query = input.value; updateSoon(); });
     W.UI.mount(root, head, [search, resHost, browse]);
     update();
-    if (focused) { input.focus(); var v = input.value; input.value = ''; input.value = v; }
   }
 
   /* ---------- Ordenador: el panel de la izquierda ---------- */
@@ -621,11 +620,11 @@ window.Whider.Screens = window.Whider.Screens || {};
       U.el('button.clear', { attrs: { type: 'button', 'aria-label': W.t('Borrar búsqueda') }, on: { click: function () { st.ui.query = ''; Screen.render(rootEl); } } }, [U.icon('close')])]);
     // Al escribir solo cambia la lista de la derecha: el campo no se vuelve a crear (así no se pierden los acentos que
     // se escriben en dos pulsaciones). Al empezar o terminar de buscar se repinta todo, porque cambia lo marcado.
-    var composing = false;
+    var composing = false, was = !!q;
     var update = U.debounce(function () {
-      if (composing) return;
-      var was = !!(st.ui.query || '').trim(), now = !!input.value.trim();
-      st.ui.query = input.value;
+      // Si mientras tanto se ha repintado, el campo nuevo ya tiene lo escrito
+      if (composing || !input.isConnected) return;
+      var now = !!input.value.trim();
       var main = rootEl && rootEl.querySelector('.tasks-main');
       if (was !== now || !main) { Screen.render(rootEl); return; }
       search.classList.toggle('has-value', !!input.value);
@@ -633,8 +632,10 @@ window.Whider.Screens = window.Whider.Screens || {};
       if (now) searchView(main); else detail(main, st.ui.taskView || DEFAULT_VIEW);
     }, 140);
     input.addEventListener('compositionstart', function () { composing = true; });
-    input.addEventListener('compositionend', function () { composing = false; update(); });
-    input.addEventListener('input', update);
+    // Cada letra se guarda ya (si se repinta, el campo sale con ella), menos un acento a medias: cuando esté su vocal
+    var keep = function () { if (!composing) st.ui.query = input.value; update(); };
+    input.addEventListener('compositionend', function () { composing = false; keep(); });
+    input.addEventListener('input', keep);
 
     var kids = [search];
     Object.keys(SMART).forEach(function (id) {
@@ -715,17 +716,18 @@ window.Whider.Screens = window.Whider.Screens || {};
     reset: function () { return Screen.back(); },
     render: function (root) {
       rootEl = root;
-      var st = S(), v = st.ui.taskView, desk = !!W.Layout.desktop;
-      root.classList.toggle('split', desk);
-      if (!desk) { if (v) detail(root, v); else home(root); return; }
-      // Ordenador: el panel y, a su lado, la búsqueda o la vista elegida (sin perder lo que estás escribiendo)
-      var typing = document.activeElement && root.contains(document.activeElement) && document.activeElement.type === 'search';
-      U.clear(root);
-      var side = pane(st), main = U.el('div.tasks-main');
-      root.appendChild(side);
-      root.appendChild(main);
-      if ((st.ui.query || '').trim()) searchView(main); else detail(main, v || DEFAULT_VIEW);
-      if (typing) { var inp = side.querySelector('input[type=search]'); if (inp) { var val = inp.value; inp.focus(); inp.value = ''; inp.value = val; } }
+      // Al empezar a buscar o al repintar, se sigue escribiendo en el mismo campo
+      W.UI.keepCaret(root, function () {
+        var st = S(), v = st.ui.taskView, desk = !!W.Layout.desktop;
+        root.classList.toggle('split', desk);
+        if (!desk) { if (v) detail(root, v); else home(root); return; }
+        // Ordenador: el panel y, a su lado, la búsqueda o la vista elegida
+        U.clear(root);
+        var main = U.el('div.tasks-main');
+        root.appendChild(pane(st));
+        root.appendChild(main);
+        if ((st.ui.query || '').trim()) searchView(main); else detail(main, v || DEFAULT_VIEW);
+      });
     }
   };
   W.Screens.tasks = Screen;

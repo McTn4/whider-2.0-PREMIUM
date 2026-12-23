@@ -65,7 +65,7 @@
 /* Ajustes → Claude: los pasos, la dirección y el botón, dentro de una tarjeta */
 .group > .cl-steps { margin: 0; padding: 16px; }
 .cl-addr { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 16px; }
-.cl-addr::before { content: ''; position: absolute; top: 0; right: 0; left: 16px; height: .5px; background: var(--sep); pointer-events: none; }
+.cl-addr::before { content: ''; position: absolute; top: 0; right: 0; left: 16px; height: 0; border-top: var(--hair) solid var(--sep); pointer-events: none; }
 .cl-addr-t { font-size: var(--fs-foot); color: var(--t3); }
 /* La dirección entera en su campo, con el botón de copiar dentro */
 .cl-field { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--fill-3); }
@@ -429,7 +429,7 @@ html[data-layout="mobile"] .day-progress { width: 100%; }
 /* Para qué la usas (y los avisos): filas que se marcan con un círculo azul */
 .ob-uses { display: flex; flex-direction: column; border-radius: var(--r-cell); background: var(--s1); overflow: hidden; }
 .ob-use { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 16px; text-align: left; transition: background-color .15s; }
-.ob-use + .ob-use::before { content: ''; position: absolute; top: 0; right: 0; left: 58px; height: .5px; background: var(--sep); }
+.ob-use + .ob-use::before { content: ''; position: absolute; top: 0; right: 0; left: 58px; height: 0; border-top: var(--hair) solid var(--sep); }
 .ob-use:active { background: var(--cell-hl); }
 .ob-use-ic { flex: none; display: grid; place-items: center; width: 29px; height: 29px; border-radius: 7px; background: var(--tile); color: var(--on-color); }
 .ob-use-ic .ic { width: 17px; height: 17px; stroke-width: 2; }

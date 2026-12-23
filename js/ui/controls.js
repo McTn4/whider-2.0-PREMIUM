@@ -9,6 +9,31 @@ window.Whider = window.Whider || {};
   var U = W.U;
   var PRIO_LEVEL = { star: 1, purple: 2, danger: 3 };
 
+  /*
+   * Con el ratón pulsado no se puede repintar lo que hay debajo: si el botón cambia entre pulsar y soltar, el navegador
+   * no genera el clic y ese toque se pierde. Pasa al salir de un campo que guarda y repinta (se sale al pulsar): lo que
+   * haya que hacer entonces espera a que se suelte. Si nadie suelta (se sale de la ventana), sigue solo.
+   */
+  var pressed = false, waiting = [], waitTimer = null;
+  function released() {
+    pressed = false;
+    clearTimeout(waitTimer);
+    waitTimer = null;
+    var list = waiting;
+    waiting = [];
+    list.forEach(function (fn) { try { fn(); } catch (e) { console.error(e); } });
+  }
+  function afterPress(fn) {
+    if (!pressed) { fn(); return; }
+    if (waiting.indexOf(fn) < 0) waiting.push(fn);
+    if (!waitTimer) waitTimer = setTimeout(released, 3000);
+  }
+  window.addEventListener('mousedown', function (e) { if (e.button === 0) pressed = true; }, true);
+  window.addEventListener('click', function () { pressed = false; }, true);
+  // El clic llega justo después de soltar: lo que esperaba, detrás de él
+  ['mouseup', 'dragend', 'drop', 'contextmenu'].forEach(function (type) { window.addEventListener(type, function () { setTimeout(released, 0); }, true); });
+  window.addEventListener('blur', released);
+
   function placeThumb(wrap) {
     var thumb = wrap.querySelector('.seg-thumb'), act = wrap.querySelector('button.active');
     if (!thumb || !act || !act.offsetWidth) return;
@@ -19,6 +44,23 @@ window.Whider = window.Whider || {};
     if (wrap.classList.contains('mini')) thumb.style.transform = 'translateX(' + (act.offsetLeft - 3) + 'px)';
     if (first) { void thumb.offsetWidth; thumb.style.transition = ''; wrap._placed = true; }
     U.$$('button', wrap).forEach(function (b) { b.classList.toggle('after-active', b.previousElementSibling === act); });
+  }
+
+  /**
+   * keepCaret(root, paint): repinta sin cortar a quien escribe. Si el cursor estaba en un campo de root, vuelve al mismo
+   * campo (por su nombre accesible) y al mismo sitio. El texto a medias lo guarda quien crea cada campo.
+   */
+  function keepCaret(root, paint) {
+    var a = /** @type {any} */ (document.activeElement);
+    var name = a && root.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName) ? a.getAttribute('aria-label') : null;
+    var from = name ? a.selectionStart : null, to = name ? a.selectionEnd : null;
+    paint();
+    if (!name || root.contains(a)) return;
+    var el = /** @type {any} */ (U.$$('input, textarea', root).filter(function (x) { return x.getAttribute('aria-label') === name; })[0]);
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    // En los campos de hora o de fecha no hay cursor que poner (from es null)
+    if (from !== null) el.setSelectionRange(from, to);
   }
 
   /** Botón de barra: { icon, text, label, onTap, back, round } o un nodo. Con solo icono, botón redondeado. */
@@ -50,6 +92,10 @@ window.Whider = window.Whider || {};
 
   var UI = {
     navBtn: navBtn,
+
+    /** afterPress(fn): fn() ya o, si se está pulsando el ratón, en cuanto se suelte (y después del clic) */
+    afterPress: afterPress,
+    keepCaret: keepCaret,
 
     /**
      * Cabecera de pantalla: barra superior fija + título.
