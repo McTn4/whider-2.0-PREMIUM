@@ -17,13 +17,15 @@ window.Whider = window.Whider || {};
   var DAY = 86400000;
   var SOURCES = [
     { id: 'todoist', icon: 'check', title: W.t('Todoist'), sub: W.t('CSV de cada proyecto'), accept: '.csv,text/csv', multiple: true,
-      how: W.t('En Todoist, abre el proyecto → menú (⋯) → «Exportar como CSV». Puedes elegir varios archivos a la vez, uno por proyecto.') },
+      how: [W.t('En Todoist, en el ordenador: abre el proyecto → menú (⋯) → Importar y exportar → Exportar como CSV.'), W.t('Puedes elegir varios archivos a la vez, uno por proyecto.')] },
     { id: 'gtasks', icon: 'tasks', title: W.t('Google Tasks'), sub: W.t('Tasks.json de Google Takeout'), accept: '.json,application/json',
       how: W.t('Entra en takeout.google.com, marca solo «Tasks», descarga el archivo y descomprímelo: dentro está Tasks.json.') },
     { id: 'notion', icon: 'database', title: W.t('Notion'), sub: W.t('CSV de una base de datos'), accept: '.csv,text/csv',
       how: W.t('En Notion, abre la base de datos → menú (⋯) → «Exportar» → «Markdown y CSV». Descomprime el archivo y elige el .csv.') },
     { id: 'ics', icon: 'calendar', title: W.t('Calendario'), sub: W.t('Google Calendar, Outlook o Apple (.ics)'), accept: '.ics,text/calendar',
-      how: W.t('Google Calendar: Configuración → Importar y exportar → Exportar. Outlook: Calendario → Compartir → Publicar. Apple Calendario: Archivo → Exportar.') },
+      how: [W.t('Google Calendar, en el ordenador: Configuración → Importar y exportar → Exportar. Descomprime el archivo y elige el .ics.'),
+        W.t('Outlook: Configuración → Calendario → Calendarios compartidos → Publicar un calendario. Abre el enlace ICS para descargarlo.'),
+        W.t('Calendario de Apple, en el Mac: Archivo → Exportar.')] },
     { id: 'csv', icon: 'table', title: W.t('Hoja de cálculo'), sub: W.t('Cualquier CSV: Excel, Numbers o Google Sheets'), accept: '.csv,text/csv',
       how: W.t('Guarda la hoja como CSV. Después eliges qué columna es la tarea, la fecha, la categoría…') }
   ];
@@ -73,11 +75,11 @@ window.Whider = window.Whider || {};
       } } });
       show([
         U.el('button.link-btn.imp-back', { text: W.t('‹ Otra app'), on: { click: step1 } }),
-        U.el('h3.imp-title', { text: src.title }),
-        U.el('p.imp-how', { text: src.how }),
+        U.el('h3.imp-title', { text: src.title })
+      ].concat([].concat(src.how).map(function (t) { return U.el('p.imp-how', { text: t }); }), [
         error ? U.el('p.imp-error', { attrs: { role: 'alert' }, text: error }) : null,
         U.el('div.imp-actions', [pick])
-      ]);
+      ]));
     };
 
     var read = function (src, files) {

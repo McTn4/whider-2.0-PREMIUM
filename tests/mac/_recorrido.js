@@ -7,9 +7,10 @@ const INTRO = '\uE007';
 /**
  * @param {any} n        el navegador
  * @param {(c: any, m: string, x?: any) => boolean} ok
- * @param {{ movil: boolean, red?: (hay: boolean) => Promise<void> }} o  red: quita o devuelve la conexión
+ * @param {{ movil: boolean, red?: (hay: boolean) => Promise<void>, foto?: (que: string) => void }} o  red: quita o devuelve la conexión
  */
 module.exports = async function recorrido(n, ok, o) {
+  const foto = o.foto || (() => {});
   /** Espera hasta 12 segundos a que se cumpla en la página */
   const cumple = async (f, ...args) => {
     for (let i = 0; i < 48; i++) {
@@ -73,7 +74,7 @@ module.exports = async function recorrido(n, ok, o) {
     // Solo para mí y, si lo pregunta, sin avisos (el permiso es una ventana del sistema)
     const opcion = await n.js(() => {
       const x = [...document.querySelectorAll('.ob-use')];
-      return !x.length ? 0 : /avis/i.test(document.querySelector('.ob-uses').getAttribute('aria-label')) ? 2 : 1;
+      return !x.length ? 0 : document.querySelector('.ob-uses use[href="#i-moon"]') ? 2 : 1;
     });
     if (opcion) await n.clic('.ob-use:nth-child(' + opcion + ')');
     await n.clic('.ob-foot .btn.primary');
@@ -85,6 +86,7 @@ module.exports = async function recorrido(n, ok, o) {
     'la presentación se termina y guarda el nombre (' + pasos.join(' · ') + ')'
   );
   await cabe('Inicio');
+  foto('1-inicio');
 
   /* ---------- Tareas ---------- */
   const campo = '#screen-home .composer input';
@@ -93,7 +95,17 @@ module.exports = async function recorrido(n, ok, o) {
     await cumple(() =>
       [...document.querySelectorAll('#screen-home .todo-sec .task-title')].some((x) => x.textContent === 'Comprar pan')
     ),
-    'una tarea escrita en Inicio sale en «Por hacer»'
+    'una tarea escrita en Inicio sale en «Por hacer»',
+    await n.js((c) => {
+      const e = document.querySelector(c);
+      return {
+        campo: e && e.value,
+        activo: document.activeElement && document.activeElement.className,
+        foco: document.hasFocus(),
+        visible: document.visibilityState,
+        tareas: window.Whider.State.tasks.map((t) => t.text)
+      };
+    }, campo)
   );
   await n.escribe(campo, 'Llamar al banco mañana a las 10' + INTRO);
   ok(
@@ -178,6 +190,7 @@ module.exports = async function recorrido(n, ok, o) {
       'pasa a «' + v + '»'
     );
     await cabe('Calendario, ' + v.toLowerCase());
+    if (v === 'Semana') foto('2-semana');
   }
 
   /* ---------- Cuaderno ---------- */
@@ -245,6 +258,7 @@ module.exports = async function recorrido(n, ok, o) {
     );
   }
   await cabe('Cuaderno, página');
+  foto('3-cuaderno');
 
   /* ---------- Ajustes, y todo sigue al volver ---------- */
   await n.js(() => {

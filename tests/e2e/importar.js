@@ -59,6 +59,16 @@ fs.writeFileSync(HOJA, '﻿Asunto;Vence;Etiqueta;Prioridad\nComprar regalo;24/12
   };
   const datos = () => p.evaluate(() => (document.querySelector('.sheet .imp-facts') || {}).textContent || '');
 
+  /* Cómo sacar el archivo de cada app, con sus menús de ahora: Google Calendar baja un .zip y Outlook lo tiene en Configuración */
+  await abrir('Google Calendar');
+  const como = await p.evaluate(() => [...document.querySelectorAll('.sheet .imp-how')].map((x) => x.textContent));
+  ok(como.length === 3 && /ordenador.*Importar y exportar.*Descomprime/.test(como[0]) && /Calendarios compartidos.*ICS/.test(como[1]) && /Archivo → Exportar/.test(como[2]), 'un calendario: cómo exportarlo desde Google, Outlook y Apple', como);
+  await p.click('.sheet .imp-back');
+  await sleep(300);
+  ok(await p.evaluate(() => document.querySelectorAll('.sheet .sec .cell').length) === 5, '«Otra app» vuelve a la lista');
+  await p.evaluate(() => { for (let i = 0; i < 4 && Whider.Sheet.closeTop(); i++); });
+  await sleep(500);
+
   /* 1. Todoist: vista previa, importar y deshacer */
   await abrir('Todoist');
   ok(await p.evaluate(() => /Exportar como CSV/.test(document.querySelector('.sheet .imp-how').textContent)), 'explica cómo exportar desde Todoist');

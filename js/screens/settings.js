@@ -409,7 +409,7 @@ window.Whider = window.Whider || {};
     var on = state === 'granted';
     return W.UI.section({ items: [W.UI.cell({ icon: 'alarm', title: W.t('Avisos a la hora exacta'), value: on ? W.t('Permitidos') : W.t('Sin permiso'),
       onTap: on ? null : W.Notify.requestExact })],
-      footer: on ? W.t('Los recordatorios suenan a su hora aunque el teléfono esté ahorrando batería.') : W.t('Sin este permiso, Android puede retrasar los avisos hasta una hora. Tócalo y activa «Permitir alarmas y recordatorios».') });
+      footer: on ? W.t('Los recordatorios suenan a su hora aunque el teléfono esté ahorrando batería.') : W.t('Sin este permiso, Android puede retrasar los avisos hasta una hora. Tócalo y activa el permiso de alarmas y recordatorios.') });
   }
 
   function alertsPage(nav) {

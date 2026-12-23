@@ -14,7 +14,7 @@ const MOVIL = process.argv[2] === 'iphone',
 const RAIZ = path.join(__dirname, '../..'),
   WEB = 'http://localhost:8650',
   DRIVER = 'http://127.0.0.1:4455';
-const { ok, visto, foto, fin } = preparar(MOVIL ? 'WHIDER en el iPhone (Safari)' : 'WHIDER en Safari (Mac)');
+const { ok, visto, fin } = preparar(MOVIL ? 'WHIDER en el iPhone (Safari)' : 'WHIDER en Safari (Mac)');
 const EL = 'element-6066-11e4-a52e-4f735466cecf';
 
 /* ---------- La web compilada, que se puede apagar ---------- */
@@ -118,21 +118,25 @@ const n = {
     await s('POST', '/element/' + a[EL] + '/value', { text: t });
   }
 };
-async function captura(que) {
-  try {
-    const f = path.join(TMP, 'safari.png');
-    fs.writeFileSync(f, Buffer.from(await s('GET', '/screenshot'), 'base64'));
-    foto(que, f);
-  } catch (e) {
-    console.log('     sin captura: ' + e.message);
-  }
+/** La pantalla de verdad (WebDriver solo da la página), para mirarla después: $RUNNER_TEMP/fotos/<que>.png */
+const FOTOS = path.join(process.env.RUNNER_TEMP || TMP, MOVIL ? 'fotos-iphone' : 'fotos');
+function captura(que) {
+  const f = path.join(FOTOS, que + '.png');
+  fs.mkdirSync(FOTOS, { recursive: true });
+  if (MOVIL) orden('xcrun', ['simctl', 'io', UDID, 'screenshot', f]);
+  else orden('screencapture', ['-x', f]);
 }
 
 (async () => {
   // Sin cuentas: aquí no se puede entrar con la de nadie
   fs.writeFileSync(path.join(RAIZ, 'dist/js/config.js'), 'window.WHIDER_CONFIG = { firebase: null };\n');
   await red(true);
-  if (!MOVIL) orden('sudo', ['safaridriver', '--enable']);
+  orden('sudo', ['safaridriver', '--enable']);
+  // En español: WHIDER empieza en el idioma del aparato
+  if (!MOVIL) {
+    orden('defaults', ['write', '-g', 'AppleLanguages', '-array', 'es-ES', 'en-US']);
+    orden('defaults', ['write', '-g', 'AppleLocale', '-string', 'es_ES']);
+  }
   const driver = spawn('safaridriver', ['-p', '4455'], { stdio: ['ignore', 'inherit', 'inherit'] });
   for (
     let i = 0;
@@ -152,14 +156,41 @@ async function captura(que) {
   visto('Navegador', JSON.stringify(v.capabilities));
   await s('POST', '/timeouts', { script: 20000, pageLoad: 60000 });
   if (!MOVIL) await s('POST', '/window/rect', { x: 0, y: 25, width: 1280, height: 800 }).catch(() => {});
+  visto(
+    'La ventana',
+    JSON.stringify(
+      await js(
+        () =>
+          new Promise((r) => {
+            let n = 0;
+            const cuenta = () => {
+              n++;
+              requestAnimationFrame(cuenta);
+            };
+            requestAnimationFrame(cuenta);
+            setTimeout(
+              () =>
+                r({
+                  idioma: navigator.language,
+                  visible: document.visibilityState,
+                  foco: document.hasFocus(),
+                  fotogramas: n,
+                  tam: innerWidth + '×' + innerHeight
+                }),
+              1000
+            );
+          })
+      )
+    )
+  );
   let llega = true;
   try {
-    await recorrido(n, ok, { movil: MOVIL, red });
+    await recorrido(n, ok, { movil: MOVIL, red, foto: captura });
   } catch (e) {
     llega = false;
     ok(false, 'el recorrido llega al final', e.message.slice(0, 600));
   }
-  await captura(llega ? 'final' : 'donde se queda');
+  captura(llega ? '9-final' : '9-donde-se-queda');
   const cap = v.capabilities;
   await s('DELETE', '').catch(() => {});
   driver.kill();
