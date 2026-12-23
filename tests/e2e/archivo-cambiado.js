@@ -104,6 +104,8 @@ const borrado = (f) => fs.unlinkSync(f);
   await elige(adjuntar, archivo('despacio.png', foto(40, 30)), otroContenido(foto(120, 90)));
   ok(await espera(async () => (await vistas()).slice().sort((a, b) => a - b).join() === '40,80,120'), 'también si cambia un poco después, cuando la app va a leerla', { bloques: await bloques(), vistas: await vistas(), avisos: await avisos() });
   await alLeer(false);
+  // La foto se ve un instante antes de quedar anotada en la página
+  await espera(async () => (await bloques()).some((b) => b.n === 'despacio.png'));
   const resumen = async () => (await bloques()).map((b) => b.n + ' ' + b.s).join(' · ');
   const antes = await resumen();
   for (const [nombre, datos] of [['borrada.png', foto(40, 30)], ['borrado.txt', 'Hola']]) {
