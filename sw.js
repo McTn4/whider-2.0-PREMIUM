@@ -32,6 +32,7 @@ var ASSETS = [
   './js/core/chat.js',
   './js/core/claude.js',
   './js/core/community.js',
+  './js/core/disk.js',
   './js/core/errors.js',
   './js/core/files.js',
   './js/core/i18n.js',

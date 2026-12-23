@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('WhiderDesktop', {
   setTitleBar: function (h) { ipcRenderer.send('whider:set-titlebar', h === 60 ? 60 : 34); },
   setLang: function (lang) { ipcRenderer.send('whider:set-lang', lang === 'en' ? 'en' : 'es'); },
   setBadge: function (n) { ipcRenderer.send('whider:set-badge', n | 0); },
+  /** Escribe ya en el disco lo que la página acaba de guardar (js/core/disk.js) */
+  flushStorage: function () { ipcRenderer.send('whider:flush-storage'); },
   openExternal: function (url) { ipcRenderer.send('whider:open-external', String(url)); },
   /** Guarda un archivo donde elija el usuario → { ok, path } · kind: 'csv' | 'json' | 'txt' */
   saveFile: function (name, content, kind) { return ipcRenderer.invoke('whider:save-file', String(name), String(content), String(kind)); },

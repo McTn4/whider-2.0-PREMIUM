@@ -96,6 +96,10 @@ function tamanos(files) {
 function empaquetar() {
   const APP = path.join(OUT, 'app.html');
   let html = fs.readFileSync(APP, 'utf8');
+  // Solo para las apps de Android y de ordenador: en la web no hace nada
+  const SOLO_APPS = 'js/core/disk.js';
+  html = html.replace(new RegExp('[ \\t]*<script src="' + SOLO_APPS + '"></script>\\n'), '');
+  if (html.includes(SOLO_APPS)) throw new Error('app.html sigue pidiendo ' + SOLO_APPS);
 
   // 1. Scripts de app.html. Se quedan aparte config.js (la configuración de cada despliegue) e i18n.js (en otro idioma
   //    escribe la etiqueta de su catálogo justo detrás de sí misma: tiene que ir antes del paquete, no dentro)
@@ -125,7 +129,7 @@ function empaquetar() {
   fs.writeFileSync(cuadernoCss, esbuild.transformSync(fs.readFileSync(cuadernoCss, 'utf8'), { loader: 'css', minify: true, charset: 'utf8' }).code);
 
   // Los originales ya van dentro de los paquetes (y de sus mapas): fuera de la web, para que nada los use por error
-  const juntados = new Set([...app.files, ...cuaderno.files, ...estilos.files]);
+  const juntados = new Set([...app.files, ...cuaderno.files, ...estilos.files, SOLO_APPS]);
   for (const f of juntados) fs.rmSync(path.join(OUT, f));
 
   // Service Worker: guarda los paquetes en lugar de los originales y su caché cambia con el contenido

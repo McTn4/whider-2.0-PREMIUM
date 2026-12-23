@@ -69,8 +69,8 @@ window.Whider = window.Whider || {};
   }
 
   /*
-   * Persistencia doble: localStorage + espejo nativo en Android (SharedPreferences).
-   * Si el sistema limpia el almacenamiento del WebView, los datos se recuperan del espejo.
+   * En Android, lo de localStorage está además en el almacén propio de la app (SharedPreferences): js/core/disk.js lleva
+   * allí cada cambio y, al abrir, pone localStorage al día. Aquí solo se mira lo que en localStorage no cabe.
    */
   function bridge() {
     var b = window.WhiderAndroid;
@@ -92,34 +92,14 @@ window.Whider = window.Whider || {};
     if (!W.State || !W.State.meta.owner || !foreign(KEYS.meta)) return false;
     try { return ((JSON.parse(localStorage.getItem(KEYS.meta)) || {}).owner || null) !== W.State.meta.owner; } catch (e) { return false; }
   }
-  // Cambios pendientes para el almacén nativo (se envían agrupados y sin bloquear)
-  var nativeQueue = {}, nativeTimer = null;
-
-  function flushNative() {
-    clearTimeout(nativeTimer); nativeTimer = null;
-    var keys = Object.keys(nativeQueue);
-    if (!keys.length || !bridge()) { nativeQueue = {}; return; }
-    var batch = nativeQueue; nativeQueue = {};
-    try {
-      if (typeof bridge().storeSetMany === 'function') bridge().storeSetMany(JSON.stringify(batch));
-      else keys.forEach(function (k) { bridge().storeSet(k, batch[k]); });
-    } catch (e) { /* sin puente */ }
-  }
-  function queueNative(key, raw) {
-    if (!bridge()) return;
-    nativeQueue[key] = raw;
-    if (!nativeTimer) nativeTimer = setTimeout(flushNative, 400);
-  }
-  // Al salir de la app (o pasar a segundo plano) se guarda todo lo pendiente
-  document.addEventListener('visibilitychange', function () { if (document.hidden) flushNative(); });
-  window.addEventListener('pagehide', flushNative);
+  /** Lleva al disco lo último que se ha guardado (en las apps; en el navegador no hace falta) */
+  function toDisk() { if (W.Disk) W.Disk.flush(); }
 
   function read(key) {
     var raw;
     try { raw = localStorage.getItem(key); } catch (e) { raw = null; }
     if (raw == null && bridge()) {
-      try { raw = bridge().storeGet(key) || null; } catch (e) { raw = null; }
-      if (raw != null) { try { localStorage.setItem(key, raw); } catch (e) { /* sin espacio */ } }
+      try { raw = (W.Disk ? W.Disk.read(key) : bridge().storeGet(key)) || null; } catch (e) { raw = null; }
     }
     if (raw != null) written[key] = stored[key] = raw;
     try { return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
@@ -130,15 +110,11 @@ window.Whider = window.Whider || {};
     if (written[key] === raw || signedOut()) return raw;
     try { localStorage.setItem(key, raw); written[key] = stored[key] = raw; } catch (e) {
       // Lleno o bloqueado: se avisa (una vez) y se reintenta la próxima
-      if (!bridge()) { full(e, key); return raw; }
-      // En Android manda el almacén de la app. Lo de aquí se quita: al abrir se leería primero, y ya es viejo
-      try { localStorage.removeItem(key); } catch (e2) { /* bloqueado */ }
+      if (!bridge() || !W.Disk) { full(e, key); return raw; }
+      // En Android cabe en el almacén de la app
+      W.Disk.keep(key, raw);
       written[key] = raw;
-      nativeQueue[key] = raw;
-      flushNative();
-      return raw;
     }
-    queueNative(key, raw);
     return raw;
   }
   var warnedFull = false;
@@ -154,7 +130,6 @@ window.Whider = window.Whider || {};
   function remove(key) {
     delete written[key]; delete stored[key];
     try { localStorage.removeItem(key); } catch (e) { /* bloqueado */ }
-    queueNative(key, null);
   }
   /* ---------- Carga inicial y migración ---------- */
   var savedSettings = read(KEYS.settings);
@@ -239,7 +214,7 @@ window.Whider = window.Whider || {};
   var State = {
     KEYS: KEYS,
     /** Lectura y escritura con el espejo nativo de Android (lo usa también el Cuaderno) */
-    storage: { read: read, write: write, remove: remove, foreign: foreign, flush: function () { flushNative(); } },
+    storage: { read: read, write: write, remove: remove, foreign: foreign, flush: toDisk },
     ACCENTS: ACCENTS,
     LIST_TINTS: LIST_TINTS,
     PRIORITIES: PRIORITIES,
@@ -363,7 +338,7 @@ window.Whider = window.Whider || {};
     /** Foto de perfil: la elegida por el usuario o, si no, la de su cuenta de Google */
     photo: function () { return (profile && (profile.photo || profile.photoURL)) || ''; },
     initial: function () { return (State.displayName() || 'W').charAt(0).toUpperCase(); },
-    flush: function () { State.save(); flushNative(); },
+    flush: function () { State.save(); toDisk(); },
 
     /* ---------- Listas ---------- */
     /**

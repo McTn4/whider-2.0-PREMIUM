@@ -1,6 +1,5 @@
 // La app abierta en dos pestañas del navegador: cada una tiene sus datos en memoria y las dos guardan en el mismo
-// almacén. Lo que se hace en una no puede pisar ni perder lo que se hace en la otra. Y en Android, si el almacén de la
-// página se llena, manda el de la app.
+// almacén. Lo que se hace en una no puede pisar ni perder lo que se hace en la otra.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { cargar, almacen } = require('./_cargar');
@@ -123,35 +122,6 @@ test('Cuaderno: la misma página escrita en dos pestañas junta los bloques de l
     .blocks.map((b) => b.x)
     .sort();
   assert.deepEqual([...textos], ['Base', 'Desde A', 'Desde B']);
-});
-
-test('Android: con el almacén de la página lleno, lo último queda en el de la app y es lo que se lee al volver', () => {
-  const nativo = new Map();
-  const ventana = {
-    WhiderAndroid: {
-      storeGet: (k) => (nativo.has(k) ? nativo.get(k) : ''),
-      storeSet: (k, v) => (v == null ? nativo.delete(k) : nativo.set(k, v)),
-      storeSetMany: (json) => {
-        for (const [k, v] of Object.entries(JSON.parse(json)))
-          if (v == null) nativo.delete(k);
-          else nativo.set(k, v);
-      }
-    }
-  };
-  const ls = almacen();
-  const A = cargar(NUCLEO, { localStorage: ls, ventana });
-  A.State.addTask({ text: 'Con sitio' });
-  // Se llena: a partir de aquí la página no puede guardar nada más
-  const poner = ls.setItem;
-  ls.setItem = () => {
-    throw Object.assign(new Error('lleno'), { name: 'QuotaExceededError' });
-  };
-  A.State.addTask({ text: 'Con el almacén lleno' });
-  const B = cargar(NUCLEO, { localStorage: ls, ventana });
-  assert.deepEqual(nombres(B.State), ['Con el almacén lleno', 'Con sitio']);
-  ls.setItem = poner;
-  const C = cargar(NUCLEO, { localStorage: ls, ventana });
-  assert.deepEqual(nombres(C.State), ['Con el almacén lleno', 'Con sitio']);
 });
 
 /*

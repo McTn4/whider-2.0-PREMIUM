@@ -28,6 +28,28 @@ function almacen() {
   };
 }
 
+/** El almacén como lo da el navegador: con su clase Storage, propia de cada carga (js/core/disk.js cambia sus funciones) */
+function navegador(base) {
+  class Storage {
+    getItem(k) {
+      return base.getItem(k);
+    }
+    setItem(k, v) {
+      base.setItem(k, v);
+    }
+    removeItem(k) {
+      base.removeItem(k);
+    }
+    key(i) {
+      return base.key(i);
+    }
+    get length() {
+      return base.length;
+    }
+  }
+  return { Storage, localStorage: new Storage() };
+}
+
 /** Date con el «ahora» fijo (el resto de constructores se comporta igual) */
 function relojFijo(iso) {
   const fijo = new Date(iso).getTime();
@@ -76,6 +98,8 @@ function cargar(archivos, opts = {}) {
     appendChild() {},
     addEventListener() {}
   });
+  // opts.localStorage: el mismo almacén para dos cargas (como dos pestañas del navegador)
+  const { Storage, localStorage } = navegador(opts.localStorage || almacen());
   const win = {
     console,
     // Los temporizadores no deben retener el proceso de pruebas
@@ -91,8 +115,8 @@ function cargar(archivos, opts = {}) {
     },
     clearTimeout,
     clearInterval,
-    // opts.localStorage: el mismo almacén para dos cargas (como dos pestañas del navegador)
-    localStorage: opts.localStorage || almacen(),
+    Storage,
+    localStorage,
     sessionStorage: almacen(),
     navigator: {
       userAgent: ua,

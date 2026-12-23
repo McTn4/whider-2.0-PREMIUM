@@ -675,9 +675,15 @@ public class MainActivity extends AppCompatActivity {
             e.apply();
         }
 
-        /** Varios cambios de una vez, sin bloquear (Android los escribe en disco en segundo plano) */
+        /** Los nombres de todo lo guardado (JSON): con ellos la web se pone al día al abrir (js/core/disk.js) */
         @JavascriptInterface
-        public void storeSetMany(String json) {
+        public String storeKeys() {
+            return new JSONArray(getSharedPreferences(STORE, Context.MODE_PRIVATE).getAll().keySet()).toString();
+        }
+
+        /** Varios cambios de una vez, sin bloquear (Android los escribe en disco enseguida, en segundo plano) */
+        @JavascriptInterface
+        public boolean storeSetMany(String json) {
             try {
                 JSONObject batch = new JSONObject(json);
                 SharedPreferences.Editor e = getSharedPreferences(STORE, Context.MODE_PRIVATE).edit();
@@ -687,8 +693,9 @@ public class MainActivity extends AppCompatActivity {
                     if (batch.isNull(k)) e.remove(k); else e.putString(k, batch.getString(k));
                 }
                 e.apply();
+                return true;
             } catch (Exception ignored) {
-                // Lote no válido: se ignora (los datos siguen en el almacenamiento web)
+                return false;   // Lote no válido: sigue pendiente en la web
             }
         }
 

@@ -18,6 +18,7 @@ on:
       - 'js/**'
       - 'fonts/**'
       - 'icons/**'
+      - 'tools/cdp.js'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
   workflow_call:

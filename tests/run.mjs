@@ -43,6 +43,7 @@ export const GRUPOS = {
     'copias',
     'dos-pestanas',
     'android-puente',
+    'corte-android',
     'navegar-atras',
     'detalles',
     'a-medias',
@@ -85,7 +86,13 @@ export const GRUPOS = {
   // La web tal y como se publica en Vercel (dist/)
   web: ['web-recorrido', 'web-portada', 'web-accesibilidad', 'sin-red'],
   // La app de escritorio (Electron); necesita «npm ci» dentro de desktop/
-  escritorio: ['escritorio', 'escritorio-adjuntos', 'escritorio-actualizaciones', 'escritorio-copias']
+  escritorio: [
+    'escritorio',
+    'escritorio-adjuntos',
+    'escritorio-actualizaciones',
+    'escritorio-copias',
+    'escritorio-corte'
+  ]
 };
 const NECESITA = {
   app: ['app'],

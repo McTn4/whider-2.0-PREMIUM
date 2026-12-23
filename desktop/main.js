@@ -444,6 +444,9 @@ ipcMain.handle('whider:save-binary', function (_e, name, data) {
 });
 ipcMain.on('whider:show-file', function (_e, file) { if (file && !E2E) shell.showItemInFolder(String(file)); });
 ipcMain.on('whider:show-window', showWindow);
+/** Chromium escribe localStorage en el disco con retraso: tras cada cambio se escribe ya, por si la app se corta */
+function flushStorage() { if (win && !win.isDestroyed()) win.webContents.session.flushStorageData(); }
+ipcMain.on('whider:flush-storage', flushStorage);
 ipcMain.on('whider:open-external', function (_e, url) { openExternal(url); });
 ipcMain.on('whider:set-badge', function (_e, n) {
   n = Math.max(0, n | 0);
@@ -494,6 +497,6 @@ if (!app.requestSingleInstanceLock()) {
     createWindow(!hidden);
   });
   app.on('activate', showWindow);
-  app.on('before-quit', function () { quitting = true; prefs.flush(); });
+  app.on('before-quit', function () { quitting = true; prefs.flush(); flushStorage(); });
   app.on('window-all-closed', function () { if (!IS_MAC) app.quit(); });
 }

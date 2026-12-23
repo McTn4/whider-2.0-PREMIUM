@@ -52,8 +52,10 @@ export default [
     // Las pruebas y las capturas ejecutan código en la página (page.evaluate): también vale lo del navegador
     files: [
       'tests/e2e/**/*.js',
+      'tests/android/**/*.js',
       'tools/capturas/**/*.js',
       'tools/iconos/**/*.js',
+      'tools/cdp.js',
       'desktop/scripts/probar-instalada.js'
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser, Whider: 'readonly', axe: 'readonly' } }

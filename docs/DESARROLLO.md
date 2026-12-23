@@ -108,6 +108,11 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   copia de la nube (Firestore) cuando hay cuenta. La fusión es una función pura, cubierta por
   `tests/unit/sincronizacion.test.js`. Los valores por defecto y la limpieza de cada dato (lo que llega del
   dispositivo o de la nube) están aparte, en `js/core/schema.js` (funciones puras, con `// @ts-check`).
+- **Que lo guardado llegue al disco.** El navegador que llevan dentro las apps escribe `localStorage` en el disco con
+  retraso (de segundos a minutos). `js/core/disk.js` se carga el primero y lo resuelve: en Android lleva cada cambio al
+  almacén propio de la app y, al abrir, pone `localStorage` al día; en el ordenador pide que se escriba ya. No hay que
+  hacer nada especial al guardar: basta con que la clave empiece por `whider`. Pruebas: `tests/unit/disco.test.js`,
+  `corte-android` y `escritorio-corte`.
 - **Cuaderno.** El editor de bloques se carga la primera vez que se abre el Cuaderno (`js/screens/notes.js`):
   `js/ui/caret.js` (el cursor), `js/ui/blocks-kinds.js` (bloques especiales: páginas, tareas, imágenes,
   archivos, tablas…), `js/ui/blocks-menus.js` (menús «/» y «@»), `js/ui/blocks.js` (el editor) y

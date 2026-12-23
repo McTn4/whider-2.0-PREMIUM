@@ -4,20 +4,21 @@
  *   node scripts/probar-instalada.js <ejecutable>
  *
  * Con los datos vacíos sale la presentación. Después recorre las secciones, guarda una tarea, cierra la ventana y
- * vuelve a abrir: la tarea tiene que seguir ahí. Lo usa .github/workflows/desktop.yml en Windows, Mac y Linux: una
- * versión que no se abra no llega a publicarse.
+ * vuelve a abrir: la tarea tiene que seguir ahí. Y también la que se escribe justo antes de cortar la app a la fuerza.
+ * Lo usa .github/workflows/desktop.yml en Windows, Mac y Linux: una versión que no se abra no llega a publicarse.
  */
 'use strict';
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const VERSION = require('../package.json').version;
+const { conectar } = require('../../tools/cdp.js');
 
 const EXE = process.argv[2];
 const PUERTO = 9377;
 const DATOS = fs.mkdtempSync(path.join(os.tmpdir(), 'whider-instalada-'));
-const TAREA = 'Comprobar la app instalada';
+const TAREA = 'Comprobar la app instalada', ULTIMA = 'Escrita justo antes del corte';
 const SECCIONES = ['home', 'tasks', 'calendar', 'notes', 'chats', 'friends'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -37,42 +38,13 @@ function fin(resumen) {
   process.exit(bien ? 0 : 1);
 }
 
-/** Habla con la ventana por el protocolo de depuración de Chromium, sin instalar nada más */
-async function conectar(url) {
-  const ws = new WebSocket(url);
-  await new Promise((r, x) => { ws.onopen = r; ws.onerror = () => x(new Error('la ventana no responde')); });
-  const espera = new Map(), errores = [];
-  let n = 0;
-  ws.onmessage = (e) => {
-    const m = JSON.parse(e.data);
-    if (m.id) { const f = espera.get(m.id); espera.delete(m.id); if (f) f(m); return; }
-    if (m.method === 'Runtime.exceptionThrown') {
-      const d = m.params.exceptionDetails;
-      errores.push((d.exception && d.exception.description) || d.text);
-    }
-  };
-  const pide = (method, params) => new Promise((r) => { n++; espera.set(n, r); ws.send(JSON.stringify({ id: n, method: method, params: params || {} })); });
-  await pide('Runtime.enable');
-  return {
-    errores: errores,
-    pide: pide,
-    /** Ejecuta una función en la página y devuelve su resultado */
-    evalua: async function (f) {
-      const args = Array.prototype.slice.call(arguments, 1).map((x) => JSON.stringify(x)).join(',');
-      const r = await pide('Runtime.evaluate', { expression: '(' + f + ')(' + args + ')', awaitPromise: true, returnByValue: true });
-      const mal = r.error || r.result.exceptionDetails;
-      if (mal) throw new Error((mal.exception && mal.exception.description) || mal.text || mal.message);
-      return r.result.result.value;
-    }
-  };
-}
-
 async function abrir() {
   const t0 = Date.now();
   const args = ['--remote-debugging-port=' + PUERTO, '--remote-allow-origins=*', '--lang=es-ES'];
   if (process.platform === 'linux' && process.getuid() === 0) args.push('--no-sandbox');
   const env = Object.assign({}, process.env, { WHIDER_E2E: '1', WHIDER_USER_DATA: DATOS, WHIDER_E2E_CONFIG: 'window.WHIDER_CONFIG = { firebase: null };' });
-  const p = spawn(EXE, args, { env: env, stdio: 'ignore' });
+  // En Mac y Linux, con su propio grupo de procesos: así se pueden cortar todos a la vez
+  const p = spawn(EXE, args, { env: env, stdio: 'ignore', detached: process.platform !== 'win32' });
   let salida = null;
   p.on('error', (e) => { salida = e.message; });
   p.on('exit', (c, s) => { salida = 'se ha cerrado (' + (s || c) + ')'; });
@@ -114,6 +86,14 @@ async function abrir() {
     await sleep(1500);
     return sola;
   };
+  /** Corta la app a la fuerza, con todos sus procesos: un apagón, un «Forzar cierre» */
+  v.cortar = async function () {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F']);
+    else process.kill(-p.pid, 'SIGKILL');
+    for (let i = 0; i < 40 && !salida; i++) await sleep(250);
+    await sleep(1500);
+    return !!salida;
+  };
   await v.lista();
   v.ms = Date.now() - t0;
   return v;
@@ -121,7 +101,7 @@ async function abrir() {
 
 (async () => {
   if (!EXE || !fs.existsSync(EXE)) throw new Error('no está instalada en ' + EXE);
-  setTimeout(() => { ok(false, 'ha tardado más de 4 minutos'); fin(); }, 240000).unref();
+  setTimeout(() => { ok(false, 'ha tardado más de 6 minutos'); fin(); }, 360000).unref();
 
   let a = await abrir();
   const primera = a.ms;
@@ -151,8 +131,17 @@ async function abrir() {
   ok(await a.cumple(seVe, TAREA), 'al volver a abrir, la tarea sigue ahí');
   await sleep(2000);
   ok(!(await a.evalua(() => window.Whider.Onboarding.isOpen())), 'y ya no sale la presentación');
-  ok(!errores.concat(a.errores).length, 'sin errores', errores.concat(a.errores));
+  errores.push(...a.errores);
   const segunda = a.ms;
+
+  // Pasados unos segundos del primer guardado, Chromium escribe en el disco con mucho retraso: la app lo pide ya
+  await a.evalua((texto) => { window.Whider.State.addTask({ text: texto, date: window.Whider.U.today() }); }, ULTIMA);
+  await sleep(1500);
+  ok(await a.cortar(), 'se corta a la fuerza');
+  a = await abrir();
+  ok(await a.cumple(seVe, ULTIMA) && await a.evalua(seVe, TAREA), 'tras el corte, lo último que se escribió está');
+  errores.push(...a.errores);
+  ok(!errores.length, 'sin errores', errores);
   await a.cerrar();
-  fin('Versión ' + VERSION + ': se abre en ' + (primera / 1000).toFixed(1) + ' s (' + (segunda / 1000).toFixed(1) + ' s la segunda vez), funcionan todas las secciones y la tarea guardada sigue al volver a abrir');
+  fin('Versión ' + VERSION + ': se abre en ' + (primera / 1000).toFixed(1) + ' s (' + (segunda / 1000).toFixed(1) + ' s la segunda vez), funcionan todas las secciones, la tarea guardada sigue al volver a abrir y también la escrita justo antes de cortar la app a la fuerza');
 })().catch((e) => { ok(false, e.message); fin(); });
