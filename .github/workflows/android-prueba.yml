@@ -100,7 +100,13 @@ jobs:
             echo "$a" >> "$ANDROID_AVD_HOME/movil.avd/config.ini"
           done
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd movil -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -timezone Europe/Madrid -change-locale es-ES > emulador.log 2>&1 &
+          # Una zona en la que falten horas para la medianoche: hay avisos de hasta tres horas después, y tienen que ser de hoy
+          case $(TZ=Europe/Madrid date +%H) in
+            0[6-9] | 1[0-9]) ZONA=Europe/Madrid ;;
+            2[0-3] | 0[0-2]) ZONA=America/Mexico_City ;;
+            *) ZONA=Asia/Tokyo ;;
+          esac
+          nohup "$ANDROID_HOME/emulator/emulator" -avd movil -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -timezone "$ZONA" -change-locale es-ES > emulador.log 2>&1 &
           timeout 420 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
 
       - name: Probar la app
