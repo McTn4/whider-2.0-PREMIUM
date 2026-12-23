@@ -3,6 +3,8 @@
  * WHIDER · Instalar la web como app
  *  - iPhone y iPad: Safari no tiene botón de instalar, así que se explica «Compartir → Añadir a pantalla de
  *    inicio». Importa: en iOS los avisos solo llegan con la web añadida a la pantalla de inicio (iOS 16.4+).
+ *    En el iPhone, desde iOS 26, «Compartir» suele estar dentro del menú de al lado de la dirección. Los pasos se
+ *    prueban en un iPhone simulado (tests/mac/iphone.js).
  *  - Android y ordenador (Chrome, Edge…): el navegador ofrece instalarla (beforeinstallprompt); se guarda ese
  *    ofrecimiento para un botón «Instalar».
  * Una tarjeta discreta en Hoy cuando ya has empezado a usar WHIDER (se cierra para siempre) y una celda en
@@ -50,8 +52,8 @@ window.Whider = window.Whider || {};
       title: ipad ? W.t('Instalar en el iPad') : W.t('Instalar en el iPhone'), className: 'install',
       body: [
         U.el('ol.in-steps', [
-          step('share', W.t('Pulsa Compartir'), ipad ? W.t('El botón del cuadrado con una flecha hacia arriba, arriba en Safari.') : W.t('El botón del cuadrado con una flecha hacia arriba, abajo en Safari.')),
-          step('plus', W.t('Elige «Añadir a pantalla de inicio»'), W.t('Si no lo ves, desliza la lista hacia arriba. Después, pulsa «Añadir».')),
+          step('share', W.t('Pulsa Compartir'), ipad ? W.t('El botón del cuadrado con una flecha hacia arriba, arriba en Safari.') : W.t('El cuadrado con una flecha hacia arriba. Si no lo ves, está en el menú que hay junto a la dirección (··· o ≡).')),
+          step('plus', W.t('Elige «Añadir a pantalla de inicio»'), W.t('Si no lo ves, pulsa «Ver más» o desliza la lista hacia arriba. Después, pulsa «Añadir».')),
           step('bell', W.t('Abre WHIDER desde su icono'), W.t('Se abre como una app, funciona sin conexión y, con iOS 16.4 o posterior, te avisa de tus tareas.'))
         ]),
         U.el('p.hint', { text: W.t('En otros navegadores del iPhone, como Chrome, la opción también está en el menú Compartir. Tus datos siguen siendo los mismos.') })

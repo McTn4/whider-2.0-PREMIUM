@@ -1,0 +1,160 @@
+/**
+ * WHIDER descargada con el navegador en un Mac: ¿puede abrirla quien sigue los pasos de la portada?
+ *
+ * La app no lleva la firma de pago de Apple, así que macOS no la abre hasta que se permite en Ajustes del Sistema →
+ * Privacidad y seguridad. Hace lo mismo que esa persona, mirando la pantalla y pulsando en ella:
+ *  - la abre y comprueba que macOS la frena con ese aviso, y no con «está dañada», que no deja abrirla de ningún modo;
+ *  - la permite en Ajustes del Sistema y comprueba que se abre;
+ *  - comprueba que la portada llama a cada sitio como lo llama macOS, en español y en inglés.
+ *
+ * Solo para un Mac de usar y tirar (los de GitHub): cambia la contraseña de la cuenta para poder escribirla.
+ * Uso: node tests/mac/descarga.js <WHIDER-mac-….dmg>
+ */
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { preparar, orden, pantalla, sleep, TMP } = require('./_mac');
+
+const DMG = path.resolve(process.argv[2] || '');
+const APP = '/Applications/WHIDER.app';
+const CLAVE = 'whider-prueba';
+const { ok, visto, foto, fin } = preparar('WHIDER descargada en un Mac');
+const abierta = () => orden('pgrep', ['-f', APP + '/Contents/MacOS/WHIDER']).bien;
+
+/* ---------- La portada llama a cada sitio como macOS ---------- */
+// Los textos de macOS en cada idioma, de sus propios archivos
+const NOMBRES = `
+import plistlib, glob, json
+out = {'en': [], 'es': []}
+for s in ['/System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex', '/System/Library/CoreServices/CoreServicesUIAgent.app', '/System/Applications/System Settings.app']:
+    for f in glob.glob(s + '/Contents/**/*.loctable', recursive=True):
+        try: d = plistlib.load(open(f, 'rb'))
+        except Exception: continue
+        en, es = d.get('en') or {}, d.get('es') or {}
+        for k, v in en.items():
+            if v in ('Open Anyway', 'Privacy & Security', 'System Settings') and isinstance(es.get(k), str):
+                if v not in out['en']: out['en'].append(v)
+                if es[k] not in out['es']: out['es'].append(es[k])
+print(json.dumps(out, ensure_ascii=False))
+`;
+function nombres() {
+  const f = path.join(TMP, 'nombres.py');
+  fs.writeFileSync(f, NOMBRES);
+  const n = JSON.parse(orden('python3', ['-I', f]).texto);
+  visto('Como lo llama macOS', JSON.stringify(n));
+  for (const [idioma, html] of [
+    ['es', 'sitio/index.html'],
+    ['en', 'sitio/en/index.html']
+  ]) {
+    const portada = fs.readFileSync(path.join(__dirname, '../..', html), 'utf8').replace(/&amp;/g, '&');
+    ok(
+      n[idioma].length >= 3 && n[idioma].every((t) => portada.includes(t)),
+      'la portada en «' + idioma + '» usa los nombres de macOS (' + n[idioma].join(', ') + ')',
+      n[idioma].filter((t) => !portada.includes(t))
+    );
+  }
+}
+
+(async () => {
+  const version = orden('sw_vers', ['-productVersion']).texto + ' ' + os.arch();
+  nombres();
+  orden('sudo', ['spctl', '--global-enable']);
+  const estado = orden('spctl', ['--status']).texto;
+  ok(/enabled/.test(estado), 'macOS revisa las apps descargadas', estado);
+  const { png, mira, texto, espera, pulsa, baja, teclea } = pantalla();
+
+  /* ---------- Descargada con Safari y arrastrada a Aplicaciones con el Finder ---------- */
+  orden('xattr', [
+    '-w',
+    'com.apple.quarantine',
+    '0083;' + Math.floor(Date.now() / 1000).toString(16) + ';Safari;' + orden('uuidgen', []).texto,
+    DMG
+  ]);
+  const vol = orden('hdiutil', ['attach', DMG, '-nobrowse']).texto.match(/\/Volumes\/[^\n]+/);
+  if (!vol) throw new Error('no se abre el .dmg');
+  const copia = orden('osascript', [
+    '-e',
+    'tell application "Finder" to duplicate (POSIX file "' +
+      vol[0].trim() +
+      '/WHIDER.app" as alias) to (POSIX file "/Applications" as alias) with replacing'
+  ]);
+  const marca = orden('xattr', ['-p', 'com.apple.quarantine', APP]);
+  if (!ok(marca.bien, 'WHIDER está en Aplicaciones, marcada como descargada', copia.texto + ' ' + marca.texto))
+    return fin('');
+
+  /* ---------- Se abre como una persona ---------- */
+  orden('open', [APP]);
+  let l = await espera(/not opened|verify|malware|damaged/i, 60);
+  visto('1. Al abrirla', texto(l));
+  ok(!abierta(), 'macOS no la abre a la primera');
+  ok(
+    /could not verify|malware/i.test(texto(l)) && !/damaged/i.test(texto(l)),
+    'y lo dice con el aviso que se puede permitir, no con «está dañada»',
+    texto(l).slice(0, 600)
+  );
+  const listo = l.find((x) => /^(Done|OK)$/i.test(x.t.trim()));
+  if (listo) pulsa(listo);
+  else teclea('key code 53');
+  await sleep(1500);
+
+  /* ---------- Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente ---------- */
+  const enAjustes = () =>
+    l.filter((x) =>
+      /Privacy & Security|FileVault|Lockdown|Allow applications|Accessibility|Location Services/i.test(x.t)
+    );
+  for (let i = 0; i < 3 && !enAjustes().length; i++) {
+    orden('open', ['x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security']);
+    orden('osascript', ['-e', 'tell application "System Settings" to activate']);
+    l = await espera(/Privacy & Security|FileVault|Lockdown|Allow applications|Location Services/i, 50);
+  }
+  for (let i = 0; i < 6 && !/Open Anyway/i.test(texto(l)); i++) {
+    // Está más abajo: se busca bajando la página, con el ratón a la derecha de la lista de apartados
+    const s = enAjustes().sort((a, b) => b.x - a.x)[0] || { x: 700, y: 300 };
+    baja({ x: s.x, y: s.y + 60 });
+    await sleep(1200);
+    l = mira();
+  }
+  visto('2. En Privacidad y seguridad', texto(l));
+  const boton = l.find((x) => /Open Anyway/i.test(x.t));
+  if (!ok(!!boton, 'en Privacidad y seguridad sale el botón para permitirla', texto(l).slice(0, 900))) {
+    foto('ajustes', png);
+    return fin('');
+  }
+
+  // Pide la contraseña de quien usa el Mac: aquí, una puesta para la prueba
+  orden('sudo', ['dscl', '.', '-passwd', '/Users/' + os.userInfo().username, CLAVE]);
+  pulsa(boton);
+  l = await espera(/Open .?WHIDER|password|malware/i, 40);
+  visto('3. Al pulsarlo', texto(l));
+  const otra = l.find((x) => /Open Anyway/i.test(x.t) && Math.abs(x.y - boton.y) + Math.abs(x.x - boton.x) > 25);
+  if (otra) {
+    pulsa(otra);
+    l = await espera(/password/i, 40);
+    visto('4. Al confirmarlo', texto(l));
+  }
+  if (/password/i.test(texto(l))) {
+    teclea('keystroke "' + CLAVE + '"');
+    await sleep(500);
+    teclea('key code 36');
+  }
+  for (let i = 0; i < 60 && !abierta(); i++) await sleep(1000);
+  await sleep(8000);
+  l = mira();
+  visto('5. Después', texto(l));
+  if (!ok(abierta(), 'permitida ahí, WHIDER se abre', texto(l).slice(0, 600))) foto('al final', png);
+  ok(/WHIDER/.test(texto(l)) && /Continuar|Continue/.test(texto(l)), 'y enseña su bienvenida', texto(l).slice(0, 600));
+  return fin(
+    'macOS ' +
+      version +
+      ': la frena con el aviso que se puede permitir; en Privacidad y seguridad → «Open Anyway» se permite, y se abre'
+  );
+})().catch((e) => {
+  console.log(
+    '::error title=WHIDER descargada en un Mac::' +
+      String(e && e.message)
+        .replace(/%/g, '%25')
+        .replace(/\r?\n/g, ' ')
+  );
+  process.exit(1);
+});

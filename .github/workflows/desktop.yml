@@ -117,6 +117,9 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y ./dist/WHIDER-linux.deb xvfb
+          # Como el Ubuntu de una persona: desde la 24.04 no deja a las apps aislar sus procesos sin permiso, y a las hechas
+          # con Electron que no lo tienen en cuenta no las deja ni abrirse
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
           xvfb-run -a node scripts/probar-instalada.js /opt/WHIDER/whider
           chmod +x dist/WHIDER-linux.AppImage
           APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a node scripts/probar-instalada.js "$PWD/dist/WHIDER-linux.AppImage"

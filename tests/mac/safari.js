@@ -1,0 +1,181 @@
+// WHIDER en el Safari de verdad: el del Mac y el del iPhone (el simulador de Apple). Lo maneja con WebDriver, que es como
+// Safari se deja probar: pulsa y escribe como una persona. La web es la compilada (dist/), sin cuentas.
+//   node tests/mac/safari.js mac
+//   node tests/mac/safari.js iphone <UDID del simulador>
+'use strict';
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { preparar, orden, sleep, TMP } = require('./_mac');
+const recorrido = require('./_recorrido');
+
+const MOVIL = process.argv[2] === 'iphone',
+  UDID = process.argv[3];
+const RAIZ = path.join(__dirname, '../..'),
+  WEB = 'http://localhost:8650',
+  DRIVER = 'http://127.0.0.1:4455';
+const { ok, visto, foto, fin } = preparar(MOVIL ? 'WHIDER en el iPhone (Safari)' : 'WHIDER en Safari (Mac)');
+const EL = 'element-6066-11e4-a52e-4f735466cecf';
+
+/* ---------- La web compilada, que se puede apagar ---------- */
+let web = null;
+async function red(hay) {
+  if (hay) {
+    web = spawn('python3', ['-I', 'tools/servir-web.py', '.', '8650'], { cwd: RAIZ, stdio: 'ignore' });
+    for (let i = 0; i < 60; i++) {
+      if (
+        await fetch(WEB + '/app').then(
+          (r) => r.ok,
+          () => false
+        )
+      )
+        return;
+      await sleep(250);
+    }
+    throw new Error('la web no responde');
+  }
+  web.kill();
+  for (
+    let i = 0;
+    i < 40 &&
+    (await fetch(WEB + '/app').then(
+      () => true,
+      () => false
+    ));
+    i++
+  )
+    await sleep(250);
+}
+
+/* ---------- WebDriver ---------- */
+let sesion = '';
+async function pide(metodo, ruta, cuerpo) {
+  const r = await fetch(DRIVER + ruta, {
+    method: metodo,
+    headers: { 'content-type': 'application/json' },
+    body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)
+  });
+  const j = await r.json();
+  if (j.value && j.value.error) throw new Error(j.value.error + ': ' + j.value.message);
+  return j.value;
+}
+const s = (metodo, ruta, cuerpo) => pide(metodo, '/session/' + sesion + ruta, cuerpo);
+async function js(f, ...args) {
+  const r = await s('POST', '/execute/async', {
+    script:
+      'var a = [].slice.call(arguments), fin = a.pop(); Promise.resolve().then(function () { return (' +
+      f +
+      ').apply(null, a); }).then(function (v) { fin({ v: v === undefined ? null : v }); }, function (e) { fin({ e: String(e && e.message || e) }); });',
+    args: args
+  });
+  if (r && r.e) throw new Error(r.e);
+  return r ? r.v : null;
+}
+/** El primer elemento que se ve con ese selector (y ese texto). Espera hasta 10 segundos */
+async function busca(css, t) {
+  for (let i = 0; i < 40; i++) {
+    const e = await js(
+      (c, x) =>
+        [...document.querySelectorAll(c)].find((n) => {
+          const r = n.getBoundingClientRect();
+          return (
+            r.width > 0 &&
+            r.height > 0 &&
+            getComputedStyle(n).visibility !== 'hidden' &&
+            (!x || n.innerText.includes(x))
+          );
+        }) || null,
+      css,
+      t || ''
+    ).catch(() => null);
+    if (e && e[EL]) return e[EL];
+    await sleep(250);
+  }
+  throw new Error('no se ve ' + css + (t ? ' «' + t + '»' : ''));
+}
+const n = {
+  js,
+  abre: (r) => s('POST', '/url', { url: WEB + r }),
+  recarga: () => s('POST', '/refresh', {}),
+  async clic(css, t) {
+    for (let i = 0; ; i++) {
+      try {
+        await s('POST', '/element/' + (await busca(css, t)) + '/click', {});
+        return;
+      } catch (e) {
+        // Se ha vuelto a dibujar o aún se está moviendo: como una persona, lo intenta otra vez
+        if (i > 5 || !/stale|intercepted|not interactable|no such element/.test(e.message))
+          throw new Error(css + (t ? ' «' + t + '»' : '') + ': ' + e.message, { cause: e });
+        await sleep(500);
+      }
+    }
+  },
+  async escribe(css, t) {
+    await s('POST', '/element/' + (await busca(css)) + '/value', { text: t });
+  },
+  async tecla(t) {
+    const a = await s('GET', '/element/active');
+    await s('POST', '/element/' + a[EL] + '/value', { text: t });
+  }
+};
+async function captura(que) {
+  try {
+    const f = path.join(TMP, 'safari.png');
+    fs.writeFileSync(f, Buffer.from(await s('GET', '/screenshot'), 'base64'));
+    foto(que, f);
+  } catch (e) {
+    console.log('     sin captura: ' + e.message);
+  }
+}
+
+(async () => {
+  // Sin cuentas: aquí no se puede entrar con la de nadie
+  fs.writeFileSync(path.join(RAIZ, 'dist/js/config.js'), 'window.WHIDER_CONFIG = { firebase: null };\n');
+  await red(true);
+  if (!MOVIL) orden('sudo', ['safaridriver', '--enable']);
+  const driver = spawn('safaridriver', ['-p', '4455'], { stdio: ['ignore', 'inherit', 'inherit'] });
+  for (
+    let i = 0;
+    i < 40 &&
+    !(await fetch(DRIVER + '/status').then(
+      (r) => r.ok,
+      () => false
+    ));
+    i++
+  )
+    await sleep(250);
+  const quiero = MOVIL
+    ? { browserName: 'Safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': UDID }
+    : { browserName: 'Safari' };
+  const v = await pide('POST', '/session', { capabilities: { alwaysMatch: quiero } });
+  sesion = v.sessionId;
+  visto('Navegador', JSON.stringify(v.capabilities));
+  await s('POST', '/timeouts', { script: 20000, pageLoad: 60000 });
+  if (!MOVIL) await s('POST', '/window/rect', { x: 0, y: 25, width: 1280, height: 800 }).catch(() => {});
+  let llega = true;
+  try {
+    await recorrido(n, ok, { movil: MOVIL, red });
+  } catch (e) {
+    llega = false;
+    ok(false, 'el recorrido llega al final', e.message.slice(0, 600));
+  }
+  await captura(llega ? 'final' : 'donde se queda');
+  const cap = v.capabilities;
+  await s('DELETE', '').catch(() => {});
+  driver.kill();
+  web.kill();
+  fin(
+    (MOVIL ? 'iOS ' + (cap['safari:platformVersion'] || '') + ', ' : '') +
+      'Safari ' +
+      cap.browserVersion +
+      ': la portada, la presentación, tareas, calendario, Cuaderno y ajustes funcionan; al recargar sigue todo y se abre sin conexión'
+  );
+})().catch((e) => {
+  console.log(
+    '::error title=Safari::' +
+      String(e && e.message)
+        .slice(0, 1500)
+        .replace(/\r?\n/g, ' ')
+  );
+  process.exit(1);
+});

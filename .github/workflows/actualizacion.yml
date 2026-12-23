@@ -81,6 +81,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y libfuse2t64 xvfb
+          # Con la misma restricción que el Ubuntu de una persona (ver desktop.yml)
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
           for como in reiniciar cerrar; do
             cp anterior/WHIDER-linux.AppImage "$RUNNER_TEMP/"
             chmod +x "$RUNNER_TEMP/WHIDER-linux.AppImage"
@@ -92,4 +94,5 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y ./anterior/WHIDER-linux.deb xvfb
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
           xvfb-run -a node desktop/scripts/probar-actualizacion.js /opt/WHIDER/whider

@@ -1,0 +1,131 @@
+// Lo que comparten las pruebas que solo se pueden hacer en un Mac (.github/workflows/mac.yml): dar el resultado en la
+// página de la ejecución de GitHub y, para lo que está fuera de la web, mirar la pantalla y pulsar en ella.
+'use strict';
+const { spawnSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'whider-mac-'));
+if (process.platform !== 'darwin' || !process.env.GITHUB_ACTIONS) {
+  console.error('Solo en un Mac de GitHub: cambia ajustes del sistema');
+  process.exit(2);
+}
+
+/** Una orden del sistema: si ha ido bien y lo que ha escrito */
+function orden(c, args, segundos) {
+  const r = spawnSync(c, args, { encoding: 'utf8', timeout: (segundos || 90) * 1000, maxBuffer: 64 * 1024 * 1024 });
+  return { bien: r.status === 0, texto: ((r.stdout || '') + (r.stderr || '')).trim() };
+}
+const limpio = (t) => String(t).replace(/%/g, '%25').replace(/\r?\n/g, '%0A');
+
+/** @param {string} titulo  de qué es el resultado, en la página de la ejecución de GitHub */
+function preparar(titulo) {
+  const fallos = [];
+  const ok = (c, m, x) => {
+    const l = m + (!c && x !== undefined ? '  → ' + JSON.stringify(x) : '');
+    console.log((c ? 'OK   ' : 'FAIL ') + l);
+    if (!c) fallos.push(l);
+    return !!c;
+  };
+  /** Lo que se ha visto, para poder leerlo después. Con VER=1, también en la página de la ejecución */
+  const visto = (que, t) =>
+    console.log(
+      process.env.VER
+        ? '::notice title=' + que + '::' + limpio(t).slice(0, 4000)
+        : '     ' + que + ': ' + String(t).replace(/\n/g, ' | ')
+    );
+  /** Una captura en trozos de texto (10 como mucho), que es lo que se puede leer desde fuera de GitHub. Solo con VER=1 */
+  const foto = (que, png) => {
+    if (!process.env.VER) return;
+    const jpg = path.join(TMP, 'foto.jpg');
+    let b = '';
+    for (let lado = 1000; !b || b.length > 40000; lado -= 60) {
+      orden('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '40', '-Z', String(lado), png, '--out', jpg]);
+      b = fs.readFileSync(jpg).toString('base64');
+    }
+    for (let i = 0; i * 4000 < b.length; i++)
+      console.log('::warning title=foto ' + que + ' ' + (i + 1) + '::' + b.slice(i * 4000, (i + 1) * 4000));
+  };
+  const fin = (resumen) => {
+    const bien = !fallos.length;
+    console.log(
+      (bien ? '::notice' : '::error') +
+        ' title=' +
+        titulo +
+        '::' +
+        limpio(bien ? resumen : fallos.join(' · ')).slice(0, 4000)
+    );
+    console.log(bien ? 'TODO OK' : fallos.length + ' FALLOS');
+    process.exit(bien ? 0 : 1);
+  };
+  return { ok, visto, foto, fin };
+}
+
+/* ---------- Mirar la pantalla y pulsar en ella, como una persona ---------- */
+const OJOS = path.join(TMP, 'ojos');
+const SWIFT = `
+import AppKit
+import Vision
+let a = CommandLine.arguments
+func raton(_ t: CGEventType, _ p: CGPoint) { CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(150000) }
+if a[1] == "lee" {
+  let imagen = NSImage(contentsOfFile: a[2])!
+  var r = NSRect(origin: .zero, size: imagen.size)
+  let cg = imagen.cgImage(forProposedRect: &r, context: nil, hints: nil)!
+  let s = NSScreen.main!.frame.size
+  let q = VNRecognizeTextRequest()
+  q.recognitionLevel = .accurate
+  q.usesLanguageCorrection = false
+  q.recognitionLanguages = ["es-ES", "en-US"]
+  try VNImageRequestHandler(cgImage: cg).perform([q])
+  for o in q.results ?? [] { print("\\(Int(o.boundingBox.midX * s.width))\\t\\(Int((1 - o.boundingBox.midY) * s.height))\\t\\(o.topCandidates(1).first?.string ?? "")") }
+} else {
+  let p = CGPoint(x: Double(a[2])!, y: Double(a[3])!)
+  raton(.mouseMoved, p)
+  if a[1] == "pulsa" { raton(.leftMouseDown, p); raton(.leftMouseUp, p) }
+  else { for _ in 0..<12 { CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -20, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap); usleep(60000) } }
+}
+`;
+/** @typedef {{ x: number, y: number, t: string }} Texto  un texto de la pantalla y dónde está su centro */
+function pantalla() {
+  fs.writeFileSync(OJOS + '.swift', SWIFT);
+  const c = orden('swiftc', [OJOS + '.swift', '-o', OJOS], 240);
+  if (!c.bien) throw new Error('swiftc: ' + c.texto.slice(0, 800));
+  const png = path.join(TMP, 'pantalla.png');
+  /** @returns {Texto[]} */
+  const mira = () => {
+    const f = orden('screencapture', ['-x', png]);
+    if (!f.bien) throw new Error('sin captura de pantalla: ' + f.texto);
+    return orden(OJOS, ['lee', png])
+      .texto.split('\n')
+      .filter((l) => /\t/.test(l))
+      .map((l) => {
+        const [x, y, t] = l.split('\t');
+        return { x: +x, y: +y, t };
+      });
+  };
+  const texto = (l) => l.map((x) => x.t).join(' | ');
+  return {
+    png,
+    mira,
+    texto,
+    /** Mira hasta que sale ese texto (o se acaba el tiempo) y devuelve todo lo que se lee */
+    async espera(re, segundos) {
+      for (const hasta = Date.now() + segundos * 1000; ;) {
+        const l = mira();
+        if (re.test(texto(l)) || Date.now() > hasta) return l;
+        await sleep(1000);
+      }
+    },
+    pulsa: (p) => orden(OJOS, ['pulsa', String(p.x), String(p.y)]),
+    baja: (p) => orden(OJOS, ['baja', String(p.x), String(p.y)]),
+    /** Escribe en lo que tenga el foco («keystroke "hola"», «key code 36» es Intro) */
+    teclea: (que) => orden('osascript', ['-e', 'tell application "System Events" to ' + que])
+  };
+}
+
+module.exports = { preparar, orden, pantalla, sleep, TMP };
+// node tests/mac/_mac.js <captura.png>: enseñarla
+if (require.main === module) preparar('').foto(path.basename(process.argv[2]), process.argv[2]);

@@ -47,6 +47,7 @@ const tarjeta = (p) => p.evaluate(() => { const c = document.querySelector('#scr
     await sleep(600);
     const pasos = await sheetText(p);
     ok(/Instalar en el iPhone/.test(pasos) && /Pulsa Compartir/.test(pasos) && /Añadir a pantalla de inicio/.test(pasos) && /iOS 16\.4/.test(pasos), 'los tres pasos: Compartir, Añadir a pantalla de inicio y abrir desde el icono', pasos.slice(0, 200));
+    ok(/junto a la dirección/.test(pasos) && /Ver más/.test(pasos), 'y dónde están si no se ven (desde iOS 26, dentro de un menú)', pasos);
     await p.screenshot({ path: path.join(OUT, 'instalar-iphone.png') });
     await p.evaluate(() => { for (let i = 0; i < 6 && Whider.Sheet.closeTop(); i++); });
     await p.click('#screen-home .in-card button[aria-label="Cerrar el aviso de instalar"]');

@@ -1,0 +1,314 @@
+// El recorrido de una persona por WHIDER, para navegadores que Playwright no maneja: el Safari del Mac y el del iPhone.
+// No sabe con qué se pulsa: recibe un navegador con lo justo (abre, recarga, js, clic, escribe, tecla).
+'use strict';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const INTRO = '\uE007';
+
+/**
+ * @param {any} n        el navegador
+ * @param {(c: any, m: string, x?: any) => boolean} ok
+ * @param {{ movil: boolean, red?: (hay: boolean) => Promise<void> }} o  red: quita o devuelve la conexión
+ */
+module.exports = async function recorrido(n, ok, o) {
+  /** Espera hasta 12 segundos a que se cumpla en la página */
+  const cumple = async (f, ...args) => {
+    for (let i = 0; i < 48; i++) {
+      if (await n.js(f, ...args).catch(() => false)) return true;
+      await sleep(250);
+    }
+    return false;
+  };
+  const lista = async () => {
+    const bien = await cumple(
+      () => !!(window.Whider && window.Whider.State && document.querySelector('.screen.active'))
+    );
+    if (!bien) throw new Error('la app no llega a enseñar su primera pantalla');
+    // Desde aquí, la propia app guarda los errores que haya
+    await n.js(() => window.Whider.Errors.setEnabled(true));
+  };
+  const ve = (s) => n.clic(o.movil ? '.dock .tab[data-go="' + s + '"]' : '#topbar .tb-item[data-go="' + s + '"]');
+  /** Nada se sale por los lados y, en el móvil, la barra de abajo se ve entera */
+  const cabe = async (donde) => {
+    const m = await n.js(() => {
+      const ancho = document.documentElement.clientWidth,
+        d = document.querySelector('.dock'),
+        v = window.visualViewport;
+      const fuera = [
+        ...document.querySelectorAll(
+          '.screen.active button, .screen.active input, .screen.active h1, .screen.active h2'
+        )
+      ]
+        .filter((e) => {
+          const r = e.getBoundingClientRect();
+          return r.width && r.right > ancho + 1 && !e.closest('[class*=scroll], .chips, .seg, .cal-week, .wk-grid');
+        })
+        .slice(0, 3)
+        .map((e) => e.className + ' ' + (e.innerText || '').slice(0, 20));
+      const r = d && getComputedStyle(d).display !== 'none' ? d.getBoundingClientRect() : null;
+      return {
+        sobra: document.documentElement.scrollWidth - ancho,
+        fuera: fuera,
+        barra: r ? Math.round((v ? v.height + v.offsetTop : innerHeight) - r.bottom) : null
+      };
+    });
+    ok(m.sobra <= 0 && !m.fuera.length && (m.barra === null || m.barra >= 0), donde + ': todo cabe en la pantalla', m);
+  };
+
+  /* ---------- La portada y la presentación ---------- */
+  await n.abre('/');
+  ok(
+    await cumple(
+      () =>
+        /WHIDER/.test(document.title) && document.documentElement.scrollWidth <= document.documentElement.clientWidth
+    ),
+    'la portada se abre y cabe a lo ancho'
+  );
+  await n.clic('header.top .btn.primary');
+  await lista();
+  ok(await cumple(() => window.Whider.Onboarding.isOpen()), '«Abrir» lleva a la app y sale la presentación');
+  const pasos = [];
+  for (let i = 0; i < 6 && (await n.js(() => window.Whider.Onboarding.isOpen())); i++) {
+    pasos.push(await n.js(() => document.querySelector('#onboardingRoot h1').innerText));
+    if (await n.js(() => !!document.querySelector('.ob-input'))) await n.escribe('.ob-input', 'Prueba');
+    // Solo para mí y, si lo pregunta, sin avisos (el permiso es una ventana del sistema)
+    const opcion = await n.js(() => {
+      const x = [...document.querySelectorAll('.ob-use')];
+      return !x.length ? 0 : /avis/i.test(document.querySelector('.ob-uses').getAttribute('aria-label')) ? 2 : 1;
+    });
+    if (opcion) await n.clic('.ob-use:nth-child(' + opcion + ')');
+    await n.clic('.ob-foot .btn.primary');
+    await sleep(700);
+  }
+  ok(
+    !(await n.js(() => window.Whider.Onboarding.isOpen())) &&
+      (await n.js(() => window.Whider.State.displayName())) === 'Prueba',
+    'la presentación se termina y guarda el nombre (' + pasos.join(' · ') + ')'
+  );
+  await cabe('Inicio');
+
+  /* ---------- Tareas ---------- */
+  const campo = '#screen-home .composer input';
+  await n.escribe(campo, 'Comprar pan' + INTRO);
+  ok(
+    await cumple(() =>
+      [...document.querySelectorAll('#screen-home .todo-sec .task-title')].some((x) => x.textContent === 'Comprar pan')
+    ),
+    'una tarea escrita en Inicio sale en «Por hacer»'
+  );
+  await n.escribe(campo, 'Llamar al banco mañana a las 10' + INTRO);
+  ok(
+    await cumple(() => {
+      const W = window.Whider;
+      return W.State.tasks.some(
+        (t) => t.text === 'Llamar al banco' && t.time === '10:00' && t.date === W.U.addDays(W.U.today(), 1)
+      );
+    }),
+    '«mañana a las 10» pone el día y la hora',
+    await n.js(() => window.Whider.State.tasks.map((t) => [t.text, t.date, t.time]))
+  );
+  await n.clic('#screen-home .todo-sec .task .check');
+  ok(
+    await cumple(() => window.Whider.State.tasks.some((t) => t.text === 'Comprar pan' && t.done)),
+    'se completa al pulsar su círculo'
+  );
+  await n.clic('#screen-home .done-toggle');
+  await sleep(400);
+  await n.clic('#screen-home .done-sec .task .check');
+  ok(
+    await cumple(() => window.Whider.State.tasks.some((t) => t.text === 'Comprar pan' && !t.done)),
+    'y desde «1 hecha hoy» se puede desmarcar'
+  );
+  await n.clic(o.movil ? '#fab' : '#topbar .tb-new');
+  ok(
+    await cumple(() => {
+      const e = document.activeElement;
+      return !!e && e.classList.contains('qa-input');
+    }),
+    '«Nueva tarea» se abre lista para escribir'
+  );
+  await n.escribe('.qa-input', 'Pagar el alquiler' + INTRO);
+  ok(await cumple(() => window.Whider.State.tasks.some((t) => t.text === 'Pagar el alquiler')), 'y la añade');
+  await n.js(() => {
+    for (let i = 0; i < 4 && window.Whider.Sheet.closeTop(); i++);
+  });
+  await sleep(500);
+  await n.clic('#screen-home .task-title', 'Comprar pan');
+  ok(await cumple(() => !!document.querySelector('.sheet-layer.open')), 'al pulsar una tarea se abre su ficha');
+  await sleep(500);
+  const titulo = await n.js(() => {
+    const e = [...document.querySelectorAll('.sheet-layer.open textarea, .sheet-layer.open input[type=text]')].find(
+      (x) => x.value === 'Comprar pan'
+    );
+    if (!e) return '';
+    e.setAttribute('data-prueba', 'titulo');
+    return 'si';
+  });
+  if (ok(titulo === 'si', 'con su nombre, que se puede cambiar')) {
+    await n.escribe('[data-prueba=titulo]', ' integral');
+    await n.clic('.sheet-layer.open button', 'Guardar');
+    ok(
+      await cumple(() => window.Whider.State.tasks.some((t) => t.text === 'Comprar pan integral')),
+      'y queda guardado',
+      await n.js(() => window.Whider.State.tasks.map((t) => t.text))
+    );
+  }
+  await n.js(() => {
+    for (let i = 0; i < 4 && window.Whider.Sheet.closeTop(); i++);
+  });
+  await sleep(500);
+  await ve('tasks');
+  ok(await cumple(() => window.Whider.State.activeScreen === 'tasks'), 'Tareas se abre desde la barra');
+  await cabe('Tareas');
+
+  /* ---------- Calendario ---------- */
+  await ve('calendar');
+  ok(
+    await cumple(() => document.querySelectorAll('#screen-calendar .cal-day, #screen-calendar .mg-add').length > 27),
+    'Calendario enseña el mes'
+  );
+  await cabe('Calendario, mes');
+  for (const v of ['Semana', 'Agenda', 'Mes']) {
+    await n.clic('#screen-calendar button', v);
+    await sleep(500);
+    ok(
+      await n.js((x) => {
+        const b = [...document.querySelectorAll('#screen-calendar button.active')].map((e) => e.innerText.trim());
+        return b.includes(x);
+      }, v),
+      'pasa a «' + v + '»'
+    );
+    await cabe('Calendario, ' + v.toLowerCase());
+  }
+
+  /* ---------- Cuaderno ---------- */
+  await ve('notes');
+  await n.clic('#screen-notes button', 'Nueva página');
+  await sleep(500);
+  await n.clic('.menu button, .sheet-layer.open .cell, .sheet-layer.open button', 'Página en blanco');
+  ok(
+    await cumple(
+      () =>
+        !!window.Whider.State.ui.page &&
+        !!document.activeElement &&
+        (document.activeElement.isContentEditable || /TEXTAREA|INPUT/.test(document.activeElement.tagName))
+    ),
+    'una página nueva se abre lista para escribir',
+    await n.js(() => ({
+      p: window.Whider.State.ui.page,
+      a: document.activeElement && document.activeElement.className
+    }))
+  );
+  for (const t of ['Lista de la compra' + INTRO, '[] Leche' + INTRO, 'Huevos' + INTRO, 'Pan']) {
+    await n.tecla(t);
+    await sleep(250);
+  }
+  await sleep(1200);
+  const pagina = await n.js(() => {
+    const W = window.Whider,
+      d = document.querySelector('#screen-notes');
+    return {
+      titulo: W.Pages.title(W.Pages.get(W.State.ui.page)),
+      casillas: d.querySelectorAll('.bk-check, [data-type=todo], .bk-todo').length,
+      texto: d.innerText.replace(/\s+/g, ' ').slice(0, 300)
+    };
+  });
+  ok(
+    pagina.titulo === 'Lista de la compra' &&
+      /Leche/.test(pagina.texto) &&
+      /Huevos/.test(pagina.texto) &&
+      /Pan/.test(pagina.texto),
+    'se escribe el título y una lista de casillas',
+    pagina
+  );
+  if (o.movil) {
+    const barra = await n.js(() => {
+      const k = document.querySelector('.kb-bar'),
+        v = window.visualViewport,
+        c = window.getSelection().rangeCount ? window.getSelection().getRangeAt(0).getBoundingClientRect() : null;
+      const r = k && k.classList.contains('show') ? k.getBoundingClientRect() : null;
+      return {
+        teclado: Math.round(innerHeight - v.height),
+        barra: r ? [Math.round(r.top), Math.round(r.bottom)] : null,
+        alto: Math.round(v.height + v.offsetTop),
+        linea: c ? [Math.round(c.top), Math.round(c.bottom)] : null
+      };
+    });
+    ok(
+      !!barra.barra && Math.abs(barra.alto - barra.barra[1]) <= 12,
+      'la barra del Cuaderno queda justo encima del teclado',
+      barra
+    );
+    ok(
+      !barra.linea || !barra.barra || barra.linea[1] <= barra.barra[0] + 1,
+      'y no tapa la línea que se escribe',
+      barra
+    );
+  }
+  await cabe('Cuaderno, página');
+
+  /* ---------- Ajustes, y todo sigue al volver ---------- */
+  await n.js(() => {
+    if (document.activeElement) document.activeElement.blur();
+  });
+  await ve('home');
+  await sleep(500);
+  await n.clic(o.movil ? '#screen-home .me-btn' : '#topbar .tb-me');
+  ok(await cumple(() => !!document.querySelector('.acct-sheet, .acct-pop')), 'tu foto abre tu cuenta y los ajustes');
+  const tema = await n.js(() => window.Whider.State.settings.theme);
+  await n.js(() => {
+    for (let i = 0; i < 4 && window.Whider.Sheet.closeTop(); i++);
+    if (window.Whider.Menu.close) window.Whider.Menu.close();
+  });
+  await n.js((x) => window.Whider.State.setSetting('theme', x), tema === 'light' ? 'dark' : 'light');
+  await sleep(1200);
+  await n.recarga();
+  await lista();
+  const vuelve = await n.js(() => {
+    const S = window.Whider.State;
+    return {
+      tareas: S.tasks
+        .map((t) => t.text)
+        .sort()
+        .join(),
+      paginas: window.Whider.Pages.all ? window.Whider.Pages.all().length : -1,
+      tema: S.settings.theme,
+      presentacion: window.Whider.Onboarding.isOpen()
+    };
+  });
+  ok(
+    vuelve.tareas === 'Comprar pan integral,Llamar al banco,Pagar el alquiler' &&
+      vuelve.tema !== tema &&
+      !vuelve.presentacion,
+    'al recargar siguen las tareas y los ajustes, sin repetir la presentación',
+    vuelve
+  );
+  await ve('notes');
+  await n.clic(o.movil ? '#screen-notes .pg-card' : '#screen-notes .pt-item', 'Lista de la compra');
+  ok(
+    await cumple(() => /Leche[\s\S]*Huevos[\s\S]*Pan/.test(document.querySelector('#screen-notes').innerText)),
+    'y la página, con todo lo escrito',
+    await n.js(() => document.querySelector('#screen-notes').innerText.slice(0, 200))
+  );
+
+  /* ---------- Sin conexión ---------- */
+  if (o.red) {
+    const guardada = await cumple(() => !!(navigator.serviceWorker && navigator.serviceWorker.controller));
+    if (ok(guardada, 'la app queda guardada para usarla sin conexión')) {
+      await o.red(false);
+      await n.recarga();
+      const abre = await cumple(
+        () =>
+          !!(
+            window.Whider &&
+            window.Whider.State &&
+            document.querySelector('.screen.active') &&
+            window.Whider.State.tasks.length === 3
+          )
+      );
+      ok(abre, 'sin conexión se abre igual, con sus tareas');
+      await o.red(true);
+    }
+  }
+  const errores = await n.js(() => window.Whider.Errors.list());
+  ok(!errores.length, 'sin errores en todo el recorrido', errores.slice(0, 4));
+};

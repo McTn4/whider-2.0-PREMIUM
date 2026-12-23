@@ -53,6 +53,7 @@ export default [
     files: [
       'tests/e2e/**/*.js',
       'tests/android/**/*.js',
+      'tests/mac/**/*.js',
       'tools/capturas/**/*.js',
       'tools/iconos/**/*.js',
       'tools/cdp.js',

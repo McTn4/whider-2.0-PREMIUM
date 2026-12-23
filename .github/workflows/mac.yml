@@ -1,0 +1,94 @@
+# WHIDER en los aparatos de Apple, de verdad (tests/mac/):
+#  - quien la descarga en un Mac, ¿puede abrirla con los pasos de la portada? La app no lleva la firma de pago de Apple y
+#    macOS la frena la primera vez. Apple cambia de vez en cuando cómo se permite (en macOS 15 quitó «clic derecho → Abrir»);
+#  - ¿funciona en Safari, en el Mac y en el iPhone?
+#  - en el iPhone, ¿se instala con los pasos de la guía, y funciona después desde su icono?
+# Va después de «Publicar versión», y no la frena, o a mano.
+name: Probar en Mac y iPhone
+
+on:
+  workflow_run:
+    workflows: ['Publicar versión']
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - 'tests/mac/**'
+      - '.github/workflows/mac.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VER: 1
+
+jobs:
+  descarga:
+    name: Recién descargada (${{ matrix.equipo }})
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { equipo: macos-26, archivo: WHIDER-mac-arm64.dmg }
+          - { equipo: macos-15, archivo: WHIDER-mac-arm64.dmg }
+          - { equipo: macos-26-intel, archivo: WHIDER-mac-x64.dmg }
+    runs-on: ${{ matrix.equipo }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Descargarla, abrirla y permitirla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern ${{ matrix.archivo }} --dir "$RUNNER_TEMP"
+          node tests/mac/descarga.js "$RUNNER_TEMP/${{ matrix.archivo }}"
+
+  safari:
+    name: Safari en el Mac
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --omit=dev && npm run build:web
+      - name: Usarla como una persona
+        run: node tests/mac/safari.js mac
+
+  iphone:
+    name: iPhone
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --omit=dev && npm run build:web && brew install xcodegen
+      - name: Un iPhone en español
+        run: node tests/mac/iphone.js prepara
+      - name: Usarla en Safari como una persona
+        run: node tests/mac/safari.js iphone "$IPHONE"
+      - name: Instalarla con los pasos de la guía
+        if: ${{ !cancelled() && env.IPHONE }}
+        run: node tests/mac/iphone.js instala
+      - name: Foto 1
+        if: ${{ !cancelled() && env.IPHONE }}
+        run: node tests/mac/_mac.js "$RUNNER_TEMP/iphone/3-compartir.png"
+      - name: Foto 2
+        if: ${{ !cancelled() && env.IPHONE }}
+        run: node tests/mac/_mac.js "$RUNNER_TEMP/iphone/8-app.png"
+      - name: Foto 3
+        if: ${{ !cancelled() && env.IPHONE }}
+        run: node tests/mac/_mac.js "$RUNNER_TEMP/iphone/9-teclado.png"
