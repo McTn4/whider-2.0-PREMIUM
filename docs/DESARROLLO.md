@@ -98,6 +98,10 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   (se generan en la carpeta temporal del sistema), la carpeta de capturas y `axePrep()`, que hay que llamar
   antes de pasar axe (sin ella, axe no puede calcular el contraste dentro de la app y no comprueba nada).
 - `tests/run.mjs`: el lanzador y los grupos (`app`, `nube`, `web`, `escritorio`).
+- `tests/android/`: la app instalada en un Android 16 de verdad (un emulador), con toques, el teclado y las pantallas del
+  sistema: permisos, avisos con la app cerrada, widget, cortes a la fuerza, la actualización desde la versión anterior y
+  un reinicio. Se ejecuta en GitHub (**Actions → Probar en Android**), al cambiar `android/` o a mano; tarda una media
+  hora y no bloquea la publicación.
 
 ## 5. Cómo está hecho el código
 
