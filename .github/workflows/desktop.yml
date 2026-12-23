@@ -40,7 +40,9 @@ jobs:
           - os: windows-latest
             name: Windows
             target: --win
-          - os: macos-latest
+          # Un Mac con Intel: de los de Apple (macos-latest), GitHub se queda a veces sin equipos libres, y sin los
+          # instaladores del Mac no se publica la versión. Aquí salen los dos igualmente: Apple Silicon e Intel
+          - os: macos-26-intel
             name: macOS
             target: --mac
           - os: ubuntu-latest

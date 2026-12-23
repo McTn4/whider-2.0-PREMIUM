@@ -112,6 +112,10 @@ y la app no las enseña en Novedades; en los datos técnicos de «Enviar comenta
    Una versión **de prueba** sale como *Pre-release*: no la reciben las actualizaciones automáticas ni la anuncia
    la portada. Una **estable** pasa a ser *Latest*.
 
+   Si falla un instalador, no se publica nada. Cuando el trabajo se cancela tras unos 15 minutos en cola, es que GitHub
+   no tenía equipos libres: ábrelo en *Actions* y pulsa **Re-run failed jobs**. Si se repite, cambia ese equipo (`os`)
+   en [`desktop.yml`](../.github/workflows/desktop.yml).
+
 ## Qué recibe cada persona
 
 | Dónde usa WHIDER | Cómo le llega |
