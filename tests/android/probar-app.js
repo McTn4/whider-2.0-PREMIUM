@@ -748,7 +748,7 @@ const partes = {
   async real() {
     // La que se descarga la gente, con sus cuentas de verdad: hasta donde se puede llegar sin una
     instala('real', true);
-    ok(!/DEBUGGABLE/.test(sh('dumpsys package ' + PKG + ' | grep -i flags')), 'no está marcada como depurable', sh('dumpsys package ' + PKG + ' | grep -i "pkgFlags\\|flags="'));
+    ok(!/DEBUGGABLE/.test(sh('dumpsys package ' + PKG + ' | grep -i flags')), 'no está marcada como depurable', sh('dumpsys package ' + PKG + ' | grep -i flags').slice(0, 300));
     dato('abrir por primera vez la app que se descarga: ' + (await abre()) + ' ms');
     await sleep(1500);
     captura('23-entrar');
@@ -831,9 +831,15 @@ async function arranca() {
   adb(['wait-for-device'], 300000);
   await hasta(() => sh('getprop sys.boot_completed') === '1', 300000, 1000);
   quiza(() => adb(['root']));
-  await sleep(1500);
-  adb(['wait-for-device'], 60000);
-  await hasta(() => /mCurrentFocus/.test(sh('dumpsys window | grep mCurrentFocus')), 60000, 1000);
+  // Al ponerse en su idioma, el sistema se reinicia por dentro: se espera a que lleve un rato seguido funcionando
+  let sistema = '', desde = 0;
+  const firme = await hasta(() => {
+    const p = quiza(() => sh('pidof system_server'), '');
+    const bien = p && quiza(() => sh('getprop sys.boot_completed; pm path android; dumpsys window | grep mCurrentFocus', 20000), '');
+    if (p !== sistema || !/^1\npackage:[^]*mCurrentFocus=Window/.test(bien || '')) { sistema = p; desde = Date.now(); return false; }
+    return Date.now() - desde > 20000;
+  }, 300000, 2000);
+  if (!firme) throw new Error('el teléfono no termina de encenderse');
   ['window_animation_scale', 'transition_animation_scale'].forEach((k) => sh('settings put global ' + k + ' 0'));
   sh('settings put global hide_error_dialogs 1');
   sh('settings put secure show_ime_with_hard_keyboard 1');
@@ -857,6 +863,8 @@ async function arranca() {
     } catch (e) {
       ok(false, 'no se ha podido terminar', e.message + ' · ' + quiza(() => seVe(), ''));
       captura('fallo-' + nombre);
+      instalada = '';   // la siguiente parte empieza con la app recién instalada
+      quiza(() => tecla(INICIO));
     }
     dato(Math.round((Date.now() - t0) / 1000) + ' s');
   }
