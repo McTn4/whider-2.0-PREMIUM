@@ -1,6 +1,7 @@
 /**
  * WHIDER en un iPhone (el simulador de Apple), con el sistema en español:
  *   node tests/mac/iphone.js prepara    crea y arranca un iPhone con el iOS más reciente; deja su nombre en $IPHONE
+ *   node tests/mac/iphone.js compila    la prueba de Xcode (iphone/Instalar.swift); espera a que esté XcodeGen
  *   node tests/mac/iphone.js instala    la instala con los pasos de la guía, la usa desde su icono y la abre sin conexión
  */
 'use strict';
@@ -37,8 +38,12 @@ async function prepara() {
     ['AppleLocale', '-string', 'es_ES']
   ])
     simctl('spawn', id, 'defaults', 'write', '-g', k, ...v);
-  // El teclado, en la pantalla: el del ordenador no lo tiene ningún iPhone
+  // El teclado, en la pantalla (el del ordenador no lo tiene ningún iPhone) y sin la explicación de la primera vez
   orden('defaults', ['write', 'com.apple.iphonesimulator', 'ConnectHardwareKeyboard', '-bool', 'false']);
+  simctl(
+    ...['spawn', id, 'defaults', 'write', 'com.apple.keyboard.preferences'],
+    ...['DidShowContinuousPathIntroduction', '-bool', 'true']
+  );
   simctl('shutdown', id);
   simctl('boot', id);
   simctl('bootstatus', id, '-b');
@@ -73,9 +78,48 @@ function elementos(f) {
     .join('\n');
 }
 
+const CARPETA = path.join(process.env.RUNNER_TEMP || '', 'iphone');
+function xcode(accion, destino, solo) {
+  const r = orden(
+    'xcodebuild',
+    [
+      accion,
+      '-project',
+      path.join(CARPETA, 'Prueba.xcodeproj'),
+      '-scheme',
+      'Instalar',
+      '-destination',
+      destino,
+      '-derivedDataPath',
+      path.join(CARPETA, 'dd'),
+      '-quiet',
+      ...(solo ? ['-only-testing:Instalar/Instalar/' + solo] : [])
+    ],
+    900
+  );
+  const mal = r.texto
+    .split('\n')
+    .filter((l) => /error:/.test(l))
+    .map((l) => l.replace(/^.*?error: /, ''));
+  if (!r.bien) console.log(r.texto.slice(-6000));
+  return { bien: r.bien, por: mal.join(' · ').slice(0, 1200) || (r.bien ? '' : r.texto.slice(-900)) };
+}
+
+async function compila() {
+  for (let i = 0; i < 180 && !orden('which', ['xcodegen']).bien; i++) await sleep(5000);
+  // El proyecto y la prueba, en la misma carpeta: XcodeGen apunta los archivos desde donde deja el proyecto
+  fs.mkdirSync(CARPETA, { recursive: true });
+  for (const f of ['project.yml', 'Instalar.swift'])
+    fs.copyFileSync(path.join(__dirname, 'iphone', f), path.join(CARPETA, f));
+  const g = orden('xcodegen', ['generate', '--spec', path.join(CARPETA, 'project.yml')]);
+  if (!g.bien) throw new Error('xcodegen: ' + g.texto.slice(0, 1200));
+  const c = xcode('build-for-testing', 'generic/platform=iOS Simulator');
+  if (!c.bien) throw new Error('no compila: ' + c.por);
+  ok(true, 'la prueba compila');
+  process.exit(0);
+}
+
 async function instala() {
-  const carpeta = path.join(process.env.RUNNER_TEMP, 'iphone');
-  fs.mkdirSync(carpeta, { recursive: true });
   fs.writeFileSync(path.join(RAIZ, 'dist/js/config.js'), 'window.WHIDER_CONFIG = { firebase: null };\n');
   const web = spawn('python3', ['-I', 'tools/servir-web.py', '.', '8651'], { cwd: RAIZ, stdio: 'ignore' });
   for (
@@ -88,48 +132,33 @@ async function instala() {
     i++
   )
     await sleep(250);
-
-  const g = orden('xcodegen', [
-    'generate',
-    '--spec',
-    path.join(__dirname, 'iphone/project.yml'),
-    '--project',
-    carpeta,
-    '--project-root',
-    path.join(__dirname, 'iphone')
-  ]);
-  if (!g.bien) throw new Error('xcodegen: ' + g.texto.slice(0, 1200));
-  process.env.TEST_RUNNER_CARPETA = carpeta;
+  process.env.TEST_RUNNER_CARPETA = CARPETA;
   process.env.TEST_RUNNER_WEB = WEB + '/app';
-  const xcode = (accion, solo) => {
-    const r = orden(
-      'xcodebuild',
-      [
-        accion,
-        '-project',
-        path.join(carpeta, 'Prueba.xcodeproj'),
-        '-scheme',
-        'Instalar',
-        '-destination',
-        'id=' + process.env.IPHONE,
-        '-derivedDataPath',
-        path.join(carpeta, 'dd'),
-        '-quiet',
-        ...(solo ? ['-only-testing:Instalar/Instalar/' + solo] : [])
-      ],
-      600
-    );
-    const mal = r.texto
-      .split('\n')
-      .filter((l) => /error:/.test(l))
-      .map((l) => l.replace(/^.*?error: /, ''));
-    if (!r.bien) console.log(r.texto.slice(-6000));
-    return { bien: r.bien, por: mal.join(' · ').slice(0, 1200) || (r.bien ? '' : r.texto.slice(-900)) };
+  const ultimas = [];
+  /** Una de las pruebas; si falla, se enseña lo último que había en pantalla */
+  const prueba = (cual, que) => {
+    const r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
+    if (!ok(r.bien, que, r.por)) ultimas.push(arboles().pop());
+    return r.bien;
   };
-  const c = xcode('build-for-testing');
-  if (!c.bien) throw new Error('no compila: ' + c.por);
-  const uno = xcode('test-without-building', 'test1Instalar');
-  ok(uno.bien, 'se instala con los pasos de la guía, se abre desde su icono y guarda la tarea', uno.por);
+  const arboles = () =>
+    fs
+      .readdirSync(CARPETA)
+      .filter((x) => /^\d.*\.txt$|^falta\.txt$/.test(x))
+      .map((x) => ({ x, t: fs.statSync(path.join(CARPETA, x)).mtimeMs }))
+      .sort((a, b) => a.t - b.t)
+      .map((f) => f.x);
+  const instalada = prueba(
+    'test1Instalar',
+    'se instala con los pasos de la guía, se abre desde su icono y guarda la tarea'
+  );
+  if (instalada) {
+    prueba(
+      'test2Usar',
+      'se crea una tarea con el «+», sale en el Calendario y se escribe una página larga del Cuaderno'
+    );
+    prueba('test3Girado', 'con el iPhone girado, la muesca no tapa nada');
+  }
   web.kill();
   for (
     let i = 0;
@@ -141,22 +170,27 @@ async function instala() {
     i++
   )
     await sleep(250);
-  if (uno.bien) {
-    const dos = xcode('test-without-building', 'test2SinConexion');
-    ok(dos.bien, 'sin conexión se abre igual, con la tarea', dos.por);
-  }
-  for (const f of fs
-    .readdirSync(carpeta)
-    .filter((x) => /\.txt$/.test(x))
-    .sort((a, b) => parseInt(a) - parseInt(b)))
-    visto(f.replace('.txt', ''), elementos(path.join(carpeta, f)));
+  if (instalada) prueba('test4SinConexion', 'sin conexión se abre igual, con la tarea y la página');
+
+  const notas = path.join(CARPETA, 'notas.txt');
+  if (fs.existsSync(notas)) visto('Notas', fs.readFileSync(notas, 'utf8'));
+  const hay = arboles();
+  for (const f of hay) console.log('     ' + f + ': ' + elementos(path.join(CARPETA, f)).replace(/\n/g, ' | '));
+  for (const f of new Set([
+    ...['2-menu.txt', '3-compartir.txt', '5-lista.txt'].filter((x) => hay.includes(x)),
+    ...ultimas
+  ]))
+    if (f) visto(f.replace('.txt', ''), elementos(path.join(CARPETA, f)));
+  // La última pantalla, para la foto del final
+  if (hay.length)
+    fs.copyFileSync(path.join(CARPETA, hay.pop().replace('.txt', '.png')), path.join(CARPETA, 'ultima.png'));
   fin(
     process.env.IPHONE_ES +
-      ': se instala con los pasos de la guía, se abre desde su icono, guarda lo que se escribe y funciona sin conexión'
+      ': se instala con los pasos de la guía, se abre desde su icono, guarda lo que se escribe, la muesca no tapa nada y funciona sin conexión'
   );
 }
 
-(process.argv[2] === 'prepara' ? prepara() : instala()).catch((e) => {
+({ prepara, compila, instala })[process.argv[2]]().catch((e) => {
   console.log(
     '::error title=iPhone::' +
       String(e && e.message)

@@ -36,12 +36,12 @@ function preparar(titulo) {
         ? '::notice title=' + que + '::' + limpio(t).slice(0, 4000)
         : '     ' + que + ': ' + String(t).replace(/\n/g, ' | ')
     );
-  /** Una captura en trozos de texto (10 como mucho), que es lo que se puede leer desde fuera de GitHub. Solo con VER=1 */
+  /** Una captura en trozos de texto (6 como mucho), que es lo que se puede leer desde fuera de GitHub. Solo con VER=1 */
   const foto = (que, png) => {
     if (!process.env.VER) return;
     const jpg = path.join(TMP, 'foto.jpg');
     let b = '';
-    for (let lado = 1000; !b || b.length > 40000; lado -= 60) {
+    for (let lado = 1000; !b || b.length > 24000; lado -= 50) {
       orden('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '40', '-Z', String(lado), png, '--out', jpg]);
       b = fs.readFileSync(jpg).toString('base64');
     }

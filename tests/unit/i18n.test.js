@@ -63,7 +63,14 @@ test('los menús que citan la portada, la privacidad y el README existen en la a
     const texto = leer(f)
       .replace(/<!--[\s\S]*?-->|<[^>]*>/g, '')
       .replace(/&amp;/g, '&');
-    if (raiz === 'Settings') assert.doesNotMatch(texto, /Ajustes/, f + ': en inglés, los nombres de la app en inglés');
+    if (raiz === 'Settings') {
+      assert.doesNotMatch(texto, /Ajustes/, f + ': en inglés, los nombres de la app en inglés');
+      // Y los botones: nada entre comillas o en negrita puede ser un texto de la app en español
+      for (const [, negrita, comillas] of leer(f).matchAll(/<b>([^<]+)<\/b>|“([^”]+)”/g)) {
+        const t = (negrita || comillas).replace(/[.:]$/, '');
+        assert.equal(W.t(t), t, f + ': en inglés, ese texto es otro');
+      }
+    }
     // «System Settings →» es del Mac, no de WHIDER
     const citas = [...texto.matchAll(new RegExp(`(?<!System )${raiz}((?: → [^→.,;:()»”*\\n]+)+)`, 'g'))];
     assert.ok(citas.length, f);

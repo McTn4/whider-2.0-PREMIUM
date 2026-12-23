@@ -7,7 +7,8 @@ const INTRO = '\uE007';
 /**
  * @param {any} n        el navegador
  * @param {(c: any, m: string, x?: any) => boolean} ok
- * @param {{ movil: boolean, red?: (hay: boolean) => Promise<void>, foto?: (que: string) => void }} o  red: quita o devuelve la conexión
+ * @param {{ movil: boolean, red?: (hay: boolean) => Promise<void>, permiso?: () => Promise<void>, foto?: (que: string) => void }} o
+ *   red: quita o devuelve la conexión · permiso: pulsa «Permitir» en la ventana del navegador que pregunta por las notificaciones
  */
 module.exports = async function recorrido(n, ok, o) {
   const foto = o.foto || (() => {});
@@ -140,6 +141,18 @@ module.exports = async function recorrido(n, ok, o) {
   );
   await n.escribe('.qa-input', 'Pagar el alquiler' + INTRO);
   ok(await cumple(() => window.Whider.State.tasks.some((t) => t.text === 'Pagar el alquiler')), 'y la añade');
+  if (o.permiso) {
+    await o.permiso();
+    ok(
+      await cumple(
+        () =>
+          window.Whider.Notify.permission() === 'granted' &&
+          !/Activar notificaciones/.test(document.querySelector('#screen-home').innerText)
+      ),
+      'al permitir las notificaciones, Inicio deja de ofrecerlas',
+      await n.js(() => window.Whider.Notify.permission())
+    );
+  }
   await n.js(() => {
     for (let i = 0; i < 4 && window.Whider.Sheet.closeTop(); i++);
   });

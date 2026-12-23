@@ -87,46 +87,48 @@ jobs:
         run: node tests/mac/_mac.js "$RUNNER_TEMP"/fotos/9-*.png
 
   iphone:
-    name: iPhone
+    name: iPhone (${{ matrix.equipo }})
     if: (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && (!inputs.solo || inputs.solo == 'iphone')
-    # Con Intel: los Mac con chip de Apple de GitHub a veces no dan abasto y la prueba no llega a empezar
-    runs-on: macos-26-intel
-    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        equipo: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.equipo }}
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --omit=dev && npm run build:web && brew install xcodegen
+      # XcodeGen se instala mientras arranca el iPhone: en los Mac con Intel tarda casi diez minutos
+      - run: |
+          nohup brew install xcodegen > "$RUNNER_TEMP/brew.log" 2>&1 &
+          npm ci --omit=dev && npm run build:web
       - name: Un iPhone en español
         run: node tests/mac/iphone.js prepara
-      - name: Usarla en Safari como una persona
-        run: node tests/mac/safari.js iphone "$IPHONE"
-      - name: Instalarla con los pasos de la guía
-        if: ${{ !cancelled() && env.IPHONE }}
+      - name: Compilar la prueba
+        run: node tests/mac/iphone.js compila
+      - name: Instalarla con los pasos de la guía y usarla desde su icono
         run: node tests/mac/iphone.js instala
-      - name: Foto de Inicio en Safari
-        if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/fotos-iphone/1-inicio.png
-      - name: Foto del Cuaderno en Safari
-        if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/fotos-iphone/3-cuaderno.png
-      - name: Foto del final en Safari
-        if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/fotos-iphone/9-*.png
+      - name: Usarla en Safari como una persona
+        if: ${{ !cancelled() && env.IPHONE }}
+        run: node tests/mac/safari.js iphone "$IPHONE"
       - name: Foto de Compartir
         if: ${{ !cancelled() && inputs.ver }}
         run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/3-compartir.png
-      - name: Foto de la app desde su icono
+      - name: Foto de la tarea nueva
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/8-app.png
-      - name: Foto con el teclado
+        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/12-nueva.png
+      - name: Foto de la página
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/9-teclado.png
-      - name: Foto con la tarea
-        if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/10-tarea.png
+        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/15-pagina.png
       - name: Foto con el iPhone girado
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/12-girado.png
+        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/16-girado-Compra.png
+      - name: Foto de la última pantalla
+        if: ${{ !cancelled() && inputs.ver }}
+        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/ultima.png
+      - name: Foto del final en Safari
+        if: ${{ !cancelled() && inputs.ver }}
+        run: node tests/mac/_mac.js "$RUNNER_TEMP"/fotos-iphone/9-*.png

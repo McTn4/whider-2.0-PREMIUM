@@ -254,10 +254,10 @@ window.Whider.Screens = window.Whider.Screens || {};
    */
   function inlineAdd(st, host, o) {
     if (!o.persistent) closeInline();
-    var day = U.inline(dayName(o.date));
+    var day = U.inline(dayName(o.date)), date = U.inline(U.fmtLong(o.date));
     var input = U.el('input', { attrs: { type: 'text', maxlength: 200, enterkeyhint: 'done', autocomplete: 'off',
       placeholder: o.time ? W.t('{time} · Nueva tarea…', { time: U.fmtTime(o.time) }) : o.persistent ? W.t('Añadir a {day}…', { day: day }) : W.t('Nueva tarea…'),
-      'aria-label': o.time ? W.t('Nueva tarea el {day} a las {time}', { day: day, time: U.fmtTime(o.time) }) : W.t('Nueva tarea el {day}', { day: day }) } });
+      'aria-label': o.time ? W.t('Nueva tarea el {day} a las {time}', { day: date, time: U.fmtTime(o.time) }) : W.t('Nueva tarea el {day}', { day: date }) } });
     var box = U.el((o.persistent ? 'label' : 'div') + '.cal-new' + (o.cls ? '.' + o.cls : ''), { style: o.style || null }, [U.icon('plus', 'xs'), input]);
     var gone = false;
     var api = {

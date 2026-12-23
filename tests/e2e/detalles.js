@@ -105,6 +105,10 @@ const MOVIL = { ...devices['Pixel 7'] }, PC = { viewport: { width: 1280, height:
     await p.evaluate(() => { while (Whider.Sheet.closeTop()); Whider.State.addTask({ text: 'Vencida', date: Whider.U.addDays(Whider.U.today(), -2) }); Whider.State.ui.calView = 'agenda'; Whider.Router.go('calendar'); }); await sleep(700);
     const hueco = await p.evaluate(() => { const s = document.querySelector('#screen-calendar .cal-tools + .sec'); return s ? Math.round(s.getBoundingClientRect().top - s.previousElementSibling.getBoundingClientRect().bottom) : null; });
     ok(hueco >= 16, 'en la agenda, «Vencidas» no va pegada a los filtros', hueco);
+    await p.evaluate(() => { Whider.Router.go('home'); Whider.State.ui.calView = 'month'; Whider.Router.go('calendar'); });
+    await sleep(500);
+    const nombre = await p.locator('#screen-calendar .cal-new input').first().getAttribute('aria-label');
+    ok(/^Nueva tarea el [a-záé]+, \d+ de [a-z]+$/.test(nombre), 'en el calendario, el campo del día le dice su fecha al lector de pantalla', nombre);
     ok(!p.errs.length, 'móvil: sin errores', p.errs);
     await ctx.close();
   };

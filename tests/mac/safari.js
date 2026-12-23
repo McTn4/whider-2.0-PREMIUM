@@ -6,7 +6,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { preparar, orden, sleep, TMP } = require('./_mac');
+const { preparar, orden, pantalla, sleep, TMP } = require('./_mac');
 const recorrido = require('./_recorrido');
 
 const MOVIL = process.argv[2] === 'iphone',
@@ -126,6 +126,16 @@ function captura(que) {
   if (MOVIL) orden('xcrun', ['simctl', 'io', UDID, 'screenshot', f]);
   else orden('screencapture', ['-x', f]);
 }
+/** Al crear una tarea con aviso, Safari pregunta por las notificaciones en una ventana suya: se pulsa «Permitir» en ella */
+async function permiso() {
+  const { espera, pulsa, texto } = pantalla();
+  const l = await espera(/enviarte notificaciones|send you notifications/i, 30);
+  captura('2-permiso');
+  const si = l.find((x) => /^(Permitir|Allow)$/.test(x.t.trim()));
+  ok(!!si, 'al crear una tarea con aviso, Safari pide permiso para las notificaciones', texto(l).slice(0, 600));
+  if (si) pulsa(si);
+  await sleep(1500);
+}
 
 (async () => {
   // Sin cuentas: aquí no se puede entrar con la de nadie
@@ -141,6 +151,11 @@ function captura(que) {
     await sleep(25000);
     orden('osascript', ['-e', 'quit app "Safari"']);
     await sleep(3000);
+  } else {
+    // Lo mismo en el iPhone
+    orden('xcrun', ['simctl', 'openurl', UDID, WEB + '/app'], 300);
+    await sleep(60000);
+    captura('0-safari');
   }
   const driver = spawn('safaridriver', ['-p', '4455'], { stdio: ['ignore', 'inherit', 'inherit'] });
   for (
@@ -163,6 +178,8 @@ function captura(que) {
     } catch (e) {
       console.log('     sesión, intento ' + (i + 1) + ': ' + e.message.slice(0, 300));
       if (i === 4) throw e;
+      // En el iPhone, unas veces le cuesta abrirlo y otras encontrarlo ya abierto: se prueba de las dos formas
+      if (MOVIL) orden('xcrun', ['simctl', i % 2 ? 'launch' : 'terminate', UDID, 'com.apple.mobilesafari'], 120);
       await sleep(5000);
     }
   }
@@ -199,7 +216,8 @@ function captura(que) {
   );
   let llega = true;
   try {
-    await recorrido(n, ok, { movil: MOVIL, red, foto: captura });
+    // En el iPhone, Safari no da notificaciones a una web sin instalar
+    await recorrido(n, ok, { movil: MOVIL, red, permiso: MOVIL ? undefined : permiso, foto: captura });
   } catch (e) {
     llega = false;
     ok(false, 'el recorrido llega al final', e.message.slice(0, 600));
