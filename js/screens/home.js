@@ -84,7 +84,8 @@ window.Whider.Screens = window.Whider.Screens || {};
       draft = draftOf(st);
       W.Audio.vibrate([8]);
       // La pantalla se vuelve a pintar: el foco vuelve al campo para seguir escribiendo
-      requestAnimationFrame(function () { requestAnimationFrame(function () { var i = U.$('.screen.active .composer input'); if (i) i.focus(); }); });
+      var release = U.holdKeyboard();
+      requestAnimationFrame(function () { requestAnimationFrame(function () { var i = U.$('.screen.active .composer input'); if (i) i.focus(); release(); }); });
     };
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } });
     var send = U.el('button.cp-send', { attrs: { type: 'button', 'aria-label': W.t('Añadir'), title: W.t('Añadir (Intro)') }, on: { click: add } }, [U.icon('arrow-up')]);
@@ -169,7 +170,10 @@ window.Whider.Screens = window.Whider.Screens || {};
   }
 
   function permissionText(perm) {
-    if (perm !== 'denied') return W.t('Para recibir los avisos de tus tareas');
+    if (perm !== 'denied') {
+      return { '': W.t('Para recibir los avisos de tus tareas'), open: W.t('Para avisarte mientras WHIDER está abierta'),
+        screen: W.t('Para avisarte mientras WHIDER está en pantalla') }[W.Notify.only()];
+    }
     if (W.Layout.app) return W.t('Actívalas en la configuración de notificaciones del sistema');
     return W.Layout.desktop ? W.t('Actívalas en los ajustes del navegador') : W.t('Actívalas en los ajustes del teléfono');
   }

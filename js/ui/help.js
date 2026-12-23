@@ -21,7 +21,7 @@ window.Whider = window.Whider || {};
     [W.t('¿Dónde están mis hábitos?'), W.t('Ahora son tareas de cada día: salen en Inicio y en Tareas, en «Cada día», con su horario y su aviso. Al completarlas vuelven el siguiente día que les toca. Su historial sigue guardado en tu cuenta.')],
     [W.t('¿En qué orden salen mis tareas en Inicio?'), W.t('Por importancia: urgente (rojo), importante (naranja), destacada (amarillo) y normal. A igual importancia, primero lo vencido y después por hora. Elige la importancia al escribirla o tocando la tarea.')],
     [W.t('¿Cómo escribo una tarea con fecha rápido?'), W.t('Escríbelo tal cual: «Llamar a Ana mañana a las 10» o «Pagar el alquiler el día 1». Añade «#trabajo» para la categoría, «!!» para marcarla importante («!!!», urgente) y «cada día» o «cada lunes y jueves» para que se repita.')],
-    [W.t('No me llegan los avisos'), W.t('Comprueba que WHIDER tiene permiso para notificar (Ajustes → Avisos). En Android, activa los avisos a la hora exacta para que no se retrasen. En el iPhone, añade WHIDER a la pantalla de inicio: Safari solo avisa así.')],
+    [W.t('No me llegan los avisos'), W.t('Comprueba que WHIDER tiene permiso para notificar (Ajustes → Avisos). En Android, activa los avisos a la hora exacta para que no se retrasen. En la web llegan mientras WHIDER está abierta y, en el móvil, mientras está en pantalla; en el iPhone, además, hay que añadirla a la pantalla de inicio.')],
     [W.t('¿Cómo traigo mis tareas de otra app?'), W.t('Ajustes → Datos → Importar desde otras apps: Todoist, Google Tasks, Notion, calendarios (.ics) o cualquier hoja de cálculo (CSV). Verás una vista previa y podrás deshacerlo durante un día.')],
     [W.t('¿Cómo guardo una copia de seguridad?'), W.t('Tus datos ya están en tu cuenta. Si además quieres un archivo: Ajustes → Datos → Guardar una copia. En el ordenador y en Android también puedes activar una copia automática cada día.')],
     [W.t('¿Cómo bloqueo o denuncio a alguien?'), W.t('Desde sus opciones en Personas o en un chat: «Denunciar…» o «Bloquear». Las personas bloqueadas están en Ajustes → Privacidad.')],
@@ -103,7 +103,7 @@ window.Whider = window.Whider || {};
       if (!navigator.clipboard) return;
       navigator.clipboard.writeText(b.full).then(function () { W.Toast.show({ text: W.t('Copiado'), icon: 'check' }); }).catch(function () { /* sin portapapeles */ });
     });
-    setTimeout(function () { text.focus(); }, 300);
+    U.focusLater(text, 300);
     return sheet;
   }
 

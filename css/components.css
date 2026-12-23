@@ -29,6 +29,8 @@
 
 /* Texto solo para lectores de pantalla */
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* Guarda el cursor un instante en el iPhone, para que salga el teclado (U.holdKeyboard). 16 px: con menos, Safari amplía la página */
+.kb-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; pointer-events: none; }
 
 /* ---------- Grupos y celdas (ajustes y hojas: listas agrupadas de Apple) ---------- */
 .group { position: relative; background: var(--cell); border-radius: var(--r-cell); overflow: hidden; }
@@ -93,6 +95,12 @@ html[data-sync="offline"] .me-av::after, html[data-sync="error"] .me-av::after, 
 .acct-pop .acct-version { padding: 10px 4px 2px; }
 .cell-value { flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 58%; color: var(--t3); font-size: var(--fs-body); }
 .cell-value > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Si no caben los dos, cede el valor: el nombre de la fila no se parte por la mitad de una palabra («Notificacione-s») */
+@media (max-width: 379px) {
+  html[data-text="xl"] .cell { column-gap: 10px; }
+  html[data-text="xl"] .cell-value { font-size: var(--fs-sub); }
+}
+@media (max-width: 340px) { .cell-value { font-size: var(--fs-sub); } }
 .chev { width: .5rem; height: .875rem; flex: none; color: var(--chev-c); stroke-width: 2.4; }
 .cell-row { display: flex; align-items: center; gap: 12px; }
 

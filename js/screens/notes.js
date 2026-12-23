@@ -70,7 +70,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     else if (desk()) { drawPane(opts); drawTree(); }
     // Móvil: de la portada a la página (o al revés) se vuelve a montar la pantalla
     else if (screenRoot) { W.Screens.notes.render(screenRoot, true); W.Router.animate(id ? 'push' : 'pop'); }
-    if (opts.focusTitle) { wantFocus = true; setTimeout(function () { if (wantFocus && document.querySelector('#screen-notes .pg-title')) { wantFocus = false; focusTitle(); } }, desk() ? 40 : 380); }
+    if (opts.focusTitle) { wantFocus = true; U.focusLater(function () { if (wantFocus && document.querySelector('#screen-notes .pg-title')) { wantFocus = false; focusTitle(); } }, desk() ? 40 : 380); }
   }
   function focusTitle() { var t = document.querySelector('#screen-notes .pg-title'); if (t && W.Blocks) { t.focus(); W.Blocks.setCaret(t, 'end'); } }
   function create(o) {
@@ -598,7 +598,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     };
     input.addEventListener('input', U.debounce(draw, 150));
     var s = W.Sheet.open({ title: W.t('Buscar'), full: true, body: [U.el('div.group', [U.el('label.cell', [input])]), list] });
-    setTimeout(function () { input.focus(); }, 400);
+    U.focusLater(input, 400);
   }
 
   /* ---------- Sincronización con tus otros dispositivos ---------- */

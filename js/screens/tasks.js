@@ -102,7 +102,7 @@ window.Whider.Screens = window.Whider.Screens || {};
         } })]) : null
       ]
     });
-    if (!list) setTimeout(function () { name.focus(); }, W.Layout.desktop ? 30 : 420);
+    if (!list) U.focusLater(name, W.Layout.desktop ? 30 : 420);
   }
   function removeList(list, after) {
     var st = S();

@@ -198,7 +198,7 @@ window.Whider = window.Whider || {};
       if (id === 'page') {
         var sp = P().create({ title: '', parent: pageId });
         place(newBlock('page', '', { ref: sp.id, i: b.i || 0 })); save(true);
-        if (o.onOpenPage) setTimeout(function () { o.onOpenPage(sp.id, { focusTitle: true }); }, 60);
+        if (o.onOpenPage) U.focusLater(function () { o.onOpenPage(sp.id, { focusTitle: true }); }, 60);
         return;
       }
       if (id === 'db' || id === 'cmd:dbfull') {
@@ -206,8 +206,8 @@ window.Whider = window.Whider || {};
         var dbm = P().newDb('', pageId, { team: meta ? meta.team : null });
         var nb2 = place(newBlock(id === 'db' ? 'db' : 'page', '', { ref: dbm.id, i: b.i || 0 }));
         save(true);
-        if (id === 'cmd:dbfull' && o.onOpenPage) setTimeout(function () { o.onOpenPage(dbm.id, { focusTitle: true }); }, 60);
-        else setTimeout(function () { var ti = ed.els()[nb2.id] && ed.els()[nb2.id].querySelector('.dbv-title'); if (ti) ti.focus(); }, 60);
+        if (id === 'cmd:dbfull' && o.onOpenPage) U.focusLater(function () { o.onOpenPage(dbm.id, { focusTitle: true }); }, 60);
+        else U.focusLater(function () { var ti = ed.els()[nb2.id] && ed.els()[nb2.id].querySelector('.dbv-title'); if (ti) ti.focus(); }, 60);
         return;
       }
       if (P().BLOCKS[id] && P().BLOCKS[id].text) {
@@ -221,7 +221,7 @@ window.Whider = window.Whider || {};
         for (var r = 2; r <= 4; r++) rows.push(['', '', '', '=B' + r + '-C' + r]);
         var tb = place(newBlock('table', '', { i: b.i || 0, rows: rows, head: true, tot: true }));
         save();
-        setTimeout(function () { var c = ed.els()[tb.id] && ed.els()[tb.id].querySelector('.bk-cell[data-r="1"][data-c="0"]'); if (c) c.focus(); }, 30);
+        U.focusLater(function () { var c = ed.els()[tb.id] && ed.els()[tb.id].querySelector('.bk-cell[data-r="1"][data-c="0"]'); if (c) c.focus(); }, 30);
         return;
       }
       var extra = { i: b.i || 0 };
@@ -230,7 +230,7 @@ window.Whider = window.Whider || {};
       if (id === 'hr' || id === 'toc' || id === 'agenda') { var after = newBlock('p', '', { i: b.i || 0 }); insertAt(indexOf(nb4) + 1, after); focusBlock(after, 'start'); }
       else if (id === 'img') setTimeout(function () { pickImage(nb4); }, 50);
       else if (id === 'file') setTimeout(function () { pickInto(nb4); }, 50);
-      else setTimeout(function () { var inp = ed.els()[nb4.id] && ed.els()[nb4.id].querySelector('input, .bk-cell'); if (inp) inp.focus(); }, 30);
+      else U.focusLater(function () { var inp = ed.els()[nb4.id] && ed.els()[nb4.id].querySelector('input, .bk-cell'); if (inp) inp.focus(); }, 30);
       save();
       void target;
     }

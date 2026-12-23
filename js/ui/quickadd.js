@@ -47,8 +47,8 @@ window.Whider = window.Whider || {};
         });
         W.Audio.vibrate([8]);
         // La pantalla se vuelve a pintar: el foco vuelve al campo para seguir escribiendo
-        var sel = '.screen.active .inline-add input';
-        requestAnimationFrame(function () { requestAnimationFrame(function () { var i = U.$(sel); if (i) i.focus(); }); });
+        var sel = '.screen.active .inline-add input', release = U.holdKeyboard();
+        requestAnimationFrame(function () { requestAnimationFrame(function () { var i = U.$(sel); if (i) i.focus(); release(); }); });
       };
       input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } });
       return U.el('label.inline-add', [U.icon('plus'), input, U.el('span.ia-hint', [U.el('kbd', { text: W.t('Intro') })])]);
@@ -198,7 +198,7 @@ window.Whider = window.Whider || {};
       var fab = document.getElementById('fab');
       if (fab) fab.classList.add('open');
       reparse();
-      setTimeout(function () { input.focus(); }, W.Layout.desktop ? 30 : 380);
+      U.focusLater(input, W.Layout.desktop ? 30 : 380);
       return sheet;
     }
   };

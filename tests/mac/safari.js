@@ -52,7 +52,8 @@ let sesion = '';
 async function pide(metodo, ruta, cuerpo) {
   const r = await fetch(DRIVER + ruta, {
     method: metodo,
-    headers: { 'content-type': 'application/json' },
+    // Una conexión por petición: mientras se mira la pantalla no se atiende nada más, y la que esté abierta se corta
+    headers: { 'content-type': 'application/json', connection: 'close' },
     body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)
   });
   const j = await r.json();
@@ -143,7 +144,6 @@ async function captura(que, re) {
   }
 }
 async function control() {
-  ojos = pantalla();
   fs.writeFileSync(
     path.join(RAIZ, 'dist/control.html'),
     '<!doctype html><meta charset="utf-8"><title>Control</title><h1><font size="7">Esto se ve</font></h1>'
@@ -183,6 +183,7 @@ async function aviso(re) {
   // Sin cuentas: aquí no se puede entrar con la de nadie
   fs.writeFileSync(path.join(RAIZ, 'dist/js/config.js'), 'window.WHIDER_CONFIG = { firebase: null };\n');
   await red(true);
+  ojos = pantalla();
   orden('sudo', ['safaridriver', '--enable']);
   // En español: WHIDER empieza en el idioma del aparato
   if (!MOVIL) {
@@ -258,8 +259,7 @@ async function aviso(re) {
   );
   let llega = true;
   try {
-    if (MOVIL) ojos = pantalla();
-    else await control();
+    if (!MOVIL) await control();
     // En el iPhone, Safari no da notificaciones a una web sin instalar
     await recorrido(n, ok, {
       movil: MOVIL,

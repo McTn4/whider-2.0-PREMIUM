@@ -97,7 +97,7 @@ window.Whider = window.Whider || {};
     if (f) body.push(U.el('div.group', [W.UI.cell({ title: W.t('Eliminar el filtro'), center: true, danger: true, onTap: function () { s.close(); setTimeout(function () { remove(f); }, 200); } })]));
     var s = W.Sheet.open({ title: f ? W.t('Editar filtro') : W.t('Nuevo filtro'), className: 'editor', full: true, body: body, foot: [saveBtn] });
     refresh();
-    if (!f) setTimeout(function () { name.focus(); }, W.Layout.desktop ? 30 : 380);
+    if (!f) U.focusLater(name, W.Layout.desktop ? 30 : 380);
     return s;
   }
 

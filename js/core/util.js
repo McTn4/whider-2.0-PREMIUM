@@ -331,6 +331,27 @@ window.Whider = window.Whider || {};
     debounce: function (fn, ms) {
       var t; return /** @this {any} */ function () { var a = arguments, s = this; clearTimeout(t); t = setTimeout(function () { fn.apply(s, a); }, ms); };
     },
+    /** iPhone o iPad (el iPad se presenta como un Mac con pantalla táctil) */
+    ios: function () {
+      return /iPhone|iPad|iPod/.test(navigator.userAgent || '') || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
+    },
+    /**
+     * Para poner el cursor en un campo que todavía no está en su sitio. En el iPhone y el iPad, el teclado solo sale si el
+     * cursor entra en un campo durante el propio toque, y se cierra si ese campo desaparece: mientras tanto lo guarda uno
+     * que no se ve. Devuelve la función que lo quita, para cuando el cursor ya esté en el de verdad.
+     */
+    holdKeyboard: function () {
+      if (!U.ios()) return function () { /* en los demás no hace falta */ };
+      var i = U.el('input.kb-hold', { attrs: { type: 'text', tabindex: '-1', autocomplete: 'off' } });
+      document.body.appendChild(i);
+      i.focus({ preventScroll: true });
+      return function () { i.remove(); };
+    },
+    /** El cursor, en ese campo (o donde lo ponga esa función) al cabo de ms milisegundos: cuando su ventana ya está quieta */
+    focusLater: function (field, ms) {
+      var release = U.holdKeyboard();
+      setTimeout(function () { if (typeof field === 'function') field(); else field.focus(); release(); }, ms);
+    },
     reducedMotion: function () {
       return document.documentElement.getAttribute('data-motion') === 'reduced' ||
         (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);

@@ -124,7 +124,7 @@ window.Whider = window.Whider || {};
       };
       var run = function (item) {
         sheet.close();
-        setTimeout(function () { item.run(); }, 60);
+        U.focusLater(function () { item.run(); }, 60);
       };
       var draw = function () {
         U.clear(results); flat = []; active = 0;
@@ -168,7 +168,7 @@ window.Whider = window.Whider || {};
       });
       current = sheet;
       draw();
-      setTimeout(function () { input.focus(); input.select(); }, 30);
+      U.focusLater(function () { input.focus(); input.select(); }, 30);
       return sheet;
     }
   };

@@ -231,7 +231,7 @@ window.Whider = window.Whider || {};
           foot: [U.el('button.btn.primary', { text: o.ok || W.t('Aceptar'), on: { click: submit } })],
           onClose: function () { resolve(result); }
         });
-        setTimeout(function () { input.focus(); }, W.Layout && W.Layout.desktop ? 30 : 420);
+        U.focusLater(input, W.Layout && W.Layout.desktop ? 30 : 420);
       });
     }
   };

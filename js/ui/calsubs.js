@@ -203,7 +203,7 @@ window.Whider = window.Whider || {};
       ],
       foot: [btn]
     });
-    setTimeout(function () { url.focus(); }, W.Layout && W.Layout.desktop ? 30 : 420);
+    U.focusLater(url, W.Layout && W.Layout.desktop ? 30 : 420);
     return s;
   }
 

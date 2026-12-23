@@ -163,7 +163,7 @@ Arriba a la derecha de cada pantalla está **tu foto**: abre tu cuenta, con unos
 **Avisos**
 - **Recordatorio previo** configurable (de 5 minutos a 1 día antes) y **aviso si no la haces** al vencer el plazo, repetible cada 10, 20 o 60 minutos.
 - **Horas de silencio**: sin sonidos ni notificaciones en tu horario de descanso.
-- En la app Android, los recordatorios **suenan aunque la app esté cerrada** y se restauran al reiniciar el móvil.
+- En la app Android, los recordatorios **suenan aunque la app esté cerrada** y se restauran al reiniciar el móvil. En la web llegan **mientras WHIDER está abierta** y, en un móvil, mientras está en pantalla (en el iPhone, añadida a la pantalla de inicio): cerrada, una web no puede avisar sin un servidor que mande los avisos.
 
 **Calendario**
 - **Mes**: un punto por tarea pendiente (hasta tres), uno rojo si hay algo vencido y uno hueco para las repeticiones futuras; menú para saltar de mes y el día elegido con sus tareas por hora y un campo para **añadir directamente a ese día**.

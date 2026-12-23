@@ -235,7 +235,7 @@ window.Whider.Screens = window.Whider.Screens || {};
         U.el('button.ct-send', { attrs: { type: 'button', 'aria-label': editing ? W.t('Guardar') : W.t('Enviar') }, on: { click: submit } }, [U.icon(editing ? 'check' : 'send')])
       ])]));
     grow();
-    if (replyTo || editing) setTimeout(function () { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 30);
+    if (replyTo || editing) U.focusLater(function () { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 30);
   }
   function attach(c, anchor) {
     W.Menu.open(anchor, [{ value: 'task', label: W.t('Compartir una tarea'), icon: 'tasks' }, { value: 'page', label: W.t('Compartir una página'), icon: 'page' }, { value: 'cheer', label: W.t('Enviar un ánimo'), icon: 'send' }]).then(function (v) {

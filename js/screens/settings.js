@@ -434,7 +434,10 @@ window.Whider = window.Whider || {};
       body: [
         W.UI.section({ items: [W.UI.cell({ icon: 'bell', title: W.t('Notificaciones'), value: permText,
           onTap: perm === 'default' ? function () { W.Notify.request(); } : null })],
-          footer: perm === 'denied' ? blockedText() : null }),
+          footer: perm === 'denied' ? blockedText() : {
+            open: W.t('En el navegador, los avisos llegan mientras WHIDER está abierta. En las apps de Android y del ordenador, también con ella cerrada.'),
+            screen: W.t('En la web y en el iPhone, los avisos llegan mientras WHIDER está en pantalla. En la app de Android, también con ella cerrada.')
+          }[W.Notify.only()] || null }),
         exactCell(),
         W.UI.group([
           toggleCell({ icon: 'alert', title: W.t('Avisar en las tareas nuevas'), value: cfg.defaultWarn, onChange: function (v) { set('defaultWarn', v); } }),

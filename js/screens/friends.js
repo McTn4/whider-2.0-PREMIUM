@@ -98,7 +98,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       PE().createTeam(n, members).then(function (id) { s.close(); W.Toast.show({ text: W.t('Equipo «{name}» creado', { name: n }), icon: 'team', type: 'success' }); setTimeout(function () { teamSheet(id); }, 250); })
         .catch(function () { W.Toast.show({ text: W.t('No se pudo crear el equipo'), type: 'danger' }); });
     } } })] });
-    setTimeout(function () { name.focus(); }, W.Layout.desktop ? 30 : 380);
+    U.focusLater(name, W.Layout.desktop ? 30 : 380);
   }
   function teamSheet(id) {
     var st = S(), host = U.el('div.space-body'), me = PE().uid();

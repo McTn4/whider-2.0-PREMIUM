@@ -166,6 +166,7 @@ const archivos = (p) => p.evaluate(() => { const a = window.__archivos; window._
     const celda = (t) => p.locator('.sheet-layer.open .cell', { hasText: t }).first();
     const antes = (await celda('Notificaciones').innerText()) + ' ' + (await celda('Avisos a la hora exacta').innerText());
     ok(/Desactivadas/.test(antes) && /Sin permiso/.test(antes), 'Ajustes → Avisos dice qué permisos faltan', antes);
+    ok(!(await p.locator('.sheet-layer.open', { hasText: 'mientras WHIDER está abierta' }).count()), 'y no que haga falta tenerla abierta, como en una web');
     await celda('Notificaciones').click();
     ok((await pide()) === 'notificaciones', 'tocar «Notificaciones» pide el permiso');
     await sleep(2500);

@@ -39,6 +39,29 @@ window.Whider = window.Whider || {};
     return end.getTime();
   }
 
+  /**
+   * Pregunta al navegador. Safari puede cambiar el permiso y no contestar (o contestar antes de cambiarlo), así que vale
+   * lo que diga el propio permiso; la respuesta, solo si no cambia (la pregunta se ha cerrado sin más).
+   */
+  var asked = 0;   // solo cuenta la última pregunta: una cerrada sin contestar puede quedarse esperando
+  function ask() {
+    return new Promise(function (resolve) {
+      var mine = ++asked, was = Notification.permission, tries = 50, answer, wait;
+      function look() {
+        clearTimeout(wait);
+        if (mine !== asked) return;
+        var now = Notification.permission;
+        if (now === was && (!answer || (answer !== was && tries-- > 0))) { wait = setTimeout(look, answer ? 100 : 500); return; }
+        asked++;
+        resolve(now === was ? answer : now);
+      }
+      function heard(res) { answer = res; look(); }
+      var r = Notification.requestPermission(heard);
+      if (r && r.then) r.then(heard);
+      look();
+    });
+  }
+
   var Notify = {
     init: function () {
       Notify.check();
@@ -71,10 +94,7 @@ window.Whider = window.Whider || {};
         W.Toast.show({ text: W.t('Este dispositivo no admite notificaciones del sistema'), type: 'danger' });
         return Promise.resolve('unsupported');
       }
-      return new Promise(function (resolve) {
-        var r = Notification.requestPermission(resolve);
-        if (r && r.then) r.then(resolve);
-      }).then(function (res) {
+      return ask().then(function (res) {
         if (res === 'granted') W.Toast.show({ text: W.t('Notificaciones activadas'), type: 'success', icon: 'bell' });
         else if (res === 'denied') W.Toast.show({ text: W.t('Bloqueadas: actívalas en los ajustes del navegador'), type: 'danger' });
         Notify.emit();
@@ -88,6 +108,14 @@ window.Whider = window.Whider || {};
       Notify.scheduleSync();
     },
     emit: function () { S().notify('permission'); },
+    /**
+     * Cuándo puede avisar: '' (siempre: las apps de Android y del ordenador), 'open' (una web, mientras está abierta: cerrada,
+     * nada la despierta) o 'screen' (en un móvil, mientras está en pantalla: en segundo plano el sistema la para).
+     */
+    only: function () {
+      if (window.WhiderAndroid || window.WhiderDesktop) return '';
+      return window.matchMedia && matchMedia('(pointer: coarse)').matches ? 'screen' : 'open';
+    },
     /**
      * Android 12+: ¿puede avisar a la hora exacta? 'granted', 'denied' o '' (no hace falta permiso, o no es Android).
      * Desde Android 14 viene denegado, y sin él el sistema puede retrasar los avisos hasta una hora.

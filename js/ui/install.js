@@ -2,7 +2,7 @@
 /**
  * WHIDER · Instalar la web como app
  *  - iPhone y iPad: Safari no tiene botón de instalar, así que se explica «Compartir → Añadir a pantalla de
- *    inicio». Importa: en iOS los avisos solo llegan con la web añadida a la pantalla de inicio (iOS 16.4+).
+ *    inicio». Importa: en iOS los avisos solo llegan con la web añadida a la pantalla de inicio (iOS 16.4+) y en pantalla.
  *    En el iPhone, desde iOS 26, «Compartir» suele estar dentro del menú de al lado de la dirección. Los pasos se
  *    prueban en un iPhone simulado (tests/mac/iphone.js).
  *  - Android y ordenador (Chrome, Edge…): el navegador ofrece instalarla (beforeinstallprompt); se guarda ese
@@ -30,12 +30,8 @@ window.Whider = window.Whider || {};
   function standalone() {
     return !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || /** @type {any} */ (navigator).standalone === true);
   }
-  function ios() {
-    var ua = navigator.userAgent || '';
-    return /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
-  }
   /** ¿Se puede ofrecer instalarla aquí? */
-  function canInstall() { return !isApp() && !standalone() && (ios() || !!deferred); }
+  function canInstall() { return !isApp() && !standalone() && (U.ios() || !!deferred); }
   function dismissed() { try { return !!localStorage.getItem(KEY); } catch (e) { return false; } }
   function mark(v) { try { localStorage.setItem(KEY, v || String(Date.now())); } catch (e) { /* sin almacenamiento */ } }
 
@@ -54,7 +50,7 @@ window.Whider = window.Whider || {};
         U.el('ol.in-steps', [
           step('share', W.t('Pulsa Compartir'), ipad ? W.t('El botón del cuadrado con una flecha hacia arriba, arriba en Safari.') : W.t('El cuadrado con una flecha hacia arriba. Si no lo ves, está en el menú que hay junto a la dirección (··· o ≡).')),
           step('plus', W.t('Elige «Añadir a pantalla de inicio»'), W.t('Si no lo ves, pulsa «Ver más» o desliza la lista hacia arriba. Después, pulsa «Añadir».')),
-          step('bell', W.t('Abre WHIDER desde su icono'), W.t('Se abre como una app, funciona sin conexión y, con iOS 16.4 o posterior, te avisa de tus tareas.'))
+          step('bell', W.t('Abre WHIDER desde su icono'), W.t('Se abre como una app, a pantalla completa, y funciona sin conexión. Con iOS 16.4 o posterior, también te avisa mientras está en pantalla.'))
         ]),
         U.el('p.hint', { text: W.t('En otros navegadores del iPhone, como Chrome, la opción también está en el menú Compartir. Tus datos siguen siendo los mismos.') })
       ]
@@ -71,7 +67,7 @@ window.Whider = window.Whider || {};
         if (W.Router) W.Router.refresh();
       });
     }
-    if (ios()) sheet();
+    if (U.ios()) sheet();
     return Promise.resolve();
   }
   /** Tarjeta en Hoy: solo a quien ya ha empezado (alguna tarea) y no la ha cerrado */
@@ -82,12 +78,12 @@ window.Whider = window.Whider || {};
       W.Toast.show({ text: W.t('Puedes instalarla cuando quieras desde Ajustes'), icon: 'info' });
       W.Router.refresh();
     } } }, [U.icon('close', 'xs')]);
-    var go = U.el('button.btn.sm.soft', { text: ios() ? W.t('Ver cómo') : W.t('Instalar'), attrs: { type: 'button' }, on: { click: function () { install(); } } });
+    var go = U.el('button.btn.sm.soft', { text: U.ios() ? W.t('Ver cómo') : W.t('Instalar'), attrs: { type: 'button' }, on: { click: function () { install(); } } });
     return U.el('div.wn-card.in-card', { attrs: { role: 'status' } }, [
       U.el('span.wn-badge', { attrs: { 'aria-hidden': 'true' } }, [U.icon('download', 'xs')]),
       U.el('div.wn-text', [
-        U.el('b', { text: ios() ? W.t('Instala WHIDER en tu iPhone') : W.t('Instala WHIDER') }),
-        U.el('small', { text: ios() ? W.t('Se abre como una app, funciona sin conexión y te avisa de tus tareas.') : W.t('Se abre en su propia ventana y funciona sin conexión.') })
+        U.el('b', { text: U.ios() ? W.t('Instala WHIDER en tu iPhone') : W.t('Instala WHIDER') }),
+        U.el('small', { text: U.ios() ? W.t('Se abre como una app y funciona sin conexión.') : W.t('Se abre en su propia ventana y funciona sin conexión.') })
       ]),
       go, close
     ]);
@@ -95,8 +91,8 @@ window.Whider = window.Whider || {};
   /** Celda de Ajustes (null si no toca) */
   function cell() {
     if (!canInstall()) return null;
-    return W.UI.cell({ icon: 'download', title: ios() ? W.t('Instalar en el iPhone') : W.t('Instalar WHIDER'), sub: ios() ? W.t('Para que funcione como una app y te avise') : W.t('En su propia ventana y sin conexión'), onTap: function () { install(); } });
+    return W.UI.cell({ icon: 'download', title: U.ios() ? W.t('Instalar en el iPhone') : W.t('Instalar WHIDER'), sub: U.ios() ? W.t('A pantalla completa y sin conexión') : W.t('En su propia ventana y sin conexión'), onTap: function () { install(); } });
   }
 
-  W.Install = { ios: ios, standalone: standalone, isApp: isApp, canInstall: canInstall, install: install, sheet: sheet, card: card, cell: cell };
+  W.Install = { ios: U.ios, standalone: standalone, isApp: isApp, canInstall: canInstall, install: install, sheet: sheet, card: card, cell: cell };
 })(window.Whider);

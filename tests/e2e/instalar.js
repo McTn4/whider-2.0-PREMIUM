@@ -42,12 +42,14 @@ const tarjeta = (p) => p.evaluate(() => { const c = document.querySelector('#scr
     await p.evaluate(() => { Whider.State.addTask({ text: 'Comprar pan', date: Whider.U.today() }); Whider.Router.refresh(); });
     await sleep(400);
     const t = await tarjeta(p);
-    ok(t && /Instala WHIDER en tu iPhone/.test(t) && /te avisa/.test(t), 'con alguna tarea: «Instala WHIDER en tu iPhone»', t);
+    // Cerrada, una web no puede avisar: la tarjeta no lo promete
+    ok(t && /Instala WHIDER en tu iPhone/.test(t) && /funciona sin conexión/.test(t) && !/avis/i.test(t), 'con alguna tarea: «Instala WHIDER en tu iPhone»', t);
     await p.click('#screen-home .in-card button:has-text("Ver cómo")');
     await sleep(600);
     const pasos = await sheetText(p);
     ok(/Instalar en el iPhone/.test(pasos) && /Pulsa Compartir/.test(pasos) && /Añadir a pantalla de inicio/.test(pasos) && /iOS 16\.4/.test(pasos), 'los tres pasos: Compartir, Añadir a pantalla de inicio y abrir desde el icono', pasos.slice(0, 200));
     ok(/junto a la dirección/.test(pasos) && /Ver más/.test(pasos), 'y dónde están si no se ven (desde iOS 26, dentro de un menú)', pasos);
+    ok(/te avisa mientras está en pantalla/.test(pasos), 'y cuándo puede avisar', pasos);
     await p.screenshot({ path: path.join(OUT, 'instalar-iphone.png') });
     await p.evaluate(() => { for (let i = 0; i < 6 && Whider.Sheet.closeTop(); i++); });
     await p.click('#screen-home .in-card button[aria-label="Cerrar el aviso de instalar"]');

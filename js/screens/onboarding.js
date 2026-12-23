@@ -102,7 +102,9 @@ window.Whider = window.Whider || {};
     var opt = function (val, icon, title, sub) { return choice(data.notify === val, icon, title, sub, function () { data.notify = val; }); };
     return [
       U.el('h1', { text: W.t('¿Te aviso?') }),
-      U.el('p', { text: W.t('A la hora de cada tarea y de tus tareas de cada día. Nada más.') }),
+      U.el('p', { text: { '': W.t('A la hora de cada tarea y de tus tareas de cada día. Nada más.'),
+        open: W.t('A la hora de cada tarea y de tus tareas de cada día, mientras WHIDER esté abierta.'),
+        screen: W.t('A la hora de cada tarea y de tus tareas de cada día, mientras WHIDER esté en pantalla.') }[W.Notify.only()] }),
       U.el('div.ob-uses', { attrs: { role: 'radiogroup', 'aria-label': W.t('Avisos') } }, [
         opt(true, 'bell', W.t('Sí, avísame'), W.t('Te lo pedirá el sistema al terminar')),
         opt(false, 'moon', W.t('Ahora no'), W.t('Puedes activarlos en Ajustes → Avisos'))
