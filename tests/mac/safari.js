@@ -100,7 +100,10 @@ const n = {
   async clic(css, t) {
     for (let i = 0; ; i++) {
       try {
-        await s('POST', '/element/' + (await busca(css, t)) + '/click', {});
+        const e = await busca(css, t);
+        // En un iPhone simulado el toque puede durar tanto que un enlace enseña su previsualización en vez de abrirse
+        if (MOVIL && (await js((x) => (x.matches('a[href]') ? (x.click(), true) : false), { [EL]: e }))) return;
+        await s('POST', '/element/' + e + '/click', {});
         return;
       } catch (e) {
         // Se ha vuelto a dibujar o aún se está moviendo: como una persona, lo intenta otra vez

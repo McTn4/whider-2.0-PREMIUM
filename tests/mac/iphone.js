@@ -92,15 +92,15 @@ function xcode(accion, destino, solo) {
       destino,
       '-derivedDataPath',
       path.join(CARPETA, 'dd'),
-      '-quiet',
-      ...(solo ? ['-only-testing:Instalar/Instalar/' + solo] : [])
+      // Con «-quiet» no dice por qué falla una prueba
+      solo ? '-only-testing:Instalar/Instalar/' + solo : '-quiet'
     ],
     900
   );
   const mal = r.texto
     .split('\n')
     .filter((l) => /error:/.test(l))
-    .map((l) => l.replace(/^.*?error: /, ''));
+    .map((l) => l.replace(/^.*?error: (-\[.*?\] : (failed - )?)?/, ''));
   if (!r.bien) console.log(r.texto.slice(-6000));
   return { bien: r.bien, por: mal.join(' · ').slice(0, 1200) || (r.bien ? '' : r.texto.slice(-900)) };
 }
@@ -148,16 +148,16 @@ async function instala() {
       .map((x) => ({ x, t: fs.statSync(path.join(CARPETA, x)).mtimeMs }))
       .sort((a, b) => a.t - b.t)
       .map((f) => f.x);
-  const instalada = prueba(
-    'test1Instalar',
-    'se instala con los pasos de la guía, se abre desde su icono y guarda la tarea'
-  );
-  if (instalada) {
+  prueba('test1Instalar', 'se instala con los pasos de la guía, se abre desde su icono y guarda la tarea');
+  // Con la app puesta, lo demás se prueba igual aunque algo de la instalación haya fallado
+  const hayIcono = fs.existsSync(path.join(CARPETA, '10-tarea.png'));
+  if (hayIcono) {
     prueba(
       'test2Usar',
       'se crea una tarea con el «+», sale en el Calendario y se escribe una página larga del Cuaderno'
     );
-    prueba('test3Girado', 'con el iPhone girado, la muesca no tapa nada');
+    prueba('test3Bloques', 'en una página se ponen casillas y tablas sin que se cierre el teclado');
+    prueba('test4Girado', 'con el iPhone girado, la muesca no tapa nada');
   }
   web.kill();
   for (
@@ -170,7 +170,7 @@ async function instala() {
     i++
   )
     await sleep(250);
-  if (instalada) prueba('test4SinConexion', 'sin conexión se abre igual, con la tarea y la página');
+  if (hayIcono) prueba('test5SinConexion', 'sin conexión se abre igual, con la tarea y la página');
 
   const notas = path.join(CARPETA, 'notas.txt');
   if (fs.existsSync(notas)) visto('Notas', fs.readFileSync(notas, 'utf8'));

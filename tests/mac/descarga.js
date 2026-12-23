@@ -8,7 +8,7 @@
  *    enseña su ventana: ahí se le quita la marca de descargada y se comprueba que la versión para Intel funciona);
  *  - comprueba que la portada llama a cada sitio como lo llama macOS, en español y en inglés.
  *
- * Solo para un Mac de usar y tirar (los de GitHub): cambia la contraseña de la cuenta para poder escribirla.
+ * Solo para un Mac de usar y tirar (los de GitHub): crea una cuenta de administración para poder escribir su contraseña.
  * Uso: node tests/mac/descarga.js <WHIDER-mac-….dmg>
  */
 'use strict';
@@ -19,6 +19,7 @@ const { preparar, orden, pantalla, sleep, TMP } = require('./_mac');
 
 const DMG = path.resolve(process.argv[2] || '');
 const APP = '/Applications/WHIDER.app';
+const CUENTA = 'prueba';
 const CLAVE = 'whider-prueba';
 const { ok, visto, foto, fin } = preparar('WHIDER descargada en un Mac');
 const abierta = () => orden('pgrep', ['-f', APP + '/Contents/MacOS/WHIDER']).bien;
@@ -154,8 +155,11 @@ function nombres() {
   const lado = apartado();
   pulsa(lado);
   l = await espera(/FileVault|Location Services|Lockdown|Allow applications|Open Anyway/i, 60);
-  for (let i = 0; i < 8 && !/Open Anyway/i.test(texto(l)); i++) {
-    baja({ x: lado.x + 420, y: lado.y - 60 }, 12);
+  // El botón está al final del apartado, en la parte derecha de la ventana
+  const [vx, vy, ancho, alto] = (/(\d+), (\d+), (\d+), (\d+)/.exec(ventanas()) || []).slice(1).map(Number);
+  const derecha = ancho ? { x: vx + ancho * 0.65, y: vy + alto * 0.6 } : { x: lado.x + 420, y: lado.y - 60 };
+  for (let i = 0; i < 12 && !/Open Anyway/i.test(texto(l)); i++) {
+    baja(derecha, 12);
     await sleep(1200);
     l = mira();
   }
@@ -166,8 +170,10 @@ function nombres() {
     return fin('');
   }
 
-  // Pide la contraseña de quien usa el Mac: aquí, una puesta para la prueba
-  orden('sudo', ['dscl', '.', '-passwd', '/Users/' + os.userInfo().username, CLAVE]);
+  // Pide la contraseña de quien administra el Mac: aquí, la de una cuenta hecha para la prueba
+  const hecha = orden('sudo', ['sysadminctl', '-addUser', CUENTA, '-password', CLAVE, '-admin']).texto;
+  if (!orden('dscl', ['.', '-authonly', CUENTA, CLAVE]).bien)
+    console.log('     la cuenta de la prueba no vale: ' + hecha);
   pulsa(boton);
   // Lo pregunta otra vez, con «Trasladar a la papelera» destacado: hay que volver a pulsar «Abrir igualmente»
   const CONTRASENA = /(?<!Login )password(?!s)/i; // «Login Password» y «AutoFill & Passwords» están en la lista de la izquierda
@@ -183,9 +189,10 @@ function nombres() {
     foto('pide la contraseña', png);
   }
   if (CONTRASENA.test(texto(l))) {
-    teclea('keystroke "' + CLAVE + '"');
-    await sleep(500);
-    teclea('key code 36');
+    // El cursor está en la contraseña, y encima el nombre de la cuenta en uso: se cambia por la de la prueba
+    for (const t of ['key code 48 using shift down', 'keystroke "a" using command down', 'keystroke "' + CUENTA + '"'])
+      teclea(t);
+    for (const t of ['key code 48', 'keystroke "' + CLAVE + '"', 'key code 36']) teclea(t);
   }
   for (let i = 0; i < 60 && !abierta(); i++) await sleep(1000);
   await sleep(8000);

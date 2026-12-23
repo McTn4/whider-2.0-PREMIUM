@@ -9,7 +9,8 @@ final class Instalar: XCTestCase {
   let carpeta = ProcessInfo.processInfo.environment["CARPETA"] ?? "/tmp"
   let web = ProcessInfo.processInfo.environment["WEB"] ?? ""
 
-  override func setUp() { continueAfterFailure = false }
+  // Si algo falla se apunta y se sigue: así una sola pasada enseña todo lo que hay
+  override func setUp() { continueAfterFailure = true }
 
   // MARK: - Mirar, y apuntar lo que se ve
 
@@ -57,11 +58,25 @@ final class Instalar: XCTestCase {
     } while Date() < hasta
     return nil
   }
-  /// Entra en un campo. Safari no siempre saca el teclado cuando es la web la que pone ahí el cursor: entonces hay que tocarlo
+  /// La primera vez, Safari tapa la página con un consejo suyo (dice dónde está ahora «Compartir»): se cierra, como haría cualquiera
+  func sinConsejo(_ segundos: Double) {
+    let x = safari.buttons["xmark.circle.fill"].firstMatch
+    if x.waitForExistence(timeout: segundos) {
+      guarda("1-consejo", safari)
+      x.tap()
+      sleep(1)
+    }
+  }
+  /// ¿Está el teclado en la pantalla? Se le da un momento, para que termine de salir o de irse
+  func hayTeclado(_ segundos: Double = 4) -> Bool {
+    sleep(1)
+    return app.keyboards.firstMatch.waitForExistence(timeout: segundos)
+  }
+  /// Lo que la app deja en un campo tiene que poder escribirse sin tocarlo otra vez. Safari solo saca el teclado si el cursor
+  /// entra durante el propio toque; si no ha salido, se toca el campo para seguir con la prueba
   func entra(_ nombre: String, _ alPulsar: String) {
-    let solo = app.keyboards.firstMatch.waitForExistence(timeout: 5)
-    nota("al pulsar " + alPulsar + ", el teclado " + (solo ? "sale solo" : "no sale hasta tocar el campo"))
-    if solo { return }
+    if hayTeclado() { return }
+    XCTFail("al pulsar " + alPulsar + " no sale el teclado: hay que tocar además el campo")
     for q in [app.textFields, app.textViews] {
       let x = q.matching(NSPredicate(format: "label == %@", nombre)).allElementsBoundByIndex.first(where: { $0.isHittable })
       if let x = x {
@@ -79,7 +94,8 @@ final class Instalar: XCTestCase {
     safari.launch()
     safari.open(URL(string: web)!)
     XCTAssertTrue(safari.webViews.firstMatch.waitForExistence(timeout: 90), "Safari no abre WHIDER")
-    _ = ve(safari, "Omitir", 60)
+    sinConsejo(20)
+    XCTAssertNotNil(ve(safari, "Omitir", 60), "no se ve la bienvenida")
     guarda("1-safari", safari)
 
     // «Pulsa Compartir. Si no lo ves, está en el menú que hay junto a la dirección»
@@ -137,6 +153,7 @@ final class Instalar: XCTestCase {
     app.typeText("Regar las plantas\n")
     XCTAssertNotNil(ve(app, "Regar las plantas", 10), "la tarea no sale en la lista")
     guarda("10-tarea", app)
+    XCTAssertTrue(hayTeclado(), "al añadir con Intro se cierra el teclado: no se puede seguir con la siguiente")
     sleep(2)
     try vuelve()
     XCTAssertNotNil(ve(app, "Regar las plantas", 30), "al volver a abrirla no está la tarea")
@@ -147,6 +164,10 @@ final class Instalar: XCTestCase {
     sleep(1)
     let icono = inicio.icons["WHIDER"].firstMatch
     XCTAssertTrue(icono.waitForExistence(timeout: 10), "no está el icono")
+    for _ in 0..<3 where !icono.isHittable {
+      inicio.swipeLeft()
+      sleep(1)
+    }
     icono.tap()
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "no se abre como una app")
   }
@@ -204,8 +225,28 @@ final class Instalar: XCTestCase {
     XCTAssertNotNil(escrito("Dato 14"), "al volver a abrirla, la página no tiene lo escrito")
   }
 
+  /// Casillas y tablas en una página, sin soltar el teclado
+  func test3Bloques() throws {
+    try vuelve()
+    toca("Cuaderno")
+    toca("Compra", "BEGINSWITH")
+    guard let linea = escrito("Dato 14") else { return XCTFail("no está la página") }
+    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: linea.frame.midX, dy: linea.frame.midY)).tap()
+    if !hayTeclado() { guarda("falta", app); return XCTFail("al tocar una línea no sale el teclado") }
+    app.typeText("\n")
+    toca("Casilla")
+    if hayTeclado() { app.typeText("Pan\n") } else { XCTFail("al poner una casilla se cierra el teclado") }
+    XCTAssertNotNil(escrito("Pan", 5), "la casilla no tiene lo escrito")
+    if hayTeclado() { app.typeText("/") }
+    guarda("18-menu", app)
+    toca("Tabla", "BEGINSWITH")
+    if hayTeclado() { app.typeText("Leche") } else { XCTFail("al poner una tabla se cierra el teclado") }
+    XCTAssertNotNil(escrito("Leche", 5), "la tabla no tiene lo escrito")
+    guarda("19-tabla", app)
+  }
+
   /// Girado, la muesca queda a un lado: nada puede quedar debajo
-  func test3Girado() throws {
+  func test4Girado() throws {
     try vuelve()
     _ = ve(app, "Regar las plantas", 30)
     XCUIDevice.shared.orientation = .landscapeLeft
@@ -230,12 +271,12 @@ final class Instalar: XCTestCase {
   override func tearDown() { XCUIDevice.shared.orientation = .portrait }
 
   /// La web está apagada: se abre igual desde su icono, con lo que había
-  func test4SinConexion() throws {
+  func test5SinConexion() throws {
     try vuelve()
     XCTAssertNotNil(ve(app, "Regar las plantas", 30), "sin conexión no está la tarea")
     toca("Cuaderno")
     toca("Compra", "BEGINSWITH")
     XCTAssertNotNil(escrito("Dato 14"), "sin conexión no está la página")
-    guarda("17-sin-conexion", app)
+    guarda("20-sin-conexion", app)
   }
 }
