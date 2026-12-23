@@ -55,10 +55,14 @@ jobs:
           node tests/mac/descarga.js "$RUNNER_TEMP/${{ matrix.archivo }}"
 
   safari:
-    name: Safari en el Mac
+    name: Safari en el Mac (${{ matrix.equipo }})
     if: (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && (!inputs.solo || inputs.solo == 'safari')
-    # Con Intel: los Mac con chip de Apple de GitHub a veces no dan abasto y la prueba no llega a empezar
-    runs-on: macos-26-intel
+    # Con chip de Apple: en los Mac con Intel de GitHub, Safari no llega a enseñar su ventana
+    strategy:
+      fail-fast: false
+      matrix:
+        equipo: [macos-26, macos-15]
+    runs-on: ${{ matrix.equipo }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -85,6 +89,7 @@ jobs:
   iphone:
     name: iPhone
     if: (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && (!inputs.solo || inputs.solo == 'iphone')
+    # Con Intel: los Mac con chip de Apple de GitHub a veces no dan abasto y la prueba no llega a empezar
     runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
