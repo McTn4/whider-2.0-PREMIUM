@@ -8,96 +8,14 @@
  * Lo usa .github/workflows/desktop.yml en Windows, Mac y Linux: una versión que no se abra no llega a publicarse.
  */
 'use strict';
-const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
-const os = require('os');
-const path = require('path');
 const VERSION = require('../package.json').version;
-const { conectar } = require('../../tools/cdp.js');
+const { preparar, sleep } = require('./instalada.js');
 
 const EXE = process.argv[2];
-const PUERTO = 9377;
-const DATOS = fs.mkdtempSync(path.join(os.tmpdir(), 'whider-instalada-'));
 const TAREA = 'Comprobar la app instalada', ULTIMA = 'Escrita justo antes del corte';
 const SECCIONES = ['home', 'tasks', 'calendar', 'notes', 'chats', 'friends'];
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const fallos = [];
-const ok = (c, m, x) => {
-  const linea = m + (!c && x !== undefined ? '  → ' + JSON.stringify(x) : '');
-  console.log((c ? 'OK   ' : 'FAIL ') + linea);
-  if (!c) fallos.push(linea);
-};
-/** Al terminar: en GitHub, el resultado sale además en la página de la ejecución */
-function fin(resumen) {
-  const bien = !fallos.length;
-  const texto = bien ? resumen : fallos.join(' · ');
-  if (process.env.GITHUB_ACTIONS) console.log((bien ? '::notice' : '::error') + ' title=WHIDER instalada (' + process.platform + ')::' + texto.replace(/\r?\n/g, ' '));
-  console.log(bien ? 'TODO OK · ' + texto : fallos.length + ' FALLOS');
-  try { fs.rmSync(DATOS, { recursive: true, force: true }); } catch (e) { /* aún en uso */ }
-  process.exit(bien ? 0 : 1);
-}
-
-async function abrir() {
-  const t0 = Date.now();
-  const args = ['--remote-debugging-port=' + PUERTO, '--remote-allow-origins=*', '--lang=es-ES'];
-  if (process.platform === 'linux' && process.getuid() === 0) args.push('--no-sandbox');
-  const env = Object.assign({}, process.env, { WHIDER_E2E: '1', WHIDER_USER_DATA: DATOS, WHIDER_E2E_CONFIG: 'window.WHIDER_CONFIG = { firebase: null };' });
-  // En Mac y Linux, con su propio grupo de procesos: así se pueden cortar todos a la vez
-  const p = spawn(EXE, args, { env: env, stdio: 'ignore', detached: process.platform !== 'win32' });
-  let salida = null;
-  p.on('error', (e) => { salida = e.message; });
-  p.on('exit', (c, s) => { salida = 'se ha cerrado (' + (s || c) + ')'; });
-
-  let v = null;
-  for (let i = 0; i < 240 && !v; i++) {
-    if (salida) throw new Error('no se abre: ' + salida);
-    try {
-      const lista = await (await fetch('http://127.0.0.1:' + PUERTO + '/json/list')).json();
-      const pagina = lista.find((x) => x.type === 'page' && x.url.indexOf('app://whider') === 0);
-      if (pagina) v = await conectar(pagina.webSocketDebuggerUrl);
-    } catch (e) { /* todavía no */ }
-    if (!v) await sleep(250);
-  }
-  if (!v) throw new Error('no ha abierto su ventana en 60 segundos');
-
-  /** ¿Se cumple esto en la página? Espera hasta 20 segundos: hay equipos lentos */
-  v.cumple = async function (f, dato) {
-    for (let i = 0; i < 80; i++) {
-      if (await v.evalua(f, dato).catch(() => false)) return true;
-      await sleep(250);
-    }
-    return false;
-  };
-  v.lista = async function () {
-    const bien = await v.cumple(() => !window.__vieja && !!(window.Whider && window.Whider.State && document.querySelector('.screen.active')));
-    if (!bien) throw new Error('no llega a enseñar la primera pantalla');
-  };
-  /** Cierra la ventana, como una persona. En el Mac la app sigue abierta sin ventana: ahí se sale después */
-  v.cerrar = async function () {
-    await v.evalua(() => window.WhiderDesktop.setSetting('closeToTray', false));
-    v.pide('Runtime.evaluate', { expression: 'window.close()' });
-    for (let i = 0; i < 40 && !salida; i++) {
-      await sleep(250);
-      if (i === 12 && process.platform === 'darwin') p.kill();
-    }
-    const sola = !!salida;
-    if (!sola) p.kill('SIGKILL');
-    await sleep(1500);
-    return sola;
-  };
-  /** Corta la app a la fuerza, con todos sus procesos: un apagón, un «Forzar cierre» */
-  v.cortar = async function () {
-    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F']);
-    else process.kill(-p.pid, 'SIGKILL');
-    for (let i = 0; i < 40 && !salida; i++) await sleep(250);
-    await sleep(1500);
-    return !!salida;
-  };
-  await v.lista();
-  v.ms = Date.now() - t0;
-  return v;
-}
+const { ok, fin, abrir } = preparar(EXE, 'WHIDER instalada');
 
 (async () => {
   if (!EXE || !fs.existsSync(EXE)) throw new Error('no está instalada en ' + EXE);
@@ -110,9 +28,7 @@ async function abrir() {
   ok(ajustes && ajustes.version === VERSION, 'la ventana y la app de ordenador se entienden', ajustes);
   ok(await a.cumple(() => window.Whider.Onboarding.isOpen()), 'la primera vez sale la presentación');
 
-  // Se da por vista y se vuelve a cargar la página
-  await a.evalua(() => { window.__vieja = true; localStorage.setItem('whider.meta.v1', JSON.stringify({ onboarded: true, createdAt: Date.now() })); location.reload(); });
-  await a.lista();
+  await a.sinPresentacion();
   const vacias = [];
   for (const id of SECCIONES) {
     await a.evalua((x) => window.Whider.Router.go(x), id);

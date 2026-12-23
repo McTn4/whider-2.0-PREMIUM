@@ -148,3 +148,7 @@ se actualiza sola.
 - `tests/e2e/novedades.js` y `tests/e2e/escritorio-actualizaciones.js`: el aviso de novedades, el aviso de versión
   nueva en Android y una actualización de escritorio de verdad (descarga, SHA-512 y rechazo de un archivo alterado)
   contra un servidor que hace de GitHub.
+- [«Probar la actualización del ordenador»](../.github/workflows/actualizacion.yml), cuando la versión ya está publicada:
+  instala la anterior en Windows, Mac y Linux y comprueba que pasa a la nueva con los mismos datos
+  (`desktop/scripts/probar-actualizacion.js`). No frena la publicación: si falla, publica una corrección. A mano, desde
+  otra versión: *Actions → Probar la actualización del ordenador → Run workflow*.

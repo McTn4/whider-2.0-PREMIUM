@@ -1,0 +1,95 @@
+# Una WHIDER de ordenador ya instalada, ¿pasa a la versión que se acaba de publicar sin perder nada?
+# Instala la versión anterior, la que tiene la gente, y la actualiza con la publicación de verdad
+# (desktop/scripts/probar-actualizacion.js). Eso solo se puede probar con la versión ya publicada: por eso va después de
+# «Publicar versión» y no la frena. Si falla, no se borra nada: se publica una corrección.
+name: Probar la actualización del ordenador
+
+on:
+  workflow_run:
+    workflows: ['Publicar versión']
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/scripts/instalada.js'
+      - 'desktop/scripts/probar-actualizacion.js'
+      - '.github/workflows/actualizacion.yml'
+  workflow_dispatch:
+    inputs:
+      desde:
+        description: 'Versión que se instala primero, por ejemplo 2.3.3 (vacío: la anterior a la última)'
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  actualizar:
+    name: ${{ matrix.name }}
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: Windows, archivo: WHIDER-Setup.exe }
+          - { os: macos-26-intel, name: Mac, archivo: WHIDER-mac-x64.dmg }
+          - { os: ubuntu-latest, name: Linux (AppImage), archivo: WHIDER-linux.AppImage }
+          - { os: ubuntu-latest, name: Linux (.deb), archivo: WHIDER-linux.deb }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Descargar la versión anterior
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DESDE: ${{ inputs.desde }}
+        run: |
+          v="${DESDE:+v${DESDE#v}}"
+          [ -n "$v" ] || v=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" --jq '[.[] | select((.draft or .prerelease) | not)] | sort_by(.published_at) | .[-2].tag_name')
+          echo "Versión instalada: $v" >> "$GITHUB_STEP_SUMMARY"
+          mkdir anterior
+          gh release download "$v" --repo "$GITHUB_REPOSITORY" --pattern '${{ matrix.archivo }}' --dir anterior
+
+      - name: Windows, con «Reiniciar ahora» y al cerrar
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($como in 'reiniciar', 'cerrar') {
+            Start-Process -Wait -FilePath anterior\WHIDER-Setup.exe -ArgumentList '/S'
+            $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter WHIDER.exe | Select-Object -First 1 -ExpandProperty FullName
+            node desktop/scripts/probar-actualizacion.js "$exe" $como
+            if ($LASTEXITCODE) { exit 1 }
+          }
+
+      - name: Mac, con el aviso y el instalador
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach anterior/WHIDER-mac-x64.dmg -nobrowse -quiet -mountpoint "$RUNNER_TEMP/dmg"
+          cp -R "$RUNNER_TEMP/dmg/WHIDER.app" "$RUNNER_TEMP/"
+          hdiutil detach "$RUNNER_TEMP/dmg" -quiet
+          node desktop/scripts/probar-actualizacion.js "$RUNNER_TEMP/WHIDER.app/Contents/MacOS/WHIDER"
+
+      - name: Linux (AppImage), con «Reiniciar ahora» y al cerrar
+        if: matrix.archivo == 'WHIDER-linux.AppImage'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libfuse2t64 xvfb
+          for como in reiniciar cerrar; do
+            cp anterior/WHIDER-linux.AppImage "$RUNNER_TEMP/"
+            chmod +x "$RUNNER_TEMP/WHIDER-linux.AppImage"
+            xvfb-run -a node desktop/scripts/probar-actualizacion.js "$RUNNER_TEMP/WHIDER-linux.AppImage" $como
+          done
+
+      - name: Linux (.deb), con el aviso y el instalador
+        if: matrix.archivo == 'WHIDER-linux.deb'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ./anterior/WHIDER-linux.deb xvfb
+          xvfb-run -a node desktop/scripts/probar-actualizacion.js /opt/WHIDER/whider

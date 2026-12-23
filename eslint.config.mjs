@@ -56,7 +56,8 @@ export default [
       'tools/capturas/**/*.js',
       'tools/iconos/**/*.js',
       'tools/cdp.js',
-      'desktop/scripts/probar-instalada.js'
+      'desktop/scripts/instalada.js',
+      'desktop/scripts/probar-*.js'
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser, Whider: 'readonly', axe: 'readonly' } }
   },

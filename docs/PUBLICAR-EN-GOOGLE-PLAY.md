@@ -43,7 +43,7 @@ GitHub lo compila solo con cada cambio de la app, o a mano: **Actions → Compil
 2. **Crear app**: nombre «WHIDER», idioma español (España), tipo *App*, *Gratis*.
 3. **Prueba cerrada obligatoria (cuentas personales nuevas):** Google exige una prueba cerrada con al menos 12 personas durante 14 días seguidos antes de poder publicar en producción. Crea la pista *Prueba cerrada*, sube ahí el AAB e invita a esas personas por correo o con una lista de Google Groups.
 4. Sube `whider-play.aab` a la pista elegida. La primera vez, acepta la **Firma de apps de Google Play**.
-   - **Quien ya tenga el APK de la web (tú incluido) tiene que desinstalarlo antes de instalar la de Google Play.** Las
+   - **Quien ya tenga el APK de GitHub (tú incluido) tiene que desinstalarlo antes de instalar la de Google Play.** Las
      firman claves distintas y Android no deja poner una encima de la otra. Antes de desinstalarlo, que mire en
      *Ajustes → Cuenta* que pone «Sincronizado»: al entrar en la nueva con la misma cuenta, vuelve todo.
 5. Completa **Contenido de la app**:
