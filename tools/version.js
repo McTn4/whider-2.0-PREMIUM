@@ -211,7 +211,7 @@ function releaseNotes(/** @type {string} */ v, /** @type {ReturnType<typeof pars
     '| Sistema | Archivo | Cómo |',
     '| --- | --- | --- |',
     '| Windows 10 y 11 | **WHIDER-Setup.exe** | Ábrelo y se instala solo. Si aparece «Windows protegió su PC»: **Más información → Ejecutar de todas formas** (la app no está firmada con un certificado de pago). Después se actualiza sola. |',
-    '| macOS con Apple Silicon (M1 o posterior) | **WHIDER-mac-arm64.dmg** | Arrastra WHIDER a Aplicaciones. La primera vez, ábrela con **clic derecho → Abrir**. Te avisa cuando hay una versión nueva. |',
+    '| macOS con Apple Silicon (M1 o posterior) | **WHIDER-mac-arm64.dmg** | Arrastra WHIDER a Aplicaciones y ábrela. Si macOS no te deja: **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente** (la app no está firmada con un certificado de pago). Te avisa cuando hay una versión nueva. |',
     '| macOS con Intel | **WHIDER-mac-x64.dmg** | Igual que la anterior. |',
     '| Linux (cualquiera) | **WHIDER-linux.AppImage** | Dale permiso de ejecución y ábrelo. Se actualiza sola. En Ubuntu 22.04 o posterior necesita `libfuse2` (`sudo apt install libfuse2`); si no, usa el .deb. |',
     '| Debian, Ubuntu, Mint | **WHIDER-linux.deb** | Ábrelo con el instalador de programas o `sudo apt install ./WHIDER-linux.deb`. Te avisa cuando hay una versión nueva. |',
