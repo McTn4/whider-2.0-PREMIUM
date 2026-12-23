@@ -15,7 +15,7 @@ import org.json.JSONObject;
  * Recordatorios con la app cerrada: programa alarmas del sistema para cada aviso
  * que calcula la web (window.WhiderAndroid.syncReminders) y las restaura tras reiniciar.
  * Si la persona lo permite (Android 12+: «Alarmas y recordatorios»), suenan a la hora exacta;
- * si no, Android puede retrasarlas unos minutos para ahorrar batería.
+ * si no, Android puede retrasarlas hasta una hora para ahorrar batería.
  */
 public class ReminderReceiver extends BroadcastReceiver {
 

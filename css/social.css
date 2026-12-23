@@ -198,6 +198,7 @@ html[data-layout="mobile"] body.chat-open[data-screen="chats"] .dock { display: 
 @media (max-height: 260px) and (min-width: 540px) {
   .dock, .sheet-grip, .pal-foot { display: none; }
   .screen, .onboarding-root { scroll-padding: 14px 0; }
+  .screen { padding-bottom: 14px; }
   .screen .nav, .screen .pg-top { position: relative; }
   .sheet { max-height: 100%; }
   .sheet.full { height: 100%; }

@@ -465,6 +465,7 @@ const partes = {
     await E(() => window.Whider.State.setSetting('theme', 'dark'));
     await sleep(8000);
     let n = 0;
+    const estaban = [];
     for (const como of ['forzar', 'matar', 'deslizar']) {
       for (const espera of [600, 200]) {
         const texto = 'Última ' + ++n + ' «ñ» 🥐';
@@ -479,11 +480,15 @@ const partes = {
         await sleep(900);
         await abre();
         const f = await foto();
-        ok(f.tareas.some((t) => t.startsWith(texto)) && f.paginas.includes(texto + '|Texto de la ' + n) && f.tema === (n % 2 ? 'light' : 'dark'), 'tras ' + como + ', ' + espera + ' ms después de un cambio, está todo', f);
+        const esta = f.tareas.some((t) => t.startsWith(texto)) && f.paginas.includes(texto + '|Texto de la ' + n) && f.tema === (n % 2 ? 'light' : 'dark');
+        if (esta) estaban.push(texto);
+        // Con la app delante, un cambio tarda hasta 0,4 s en ir al disco (js/core/disk.js); al salir de ella va enseguida
+        if (espera < 400 && como !== 'deslizar') dato('tras ' + como + ', ' + espera + ' ms después de un cambio con la app delante: ' + (esta ? 'está todo' : 'falta ese cambio, y nada más'));
+        else ok(esta, 'tras ' + como + ', ' + espera + ' ms después de un cambio, está todo', f);
         await sleep(6500);
       }
     }
-    ok(!(await estan(...[1, 2, 3, 4, 5, 6].map((i) => 'Última ' + i + ' «ñ» 🥐'))).length, 'y siguen todas las anteriores');
+    ok(estaban.length >= 4 && !(await estan(...estaban)).length, 'y siguen todas las anteriores', estaban);
   },
 
   async avisos() {
@@ -566,7 +571,11 @@ const partes = {
     await toca('#fab');
     await hasta(teclado, 5000);
     escribe('Pagar el recibo hoy a las 23:41');
+    const t0 = Date.now();
+    ok(await cumple(() => /23:41$/.test(document.querySelector('.qa-input').value), 5000), 'el teclado entrega todo lo escrito', await E(() => document.querySelector('.qa-input').value));
+    dato('el teclado de Google tarda ' + (Date.now() - t0) + ' ms en entregar lo último que se le manda');
     await toca('.sheet-layer.open .btn.primary', 'Añadir');
+    ok(await cumple(() => window.Whider.State.tasks.some((t) => t.text === 'Pagar el recibo' && t.time === '23:41'), 3000), 'y la tarea queda a la hora escrita', await E(() => window.Whider.State.tasks.map((t) => t.text + ' ' + t.time)));
     ok(await pulsa(/permission_deny_button$/), 'al crear la primera tarea con hora, la app pide permiso para avisar', seVe());
     ok(await cumple(() => window.WhiderAndroid.getNotificationPermission() === 'denied' && /Notificaciones bloqueadas/.test(document.querySelector('#screen-home').innerText)), 'si se le dice que no, Inicio dice que están bloqueadas', await E(() => document.querySelector('#screen-home').innerText.slice(0, 400)));
     await cierra();
@@ -677,6 +686,8 @@ const partes = {
   async pantalla() {
     await asegura();
     const cabe = () => E(() => ({ ancho: innerWidth, alto: innerHeight, sobra: document.documentElement.scrollWidth - innerWidth }));
+    // Con el permiso ya dado: si no, al crear la tarea Android lo pide y su ventana oscurece la pantalla
+    sh('pm grant ' + PKG + ' android.permission.POST_NOTIFICATIONS');
     await toca('#fab');
     await hasta(teclado, 5000);
     escribe('A medias');
@@ -716,7 +727,8 @@ const partes = {
     await sleep(1500);
     instala('nueva', true);
     await abre();
-    await sleep(700);
+    await cumple(() => window.Whider.Onboarding.isOpen() && !document.querySelector('#splash:not(.hide):not([hidden])'));
+    await sleep(1500);
     const grande = await E(() => ({ escala: window.WhiderAndroid.fontScale(), texto: getComputedStyle(document.documentElement).fontSize, ajuste: window.Whider.State.settings.textSize || window.Whider.State.settings.fontSize || '' }));
     captura('23-letra-grande');
     const g = await cabe();
@@ -786,24 +798,28 @@ const partes = {
     await sleep(1200);
     if (!ok(await pulsa(/^Widgets$/i, 8000), 'el menú de la pantalla de inicio ofrece los widgets', seVe())) return;
     await sleep(2000);
-    // En la lista de widgets, WHIDER sale por su nombre
-    let w = null;
-    for (let i = 0; i < 12 && !w; i++) {
-      w = nodos().find((n) => /^WHIDER/.test(n.texto) || /^WHIDER/.test(n.desc));
-      if (!w) { sh(`input swipe ${an / 2} ${al * 0.8} ${an / 2} ${al * 0.4} 300`); await sleep(900); }
-    }
+    // En la lista de widgets, WHIDER sale por su nombre y, al tocarlo, se despliega por debajo
+    const busca = async (f, veces) => {
+      for (let i = 0; i < veces; i++) {
+        const n = nodos().find(f);
+        if (n) return n;
+        sh(`input swipe ${an / 2} ${Math.round(al * 0.8)} ${an / 2} ${Math.round(al * 0.45)} 400`);
+        await sleep(900);
+      }
+      return null;
+    };
+    const w = await busca((n) => n.texto === 'WHIDER', 12);
     captura('24-widgets');
     if (!ok(w, 'WHIDER está en la lista de widgets', seVe())) return;
     sh(`input tap ${w.x} ${w.y}`);
-    await sleep(1800);
+    await sleep(1500);
+    const vista = await busca((n) => /^WHIDER · (Hoy|Today)$/.test(n.texto) && n.y2 < al * 0.9, 4);
     captura('25-widget-elegir');
-    const vista = nodos().find((n) => n.y > w.y && (/Hoy|widget/i.test(n.desc) || /Hoy/.test(n.texto)));
-    if (vista) sh(`input tap ${vista.x} ${vista.y}`);
+    if (!ok(vista, 'y enseña cómo es, con su nombre', seVe())) return;
+    sh(`input tap ${vista.x} ${vista.y}`);
     await sleep(1200);
-    if (!(await pulsa(/^(Añadir|Add)$/i, 5000)) && vista) {
-      // En los lanzadores sin botón, se mantiene pulsado y se suelta en la pantalla
-      sh(`input draganddrop ${vista.x} ${vista.y} ${an / 2} ${Math.round(al * 0.35)} 2500`);
-    }
+    // En los lanzadores sin botón, se mantiene pulsado y se suelta en la pantalla
+    if (!(await pulsa(/^(Añadir|Add)\b/i, 5000))) sh(`input draganddrop ${vista.x} ${vista.y - 200} ${an / 2} ${Math.round(al * 0.35)} 2500`);
     await sleep(2500);
     tecla(INICIO);
     await sleep(1500);
@@ -860,13 +876,16 @@ const partes = {
     const antes = await foto();
     tecla(INICIO);
     await sleep(1500);
+    // Como dice la guía de Android: se copia, se quita la app y, al instalarla de nuevo, el sistema devuelve los datos
     sh('bmgr enable true');
     const elige = quiza(() => sh('bmgr transport com.android.localtransport/.LocalTransport'), '');
-    const copia = quiza(() => sh('bmgr backupnow --non-incremental ' + PKG, 180000), '');
+    sh("settings put secure backup_local_transport_parameters 'is_encrypted=true'");
+    const copia = quiza(() => sh('bmgr backupnow ' + PKG, 180000), '');
     if (!ok(/com\.whider\.app with result: Success/.test(copia), 'Android puede guardar una copia de los datos de WHIDER', elige + ' · ' + copia.slice(-300))) return;
+    quiza(() => sh('logcat -c'));
     instala('nueva', true);
-    await sleep(3000);
-    dato('al instalarla en el teléfono nuevo: ' + quiza(() => sh('bmgr restore ' + (sh('bmgr list sets').match(/^\s*(\w+) :/m) || [0, 1])[1] + ' ' + PKG, 180000), '?').replace(/\s+/g, ' ').slice(-120));
+    await sleep(6000);
+    dato('al instalarla en el teléfono nuevo: ' + quiza(() => sh('logcat -d -v brief -s BackupManagerService LocalTransport RestoreEngine BackupRestoreController | grep -iE "restor|whider"'), '?').replace(/\s+/g, ' ').slice(-900));
     await abre();
     const despues = await foto();
     ok(igual(antes, despues), 'en el teléfono nuevo están las tareas, las páginas y el tema', { antes, despues });

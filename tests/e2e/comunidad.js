@@ -129,6 +129,13 @@ async function register(p, name, email) {
   ok('B: con el móvil girado se ve lo que se escribe, también al responder', largo && await seVe(), { largo });
   ok('B: y el menú de un mensaje cabe en la pantalla', menu.arriba >= 0 && menu.abajo <= menu.alto, menu);
   await B.fill('#screen-chats .ct-input', ''); await B.click('#screen-chats .ct-replybar button');
+  // Y el código de un contacto, en un móvil más pequeño
+  await B.setViewportSize({ width: 740, height: 360 });
+  await B.evaluate(() => { Whider.State.ui.peopleTab = 'contacts'; Whider.Router.go('friends'); }); await sleep(900);
+  await B.locator('.pp-add input').first().tap();
+  await B.setViewportSize({ width: 740, height: 110 }); await sleep(500);
+  const campo = await B.evaluate(() => { const a = document.activeElement, c = a.getBoundingClientRect(); return { es: a.matches('.pp-add input'), arriba: Math.round(c.top), abajo: Math.round(c.bottom), alto: innerHeight }; });
+  ok('B: y el código de un contacto se ve entero al escribirlo', campo.es && campo.arriba >= 0 && campo.abajo <= campo.alto, campo);
   await B.setViewportSize({ width: 390, height: 844 }); await sleep(500);
   // B edita su mensaje
   await B.evaluate(() => { const c = Whider.State.ui.chat, m = Whider.Chat.messages(c).filter(x => x.by === Whider.Chat.me())[0]; return Whider.Chat.edit(c, m.id, '¡Hola Lucía! ¿Vemos el informe mañana a las 10?'); }); await sleep(1200);
