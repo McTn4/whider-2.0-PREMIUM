@@ -3,9 +3,9 @@
  * toques en la pantalla, el teclado de Google, los permisos y los selectores del sistema, avisos con la app cerrada y el
  * teléfono dormido, el widget, cortes a la fuerza, una actualización, un reinicio y el cambio a otro teléfono.
  *
- *   node tests/android/probar-app.js <carpeta con anterior.apk, nueva.apk y real.apk>
+ *   node tests/android/probar-app.js <carpeta con anterior.apk, web.apk, nueva/ y real.apk>
  *
- * Los APK los prepara tests/android/preparar-apk.sh. PARTES=avisos,widget prueba solo esas partes. El teléfono se maneja
+ * Las apps las prepara tests/android/preparar-apk.sh. PARTES=avisos,widget prueba solo esas partes. El teléfono se maneja
  * con adb; lo que hay dentro de la app se mira por el protocolo de depuración de Chromium (tools/cdp.js), que en las
  * imágenes de desarrollo de Android está siempre abierto.
  */
@@ -216,9 +216,18 @@ const linea = () => E(() => {
 let instalada = '';
 function instala(cual, limpia) {
   if (limpia) quiza(() => adb(['uninstall', PKG]));
-  adb(['install', '-r', path.join(APKS, cual + '.apk')], 180000);
+  const trozos = path.join(APKS, cual);
+  if (fs.existsSync(trozos)) {
+    // Como Google Play: en trozos y diciendo de dónde viene
+    adb(['install-multiple', '-r', '-i', 'com.android.vending'].concat(fs.readdirSync(trozos).filter((f) => /\.apk$/.test(f)).map((f) => path.join(trozos, f))), 180000);
+  } else adb(['install', '-r', trozos + '.apk'], 180000);
   instalada = cual;
 }
+/** Los textos que pone Android y no la web: el título del widget (con la pantalla de inicio delante) y el canal de avisos */
+const nativos = () => ({
+  widget: (nodos().find((n) => /:id\/w_title$/.test(n.id)) || {}).texto,
+  avisos: (/mId='whider_warnings', mName=([^,]*),/.exec(sh('dumpsys notification --noredact')) || [])[1]
+});
 /** La versión nueva, abierta y con la presentación vista */
 async function asegura() {
   if (instalada !== 'nueva') instala('nueva', true);
@@ -293,7 +302,7 @@ const partes = {
     }
     const antes = await foto();
     await sleep(1500);
-    instala('nueva');
+    instala('web');
     await abre();
     const despues = await foto();
     const falta = [...antes.tareas.filter((t) => !despues.tareas.includes(t)), ...antes.paginas.filter((p) => !despues.paginas.includes(p))];
@@ -308,6 +317,7 @@ const partes = {
     // Instalación limpia: la presentación, el idioma del teléfono y el permiso de avisos
     instala('nueva', true);
     dato('abrir por primera vez: ' + (await abre()) + ' ms');
+    dato('en ' + sh('pm path ' + PKG).split('\n').length + ' trozos (' + sh('pm path ' + PKG).replace(/package:\S*\//g, '').split('\n').join(', ') + '), instalada por ' + (await E(() => window.WhiderAndroid.installer())));
     await sleep(800);
     captura('01-presentacion');
     ok(await E(() => window.Whider.I18n.lang === 'es' && window.Whider.Onboarding.isOpen()), 'la primera vez sale la presentación, en el idioma del teléfono', await E(() => window.Whider.I18n.lang + ' ' + navigator.language));
@@ -432,8 +442,8 @@ const partes = {
     await toca('#fab');
     await hasta(teclado, 5000);
     tecla(ATRAS);
-    await sleep(600);
-    ok(!teclado() && (await E(() => !!document.querySelector('.sheet-layer.open'))), 'Atrás cierra primero el teclado');
+    const quitado = await hasta(() => !teclado(), 5000);
+    ok(quitado && (await E(() => !!document.querySelector('.sheet-layer.open'))), 'Atrás cierra primero el teclado', quitado ? 'también se cierra la ventana' : 'sigue abierto');
     tecla(ATRAS);
     ok(await cumple(() => !document.querySelector('.sheet-layer.open')), 'después, la ventana abierta');
     ok(await E(() => document.querySelector('.screen.active').id === 'screen-tasks'), 'sin moverse de sección');
@@ -632,27 +642,93 @@ const partes = {
   },
 
   async fotos() {
+    // Dos fotos de un solo color en la galería
     await asegura();
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FAAhKDveksOjmAAAAAElFTkSuQmCC', 'base64');
-    fs.writeFileSync(path.join(CAPTURAS, 'foto-de-prueba.png'), png);
     sh('mkdir -p /sdcard/Pictures');
-    adb(['push', path.join(CAPTURAS, 'foto-de-prueba.png'), '/sdcard/Pictures/foto-de-prueba.png']);
+    [['verde', 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR42u3PQQkAAAgAsUts/6cRfAuDFVhNvwkICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIXBboq+BbNLLHNwAAAABJRU5ErkJggg=='], ['naranja', 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATklEQVR42u3PQQkAAAgEsIttYnNcBN/CYAWWnbwWAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAYFLAX7n4Ty3dLq8AAAAAElFTkSuQmCC']].forEach(([nombre, datos]) => {
+      const f = path.join(CAPTURAS, nombre + '.png');
+      fs.writeFileSync(f, Buffer.from(datos, 'base64'));
+      adb(['push', f, '/sdcard/Pictures/' + nombre + '.png']);
+    });
     quiza(() => sh('content call --uri content://media --method scan_volume --arg external_primary', 30000));
     await sleep(1500);
-    await E(() => { const W = window.Whider; const m = W.Pages.create({ title: 'Con foto', blocks: [W.Pages.block('p', 'Antes')] }); W.Notes.openPage(m.id); });
+    await E(() => {
+      const W = window.Whider;
+      window.__pagina = W.Pages.create({ title: 'Con fotos', blocks: [W.Pages.block('p', 'Antes')] }).id;
+      W.Notes.openPage(window.__pagina);
+      // Qué le llega a la página, para saber dónde se queda una foto que no sale
+      const llega = (window.__llega = []);
+      ['change', 'cancel'].forEach((t) => document.addEventListener(t, (e) => {
+        if (e.target.type === 'file') llega.push(t + ' ' + Array.from(e.target.files).map((f) => f.name + ' ' + f.type + ' ' + f.size).join(', '));
+      }, true));
+      const guarda = W.Files.add;
+      W.Files.add = function () {
+        return guarda.apply(this, arguments).then((r) => { llega.push('guardada'); return r; }, (e) => { llega.push('error ' + ((e && (e.code || e.message)) || e)); throw e; });
+      };
+    });
     await sleep(900);
-    await toca('#screen-notes .pg-tool', 'Adjuntar');
-    await sleep(700);
-    await toca('.sheet-layer.open button', 'Fotos');
-    await sleep(2500);
-    captura('18-fotos');
-    const f = await pulsa(/(foto|photo|imagen|image|media).*\d|icon_thumbnail/i, 8000);
-    if (ok(f, 'se abre el selector de fotos de Android', seVe())) {
-      await pulsa(/^(Añadir|Add|Listo|Done|Hecho|Seleccionar|Select)/i, 5000);
-      ok(await cumple(() => !!document.querySelector('#screen-notes img, #screen-notes .bk-file, #screen-notes .bk-image'), 12000), 'y la foto elegida sale en la página', await E(() => document.querySelector('#screen-notes').innerText.slice(0, 200)));
-      await sleep(800);
-      captura('19-foto-puesta');
+    /** Elige fotos en el selector de Android. Devuelve lo que se ha ido viendo y tocando */
+    const elige = async (cuantas, confirmar) => {
+      const visto = [];
+      const fotos = await hasta(() => { const n = nodos().filter((x) => /(foto|photo|imagen|image|media).*\d|icon_thumbnail/i.test(x.desc + x.id)); return n.length >= cuantas && n; }, 12000, 500);
+      if (!fotos) return { visto: ['no salen las fotos: ' + seVe()] };
+      for (const f of fotos.slice(0, cuantas)) {
+        sh(`input tap ${f.x} ${f.y}`);
+        visto.push('toca «' + (f.desc || f.id) + '» ' + [f.x1, f.y1, f.x2, f.y2]);
+        await sleep(700);
+      }
+      if (!confirmar) return { bien: true, visto };
+      let hay = [];
+      const boton = await hasta(() => { hay = nodos(); return hay.find((x) => /^(Añadir|Add|Listo|Done|Hecho|Seleccionar|Select)/i.test(x.texto || x.desc)); }, 8000, 400);
+      visto.push('se ve: ' + hay.map((x) => x.texto || x.desc).filter(Boolean).join(' | ').slice(0, 260));
+      if (boton) {
+        captura('18b-elegidas');
+        sh(`input tap ${boton.x} ${boton.y}`);
+        visto.push('toca «' + (boton.texto || boton.desc) + '» ' + [boton.x1, boton.y1, boton.x2, boton.y2]);
+      }
+      return { bien: !!boton, visto };
+    };
+    const enPagina = () => E(() => window.Whider.Pages.content(window.__pagina).blocks.filter((b) => b.t === 'img').length);
+    let van = 0;
+    for (const [vez, cuantas] of [[1, 1], [2, 1], [3, 1], [4, 1], [5, 2]]) {
+      await E(() => { window.__llega.length = 0; });
+      await toca('#screen-notes .pg-tool', 'Adjuntar');
+      await sleep(400);
+      await toca('.sheet-layer.open button', 'Fotos');
+      await sleep(1500);
+      if (vez === 1) captura('18-fotos');
+      const t0 = Date.now(), r = await elige(cuantas, true);
+      if (vez === 1) ok(r.bien, 'se abre el selector de fotos de Android', r.visto);
+      van += cuantas;
+      const sale = await cumple((n) => document.querySelectorAll('#screen-notes .bk-img-box.ready img').length === n && Array.from(document.querySelectorAll('#screen-notes .bk-img-box.ready img')).every((i) => i.complete && i.naturalWidth > 0), 15000, van);
+      const llega = await E(() => window.__llega.slice());
+      if (!ok(sale, (cuantas > 1 ? 'dos fotos elegidas a la vez salen en la página' : 'la foto elegida sale en la página') + ' (vez ' + vez + ')', { llega, visto: r.visto, enPagina: await enPagina(), delante: delante(), seVe: seVe().slice(0, 160) })) {
+        captura('19-sin-foto-' + vez);
+        van = await enPagina();
+      } else dato('vez ' + vez + ': ' + llega.join(' · ') + ' · ' + (Date.now() - t0) + ' ms');
+      await sleep(600);
     }
+    captura('19-foto-puesta');
+    // La foto de perfil va por otro camino: el selector de una sola foto, sin botón de confirmar
+    await E(() => { window.__llega.length = 0; window.Whider.Profile.edit(); });
+    await sleep(700);
+    await toca('.sheet-layer.open .photo-pick', '');
+    await sleep(1500);
+    const una = await elige(1, false);
+    ok(await cumple(() => /^data:image/.test((document.querySelector('.sheet-layer.open .avatar.xl img') || {}).src || ''), 12000), 'la foto de perfil también se elige de la galería', { llega: await E(() => window.__llega.slice()), visto: una.visto, seVe: seVe().slice(0, 160) });
+    await toca('.sheet-layer.open .cell-input');
+    await hasta(teclado, 5000);
+    escribe('Prueba');
+    await cumple(() => document.querySelector('.sheet-layer.open .cell-input').value === 'Prueba', 5000);
+    await toca('.sheet-layer.open .btn.primary', 'Guardar');
+    await E(() => window.Whider.Router.go('home'));
+    ok(await cumple(() => /^data:image/.test(window.Whider.State.getProfile().photo || '') && /^data:image/.test((document.querySelector('.screen.active [data-avatar] img, .topbar [data-avatar] img, [data-avatar] img') || {}).src || '')), 'y queda puesta', await E(() => String(window.Whider.State.getProfile().photo).slice(0, 40) + ' · ' + document.querySelectorAll('[data-avatar]').length + ' avatares'));
+    captura('19c-perfil');
+    // Y siguen ahí al volver a abrir la app
+    sh('am force-stop ' + PKG);
+    await abre();
+    await E(() => window.Whider.Notes.openPage(window.Whider.Pages.all().find((m) => m.title === 'Con fotos').id));
+    ok(await cumple((n) => document.querySelectorAll('#screen-notes .bk-img-box.ready img').length === n && Array.from(document.querySelectorAll('#screen-notes .bk-img-box.ready img')).every((i) => i.naturalWidth === 64), 15000, van), 'y al volver a abrir la app siguen todas en la página', await E(() => document.querySelector('#screen-notes').innerText.slice(0, 200)));
   },
 
   async compartir() {
@@ -834,11 +910,43 @@ const partes = {
     captura('27-widget-hecha');
     await abre();
     ok(await cumple(() => { const t = window.Whider.State.tasks.find((x) => x.text === 'Regar las plantas'); return t && t.done; }), 'y al abrir la app está completada');
+    // El círculo también la desmarca. Su descripción lleva el nombre de la tarea: para abrirla se busca el texto
     tecla(INICIO);
     await sleep(1200);
-    await pulsa(/Regar las plantas/, 5000);
+    ok(await pulsa(/Marcar como no hecha.*Regar las plantas/, 8000), 'en el widget queda tachada, y su círculo la desmarca', seVe());
+    ok(await pulsa((n) => n.texto === 'Regar las plantas', 8000), 'su nombre se puede tocar', seVe());
     await conecta();
-    ok(await cumple(() => !!document.querySelector('.sheet-layer.open') && /Regar las plantas/.test(Array.from(document.querySelectorAll('.sheet-layer.open textarea, .sheet-layer.open input')).map((x) => x.value).join('|') + document.querySelector('.sheet-layer.open').innerText), 12000), 'tocar su nombre abre la tarea');
+    ok(await cumple(() => !!document.querySelector('.sheet-layer.open') && /Regar las plantas/.test(Array.from(document.querySelectorAll('.sheet-layer.open textarea, .sheet-layer.open input')).map((x) => x.value).join('|') + document.querySelector('.sheet-layer.open').innerText), 12000), 'y abre la tarea', seVe());
+    ok(await cumple(() => { const t = window.Whider.State.tasks.find((x) => x.text === 'Regar las plantas'); return t && !t.done; }), 'que vuelve a estar pendiente');
+
+    // WHIDER en inglés con el teléfono en español: los textos que pone Android tienen que ir con la app
+    await cierra();
+    await sleep(500);
+    await E(() => window.Whider.Settings.open());
+    await sleep(600);
+    await toca('.sheet-layer.open .cell', 'Idioma');
+    await toca('.menu-item', 'English');
+    await sleep(900);
+    await lista();
+    tecla(INICIO);
+    await sleep(2000);
+    const ingles = nativos();
+    captura('27b-widget-ingles');
+    ok(ingles.widget === 'Today' && ingles.avisos === 'Task reminders', 'con WHIDER en inglés, el widget y los avisos del teléfono también están en inglés', ingles);
+    // Temporal, para la auditoría: el mismo paquete repartido por idiomas, como se compilaba antes
+    if (fs.existsSync(path.join(APKS, 'antes'))) {
+      instala('antes');
+      await abre();
+      tecla(INICIO);
+      await sleep(2000);
+      dato('repartida por idiomas, como antes: ' + JSON.stringify(nativos()));
+      captura('27c-widget-como-antes');
+      instala('nueva');
+      await abre();
+      tecla(INICIO);
+      await sleep(2000);
+      dato('y otra vez como ahora: ' + JSON.stringify(nativos()));
+    }
   },
 
   async reinicio() {

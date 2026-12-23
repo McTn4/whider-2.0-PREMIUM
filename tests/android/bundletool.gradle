@@ -1,0 +1,7 @@
+// Lo usa preparar-apk.sh: dice dónde está bundletool, la herramienta con la que Google Play reparte el paquete (AAB).
+// Llega con el plugin de Android que ya usa el proyecto: la misma versión, sin descargar nada más.
+rootProject { proyecto ->
+    proyecto.tasks.register('bundletool') {
+        doLast { println proyecto.buildscript.configurations.getByName('classpath').asPath }
+    }
+}

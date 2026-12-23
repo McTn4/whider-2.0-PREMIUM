@@ -57,6 +57,13 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+    // Google Play instala solo los textos del idioma del teléfono, y el de WHIDER se elige en la app (Ajustes → Idioma).
+    // Sin esto, con el teléfono en español y la app en inglés, el widget y el canal de avisos saldrían en español
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

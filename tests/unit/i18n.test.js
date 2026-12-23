@@ -1,5 +1,7 @@
 // @ts-check
 // Idiomas (js/core/i18n.js): en español todo sigue igual; en inglés, catálogo, plurales, fechas y lo que falta
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { cargar } = require('./_cargar');
@@ -98,4 +100,15 @@ test('el idioma se puede elegir con ?lang= y solo admite los que hay', () => {
   assert.equal(W.I18n.lang, 'es', 'un idioma que no existe se queda en español');
   W.I18n.set('en', false);
   assert.equal(W.__win.localStorage.getItem('whider.lang'), 'en');
+});
+
+test('los textos que pone Android van con el idioma de la app, también en el paquete de Google Play', () => {
+  const leer = (f) => fs.readFileSync(path.join(__dirname, '..', '..', 'android', 'app', f), 'utf8');
+  const nombres = (carpeta) =>
+    [...leer(`src/main/res/${carpeta}/strings.xml`).matchAll(/<string name="(\w+)"(?! translatable="false")/g)].map(
+      (m) => m[1]
+    );
+  assert.deepEqual(nombres('values-en').sort(), nombres('values').sort());
+  // Repartido por idiomas, Google Play solo instala los del teléfono, y el de WHIDER se elige en la app
+  assert.match(leer('build.gradle'), /bundle \{\s*language \{\s*enableSplit = false\s*\}/);
 });

@@ -359,7 +359,7 @@ Se entra con Google, Microsoft o Apple, y los datos se guardan en tu proyecto de
 Todas las versiones y lo que trae cada una: [`CHANGELOG.md`](CHANGELOG.md) (también en la app: Ajustes → Ayuda → Novedades).
 
 Cada versión tiene su **número público**, uno solo (1.0, 2.0, 3.0…): el que se ve en la app, en la web, en Google Play y
-en GitHub. **WHIDER 1.0** es la versión 2.3.3, con la que WHIDER sale en Google Play, y sus correcciones (2.3.4…). Por
+en GitHub. **WHIDER 1.0** es la versión 2.3.3 y sus correcciones (2.3.4…); a Google Play va siempre la última. Por
 dentro la numeración sigue para que las actualizaciones automáticas funcionen; ver [`docs/PUBLICAR-UNA-VERSION.md`](docs/PUBLICAR-UNA-VERSION.md). Las de debajo
 de «WHIDER 1.0» son las versiones anteriores, con su número de entonces.
 

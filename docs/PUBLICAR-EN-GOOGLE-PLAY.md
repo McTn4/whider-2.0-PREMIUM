@@ -43,6 +43,9 @@ GitHub lo compila solo con cada cambio de la app, o a mano: **Actions → Compil
 2. **Crear app**: nombre «WHIDER», idioma español (España), tipo *App*, *Gratis*.
 3. **Prueba cerrada obligatoria (cuentas personales nuevas):** Google exige una prueba cerrada con al menos 12 personas durante 14 días seguidos antes de poder publicar en producción. Crea la pista *Prueba cerrada*, sube ahí el AAB e invita a esas personas por correo o con una lista de Google Groups.
 4. Sube `whider-play.aab` a la pista elegida. La primera vez, acepta la **Firma de apps de Google Play**.
+   - **Quien ya tenga el APK de la web (tú incluido) tiene que desinstalarlo antes de instalar la de Google Play.** Las
+     firman claves distintas y Android no deja poner una encima de la otra. Antes de desinstalarlo, que mire en
+     *Ajustes → Cuenta* que pone «Sincronizado»: al entrar en la nueva con la misma cuenta, vuelve todo.
 5. Completa **Contenido de la app**:
    - **Política de privacidad**: `https://whider-red.vercel.app/privacidad/`
    - **Acceso a la app**: WHIDER solo se usa con una cuenta (Google, Microsoft o Apple; ya no hay «Continuar sin
@@ -80,7 +83,7 @@ clave de Google, distinta de la de los APK de pruebas. Copia sus huellas de **Pl
 
 ## 6. Actualizaciones
 
-El número de versión se cambia en un solo sitio (`node tools/version.js 2.3.4`, ver [PUBLICAR-UNA-VERSION.md](PUBLICAR-UNA-VERSION.md)), que calcula el `versionCode` de [`android/app/build.gradle`](../android/app/build.gradle) para que siempre suba: MAYOR·1.000.000 + MENOR·10.000 + PARCHE·100 + (beta 31-59 · rc 61-89 · estable 99). La 1.0 era `1000`; la 1.1.0 es `1010099`; la 2.2.2, `2020299`. Lo que enseña Google Play es el `versionName`: el número público («1.0» para la 2.3.3, la versión con la que WHIDER sale en Google Play, y para sus correcciones; ver [PUBLICAR-UNA-VERSION.md](PUBLICAR-UNA-VERSION.md#número-público-whider-10)). Cada versión publicada deja el AAB firmado en los artefactos de su ejecución (**Actions → Publicar versión → Android**) para subirlo a Play Console; las versiones de prueba (`-beta.N`) pueden ir a la pista de prueba cerrada.
+El número de versión se cambia en un solo sitio (`node tools/version.js 2.3.4`, ver [PUBLICAR-UNA-VERSION.md](PUBLICAR-UNA-VERSION.md)), que calcula el `versionCode` de [`android/app/build.gradle`](../android/app/build.gradle) para que siempre suba: MAYOR·1.000.000 + MENOR·10.000 + PARCHE·100 + (beta 31-59 · rc 61-89 · estable 99). La 1.0 era `1000`; la 1.1.0 es `1010099`; la 2.2.2, `2020299`. Lo que enseña Google Play es el `versionName`: el número público («1.0» para la 2.3.3 y sus correcciones; ver [PUBLICAR-UNA-VERSION.md](PUBLICAR-UNA-VERSION.md#número-público-whider-10)). Cada versión publicada deja el AAB firmado en los artefactos de su ejecución (**Actions → Publicar versión → Android**) para subirlo a Play Console; las versiones de prueba (`-beta.N`) pueden ir a la pista de prueba cerrada.
 
 ## Lo técnico ya resuelto en la 1.0
 

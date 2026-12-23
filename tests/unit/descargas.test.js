@@ -1,4 +1,6 @@
 // Detección del dispositivo para ofrecer la descarga adecuada (sitio/descargas.js)
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { cargar } = require('./_cargar');
@@ -57,4 +59,10 @@ test('cada sistema de ordenador tiene su instalador con dirección de descarga',
     assert.ok(d.ordenador[so].archivo, so);
     assert.match(d.ordenador[so].url, /^https:\/\/github\.com\/McTn4\/whider-2\.0-PREMIUM\/releases\//, so);
   }
+});
+
+test('el APK que se descarga de la web no se puede depurar: con un cable se leerían los datos', () => {
+  const gradle = fs.readFileSync(path.join(__dirname, '..', '..', 'android', 'app', 'build.gradle'), 'utf8');
+  assert.match(gradle, /\n {8}debug \{[^}]*\n\s*debuggable false\n/);
+  assert.doesNotMatch(gradle, /\n\s*debuggable true/);
 });

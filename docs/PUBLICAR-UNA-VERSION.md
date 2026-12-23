@@ -27,7 +27,7 @@ La versión de verdad está en **`package.json`**. `node tools/version.js` la co
 ## Número público («WHIDER 1.0»)
 
 Las versiones de WHIDER se nombran con **un solo número: 1.0, 2.0, 3.0…** (nunca 1.1 ni 1.0.1). WHIDER sale en Google
-Play como **1.0** con la versión de verdad **2.3.3**. La de verdad no puede bajar: las actualizaciones automáticas del
+Play como **1.0**: la versión de verdad **2.3.3** y sus correcciones (2.3.4…). La de verdad no puede bajar: las actualizaciones automáticas del
 ordenador y Google Play (`versionCode`) la necesitan siempre creciente. Por eso cada versión tiene además su **número
 público**, el que ven las personas: en la app (Novedades, tu cuenta, Ajustes), en la web, en Google Play
 (`versionName`) y en el nombre de la publicación de GitHub («WHIDER 1.0»; la etiqueta sigue siendo `v2.3.3`). Está en

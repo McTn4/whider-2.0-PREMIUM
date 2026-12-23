@@ -1,8 +1,8 @@
-# Prueba la app en un Android 16 de verdad (un emulador): instala el APK, toca la pantalla, usa el teclado, los permisos y
-# los selectores del sistema, espera avisos con el teléfono dormido, corta la app a la fuerza, la actualiza desde la
-# versión anterior, reinicia el teléfono y la pasa a otro (tests/android/probar-app.js). Las partes se reparten entre
-# varios teléfonos a la vez: una media hora en total. No bloquea la publicación de versiones.
-# Las capturas y el registro de cada teléfono quedan en los artefactos «whider-android-prueba-N».
+# Prueba la app en un Android 16 de verdad (un emulador). La instala como Google Play (su paquete, en trozos) y como la web
+# (el APK), toca la pantalla, usa el teclado, los permisos y los selectores del sistema, espera avisos con el teléfono
+# dormido, corta la app a la fuerza, la actualiza desde la versión anterior, reinicia el teléfono y la pasa a otro
+# (tests/android/probar-app.js). Las partes se reparten entre varios teléfonos a la vez: una media hora en total.
+# No bloquea la publicación de versiones. Las capturas y el registro quedan en los artefactos «whider-android-prueba-N».
 name: Probar en Android
 
 on:
@@ -46,12 +46,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: apk
-          key: apk-${{ hashFiles('android/**', 'js/**', 'css/**', 'index.html', 'sw.js', 'manifest.json', 'package.json', 'tests/android/preparar-apk.sh') }}
+          key: apk-${{ hashFiles('android/**', 'js/**', 'css/**', 'index.html', 'sw.js', 'manifest.json', 'package.json', 'tests/android/preparar-apk.sh', 'tests/android/bundletool.gradle', 'tests/android/telefono.json') }}
 
       - uses: gradle/actions/setup-gradle@v4
         if: steps.apk.outputs.cache-hit != 'true'
 
-      - name: Compilar los APK (la versión anterior, la nueva sin cuentas y la que se descarga)
+      - name: Compilar la app (la versión anterior, la nueva como llega de Google Play y la que se descarga)
         if: steps.apk.outputs.cache-hit != 'true'
         run: bash tests/android/preparar-apk.sh
 
