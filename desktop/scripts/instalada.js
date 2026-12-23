@@ -71,7 +71,7 @@ function preparar(exe, titulo) {
     };
     /** Da la presentación por vista y vuelve a cargar la página */
     v.sinPresentacion = async function () {
-      await v.evalua(() => { window.__vieja = true; localStorage.setItem('whider.meta.v1', JSON.stringify({ onboarded: true, createdAt: Date.now() })); location.reload(); });
+      await v.evalua(() => { window.__vieja = true; window.Whider.State.setMeta('onboarded', true); location.reload(); });
       await v.lista();
     };
     /** ¿Se ha cerrado ya? Espera hasta esos segundos */
