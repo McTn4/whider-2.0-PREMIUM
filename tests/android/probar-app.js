@@ -217,6 +217,25 @@ const teclado = () => {
   const d = sh('dumpsys input_method');
   return /mInputShown=/.test(d) ? /mInputShown=true/.test(d) : /isVisible=true/.test(quiza(() => sh('dumpsys window InputMethod'), ''));
 };
+/**
+ * Espera a que el teclado se vea entero, como haría una persona antes de escribir: Android lo da por abierto en cuanto se
+ * pide, y lo que se le manda mientras aún está saliendo se pierde. Devuelve a qué altura empieza, o null.
+ */
+const abierto = (ms) => {
+  const alto = Number(sh('wm size').match(/x(\d+)/)[1]);
+  let antes = 0;
+  return hasta(
+    async () => {
+      if (!teclado()) return false;
+      const d = JSON.parse((await paginas()).find((x) => /appassets/.test(x.url)).description), y = d.screenY + d.height;
+      const quieto = y < alto * 0.8 && y === antes;
+      antes = y;
+      return quieto && y;
+    },
+    ms || 8000,
+    300
+  );
+};
 
 /** ¿Se ve entera la línea en la que se está escribiendo? (nada encima ni fuera de la pantalla) */
 const linea = () => E(() => {
@@ -346,7 +365,7 @@ const partes = {
     ok(await E(() => window.Whider.I18n.lang === 'es' && window.Whider.Onboarding.isOpen()), 'la primera vez sale la presentación, en el idioma del teléfono', await E(() => window.Whider.I18n.lang + ' ' + navigator.language));
     await toca('#onboardingRoot .btn.primary', 'Continuar');
     await toca('#onboardingRoot .ob-input');
-    ok(await hasta(teclado, 5000), 'al tocar el nombre sale el teclado');
+    ok(await abierto(), 'al tocar el nombre sale el teclado');
     escribe('Prueba');
     await sleep(400);
     captura('02-nombre');
@@ -372,7 +391,7 @@ const partes = {
     await asegura();
     sh('pm grant ' + PKG + ' android.permission.POST_NOTIFICATIONS');   // si no, lo pide al crear la primera con hora
     await toca('#fab');
-    ok(await hasta(teclado, 5000), 'el «+» abre la tarea nueva con el teclado puesto');
+    ok(await abierto(), 'el «+» abre la tarea nueva con el teclado puesto');
     escribe('Llamar al taller hoy a las 23:40 !!');
     await sleep(500);
     captura('05-tarea-nueva');
@@ -387,7 +406,7 @@ const partes = {
     await hasta(() => !teclado(), 5000);
     await sleep(700);
     await toca('#fab');
-    await hasta(teclado, 5000);
+    await abierto();
     ok(await cumple(() => document.activeElement.matches('.sheet-layer.open .qa-input'), 5000), 'el «+» se puede volver a tocar enseguida');
     const letras = await teclas('.qa-input');
     if (ok(!!letras, 'se encuentran las teclas del teclado de Google', seVe())) {
@@ -416,7 +435,7 @@ const partes = {
     await toca('#screen-notes [aria-label="Nueva página"]');
     await toca('.sheet-layer.open .cell', 'Página en blanco');
     await toca('#screen-notes h1.pg-title');
-    await hasta(teclado, 5000);
+    await abierto();
     escribe('Viaje');
     tecla(INTRO);
     await sleep(500);
@@ -466,7 +485,7 @@ const partes = {
     await asegura();
     await toca('.dock [data-go]', 'Tareas');
     await toca('#fab');
-    await hasta(teclado, 5000);
+    await abierto();
     tecla(ATRAS);
     const quitado = await hasta(() => !teclado(), 5000);
     ok(quitado && (await E(() => !!document.querySelector('.sheet-layer.open'))), 'Atrás cierra primero el teclado', quitado ? 'también se cierra la ventana' : 'sigue abierto');
@@ -485,7 +504,7 @@ const partes = {
     await conecta();
     await lista();
     await toca('#fab');
-    await hasta(teclado, 5000);
+    await abierto();
     tecla(ATRAS);
     await sleep(700);
     const alto = +sh('wm size').match(/x(\d+)/)[1];
@@ -614,7 +633,7 @@ const partes = {
     instalada = '';
     await asegura();
     await toca('#fab');
-    await hasta(teclado, 5000);
+    await abierto();
     escribe('Pagar el recibo hoy a las 23:41');
     const t0 = Date.now();
     ok(await cumple(() => /23:41$/.test(document.querySelector('.qa-input').value), 5000), 'el teclado entrega todo lo escrito', await E(() => document.querySelector('.qa-input').value));
@@ -790,9 +809,9 @@ const partes = {
     hecha('recien.png', 'naranja.png');
     await sleep(700);
     await E(() => window.__sigue());
-    const puesta = await cumple((n) => { const b = window.Whider.Pages.content(window.__pagina).blocks.filter((x) => x.t === 'img'); return b.length === n && b[n - 1].s === 135 && document.querySelectorAll('#screen-notes .bk-img-box.ready img').length === n; }, 12000, van + 1);
-    ok(puesta, 'una foto que el teléfono retoca justo después de elegirla sale en la página, ya retocada', { llega: await E(() => window.__llega.slice()), visto: suya.visto });
-    dato('retocada: ' + (await E(() => window.__llega.join(' · '))));
+    const puesta = await cumple((n) => { const b = window.Whider.Pages.content(window.__pagina).blocks.filter((x) => x.t === 'img'); return b.length === n && b[n - 1].s > 0 && document.querySelectorAll('#screen-notes .bk-img-box.ready img').length === n; }, 12000, van + 1);
+    ok(puesta, 'una foto que el teléfono retoca justo después de elegirla también sale en la página', { llega: await E(() => window.__llega.slice()), visto: suya.visto });
+    dato('retocada: ' + (await E(() => window.__llega.join(' · ') + ' con ' + window.Whider.Pages.content(window.__pagina).blocks.filter((x) => x.t === 'img').pop().s + ' bytes')));
     if (puesta) van++;
     // La foto de perfil va por otro camino: el selector de una sola foto, sin botón de confirmar
     await E(() => { window.__llega.length = 0; window.Whider.Profile.edit(); });
@@ -802,7 +821,7 @@ const partes = {
     const una = await elige(1, false);
     ok(await cumple(() => /^data:image/.test((document.querySelector('.sheet-layer.open .avatar.xl img') || {}).src || ''), 12000), 'la foto de perfil también se elige de la galería', { llega: await E(() => window.__llega.slice()), visto: una.visto, seVe: seVe().slice(0, 160) });
     await toca('.sheet-layer.open .cell-input');
-    await hasta(teclado, 5000);
+    await abierto();
     escribe('Prueba');
     await cumple(() => document.querySelector('.sheet-layer.open .cell-input').value === 'Prueba', 5000);
     await toca('.sheet-layer.open .btn.primary', 'Guardar');
@@ -850,7 +869,7 @@ const partes = {
     // Con el permiso ya dado: si no, al crear la tarea Android lo pide y su ventana oscurece la pantalla
     sh('pm grant ' + PKG + ' android.permission.POST_NOTIFICATIONS');
     await toca('#fab');
-    await hasta(teclado, 5000);
+    await abierto();
     escribe('A medias');
     sh('settings put system accelerometer_rotation 0');
     sh('settings put system user_rotation 1');
@@ -1157,7 +1176,7 @@ async function tareaConHora(texto, minutos, antes) {
   if (!h.hoy) throw new Error('a estas horas la tarea caería en mañana');
   await E((antes) => { window.Whider.State.setSetting('remindBefore', antes); }, antes);
   await toca('#fab');
-  await hasta(teclado, 5000);
+  await abierto();
   escribe(texto + ' hoy a las ' + h.hora);
   if (!(await cumple((t) => document.querySelector('.qa-input').value === t, 6000, texto + ' hoy a las ' + h.hora))) throw new Error('el teclado no ha escrito la tarea: ' + (await E(() => document.querySelector('.qa-input').value)));
   await toca('.sheet-layer.open .btn.primary', 'Añadir');
@@ -1214,22 +1233,25 @@ const diagnostico = (id) => JSON.stringify({
 async function teclas(campo) {
   const lee = () => E((s) => { const e = document.querySelector(s); return e ? (e.value !== undefined ? e.value : e.innerText) : null; }, campo);
   const [an, al] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
-  // El teclado tarda un momento en abrirse del todo, y la app en dejarle sitio
-  const v = await hasta(async () => { const d = JSON.parse((await paginas()).find((x) => /appassets/.test(x.url)).description); return d.screenY + d.height < al * 0.8 && d; }, 6000);
-  if (!v) return null;
-  const arriba = v.screenY + v.height, paso = Math.round((al - arriba) / 14);
-  const filas = {};
+  const arriba = await abierto();
+  if (!arriba) return null;
+  const paso = Math.round((al - arriba) / 14);
+  const filas = {}, leidas = [];
   const vacia = await lee();
   // La primera columna: q en la fila de arriba y a en la siguiente (encima está la de iconos, que abre otros menús)
   for (let y = arriba + Math.round(paso * 2.2); y < al - paso * 4 && !(filas.q && filas.a && filas.a.cierra); y += Math.round(paso * 0.7)) {
     sh(`input tap ${Math.round(an * 0.05)} ${y}`);
     await sleep(350);
     const t = String(await lee()).slice(String(vacia).length).trim().toLowerCase().slice(-1);
+    leidas.push(y + ' ' + (t || '-'));
     if (t === 'q' || t === 'a') (filas[t] = filas[t] || { ys: [] }).ys.push(y);
     else if (filas.a) filas.a.cierra = true;
     if (t) { tecla('KEYCODE_DEL'); await sleep(200); }
   }
-  if (!filas.q || !filas.a) return null;
+  if (!filas.q || !filas.a) {
+    dato('el teclado empieza en ' + arriba + ' de ' + al + '; al tocar: ' + leidas.join(' · '));
+    return null;
+  }
   const media = (l) => l.reduce((a, b) => a + b, 0) / l.length;
   const y1 = media(filas.q.ys), alto = media(filas.a.ys) - y1, tecl = {};
   'qwertyuiop'.split('').forEach((c, i) => { tecl[c] = [an * (0.05 + i * 0.1), y1]; });

@@ -8,8 +8,8 @@ Este archivo es la fuente de las notas que enseña la app (Ajustes → Ayuda →
 Las secciones «Novedades», «Mejoras», «Correcciones» y «Seguridad» se ven en la app; «Para desarrolladores», solo aquí.
 Cómo publicar una versión: [docs/PUBLICAR-UNA-VERSION.md](docs/PUBLICAR-UNA-VERSION.md).
 Cada versión tiene además su número público, uno solo: 1.0, 2.0, 3.0… Es el que se ve en la app, en la web, en Google
-Play y en el nombre de cada publicación. «WHIDER 1.0» es la 2.3.3, con la que WHIDER sale en Google Play, y sus
-correcciones (2.3.4…). Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.3 a la 2.3.2 como «1.0.1»… «1.1.2».
+Play y en el nombre de cada publicación. «WHIDER 1.0» es la 2.3.3 y sus correcciones (2.3.4…); a Google Play va
+siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.3 a la 2.3.2 como «1.0.1»… «1.1.2».
 
 ## [Sin publicar]
 
@@ -41,6 +41,8 @@ Correcciones de WHIDER 1.0, después de revisarla entera: tus datos, mejor prote
 - **Lo que escribes no se pierde**: lo que tengas a medias en Inicio, en el calendario, en tus listas, en un buscador o en
   una página sigue ahí cuando la pantalla se pone al día (al marcar otra tarea o al llegar algo de otro dispositivo) y
   cuando pasas a otro día o a otra sección. También una subtarea escrita sin pulsar Intro.
+- **Lo último que haces queda guardado** en las apps de Android y de ordenador, aunque el sistema las cierre justo después
+  o las quites de las recientes. Antes, al volver, podía faltar.
 - **El Cuaderno en varios dispositivos**: cambiar el nombre de una página, crearla, marcarla como favorita o mandarla a la
   papelera se ve al momento en los demás, también en los enlaces a esa página, y abrirla en otro ya no le devuelve el
   nombre anterior.
@@ -54,6 +56,11 @@ Correcciones de WHIDER 1.0, después de revisarla entera: tus datos, mejor prote
   hábitos y páginas del Cuaderno.
 - **Categorías en varios dispositivos**: las que creas sin conexión en cada uno se juntan, en lugar de quedarse solo las
   de uno.
+- **En el móvil siempre ves lo que escribes**: en el Cuaderno, la barra de herramientas ya no tapa la línea al llegar abajo
+  y, con el teléfono girado y el teclado abierto, las ventanas se recogen para dejarle sitio.
+- **Los avisos en Android, a su hora**: quedan puestos en cuanto sales de la app, aunque la cierres nada más crear la tarea,
+  y, si a tu teléfono le falta el permiso para que lleguen puntuales, Inicio te lo ofrece cuando tienes una tarea con
+  aviso. Sin él, Android puede retrasarlos hasta una hora.
 - **En Android**, guardar y exportar archivos funciona en toda la app, elegir un archivo para importar abre siempre el
   selector y, si el teléfono se queda sin espacio, lo último que escribes no se pierde.
 - **El botón Atrás del navegador** vuelve a la pantalla anterior o cierra lo que tengas abierto, en lugar de sacarte de
@@ -61,6 +68,11 @@ Correcciones de WHIDER 1.0, después de revisarla entera: tus datos, mejor prote
 - **Con mala conexión**, WHIDER se abre con lo que ya tiene guardado aunque el servidor no responda.
 - **Un doble toque** en «Añadir» o «Guardar» ya no crea dos tareas.
 - **La hora de una tarea nueva**, escrita con el teclado, se guarda tal y como la escribes.
+- **Las fotos y los archivos que añades al Cuaderno** quedan siempre en su página, aunque salgas de ella, llegue algo de
+  otro dispositivo o el archivo cambie mientras se preparan. Antes se podían perder. En Safari se pueden añadir también en
+  una ventana privada.
+- **«Deshacer» en el Cuaderno** devuelve justo lo que acabas de quitar, aunque hayas seguido escribiendo o estés ya en otra
+  página.
 - **Tareas dentro de una página del Cuaderno**: al crearla queda puesta en su sitio, con su categoría si escribes #trabajo,
   y sigues escribiendo debajo.
 - **A la primera**: pulsar otra página, otro día o el total de una tabla mientras estás escribiendo ya no necesita dos
@@ -82,6 +94,7 @@ Correcciones de WHIDER 1.0, después de revisarla entera: tus datos, mejor prote
   guardarlo y de enseñarlo.
 - **Archivos adjuntos en el ordenador**: WHIDER reconoce más tipos de archivo que pueden instalar o ejecutar algo y no los
   abre directamente.
+- **La app de Android que se descarga de la web** ya no deja leer sus datos desde un ordenador conectado por cable.
 
 ### Para desarrolladores
 
@@ -108,6 +121,31 @@ Correcciones de WHIDER 1.0, después de revisarla entera: tus datos, mejor prote
   navegador deja de adelantar la descarga de los archivos.
 - **Service Worker**: primero la red con un límite de tiempo y, si falla o responde con un error, la caché; la instalación
   no se da por buena si falta un archivo, y las direcciones con parámetros no llenan la caché.
+- **Guardar en el disco** (`js/core/disk.js`, el primero que se carga en las apps): Chromium escribe `localStorage` con hasta
+  un minuto de retraso. En Android, cada cambio va numerado al almacén de la app (`storeSetMany`) en menos de medio segundo
+  y, al abrir, manda el que vaya por delante; en el ordenador se pide `session.flushStorageData()`.
+- **Lo que se escribe, a la vista en el móvil**: `scroll-padding` en `.screen` aparta lo enfocado de las barras fijas (con
+  `kb-editing`, de la del Cuaderno); con menos de 260 px de alto (girado y con teclado) las hojas ponen título y botones en
+  una fila y los chats quitan su cabecera (`css/social.css`), y al cambiar el alto se vuelve a enseñar el campo
+  (`js/ui/layout.js`). Ningún menú es más alto que la pantalla, y en la bienvenida con el móvil girado el botón para
+  seguir va pegado abajo.
+- **Adjuntar y deshacer en el Cuaderno**: `attachFiles` busca los bloques por su id y, si su editor ya no está, guarda en la
+  página con `Pages.setBlocks(…, { reason: 'remote' })`, que también pone al día el editor que la tenga abierta.
+  `ed.lastStep()` da el «Deshacer» de un aviso: ese paso y ninguno más. Con un menú o una ventana abiertos, la página no se
+  vuelve a pintar.
+- **Archivos elegidos**: `U.readFile` los lee enteros antes de nada. Si uno cambia después de elegirlo (pasa con los de
+  Google Drive en Android), el navegador se niega a leerlo, salvo dentro de un formulario, y solo si nadie le ha preguntado
+  antes el tamaño: para eso está `U.fileSize`. En el motor de Safari los adjuntos se guardan como bytes, porque su almacén
+  privado no admite archivos y, si se intenta, deja de responder.
+- **Avisos al salir**: `Notify.sync()` pasa las alarmas a Android en cuanto la app se oculta, sin esperar.
+- **Paquete de Google Play**: lleva los dos idiomas (`bundle.language.enableSplit = false`), porque el idioma se elige dentro
+  de la app y no es siempre el del teléfono. La prueba en Android 16 lo instala en trozos, como la tienda.
+- **Alarmas exactas**: `Notify.exact()` y `Notify.requestExact()`; la tarjeta de Inicio se quita para siempre en ese
+  dispositivo con «Cerrar» (`Tips.mark('exact')`), y Ajustes → Avisos se pone al día al volver del permiso.
+- **APK de la web**: `debuggable false`. La firma es la misma.
+- **Prueba en un Android 16 de verdad** (`tests/android`, flujo «Probar en Android»), con toques, el teclado y las pantallas
+  del sistema. Las apps de ordenador se instalan, se abren y se cortan a la fuerza en Windows, Mac y Linux antes de
+  publicarse (`desktop/scripts/probar-instalada.js`).
 - **Android**: `U.saveFile` usa el puente para guardar; `pickIntent` acepta extensiones; `onRenderProcessGone` vuelve a
   crear la pantalla; el widget no avisa de lo que ya está hecho.
 - **Ordenador**: Electron 45.8.2; `render-process-gone` recarga la ventana; `desktop/lib/adjuntos.js` decide qué adjuntos
@@ -117,8 +155,8 @@ Correcciones de WHIDER 1.0, después de revisarla entera: tus datos, mejor prote
 - **Rayas entre filas**: un borde de `--hair` en vez de una altura de medio píxel, que Firefox y Safari dejan en nada si la
   fila cae en una posición con decimales.
 - Pruebas nuevas: `dos-pestanas`, `navegar-atras`, `sin-red`, `cuaderno-seguro`, `base-de-datos`, `android-puente`,
-  `detalles`, `a-medias`, `entre-dispositivos`, `cerrar-sesion`, `compartir-e-invitar` e `idioma` (extremo a extremo);
-  `pestanas`, `copias` y `adjuntos-escritorio` (unitarias).
+  `detalles`, `a-medias`, `entre-dispositivos`, `cerrar-sesion`, `compartir-e-invitar`, `idioma`, `corte-android`,
+  `escritorio-corte`, `teclado-movil` y `archivo-cambiado` (extremo a extremo); `pestanas`, `copias`, `adjuntos-escritorio` y `disco` (unitarias).
 
 ## [2.3.3] · 2026-12-15
 

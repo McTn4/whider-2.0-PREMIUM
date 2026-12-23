@@ -117,6 +117,10 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   almacén propio de la app y, al abrir, pone `localStorage` al día; en el ordenador pide que se escriba ya. No hay que
   hacer nada especial al guardar: basta con que la clave empiece por `whider`. Pruebas: `tests/unit/disco.test.js`,
   `corte-android` y `escritorio-corte`.
+- **Archivos que elige la persona** (fotos, documentos, copias, importaciones). Se leen con `U.readFile` o `U.readText` y
+  su tamaño se mira con `U.fileSize`, nunca directamente: lo que da el selector es solo su dirección y, si el archivo
+  cambia después de elegirlo (una foto recién hecha, uno de Google Drive en Android), el navegador se niega a leerlo. El
+  porqué está en `js/core/util.js`. Prueba: `archivo-cambiado`.
 - **Cuaderno.** El editor de bloques se carga la primera vez que se abre el Cuaderno (`js/screens/notes.js`):
   `js/ui/caret.js` (el cursor), `js/ui/blocks-kinds.js` (bloques especiales: páginas, tareas, imágenes,
   archivos, tablas…), `js/ui/blocks-menus.js` (menús «/» y «@»), `js/ui/blocks.js` (el editor) y

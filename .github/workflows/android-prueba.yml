@@ -69,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        partes: ${{ fromJSON(inputs.partes && format('["{0}"]', inputs.partes) || '["anterior,estreno,tareas,cuaderno,atras", "cortes,copias,fotos,compartir,pantalla", "avisos", "negados,widget,reinicio,traslado", "memoria,mono,real", "avisos,", "avisos,,", "fotos,", "fotos,,", "fotos,,,"]') }}
+        partes: ${{ fromJSON(inputs.partes && format('["{0}"]', inputs.partes) || '["anterior,estreno,tareas,cuaderno,atras", "cortes,copias,fotos,compartir,pantalla", "avisos", "negados,widget,reinicio,traslado", "memoria,mono,real"]') }}
     env:
       IMAGEN: system-images;android-36;google_apis;x86_64
       ANDROID_AVD_HOME: /home/runner/avd
@@ -121,50 +121,3 @@ jobs:
             capturas
             emulador.log
           retention-days: 14
-
-  # Temporal, para la auditoría: las capturas, en pequeño, en los avisos de la ejecución
-  capturas:
-    name: Capturas ${{ matrix.telefono }}-${{ matrix.parte }}
-    needs: probar
-    if: always()
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        telefono: ${{ fromJSON(inputs.partes && '[0]' || '[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]') }}
-        parte: [0, 1]
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: whider-android-prueba-${{ matrix.telefono }}
-      - run: |
-          pip install --quiet pillow
-          cat > trocea.py <<'FIN'
-          import base64, glob, io, os
-          from PIL import Image
-          parte, salen = int(os.environ['PARTE']), []
-          for f in sorted(glob.glob('capturas/*.png'))[parte::2]:
-              try:
-                  im = Image.open(f).convert('RGB')
-              except Exception:
-                  continue
-              if im.width < 200:
-                  continue
-              im.thumbnail((380, 850))
-              b = io.BytesIO()
-              im.save(b, 'WEBP', quality=38, method=6)
-              t = base64.b64encode(b.getvalue()).decode()
-              trozos = [t[i:i + 3800] for i in range(0, len(t), 3800)]
-              salen += ['%s %d/%d %s' % (os.path.basename(f)[:-4], i + 1, len(trozos), x) for i, x in enumerate(trozos)]
-          open('trozos.txt', 'w').write('\n'.join(salen[:50]))
-          print(len(salen), 'trozos')
-          FIN
-          python3 trocea.py
-        env:
-          PARTE: ${{ matrix.parte }}
-      - run: sed -n '1,10p' trozos.txt | sed 's/^/::notice title=captura::/'
-      - run: sed -n '11,20p' trozos.txt | sed 's/^/::notice title=captura::/'
-      - run: sed -n '21,30p' trozos.txt | sed 's/^/::notice title=captura::/'
-      - run: sed -n '31,40p' trozos.txt | sed 's/^/::notice title=captura::/'
-      - run: sed -n '41,50p' trozos.txt | sed 's/^/::notice title=captura::/'
