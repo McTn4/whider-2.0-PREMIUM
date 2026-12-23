@@ -7,11 +7,13 @@ const INTRO = '\uE007';
 /**
  * @param {any} n        el navegador
  * @param {(c: any, m: string, x?: any) => boolean} ok
- * @param {{ movil: boolean, red?: (hay: boolean) => Promise<void>, permiso?: () => Promise<void>, foto?: (que: string) => void }} o
+ * @param {{ movil: boolean, red?: (hay: boolean) => Promise<void>, permiso?: () => Promise<void>, aviso?: (re: RegExp) => Promise<void>, foto?: (que: string, re?: RegExp) => any, visto?: (que: string, t: string) => void }} o
  *   red: quita o devuelve la conexión · permiso: pulsa «Permitir» en la ventana del navegador que pregunta por las notificaciones
+ *   aviso: espera a ver ese aviso en la pantalla · foto: guarda lo que se ve y comprueba que se lee eso · visto: lo apunta
  */
 module.exports = async function recorrido(n, ok, o) {
-  const foto = o.foto || (() => {});
+  const foto = o.foto || (() => {}),
+    visto = o.visto || (() => {});
   /** Espera hasta 12 segundos a que se cumpla en la página */
   const cumple = async (f, ...args) => {
     for (let i = 0; i < 48; i++) {
@@ -70,7 +72,9 @@ module.exports = async function recorrido(n, ok, o) {
   ok(await cumple(() => window.Whider.Onboarding.isOpen()), '«Abrir» lleva a la app y sale la presentación');
   const pasos = [];
   for (let i = 0; i < 6 && (await n.js(() => window.Whider.Onboarding.isOpen())); i++) {
-    pasos.push(await n.js(() => document.querySelector('#onboardingRoot h1').innerText));
+    const paso = await n.js(() => document.querySelector('#onboardingRoot h1').innerText);
+    pasos.push(paso);
+    if (paso === 'Tu perfil') await foto('0-perfil', /Tu perfil/);
     if (await n.js(() => !!document.querySelector('.ob-input'))) await n.escribe('.ob-input', 'Prueba');
     // Solo para mí y, si lo pregunta, sin avisos (el permiso es una ventana del sistema)
     const opcion = await n.js(() => {
@@ -79,6 +83,11 @@ module.exports = async function recorrido(n, ok, o) {
     });
     if (opcion) await n.clic('.ob-use:nth-child(' + opcion + ')');
     await n.clic('.ob-foot .btn.primary');
+    // En un iPhone simulado, un toque puede tardar varios segundos
+    await cumple(
+      (t) => !window.Whider.Onboarding.isOpen() || document.querySelector('#onboardingRoot h1').innerText !== t,
+      paso
+    );
     await sleep(700);
   }
   ok(
@@ -87,7 +96,7 @@ module.exports = async function recorrido(n, ok, o) {
     'la presentación se termina y guarda el nombre (' + pasos.join(' · ') + ')'
   );
   await cabe('Inicio');
-  foto('1-inicio');
+  await foto('1-inicio', /Nada por hacer hoy/i);
 
   /* ---------- Tareas ---------- */
   const campo = '#screen-home .composer input';
@@ -131,12 +140,35 @@ module.exports = async function recorrido(n, ok, o) {
     await cumple(() => window.Whider.State.tasks.some((t) => t.text === 'Comprar pan' && !t.done)),
     'y desde «1 hecha hoy» se puede desmarcar'
   );
-  // Los cambios que le van llegando a la app, por si luego algo no se repinta
+  // Lo que va pasando con el permiso: los cambios que le llegan a la app y lo que hace el navegador
   await n.js(() => {
     const t0 = Date.now(),
       W = window.Whider;
     window.cambios = [];
-    W.State.subscribe((que) => window.cambios.push([Date.now() - t0, que, W.Notify.permission()]));
+    const apunta = (...x) => window.cambios.push([Date.now() - t0, ...x, W.Notify.permission()].join(' '));
+    W.State.subscribe((que) => apunta('app:' + que));
+    if (!('Notification' in window)) return;
+    const pide = Notification.requestPermission.bind(Notification);
+    Notification.requestPermission = (f) => {
+      apunta('se pregunta');
+      const r = pide((x) => {
+        apunta('contesta la función:' + x);
+        if (f) f(x);
+      });
+      if (r && r.then) r.then((x) => apunta('contesta la promesa:' + x));
+      return r;
+    };
+    let antes = Notification.permission;
+    setInterval(() => {
+      if (Notification.permission === antes) return;
+      antes = Notification.permission;
+      apunta('ha cambiado');
+    }, 50);
+    if (navigator.permissions)
+      navigator.permissions.query({ name: 'notifications' }).then(
+        (q) => (q.onchange = () => apunta('avisa del cambio:' + q.state)),
+        (e) => apunta('no deja consultarlo:' + e.message)
+      );
   });
   await n.clic(o.movil ? '#fab' : '#topbar .tb-new');
   ok(
@@ -160,12 +192,24 @@ module.exports = async function recorrido(n, ok, o) {
       await n.js(() => ({
         permiso: window.Whider.Notify.permission(),
         ahora: document.querySelector('#screen-home').innerText.match(/[^\n]*otificaciones[^\n]*/g),
-        avisos: [...document.querySelectorAll('.toast')].map((t) => t.textContent),
-        cambios: window.cambios,
-        foco: document.hasFocus(),
-        visible: document.visibilityState
+        avisos: [...document.querySelectorAll('.toast')].map((t) => t.textContent)
       }))
     );
+    if (o.aviso) {
+      // Un aviso de verdad: una tarea que vence en este minuto
+      await n.js(() => {
+        const W = window.Whider,
+          d = new Date();
+        const hora = [d.getHours(), d.getMinutes()].map((x) => String(x).padStart(2, '0')).join(':');
+        W.State.addTask({ text: 'Sacar la basura', date: W.U.today(), time: hora, warn: true });
+      });
+      await o.aviso(/hora l[ií]mite/i);
+      await n.js(() => {
+        const S = window.Whider.State;
+        S.tasks.filter((t) => t.text === 'Sacar la basura').forEach((t) => S.removeTask(t.id));
+      });
+    }
+    visto('Lo que ha pasado con el permiso', (await n.js(() => window.cambios)).join(' | '));
   }
   await n.js(() => {
     for (let i = 0; i < 4 && window.Whider.Sheet.closeTop(); i++);
@@ -217,7 +261,7 @@ module.exports = async function recorrido(n, ok, o) {
       'pasa a «' + v + '»'
     );
     await cabe('Calendario, ' + v.toLowerCase());
-    if (v === 'Semana') foto('2-semana');
+    if (v === 'Semana') await foto('2-semana', /Semana/);
   }
 
   /* ---------- Cuaderno ---------- */
@@ -285,7 +329,7 @@ module.exports = async function recorrido(n, ok, o) {
     );
   }
   await cabe('Cuaderno, página');
-  foto('3-cuaderno');
+  await foto('3-cuaderno', /Lista de la compra/i);
 
   /* ---------- Ajustes, y todo sigue al volver ---------- */
   await n.js(() => {

@@ -1,7 +1,7 @@
 /**
  * WHIDER en un iPhone (el simulador de Apple), con el sistema en español:
  *   node tests/mac/iphone.js prepara    crea y arranca un iPhone con el iOS más reciente; deja su nombre en $IPHONE
- *   node tests/mac/iphone.js compila    la prueba de Xcode (iphone/Instalar.swift); espera a que esté XcodeGen
+ *   node tests/mac/iphone.js compila    la prueba de Xcode (iphone/Instalar.swift)
  *   node tests/mac/iphone.js instala    la instala con los pasos de la guía, la usa desde su icono y la abre sin conexión
  */
 'use strict';
@@ -85,7 +85,7 @@ function xcode(accion, destino, solo) {
     [
       accion,
       '-project',
-      path.join(CARPETA, 'Prueba.xcodeproj'),
+      path.join(__dirname, 'iphone/Prueba.xcodeproj'),
       '-scheme',
       'Instalar',
       '-destination',
@@ -106,13 +106,7 @@ function xcode(accion, destino, solo) {
 }
 
 async function compila() {
-  for (let i = 0; i < 180 && !orden('which', ['xcodegen']).bien; i++) await sleep(5000);
-  // El proyecto y la prueba, en la misma carpeta: XcodeGen apunta los archivos desde donde deja el proyecto
   fs.mkdirSync(CARPETA, { recursive: true });
-  for (const f of ['project.yml', 'Instalar.swift'])
-    fs.copyFileSync(path.join(__dirname, 'iphone', f), path.join(CARPETA, f));
-  const g = orden('xcodegen', ['generate', '--spec', path.join(CARPETA, 'project.yml')]);
-  if (!g.bien) throw new Error('xcodegen: ' + g.texto.slice(0, 1200));
   const c = xcode('build-for-testing', 'generic/platform=iOS Simulator');
   if (!c.bien) throw new Error('no compila: ' + c.por);
   ok(true, 'la prueba compila');
@@ -121,6 +115,13 @@ async function compila() {
 
 async function instala() {
   fs.writeFileSync(path.join(RAIZ, 'dist/js/config.js'), 'window.WHIDER_CONFIG = { firebase: null };\n');
+  // Dos botones que ponen el cursor en un campo: uno durante el toque y otro justo después
+  fs.writeFileSync(
+    path.join(RAIZ, 'dist/teclado.html'),
+    '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Teclado</title>' +
+      '<p><button onclick="c.focus()">En el toque</button><p><button onclick="setTimeout(()=>c.focus(),60)">Después</button>' +
+      '<p><button onclick="c.blur()">Quitar</button><p><input id="c" aria-label="Campo">'
+  );
   const web = spawn('python3', ['-I', 'tools/servir-web.py', '.', '8651'], { cwd: RAIZ, stdio: 'ignore' });
   for (
     let i = 0;
@@ -134,6 +135,7 @@ async function instala() {
     await sleep(250);
   process.env.TEST_RUNNER_CARPETA = CARPETA;
   process.env.TEST_RUNNER_WEB = WEB + '/app';
+  process.env.TEST_RUNNER_CONTROL = WEB + '/teclado.html';
   const ultimas = [];
   /** Una de las pruebas; si falla, se enseña lo último que había en pantalla */
   const prueba = (cual, que) => {
@@ -148,6 +150,7 @@ async function instala() {
       .map((x) => ({ x, t: fs.statSync(path.join(CARPETA, x)).mtimeMs }))
       .sort((a, b) => a.t - b.t)
       .map((f) => f.x);
+  prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');
   prueba('test1Instalar', 'se instala con los pasos de la guía, se abre desde su icono y guarda la tarea');
   // Con la app puesta, lo demás se prueba igual aunque algo de la instalación haya fallado
   const hayIcono = fs.existsSync(path.join(CARPETA, '10-tarea.png'));

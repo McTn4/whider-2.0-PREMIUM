@@ -121,24 +121,62 @@ const n = {
     await s('POST', '/element/' + a[EL] + '/value', { text: t });
   }
 };
-/** La pantalla de verdad (WebDriver solo da la página), para mirarla después: $RUNNER_TEMP/fotos/<que>.png */
+/**
+ * La pantalla de verdad, para mirarla después: $RUNNER_TEMP/fotos/<que>.png. Además se lee: que la página tenga un
+ * texto no quiere decir que se vea. Hay Mac de GitHub que no enseñan lo que pinta Safari, ni siquiera una
+ * página con un título y nada más (seVe): en ellos se mira la imagen que da el propio Safari.
+ */
 const FOTOS = path.join(process.env.RUNNER_TEMP || TMP, MOVIL ? 'fotos-iphone' : 'fotos');
-function captura(que) {
+let ojos = null,
+  seVe = true;
+async function captura(que, re) {
   const f = path.join(FOTOS, que + '.png');
   fs.mkdirSync(FOTOS, { recursive: true });
-  if (MOVIL) orden('xcrun', ['simctl', 'io', UDID, 'screenshot', f]);
-  else orden('screencapture', ['-x', f]);
+  for (let i = 0; ; i++) {
+    if (MOVIL) orden('xcrun', ['simctl', 'io', UDID, 'screenshot', f]);
+    else if (seVe || !re) orden('screencapture', ['-x', f]);
+    else fs.writeFileSync(f, Buffer.from(await s('GET', '/screenshot'), 'base64'));
+    if (!re) return true;
+    const t = ojos.texto(ojos.lee(f));
+    if (re.test(t) || i === 5) return ok(re.test(t), que + ': se ve lo que tiene que verse', t.slice(0, 400));
+    await sleep(1500);
+  }
+}
+async function control() {
+  ojos = pantalla();
+  fs.writeFileSync(
+    path.join(RAIZ, 'dist/control.html'),
+    '<!doctype html><meta charset="utf-8"><title>Control</title><h1><font size="7">Esto se ve</font></h1>'
+  );
+  await n.abre('/control.html');
+  const l = ojos.texto(await ojos.espera(/Esto se ve/i, 10));
+  seVe = /Esto se ve/i.test(l);
+  const f = path.join(TMP, 'control.png');
+  fs.writeFileSync(f, Buffer.from(await s('GET', '/screenshot'), 'base64'));
+  visto(
+    'Una página con un título y nada más',
+    JSON.stringify({ enLaPantalla: seVe, enLaImagenDeSafari: ojos.texto(ojos.lee(f)), seLee: l.slice(0, 300) })
+  );
 }
 /** Al crear una tarea con aviso, Safari pregunta por las notificaciones en una ventana suya: se pulsa «Permitir» en ella */
 async function permiso() {
-  const { espera, pulsa, texto } = pantalla();
-  const l = await espera(/enviarte notificaciones|send you notifications/i, 30);
-  captura('2-permiso');
+  const l = await ojos.espera(/enviarte notificaciones|send you notifications/i, 30);
+  await captura('2-permiso');
   const si = l.find((x) => /^(Permitir|Allow)$/.test(x.t.trim()));
-  ok(!!si, 'al crear una tarea con aviso, Safari pide permiso para las notificaciones', texto(l).slice(0, 600));
-  if (si) pulsa(si);
-  await sleep(1500);
-  captura('2-permitido');
+  ok(!!si, 'al crear una tarea con aviso, Safari pide permiso para las notificaciones', ojos.texto(l).slice(0, 600));
+  if (si) ojos.pulsa(si);
+}
+/** Los avisos salen fuera de la página, arriba a la derecha */
+async function aviso(re) {
+  const l = ojos.texto(await ojos.espera(re, 40));
+  await captura('2-aviso');
+  const dice = await js(() =>
+    navigator.serviceWorker
+      .getRegistration()
+      .then((r) => (r ? r.getNotifications() : []))
+      .then((x) => x.map((y) => y.title + ': ' + y.body))
+  ).catch((e) => e.message);
+  visto('El aviso', JSON.stringify({ sale: re.test(l), dice: dice, seLee: l.slice(0, 500) }));
 }
 
 (async () => {
@@ -220,13 +258,22 @@ async function permiso() {
   );
   let llega = true;
   try {
+    if (MOVIL) ojos = pantalla();
+    else await control();
     // En el iPhone, Safari no da notificaciones a una web sin instalar
-    await recorrido(n, ok, { movil: MOVIL, red, permiso: MOVIL ? undefined : permiso, foto: captura });
+    await recorrido(n, ok, {
+      movil: MOVIL,
+      red,
+      permiso: MOVIL ? undefined : permiso,
+      aviso: MOVIL ? undefined : aviso,
+      foto: captura,
+      visto
+    });
   } catch (e) {
     llega = false;
     ok(false, 'el recorrido llega al final', e.message.slice(0, 600));
   }
-  captura(llega ? '9-final' : '9-donde-se-queda');
+  await captura(llega ? '9-final' : '9-donde-se-queda').catch(() => {});
   const cap = v.capabilities;
   await s('DELETE', '').catch(() => {});
   driver.kill();

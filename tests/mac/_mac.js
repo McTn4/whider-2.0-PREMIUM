@@ -94,21 +94,26 @@ function pantalla() {
   const c = orden('swiftc', [OJOS + '.swift', '-o', OJOS], 240);
   if (!c.bien) throw new Error('swiftc: ' + c.texto.slice(0, 800));
   const png = path.join(TMP, 'pantalla.png');
-  /** @returns {Texto[]} */
-  const mira = () => {
-    const f = orden('screencapture', ['-x', png]);
-    if (!f.bien) throw new Error('sin captura de pantalla: ' + f.texto);
-    return orden(OJOS, ['lee', png])
+  /** Los textos que se leen en una imagen
+   * @param {string} imagen
+   * @returns {Texto[]} */
+  const lee = (imagen) =>
+    orden(OJOS, ['lee', imagen])
       .texto.split('\n')
       .filter((l) => /\t/.test(l))
       .map((l) => {
         const [x, y, t] = l.split('\t');
         return { x: +x, y: +y, t };
       });
+  const mira = () => {
+    const f = orden('screencapture', ['-x', png]);
+    if (!f.bien) throw new Error('sin captura de pantalla: ' + f.texto);
+    return lee(png);
   };
   const texto = (l) => l.map((x) => x.t).join(' | ');
   return {
     png,
+    lee,
     mira,
     texto,
     /** Mira hasta que sale ese texto (o se acaba el tiempo) y devuelve todo lo que se lee */

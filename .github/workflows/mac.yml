@@ -79,9 +79,9 @@ jobs:
       - name: Foto de la pregunta por las notificaciones
         if: ${{ !cancelled() && inputs.ver }}
         run: node tests/mac/_mac.js "$RUNNER_TEMP/fotos/2-permiso.png"
-      - name: Foto tras permitirlas
+      - name: Foto del aviso
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP/fotos/2-permitido.png"
+        run: node tests/mac/_mac.js "$RUNNER_TEMP/fotos/2-aviso.png"
       - name: Foto de la semana
         if: ${{ !cancelled() && inputs.ver }}
         run: node tests/mac/_mac.js "$RUNNER_TEMP/fotos/2-semana.png"
@@ -107,10 +107,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # XcodeGen se instala mientras arranca el iPhone: en los Mac con Intel tarda casi diez minutos
-      - run: |
-          nohup brew install xcodegen > "$RUNNER_TEMP/brew.log" 2>&1 &
-          npm ci --omit=dev && npm run build:web
+      - run: npm ci --omit=dev && npm run build:web
       - name: Un iPhone en español
         run: node tests/mac/iphone.js prepara
       - name: Compilar la prueba

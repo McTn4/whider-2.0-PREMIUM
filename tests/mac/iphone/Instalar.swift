@@ -88,6 +88,27 @@ final class Instalar: XCTestCase {
     XCTFail("no se puede escribir en «\(nombre)»")
   }
 
+  // MARK: - La regla del teclado
+
+  /// Una página con dos botones que ponen el cursor en un campo. Con el primero (durante el toque) sale el teclado; con el
+  /// segundo (un momento después), no: por eso WHIDER lo pone siempre durante el toque (U.focusLater, js/core/util.js)
+  func test0Teclado() throws {
+    safari.launch()
+    safari.open(URL(string: ProcessInfo.processInfo.environment["CONTROL"] ?? "")!)
+    guard safari.buttons["En el toque"].waitForExistence(timeout: 90) else { return XCTFail("no se abre la página de control") }
+    sinConsejo(20)
+    var sale: [String: Bool] = [:]
+    for b in ["Después", "En el toque"] {
+      safari.buttons[b].firstMatch.tap()
+      sleep(1)
+      sale[b] = safari.keyboards.firstMatch.waitForExistence(timeout: 5)
+      safari.buttons["Quitar"].firstMatch.tap()
+      sleep(2)
+    }
+    nota("teclado al poner el cursor durante el toque: \(sale["En el toque"]!) · un momento después: \(sale["Después"]!)")
+    XCTAssertTrue(sale["En el toque"]!, "ni durante el toque sale el teclado")
+  }
+
   // MARK: - Instalarla
 
   func test1Instalar() throws {
@@ -188,15 +209,22 @@ final class Instalar: XCTestCase {
     guarda("12-nueva", app)
     toca("Añadir")
     // Al crear una tarea con aviso, el iPhone pregunta por las notificaciones
-    let aviso = inicio.alerts.firstMatch
-    if aviso.waitForExistence(timeout: 8) {
+    let pregunta = inicio.alerts.firstMatch
+    let permitido = pregunta.waitForExistence(timeout: 8)
+    if permitido {
       guarda("13-permiso", inicio)
-      nota("pregunta por las notificaciones: " + aviso.label)
-      aviso.buttons["Permitir"].tap()
+      nota("pregunta por las notificaciones: " + pregunta.label)
+      pregunta.buttons["Permitir"].tap()
     } else {
       nota("no pregunta por las notificaciones")
     }
     XCTAssertNotNil(escrito("Llamar al dentista"), "la tarea no sale en Inicio")
+    if permitido {
+      let hasta = Date().addingTimeInterval(8)
+      while ve(app, "Activar notificaciones", 0) != nil && Date() < hasta { usleep(500_000) }
+      XCTAssertNil(ve(app, "Activar notificaciones", 0), "con las notificaciones permitidas, Inicio las sigue ofreciendo")
+      try avisa()
+    }
     toca("Calendario")
     sleep(1)
     XCTAssertNotNil(escrito("Llamar al dentista"), "la tarea no sale en el Calendario")
@@ -223,6 +251,31 @@ final class Instalar: XCTestCase {
     toca("Cuaderno")
     toca("Compra", "BEGINSWITH")
     XCTAssertNotNil(escrito("Dato 14"), "al volver a abrirla, la página no tiene lo escrito")
+  }
+
+  /// Un aviso de verdad con WHIDER abierta: una tarea que vence en este mismo minuto
+  func avisa() throws {
+    let campo = app.textFields["Nueva tarea para hoy"].firstMatch
+    guard campo.waitForExistence(timeout: 10) else { return nota("el aviso no se prueba: no se ve el campo de Inicio") }
+    campo.tap()
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_GB")
+    f.dateFormat = "HH:mm"
+    app.typeText("Sacar la basura hoy a las " + f.string(from: Date()) + "\n")
+    // Lo da en la propia app (arriba o abajo) y como notificación del iPhone, que sale fuera de ella
+    var dentro = false
+    var fuera = false
+    let limite = NSPredicate(format: "label CONTAINS[c] %@", "hora límite")
+    let hasta = Date().addingTimeInterval(45)
+    repeat {
+      if !dentro { dentro = escrito("sigue pendiente", 0) != nil }
+      fuera = inicio.descendants(matching: .any).matching(limite).firstMatch.exists
+      usleep(300_000)
+    } while !fuera && Date() < hasta
+    guarda("17-aviso", inicio)
+    nota("aviso con la app abierta: dentro de ella, \(dentro ? "sí" : "no se ha visto") · notificación del iPhone, \(fuera ? "sí" : "no se ha visto")")
+    XCTAssertTrue(dentro || fuera, "una tarea que vence no avisa, ni con la app abierta")
+    try vuelve()
   }
 
   /// Casillas y tablas en una página, sin soltar el teclado
