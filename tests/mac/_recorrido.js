@@ -131,6 +131,13 @@ module.exports = async function recorrido(n, ok, o) {
     await cumple(() => window.Whider.State.tasks.some((t) => t.text === 'Comprar pan' && !t.done)),
     'y desde «1 hecha hoy» se puede desmarcar'
   );
+  // Los cambios que le van llegando a la app, por si luego algo no se repinta
+  await n.js(() => {
+    const t0 = Date.now(),
+      W = window.Whider;
+    window.cambios = [];
+    W.State.subscribe((que) => window.cambios.push([Date.now() - t0, que, W.Notify.permission()]));
+  });
   await n.clic(o.movil ? '#fab' : '#topbar .tb-new');
   ok(
     await cumple(() => {
@@ -150,7 +157,14 @@ module.exports = async function recorrido(n, ok, o) {
           !/Activar notificaciones/.test(document.querySelector('#screen-home').innerText)
       ),
       'al permitir las notificaciones, Inicio deja de ofrecerlas',
-      await n.js(() => window.Whider.Notify.permission())
+      await n.js(() => ({
+        permiso: window.Whider.Notify.permission(),
+        ahora: document.querySelector('#screen-home').innerText.match(/[^\n]*otificaciones[^\n]*/g),
+        avisos: [...document.querySelectorAll('.toast')].map((t) => t.textContent),
+        cambios: window.cambios,
+        foco: document.hasFocus(),
+        visible: document.visibilityState
+      }))
     );
   }
   await n.js(() => {

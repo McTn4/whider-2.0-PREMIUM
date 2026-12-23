@@ -138,6 +138,7 @@ async function permiso() {
   ok(!!si, 'al crear una tarea con aviso, Safari pide permiso para las notificaciones', texto(l).slice(0, 600));
   if (si) pulsa(si);
   await sleep(1500);
+  captura('2-permitido');
 }
 
 (async () => {

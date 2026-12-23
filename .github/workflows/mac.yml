@@ -76,6 +76,12 @@ jobs:
       - name: Foto de Inicio
         if: ${{ !cancelled() && inputs.ver }}
         run: node tests/mac/_mac.js "$RUNNER_TEMP/fotos/1-inicio.png"
+      - name: Foto de la pregunta por las notificaciones
+        if: ${{ !cancelled() && inputs.ver }}
+        run: node tests/mac/_mac.js "$RUNNER_TEMP/fotos/2-permiso.png"
+      - name: Foto tras permitirlas
+        if: ${{ !cancelled() && inputs.ver }}
+        run: node tests/mac/_mac.js "$RUNNER_TEMP/fotos/2-permitido.png"
       - name: Foto de la semana
         if: ${{ !cancelled() && inputs.ver }}
         run: node tests/mac/_mac.js "$RUNNER_TEMP/fotos/2-semana.png"
