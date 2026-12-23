@@ -46,6 +46,9 @@ android {
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
+            // Este APK es el que se descarga de la web. Marcado como depurable, cualquiera con el teléfono y un cable
+            // podría leer los datos, y Android lo ejecuta más despacio. Para depurar en Android Studio: true (sin subirlo)
+            debuggable false
         }
         release {
             // Paquete para Google Play (AAB). Sin la clave de subida se genera sin firmar.
