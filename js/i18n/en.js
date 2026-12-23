@@ -1721,6 +1721,7 @@ window.Whider.I18n.add('en', {
   '{file} pesa {size}. El máximo es {max} por archivo.': '{file} is {size}. The maximum is {max} per file.',
   'No queda espacio en este dispositivo para guardar {file}.': 'There\'s no space left on this device to save {file}.',
   'No se pudo guardar {file} en este dispositivo.': 'Couldn\'t save {file} on this device.',
+  'No se pudo leer {file}. Vuelve a elegirlo.': 'Couldn\'t read {file}. Choose it again.',
   'Sin conexión: {file} aún no está en este dispositivo.': 'Offline: {file} isn\'t on this device yet.',
   'Entra en tu cuenta para traer {file} de la nube.': 'Sign in to your account to bring {file} from the cloud.',
   '{file} aún no está en la nube: se subirá desde el dispositivo donde se añadió.': '{file} isn\'t in the cloud yet: it will upload from the device where it was added.',

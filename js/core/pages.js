@@ -1095,7 +1095,7 @@ window.Whider = window.Whider || {};
       writeContent(id); analyze(id);
       markDirty(id, 'content');
       scheduleSave();
-      if (!opts || !opts.silent) emit('content', id);
+      if (!opts || !opts.silent) emit((opts && opts.reason) || 'content', id);
       else if (W.PageSync) W.PageSync.schedule();
     },
     /** Aplica bloques ya fusionados (sincronización) sin marcar cambios */

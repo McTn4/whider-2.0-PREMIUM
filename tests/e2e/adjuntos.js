@@ -159,10 +159,64 @@ async function mobile(b) {
   const back = await p.evaluate(() => Whider.App.handleBack());
   await sleep(300);
   ok(back && await p.locator('.fv-layer').count() === 0, 'el botón Atrás de Android cierra el visor');
+  // Quitar la foto, volver a la lista y tocar «Deshacer»
+  await p.tap('.bk-img-box img'); await sleep(500);
+  await p.locator('.fv-layer.open [aria-label="Quitar de la página"]').tap(); await sleep(500);
+  const sin = (await blocksOf(p, id)).filter(x => x.t === 'img').length;
+  await p.evaluate(() => Whider.App.handleBack()); await sleep(500);
+  await p.locator('.toast:not(.out) .toast-action').last().tap(); await sleep(400);
+  ok(sin === 0 && JSON.stringify(await blocksOf(p, id)) === JSON.stringify(bl), 'fuera de la página, el «Deshacer» del aviso devuelve la foto quitada a su sitio');
+  // Volver a la lista mientras se añaden las fotos elegidas (con fotos grandes, un móvil corriente tarda un rato): están todas
+  const id2 = await p.evaluate(() => {
+    const P = Whider.Pages, m = P.create({ title: 'Fotos del viaje', blocks: [P.block('p', 'El primer día'), P.block('p', 'El segundo día')] }), add = Whider.Files.add;
+    Whider.Files.add = (f, o) => new Promise(r => setTimeout(r, 500)).then(() => add.call(Whider.Files, f, o));
+    Whider.Notes.openPage(m.id); return m.id;
+  });
+  await sleep(900);
+  await p.tap('#screen-notes .bk-text >> nth=0'); await sleep(400);
+  await p.locator('.kb-bar.show button[aria-label^="Adjuntar"]').tap(); await sleep(600);
+  const [fc3] = await Promise.all([p.waitForEvent('filechooser'), p.locator('.sheet').getByText('Fotos', { exact: true }).tap()]);
+  await fc3.setFiles(['foto.png', 'grande.jpg', 'foto.png'].map(f => path.join(FX, f)));
+  await p.waitForFunction(id => Whider.Pages.content(id).blocks.some(b => b.t === 'img'), id2, { timeout: 8000 });
+  await p.evaluate(() => Whider.App.handleBack());
+  const fuera = await p.evaluate(() => !document.querySelector('.pg-pane'));
+  await p.waitForFunction(id => Whider.Pages.content(id).blocks.filter(b => b.t === 'img').length === 3, id2, { timeout: 8000 }).catch(() => {});
+  const orden = (await blocksOf(p, id2)).map(x => x.n || x.t).join(' · ');
+  ok(fuera && orden === 'p · foto.png · grande.jpg · foto.png · p', 'al salir de la página mientras se añaden tres fotos, quedan las tres, en orden: ' + orden);
+  await p.evaluate(id => Whider.Notes.openPage(id), id2);
+  await p.waitForFunction(() => document.querySelectorAll('.bk-img-box.ready img').length === 3, null, { timeout: 5000 }).catch(() => {});
+  ok(await p.locator('.bk-img-box.ready img').count() === 3, 'y al volver se ven');
   // Recargar
   await openNotes(p, id); await sleep(500);
   ok((await blocksOf(p, id)).filter(x => x.f).length === 2 && await p.locator('.bk-img-box.ready img').count() === 1, 'tras recargar siguen la foto y el PDF');
   ok(!errs.length, 'sin errores en el móvil ' + JSON.stringify(errs.slice(0, 3)));
+  await ctx.close();
+}
+
+/** Una ventana privada de Safari: su almacén no admite archivos y, si se intenta, deja de contestar */
+async function privada(b) {
+  console.log('\n— Ventana privada de Safari —');
+  const { ctx, p, errs } = await setup(b, { viewport: { width: 1280, height: 860 } });
+  await ctx.addInitScript(() => {
+    Object.defineProperty(navigator, 'vendor', { get: () => 'Apple Computer, Inc.' });
+    const pone = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (v) {
+      if (v && v.blob) throw new DOMException('Error preparing Blob/File data to be stored in object store', 'UnknownError');
+      return pone.apply(this, arguments);
+    };
+  });
+  await openNotes(p);
+  const id = await p.evaluate(() => { const P = Whider.Pages; const m = P.create({ title: 'Privada', blocks: [P.block('p', 'Antes')] }); Whider.Notes.openPage(m.id); return m.id; });
+  await sleep(900);
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('.pg-addons button:has-text("Adjuntar")')]);
+  await fc.setFiles([path.join(FX, 'foto.png'), path.join(FX, 'notas.txt')]);
+  await p.waitForFunction(id => Whider.Pages.content(id).blocks.filter(b => b.f).length === 2, id, { timeout: 5000 }).catch(() => {});
+  ok((await blocksOf(p, id)).map(x => x.t).join(' · ') === 'p · img · file', 'la foto y el archivo se añaden: ' + (await blocksOf(p, id)).map(x => x.n || x.t).join(' · '));
+  await openNotes(p, id); await sleep(500);
+  ok(await p.locator('.bk-img-box.ready img').count() === 1, 'y siguen ahí al recargar');
+  const f = (await blocksOf(p, id)).filter(x => x.t === 'file')[0];
+  ok(!!f && await p.evaluate(f => Whider.Files.get(f).then(b => b.size, () => 0), f.f) === fs.statSync(path.join(FX, 'notas.txt')).size, 'el archivo está entero');
+  ok(!errs.length, 'sin errores ' + JSON.stringify(errs.slice(0, 3)));
   await ctx.close();
 }
 
@@ -171,6 +225,7 @@ async function mobile(b) {
   await fixtures(b);
   await desktop(b);
   await mobile(b);
+  await privada(b);
   await b.close();
   console.log(fails ? '\n' + fails + ' FALLOS' : '\nTODO OK'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

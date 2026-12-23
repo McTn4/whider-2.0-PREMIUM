@@ -250,6 +250,44 @@ window.Whider = window.Whider || {};
       else window.open(url, '_blank', 'noopener');
     },
     /**
+     * Lee entero un archivo elegido por la persona → Promise<Blob>, ya en la memoria.
+     * Lo que da el selector es solo su dirección: si el archivo cambia después de elegirlo (una foto recién hecha, o uno
+     * de Google Drive en Android), el navegador se niega a leerlo. Dentro de un formulario sí lo lee, tal como está ahora.
+     * @param {File} file
+     * @returns {Promise<Blob>}
+     */
+    readFile: function (file) {
+      var keep = function (/** @type {ArrayBuffer} */ buf) { return new Blob([buf], { type: file.type }); };
+      return new Response(file).arrayBuffer().then(keep, function (err) {
+        var form = new FormData();
+        form.append('f', file, 'f');
+        return new Response(form).formData()
+          .then(function (d) { return new Response(/** @type {File} */ (d.get('f'))).arrayBuffer(); })
+          .then(keep, function () { throw err; });
+      });
+    },
+    /**
+     * Cuánto ocupa un archivo elegido por la persona. Se mira en una copia: el navegador apunta en el archivo cómo estaba la
+     * primera vez que se le pregunta y, si cambia después, ya no lo lee ni dentro de un formulario (ver readFile).
+     * @param {File} file
+     */
+    fileSize: function (file) {
+      var form = new FormData();
+      form.append('f', file, 'f');
+      return /** @type {File} */ (form.get('f')).size;
+    },
+    /** El texto de un archivo elegido por la persona → Promise<string> */
+    readText: function (/** @type {File} */ file) {
+      return U.readFile(file).then(function (blob) {
+        return new Promise(function (resolve, reject) {
+          var r = new FileReader();
+          r.onload = function () { resolve(String(r.result || '')); };
+          r.onerror = function () { reject(r.error); };
+          r.readAsText(blob);
+        });
+      });
+    },
+    /**
      * Guarda un archivo: en la app de escritorio pregunta dónde; en Android va a Descargas › WHIDER (o pregunta dónde,
      * antes de Android 10); en el navegador se descarga. kind: 'csv' · 'json' · 'txt' · 'ics' · 'md'
      */

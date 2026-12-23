@@ -2,7 +2,7 @@
 //  - Exportar (tareas, copia, archivo, calendario y páginas) guarda el archivo con la app: la vista web no descarga nada.
 //    Con su nombre, su tipo y los acentos bien.
 //  - Los avisos de la web y las alarmas de Android llevan la misma etiqueta: no salen dos veces.
-//  - Las alarmas: solo las 200 más próximas, y no se vuelven a poner si nada ha cambiado.
+//  - Las alarmas: solo las 200 más próximas, y no se vuelven a poner si nada ha cambiado. Al salir de la app se ponen ya.
 //  - Los permisos (notificaciones y hora exacta): se ofrecen cuando hacen falta y la app se entera al volver, se tarde
 //    lo que se tarde en contestar.
 //  - En una tableta no se ofrece imprimir (la vista web no puede).
@@ -108,6 +108,26 @@ const archivos = (p) => p.evaluate(() => { const a = window.__archivos; window._
     await p.evaluate(() => { const t = Whider.State.tasks.filter((x) => x.text === 'Tarea 29')[0]; Whider.State.setDone(t.id, true); }); await sleep(900);
     al = await p.evaluate(() => window.__alarmas);
     ok(al.length === 1, 'y al completar una, sí', al.length);
+    // Salir nada más crear o completar una tarea: Android puede cerrar la app en ese momento
+    const alSalir = (f) => p.evaluate((f) => {
+      window.__alarmas = [];
+      const id = new Function('return (' + f + ')()')();
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      const puestas = window.__alarmas.map((l) => l.filter((x) => x.key.startsWith(id)).length);
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.__ultima = id;
+      return puestas;
+    }, String(f));
+    let deja = await alSalir(() => Whider.State.addTask({ text: 'Justo antes de salir', date: Whider.U.addDays(Whider.U.today(), 1), time: '09:00', warn: true, remindBefore: 15 }).id);
+    ok(deja.length === 1 && deja[0] === 2, 'al salir nada más crear una tarea, sus avisos quedan puestos ya', deja);
+    await sleep(900);
+    deja = await alSalir(() => { Whider.State.setDone(window.__ultima, true); return window.__ultima; });
+    ok(deja.length === 1 && deja[0] === 0, 'y al salir nada más completarla, quedan quitados', deja);
+    await sleep(900);
+    deja = await alSalir(() => 'ninguna');
+    ok(deja.length === 0, 'al salir sin cambios no se vuelven a poner', deja);
     ok(!p.errs.length, 'sin errores', p.errs);
     await ctx.close();
   }

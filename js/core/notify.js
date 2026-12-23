@@ -44,7 +44,8 @@ window.Whider = window.Whider || {};
       Notify.check();
       if (timer) clearInterval(timer);
       timer = setInterval(Notify.check, 15000);
-      document.addEventListener('visibilitychange', function () { if (!document.hidden) Notify.check(); });
+      // Al salir de la app los avisos quedan puestos ya: Android puede cerrarla (o tú, desde las recientes) en ese momento
+      document.addEventListener('visibilitychange', function () { if (document.hidden) Notify.sync(); else Notify.check(); });
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('message', function (e) {
           if (e.data && e.data.type === 'open-screen' && W.Router) W.Router.go(e.data.screen || 'home');
@@ -203,7 +204,8 @@ window.Whider = window.Whider || {};
     /* ---------- Recordatorios nativos con la app cerrada (Android) ---------- */
     /** Lo último que se le pasó a Android: volver a poner decenas de alarmas en cada cambio frenaba la app */
     scheduled: null,
-    scheduleSync: U.debounce(function () {
+    scheduleSync: U.debounce(function () { Notify.sync(); }, 600),
+    sync: function () {
       var b = window.WhiderAndroid;
       if (!b || typeof b.syncReminders !== 'function') return;
       var now = Date.now(), horizon = now + 45 * 86400000, out = [];
@@ -226,7 +228,7 @@ window.Whider = window.Whider || {};
       var json = JSON.stringify(out.sort(function (x, y) { return x.at - y.at; }).slice(0, 200));
       if (json === Notify.scheduled) return;
       try { b.syncReminders(json); Notify.scheduled = json; } catch (e) { /* sin puente */ }
-    }, 600)
+    }
   };
 
   W.Notify = Notify;

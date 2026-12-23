@@ -259,7 +259,7 @@ window.Whider = window.Whider || {};
       W.Toast.show({
         text: opts && opts.cut ? (n === 1 ? W.t('Bloque cortado') : W.t('{n} bloques cortados', { n: n })) : (n === 1 ? W.t('Bloque eliminado') : W.t('{n} bloques eliminados', { n: n })),
         icon: opts && opts.cut ? 'cut' : 'trash',
-        action: { label: W.t('Deshacer'), fn: function () { if (!ed.destroyed()) ed.undo(); } }
+        action: { label: W.t('Deshacer'), fn: ed.lastStep() }
       });
       if (subs.length) {
         W.Sheet.confirm({ title: subs.length === 1 ? W.t('¿Mover también la subpágina a la papelera?') : W.t('¿Mover también las {n} subpáginas a la papelera?', { n: subs.length }), text: W.t('Estaban enlazadas en los bloques que has borrado.'), ok: W.t('Mover a la papelera'), cancel: W.t('Dejarlas'), danger: true })
@@ -654,7 +654,8 @@ window.Whider = window.Whider || {};
         el.classList.toggle('is-empty', C.isEmpty(el));
       });
       ed.save();
-      W.Toast.show({ text: todo.length === 1 ? W.t('1 cambio') : W.t('{n} cambios', { n: todo.length }), icon: 'check', duration: 1500, action: { label: W.t('Deshacer'), fn: function () { if (!ed.destroyed()) { ed.undo(); if (finder) finder._run(hitAt); } } } });
+      var back = ed.lastStep();
+      W.Toast.show({ text: todo.length === 1 ? W.t('1 cambio') : W.t('{n} cambios', { n: todo.length }), icon: 'check', duration: 1500, action: { label: W.t('Deshacer'), fn: function () { back(); if (finder) finder._run(hitAt); } } });
       finder._run(every ? 0 : hitAt);
     }
     function closeFind(refocus) {

@@ -35,6 +35,7 @@ export const GRUPOS = {
     'qr',
     'menu-bloques',
     'adjuntos',
+    'archivo-cambiado',
     'accesibilidad',
     'uso-diario',
     'importar',

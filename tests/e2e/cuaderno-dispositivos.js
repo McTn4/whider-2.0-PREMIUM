@@ -6,8 +6,9 @@
 // editor, que no borra lo que llegó de otro dispositivo sin haberlo pintado. Y, desde la interfaz: «Viajes» creada en el
 // ordenador se ve en el móvil; lo escrito justo antes de cerrar la app no se pierde; y cada cuenta ve solo sus páginas.
 const { chromium } = require('playwright');
-const { APP } = require('./_util');
+const { APP, FX, fixtures } = require('./_util');
 const { simular, entrar } = require('./_cuentas');
+const path = require('path');
 
 const EMU = 'http://127.0.0.1:9099', FS = 'http://127.0.0.1:8085', PROJECT = 'demo-whider';
 const cfg = {
@@ -55,6 +56,7 @@ const textoEnPantalla = (p) => p.evaluate(() => Array.from(document.querySelecto
   await fetch(`${EMU}/emulator/v1/projects/${PROJECT}/accounts`, { method: 'DELETE' });
   await fetch(`${FS}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' });
   const b = await chromium.launch();
+  await fixtures(b);
   const A = await device(b, 'Ordenador'), B = await device(b, 'Móvil', true);
   await entrar(A, 'ana.cuaderno@ejemplo.com', 'Ana'); await afterAuth(A);
   await entrar(B, 'ana.cuaderno@ejemplo.com'); await afterAuth(B);
@@ -208,7 +210,34 @@ const textoEnPantalla = (p) => p.evaluate(() => Array.from(document.querySelecto
   await B.evaluate((x) => { const P = Whider.Pages, bl = P.content(x).blocks.map((y) => Object.assign({}, y)); const t = bl.find((y) => y.t === 'table'); t.rows = t.rows.map((r) => r.slice()); t.rows[2][1] = '90'; P.setBlocks(x, bl); }, conTabla);
   ok(await waitFor(A, (x) => { const t = Whider.Pages.content(x).blocks.find((bl) => bl.t === 'table'); return !!t && t.rows[2][1] === '90'; }, conTabla, 20000), 'una celda cambiada en el móvil llega al ordenador');
 
-  /* 10. Una página que la nube no acepta (más de 1 MB de texto) no para el resto: se aparta, se avisa y lo demás sigue */
+  /* 10. Mientras en uno se elige una foto o hay un menú abierto, en el otro le cambian el icono a la página: aquí se
+     vuelve a pintar, y lo que se estaba haciendo tiene que llegar igual a la página */
+  const doble = await A.evaluate(() => { const P = Whider.Pages; return P.create({ title: 'Excursión', blocks: [P.block('p', 'Salida a las nueve'), P.block('p', 'Comida')] }).id; });
+  ok(await waitFor(B, (x) => !!Whider.Pages.get(x) && Whider.Pages.content(x).blocks.length === 2, doble, 20000), 'la página de la excursión llega al móvil');
+  await B.evaluate((x) => { Whider.Router.go('notes'); Whider.Notes.openPage(x); }, doble);
+  await sleep(1200);
+  await B.tap('.pg-addons button:has-text("Adjuntar")');
+  await sleep(500);
+  const [selector] = await Promise.all([B.waitForEvent('filechooser'), B.locator('.sheet').getByText('Fotos', { exact: true }).tap()]);
+  await A.evaluate((x) => { Whider.Pages.update(x, { icon: 'star' }); }, doble);
+  ok(await waitFor(B, (x) => Whider.Pages.get(x).icon === 'star', doble, 20000), 'con el selector de fotos abierto en el móvil, llega el icono puesto en el ordenador');
+  await sleep(600);
+  await selector.setFiles([path.join(FX, 'foto.png')]);
+  ok(await waitFor(B, () => document.querySelectorAll('.pg-pane .bk-img-box.ready img').length === 1, null, 8000), 'la foto elegida queda en la página y se ve', await B.evaluate((x) => Whider.Pages.content(x).blocks.map((bl) => bl.t), doble));
+  ok(await waitFor(A, (x) => Whider.Pages.content(x).blocks.map((bl) => bl.t).join() === 'p,p,img', doble, 20000), 'y llega al ordenador', await A.evaluate((x) => Whider.Pages.content(x).blocks.map((bl) => bl.t), doble));
+  // En el ordenador, con el menú de un bloque abierto
+  await A.evaluate((x) => { Whider.Router.go('notes'); Whider.Notes.openPage(x); }, doble);
+  await sleep(1200);
+  await A.locator('.pg-pane .bk').nth(1).hover();
+  await A.locator('.pg-pane .bk').nth(1).locator('.bk-handle').click();
+  await sleep(400);
+  await B.evaluate((x) => { Whider.Pages.update(x, { icon: 'flag' }); }, doble);
+  ok(await waitFor(A, (x) => Whider.Pages.get(x).icon === 'flag', doble, 20000), 'con el menú de un bloque abierto en el ordenador, llega el icono puesto en el móvil');
+  await sleep(500);
+  await A.locator('.menu-item', { hasText: 'Eliminar' }).last().click();
+  ok(await waitFor(B, (x) => Whider.Pages.content(x).blocks.map((bl) => bl.x || bl.t).join() === 'Salida a las nueve,img', doble, 20000), 'y lo elegido en el menú se hace, en los dos', await A.evaluate((x) => Whider.Pages.content(x).blocks.map((bl) => bl.x || bl.t), doble));
+
+  /* 11. Una página que la nube no acepta (más de 1 MB de texto) no para el resto: se aparta, se avisa y lo demás sigue */
   const enorme = await A.evaluate(() => { const P = Whider.Pages, bl = []; for (let i = 0; i < 60; i++) bl.push(P.block('p', 'x'.repeat(19000) + ' ' + i)); return P.create({ title: 'Página enorme', blocks: bl }).id; });
   await sleep(1500);
   const normalTras = await A.evaluate(() => { const P = Whider.Pages; return P.create({ title: 'Normal tras la enorme', blocks: [P.block('p', 'Llega aunque la otra no quepa')] }).id; });

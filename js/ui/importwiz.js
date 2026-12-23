@@ -42,11 +42,9 @@ window.Whider = window.Whider || {};
         var files = Array.prototype.slice.call(input.files || []);
         input.remove();
         Promise.all(files.map(function (f) {
-          return new Promise(function (r) {
-            var fr = new FileReader();
-            fr.onload = function () { r({ name: f.name, text: String(fr.result || '') }); };
-            fr.onerror = function () { r(null); };
-            fr.readAsText(f);
+          return U.readText(f).then(function (text) { return { name: f.name, text: text }; }, function () {
+            W.Toast.show({ text: W.Files.explain({ code: 'read' }, f.name), type: 'danger', icon: 'alert' });
+            return null;
           });
         })).then(function (list) { resolve(list.filter(Boolean)); });
       });

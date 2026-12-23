@@ -71,7 +71,7 @@ window.Whider = window.Whider || {};
   function choosePhoto() {
     return pickFile().then(function (file) {
       if (!file) return null;
-      return processImage(file).catch(function () {
+      return U.readFile(file).then(processImage).catch(function () {
         W.Toast.show({ text: W.t('No se pudo leer esa imagen. Prueba con otra (JPG o PNG).'), type: 'danger' });
         return null;
       });

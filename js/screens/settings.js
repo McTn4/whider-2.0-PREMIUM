@@ -644,10 +644,10 @@ window.Whider = window.Whider || {};
       input.addEventListener('change', function () {
         var f = input.files && input.files[0]; input.remove();
         if (!f) { resolve(null); return; }
-        var r = new FileReader();
-        r.onload = function () { resolve({ name: f.name, text: String(r.result || '') }); };
-        r.onerror = function () { resolve(null); };
-        r.readAsText(f);
+        U.readText(f).then(function (text) { resolve({ name: f.name, text: text }); }, function () {
+          W.Toast.show({ text: W.Files.explain({ code: 'read' }, f.name), type: 'danger', icon: 'alert' });
+          resolve(null);
+        });
       });
       document.body.appendChild(input); input.click();
     });

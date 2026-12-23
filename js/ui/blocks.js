@@ -91,6 +91,7 @@ window.Whider = window.Whider || {};
       indexOf: indexOf,
       insertAt: insertAt,
       isText: isText,
+      lastStep: lastStep,
       newBlock: newBlock,
       refreshBlock: refreshBlock,
       removeBlock: removeBlock,
@@ -217,6 +218,38 @@ window.Whider = window.Whider || {};
       save(true);
       clearTimeout(histT); histT = null;
       if (h.focus) focusAt(h.focus);
+    }
+    /**
+     * El «Deshacer» de un aviso: se pide justo después de guardar el cambio y deshace ese y ninguno más, aunque luego se
+     * haya escrito otra cosa o la página ya no esté abierta (se ha salido de ella, o se ha vuelto a pintar).
+     * still: sin mover el cursor (lo que se ha hecho no era escribir).
+     */
+    function lastStep(still) {
+      var h = history[history.length - 1], after = lastSnap;
+      return function () {
+        if (!h) return;
+        if (!destroyed) { commit(); if (!still && history[history.length - 1] === h) { undo(); return; } }
+        revert(JSON.parse(h.blocks), JSON.parse(after));
+      };
+    }
+    /** Vuelve atrás un paso ya hecho (los bloques de antes y de después), sin tocar lo que ha cambiado desde entonces */
+    function revert(before, after) {
+      if (destroyed && !P().get(pageId)) return; // la página se ha borrado
+      var was = {}, left = {};
+      before.forEach(function (b) { was[b.id] = b; });
+      after.forEach(function (b) { left[b.id] = sig(b); });
+      var list = (destroyed ? P().content(pageId).blocks : blocks).filter(function (b) {
+        return was[b.id] || left[b.id] !== sig(b);
+      }).map(function (b) { return was[b.id] && left[b.id] === sig(b) ? was[b.id] : b; });
+      before.forEach(function (b, i) {
+        if (left[b.id] || posIn(list, b.id) >= 0) return;
+        var at = 0;
+        for (var k = i - 1; k >= 0; k--) { var j = posIn(list, before[k].id); if (j >= 0) { at = j + 1; break; } }
+        list.splice(at, 0, b);
+      });
+      // 'remote': si la página está abierta en otro editor, lo enseña
+      if (destroyed) { P().setBlocks(pageId, list, { reason: 'remote' }); return; }
+      structural(); reconcile(list); save(true);
     }
     /** Lo que ha cambiado fuera también cambia en el historial: así deshacer no deshace lo de otro dispositivo */
     function rebaseHistory(old, now) {
@@ -498,7 +531,7 @@ window.Whider = window.Whider || {};
       else focusBlock(prev || next, prev ? 'end' : 'start');
       save();
       // Desde el menú del bloque (o seleccionado y Supr): con «Deshacer» a mano, también en el móvil
-      if (opts && opts.toast) W.Toast.show({ text: W.t('Bloque eliminado'), icon: 'trash', action: { label: W.t('Deshacer'), fn: function () { if (!destroyed) undo(); } } });
+      if (opts && opts.toast) W.Toast.show({ text: W.t('Bloque eliminado'), icon: 'trash', action: { label: W.t('Deshacer'), fn: lastStep() } });
     }
     function indent(b, dir) {
       var i = indexOf(b); if (i < 0) return;

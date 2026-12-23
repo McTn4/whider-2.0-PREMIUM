@@ -206,6 +206,43 @@ const celda = (p, ref) => p.locator('.pg-pane .bk-cell[data-ref="' + ref + '"]')
   await p.locator('#toastRoot button', { hasText: 'Deshacer' }).click();
   await sleep(500);
   ok(await textos(p, id2) === 'Me quedo | Bórrame', 'y «Deshacer» lo devuelve', await textos(p, id2));
+  // Ese «Deshacer» deshace ese borrado y nada más: aunque después se escriba, y aunque se salga de la página
+  const otra = (pag) => pag.evaluate(() => { const P = Whider.Pages; Whider.Notes.openPage(P.create({ title: 'Otra', blocks: [P.block('p', 'x')] }).id); });
+  const avisoDeshacer = async (pag) => { await pag.locator('#toastRoot .toast:not(.out) button', { hasText: 'Deshacer' }).last().click(); await sleep(500); };
+  const borra = async () => {
+    await p.locator('.pg-pane .bk-callout').hover();
+    await p.locator('.pg-pane .bk-callout .bk-handle').click();
+    await sleep(300);
+    await p.locator('.menu-layer').getByText('Eliminar').click();
+    await sleep(500);
+  };
+  await borra();
+  await p.locator('.pg-pane .bk-text').first().click();
+  await p.keyboard.press('End');
+  await p.keyboard.type(' aquí', { delay: 15 });
+  await avisoDeshacer(p);
+  ok(await textos(p, id2) === 'Me quedo aquí | Bórrame', 'si después se escribe algo, «Deshacer» devuelve el bloque y no toca lo escrito', await textos(p, id2));
+  await borra();
+  await otra(p);
+  await sleep(600);
+  await avisoDeshacer(p);
+  ok(await textos(p, id2) === 'Me quedo aquí | Bórrame', 'y si se abre otra página, lo devuelve igual', await textos(p, id2));
+  // Todos los bloques: la página se queda con una línea vacía para escribir, que se va al deshacer
+  await p.evaluate((x) => Whider.Notes.openPage(x), id2);
+  await sleep(900);
+  await p.locator('.pg-pane .bk-text').first().click();
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('Shift+ArrowDown');
+  await p.keyboard.press('Delete');
+  await sleep(700);
+  const vacia = await textos(p, id2);
+  await otra(p);
+  await sleep(600);
+  await avisoDeshacer(p);
+  ok(vacia === '' && await textos(p, id2) === 'Me quedo aquí | Bórrame', 'también si se han borrado varios a la vez', [vacia, await textos(p, id2)]);
+  await p.evaluate((x) => Whider.Notes.openPage(x), id2);
+  await sleep(900);
+  ok(await p.evaluate(() => Array.from(document.querySelectorAll('.pg-pane .bk-text')).map((e) => e.textContent).join(' | ')) === 'Me quedo aquí | Bórrame', 'y al volver a la página se ven en su sitio');
 
   /* 8. En el móvil: «Deshacer» y «Rehacer» en la barra sobre el teclado */
   const mov = await abrir(b, true);
@@ -223,6 +260,16 @@ const celda = (p, ref) => p.locator('.pg-pane .bk-cell[data-ref="' + ref + '"]')
   await q.locator('.kb-bar [aria-label="Rehacer"]').tap();
   await sleep(400);
   ok(await textos(q, id3) === 'Lista de la compra: pan', '«Rehacer» en el móvil', await textos(q, id3));
+  // Borrar un bloque, volver a la lista y tocar «Deshacer» en el aviso
+  await q.locator('.kb-bar.show [aria-label^="Opciones del bloque"]').tap();
+  await sleep(500);
+  await q.locator('.menu-item', { hasText: 'Eliminar' }).last().tap();
+  await sleep(700);
+  const borrado = await textos(q, id3);
+  await q.evaluate(() => Whider.App.handleBack());
+  await sleep(600);
+  await avisoDeshacer(q);
+  ok(borrado === '' && await q.evaluate(() => !document.querySelector('.pg-pane')) && await textos(q, id3) === 'Lista de la compra: pan', 'al volver a la lista, el «Deshacer» del aviso devuelve el bloque borrado', [borrado, await textos(q, id3)]);
   // Una tabla en el móvil: la barra de la tabla se ve sin pasar el ratón y la tabla se desplaza de lado
   await q.evaluate((x) => { const P = Whider.Pages; P.setBlocks(x, P.content(x).blocks.concat([P.block('table', '', { head: true, tot: true, rows: [['Cosa', 'Precio'], ['Pan', '1,20 €'], ['Leche', '0,95 €']] })])); Whider.Notes.openPage(null); Whider.Notes.openPage(x); }, id3);
   await sleep(1200);

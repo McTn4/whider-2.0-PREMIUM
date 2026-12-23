@@ -23,6 +23,7 @@ window.Whider = window.Whider || {};
   'use strict';
   var U = W.U;
   var MAX = 15 * 1024 * 1024;            // por archivo
+  var MAX_PHOTO = 60 * 1024 * 1024;      // una foto, antes de reducirla
   var PART = 600 * 1024;                 // trozo en la nube (≈ 800 KB en base64, por debajo de 1 MB)
   var SHRINK_OVER = 2.5 * 1024 * 1024;   // las fotos más grandes se reducen…
   var MAX_SIDE = 2560;                   // …a este lado mayor
@@ -108,13 +109,19 @@ window.Whider = window.Whider || {};
       return done(t);
     });
   }
-  /** Guarda la ficha (y el contenido, si se da). Algún WebView antiguo no guarda Blob: entonces, los bytes */
+  /**
+   * Guarda la ficha (y el contenido, si se da). En las ventanas privadas de Safari no se puede guardar un Blob, y si se
+   * intenta el almacén deja de responder: en su motor (también el de cualquier navegador del iPhone) van los bytes. Y en
+   * los demás, si el Blob no entra (algún WebView antiguo).
+   */
   function write(meta, blob) {
     var copy = JSON.parse(JSON.stringify(meta));
     if (!blob) return putRows(copy);
+    var raw = function () { return bytes(blob).then(function (u8) { return putRows(copy, { id: meta.id, buf: u8.buffer, type: blob.type }); }); };
+    if (navigator.vendor === 'Apple Computer, Inc.') return raw();
     return putRows(copy, { id: meta.id, blob: blob }).catch(function (e) {
-      if (!e || e.name !== 'DataCloneError') throw e;
-      return bytes(blob).then(function (u8) { return putRows(copy, { id: meta.id, buf: u8.buffer, type: blob.type }); });
+      if (e && e.name === 'QuotaExceededError') throw e;
+      return raw();
     });
   }
   function drop(id) {
@@ -253,7 +260,6 @@ window.Whider = window.Whider || {};
   }
   /** → { blob, type, name, ar, image } · si no se puede mostrar (p. ej. HEIC en Windows), image: false */
   function prepImage(file, type, name) {
-    if (file.size > 60 * 1048576) return Promise.resolve({ blob: file, type: type, name: name, image: false });
     return decode(file).then(function (d) {
       if (!d.w || !d.h) { d.done(); return { blob: file, type: type, name: name, image: false }; }
       var ar = Math.round(d.w / d.h * 1000) / 1000;
@@ -535,6 +541,7 @@ window.Whider = window.Whider || {};
       case 'too-big': return W.t('{file} pesa {size}. El máximo es {max} por archivo.', { file: n, size: fmtSize(e.size), max: fmtSize(MAX) });
       case 'quota': return W.t('No queda espacio en este dispositivo para guardar {file}.', v);
       case 'store': return W.t('No se pudo guardar {file} en este dispositivo.', v);
+      case 'read': return W.t('No se pudo leer {file}. Vuelve a elegirlo.', v);
       case 'offline': return W.t('Sin conexión: {file} aún no está en este dispositivo.', v);
       case 'signed-out': return W.t('Entra en tu cuenta para traer {file} de la nube.', v);
       case 'missing': return W.t('{file} aún no está en la nube: se subirá desde el dispositivo donde se añadió.', { file: n.charAt(0).toUpperCase() + n.slice(1) });
@@ -747,11 +754,13 @@ window.Whider = window.Whider || {};
       opts = opts || {};
       return ready().then(function () {
         if (!file) throw { code: 'store' };
-        var name = cleanName(file.name), type = mimeOf(file);
+        var name = cleanName(file.name), type = mimeOf(file), size = U.fileSize(file);
         var asImage = opts.image !== false && /^image\/(jpeg|png|gif|webp|avif|bmp|heic|heif)$/.test(type);
-        if (!asImage && file.size > MAX) throw { code: 'too-big', size: file.size, name: name };
-        var prep = asImage ? prepImage(file, type, name) : Promise.resolve({ blob: file, type: type, name: name, image: false });
-        return prep.then(function (p) {
+        if (size > (asImage ? MAX_PHOTO : MAX)) throw { code: 'too-big', size: size, name: name };
+        // Se lee ya, entero: así da igual que el archivo cambie o desaparezca mientras se prepara y se guarda
+        return U.readFile(file).catch(function () { throw { code: 'read', name: name }; }).then(function (data) {
+          return asImage ? prepImage(data, type, name) : { blob: data, type: type, name: name, image: false };
+        }).then(function (p) {
           if (p.blob.size > MAX) throw { code: 'too-big', size: p.blob.size, name: name };
           var meta = { id: newId(), name: p.name, type: p.type, size: p.blob.size, at: Date.now(), ar: p.ar || null, cloud: {} };
           meta.cloud[opts.scope && /^(me|t:[A-Za-z0-9_-]{4,40})$/.test(opts.scope) ? opts.scope : 'me'] = 'pending';

@@ -680,12 +680,13 @@ const partes = {
     // Dos fotos de un solo color en la galería
     await asegura();
     sh('mkdir -p /sdcard/Pictures');
+    const mira = () => quiza(() => sh('content call --uri content://media --method scan_volume --arg external_primary', 30000));
     [['verde', 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR42u3PQQkAAAgAsUts/6cRfAuDFVhNvwkICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIXBboq+BbNLLHNwAAAABJRU5ErkJggg=='], ['naranja', 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATklEQVR42u3PQQkAAAgEsIttYnNcBN/CYAWWnbwWAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAYFLAX7n4Ty3dLq8AAAAAElFTkSuQmCC']].forEach(([nombre, datos]) => {
       const f = path.join(CAPTURAS, nombre + '.png');
       fs.writeFileSync(f, Buffer.from(datos, 'base64'));
       adb(['push', f, '/sdcard/Pictures/' + nombre + '.png']);
     });
-    quiza(() => sh('content call --uri content://media --method scan_volume --arg external_primary', 30000));
+    mira();
     await sleep(1500);
     await E(() => {
       const W = window.Whider;
@@ -694,11 +695,34 @@ const partes = {
       // Qué le llega a la página, para saber dónde se queda una foto que no sale
       const llega = (window.__llega = []);
       ['change', 'cancel'].forEach((t) => document.addEventListener(t, (e) => {
-        if (e.target.type === 'file') llega.push(t + ' ' + Array.from(e.target.files).map((f) => f.name + ' ' + f.type + ' ' + f.size).join(', '));
+        if (e.target.type === 'file') llega.push(t + ' ' + Array.from(e.target.files).map((f) => f.name + ' ' + f.type + ' ' + ficha(f)).join(', '));
       }, true));
+      // Se le pregunta a una copia: preguntar al propio archivo cambia cómo lo lee después el navegador
+      const ficha = (f) => {
+        const d = new FormData();
+        d.append('f', f, 'f');
+        const c = d.get('f');
+        return c.size + ' bytes de las ' + new Date(c.lastModified).toTimeString().slice(0, 8);
+      };
+      const lee = (f) => f.arrayBuffer().then((x) => 'se leen ' + x.byteLength + ' bytes', (e) => 'el navegador no la lee: ' + e.name + ', ' + ficha(f));
       const guarda = W.Files.add;
-      W.Files.add = function () {
+      W.Files.add = async function (f) {
+        llega.push(await lee(f));
+        if (window.__espera) {   // mientras tanto, el teléfono la retoca
+          llega.push('espera');
+          await window.__espera;
+          window.__espera = null;
+          llega.push(await lee(f));
+        }
         return guarda.apply(this, arguments).then((r) => { llega.push('guardada'); return r; }, (e) => { llega.push('error ' + ((e && (e.code || e.message)) || e)); throw e; });
+      };
+      // Y qué contesta el almacén, si no la quiere
+      const pone = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function () {
+        const t = this.transaction;
+        if (!t.visto) t.addEventListener('abort', () => llega.push('almacén: ' + (t.error ? t.error.name + ', ' + t.error.message : 'cancelado')));
+        t.visto = true;
+        return pone.apply(this, arguments);
       };
     });
     await sleep(900);
@@ -725,8 +749,17 @@ const partes = {
     };
     const enPagina = () => E(() => window.Whider.Pages.content(window.__pagina).blocks.filter((b) => b.t === 'img').length);
     let van = 0;
+    /** Una foto recién hecha, con la hora de ahora: el selector enseña primero la más nueva */
+    const hecha = (nombre, de) => {
+      const f = path.join(CAPTURAS, 'recien.png');
+      fs.writeFileSync(f, fs.readFileSync(path.join(CAPTURAS, de)));
+      adb(['push', f, '/sdcard/Pictures/' + nombre]);
+      mira();
+    };
     for (const [vez, cuantas] of [[1, 1], [2, 1], [3, 1], [4, 1], [5, 2]]) {
       await E(() => { window.__llega.length = 0; });
+      hecha('foto-' + vez + '.png', vez % 2 ? 'verde.png' : 'naranja.png');
+      await sleep(500);
       await toca('#screen-notes .pg-tool', 'Adjuntar');
       await sleep(400);
       await toca('.sheet-layer.open button', 'Fotos');
@@ -744,6 +777,23 @@ const partes = {
       await sleep(600);
     }
     captura('19-foto-puesta');
+    // Una foto recién hecha que el teléfono retoca justo después de elegirla
+    hecha('recien.png', 'verde.png');
+    await sleep(1500);
+    await E(() => { window.__llega.length = 0; window.__espera = new Promise((r) => { window.__sigue = r; }); });
+    await toca('#screen-notes .pg-tool', 'Adjuntar');
+    await sleep(400);
+    await toca('.sheet-layer.open button', 'Fotos');
+    await sleep(1500);
+    const suya = await elige(1, true);
+    await cumple(() => window.__llega.includes('espera'), 10000);
+    hecha('recien.png', 'naranja.png');
+    await sleep(700);
+    await E(() => window.__sigue());
+    const puesta = await cumple((n) => { const b = window.Whider.Pages.content(window.__pagina).blocks.filter((x) => x.t === 'img'); return b.length === n && b[n - 1].s === 135 && document.querySelectorAll('#screen-notes .bk-img-box.ready img').length === n; }, 12000, van + 1);
+    ok(puesta, 'una foto que el teléfono retoca justo después de elegirla sale en la página, ya retocada', { llega: await E(() => window.__llega.slice()), visto: suya.visto });
+    dato('retocada: ' + (await E(() => window.__llega.join(' · '))));
+    if (puesta) van++;
     // La foto de perfil va por otro camino: el selector de una sola foto, sin botón de confirmar
     await E(() => { window.__llega.length = 0; window.Whider.Profile.edit(); });
     await sleep(700);
@@ -867,9 +917,17 @@ const partes = {
     ok(pid() && (await lista()), 'aguanta los avisos de falta de memoria');
 
     // Con muchos datos: abrir, y lo que cuesta guardar
+    const crear = [];
+    for (let desde = 0; desde < 1500; desde += 250) {
+      crear.push(await E((desde) => {
+        const W = window.Whider, hoy = W.U.today(), t0 = performance.now();
+        for (let i = desde; i < desde + 250; i++) W.State.addTask({ text: 'Tarea número ' + i, date: W.U.addDays(hoy, (i % 60) - 10), notes: i % 5 ? '' : 'Una nota algo más larga para que ocupe '.repeat(6) });
+        return Math.round((performance.now() - t0) / 250 * 10) / 10;
+      }, desde));
+    }
+    dato('crear una tarea, con 250 más cada vez: ' + crear.join(', ') + ' ms');
     await E(() => {
-      const W = window.Whider, hoy = W.U.today();
-      for (let i = 0; i < 1500; i++) W.State.addTask({ text: 'Tarea número ' + i, date: W.U.addDays(hoy, (i % 60) - 10), notes: i % 5 ? '' : 'Una nota algo más larga para que ocupe '.repeat(6) });
+      const W = window.Whider;
       for (let i = 0; i < 150; i++) W.Pages.create({ title: 'Página ' + i, blocks: Array.from({ length: 12 }, (_, j) => W.Pages.block('p', 'Párrafo ' + j + ' de la página ' + i + ', con texto suficiente para parecerse a una de verdad. '.repeat(2))) });
     });
     await sleep(5000);
@@ -1101,7 +1159,7 @@ async function tareaConHora(texto, minutos, antes) {
   await toca('#fab');
   await hasta(teclado, 5000);
   escribe(texto + ' hoy a las ' + h.hora);
-  await sleep(400);
+  if (!(await cumple((t) => document.querySelector('.qa-input').value === t, 6000, texto + ' hoy a las ' + h.hora))) throw new Error('el teclado no ha escrito la tarea: ' + (await E(() => document.querySelector('.qa-input').value)));
   await toca('.sheet-layer.open .btn.primary', 'Añadir');
   const t = await cumple((texto, antes) => {
     const S = window.Whider.State, x = S.tasks.find((y) => y.text === texto);
@@ -1155,8 +1213,10 @@ const diagnostico = (id) => JSON.stringify({
 /** Busca las teclas del teclado de Google probando a tocarlas y devuelve cómo escribir con ellas */
 async function teclas(campo) {
   const lee = () => E((s) => { const e = document.querySelector(s); return e ? (e.value !== undefined ? e.value : e.innerText) : null; }, campo);
-  const v = JSON.parse((await paginas()).find((x) => /appassets/.test(x.url)).description);
   const [an, al] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
+  // El teclado tarda un momento en abrirse del todo, y la app en dejarle sitio
+  const v = await hasta(async () => { const d = JSON.parse((await paginas()).find((x) => /appassets/.test(x.url)).description); return d.screenY + d.height < al * 0.8 && d; }, 6000);
+  if (!v) return null;
   const arriba = v.screenY + v.height, paso = Math.round((al - arriba) / 14);
   const filas = {};
   const vacia = await lee();

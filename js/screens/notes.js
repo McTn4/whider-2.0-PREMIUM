@@ -108,15 +108,13 @@ window.Whider.Screens = window.Whider.Screens || {};
     var input = U.el('input', { attrs: { type: 'file', accept: '.md,.markdown,.txt,text/markdown,text/plain' }, style: { position: 'fixed', left: '-9999px' } });
     input.addEventListener('change', function () {
       var f = input.files && input.files[0]; if (!f) return;
-      var r = new FileReader();
-      r.onload = function () {
-        var text = String(r.result || ''), m = text.match(/^#\s+(.+)$/m), title = m ? m[1].trim() : f.name.replace(/\.(md|markdown|txt)$/i, '');
+      U.readText(f).then(function (text) {
+        var m = text.match(/^#\s+(.+)$/m), title = m ? m[1].trim() : f.name.replace(/\.(md|markdown|txt)$/i, '');
         if (m) text = text.replace(m[0], '');
         var pg = P().create({ title: title, parent: o.parent || null, team: o.team || null, blocks: P().fromMarkdown(text) });
         W.Toast.show({ text: W.t('«{title}» importada', { title: title }), icon: 'check', type: 'success' });
         open(pg.id);
-      };
-      r.readAsText(f);
+      }, function () { W.Toast.show({ text: W.Files.explain({ code: 'read' }, f.name), type: 'danger', icon: 'alert' }); });
       setTimeout(function () { if (input.parentNode) input.parentNode.removeChild(input); }, 1000);
     });
     document.body.appendChild(input); input.click();
@@ -532,7 +530,8 @@ window.Whider.Screens = window.Whider.Screens || {};
   function freshPane() {
     var id = openId();
     if (!id || !cur || cur.id !== id || !paneEl) return;
-    if (cur.head === headKey(id) || paneEl.contains(document.activeElement)) { freshTitle(id); return; }
+    // Si se está escribiendo en ella, o con un menú o una ventana suyos abiertos, no se vuelve a pintar: se perdería
+    if (cur.head === headKey(id) || paneEl.contains(document.activeElement) || W.Sheet.isOpen()) { freshTitle(id); return; }
     var y = paneEl.scrollTop;
     drawPane();
     paneEl.scrollTop = y;

@@ -18,7 +18,7 @@ window.Whider = window.Whider || {};
   /** ed: el editor que lo usa (js/ui/blocks.js). Lo que el editor reasigna llega como función: ed.blocks() */
   W.BlockKinds = function (ed) {
     var o = ed.o, pageId = ed.pageId, ro = ed.ro;
-    var byId = ed.byId, childrenOf = ed.childrenOf, focusBlock = ed.focusBlock, indexOf = ed.indexOf, insertAt = ed.insertAt;
+    var focusBlock = ed.focusBlock, indexOf = ed.indexOf, insertAt = ed.insertAt;
     var newBlock = ed.newBlock, refreshBlock = ed.refreshBlock, removeBlock = ed.removeBlock, save = ed.save;
     var structural = ed.structural, textEl = ed.textEl;
     var isEmpty = C.isEmpty, setCaret = C.setCaret;
@@ -178,16 +178,13 @@ window.Whider = window.Whider || {};
     /** Quitar un adjunto: sin preguntar y con «Deshacer» (el archivo se borra días después si nadie lo usa) */
     function removeAttachment(b) {
       if (ro || indexOf(b) < 0) return;
-      var i = indexOf(b), copy = JSON.parse(JSON.stringify(b)), name = b.n || (b.t === 'img' ? W.t('La imagen') : W.t('El archivo'));
+      var name = b.n || (b.t === 'img' ? W.t('La imagen') : W.t('El archivo'));
       structural();
       removeBlock(b);
       if (!ed.blocks().length) insertAt(0, newBlock('p'));
       // Acciones sueltas: se guardan al momento (no hay más escritura que esperar)
       save(true);
-      W.Toast.show({ text: b.n ? W.t('«{name}» se ha quitado de la página', { name: name }) : W.t('{name} se ha quitado de la página', { name: name }), icon: 'trash', action: { label: W.t('Deshacer'), fn: function () {
-        if (ed.destroyed() || byId(copy.id)) return;
-        structural(); insertAt(Math.min(i, ed.blocks().length), copy); save(true);
-      } } });
+      W.Toast.show({ text: b.n ? W.t('«{name}» se ha quitado de la página', { name: name }) : W.t('{name} se ha quitado de la página', { name: name }), icon: 'trash', action: { label: W.t('Deshacer'), fn: ed.lastStep(true) } });
     }
     function pickImage(b) {
       if (!W.Files) return;
@@ -197,55 +194,70 @@ window.Whider = window.Whider || {};
       if (!W.Files) return;
       W.Files.pick({ multiple: true }).then(function (files) { if (files.length) attachFiles(files, b); });
     }
-    function emptyText(b) { var t = textEl(b); return b.t === 'p' && (t ? isEmpty(t) : !P().plain(b.x || '').trim()); }
+    function emptyText(b) { var t = ed.destroyed() ? null : textEl(b); return b.t === 'p' && (t ? isEmpty(t) : !P().plain(b.x || '').trim()); }
     /**
      * Añade archivos a la página, en orden: las fotos como imagen (con vista previa) y lo demás como
      * archivo (con nombre y tipo). target: un bloque de imagen o archivo vacío que se rellena, o el
      * bloque junto al que van (detrás; delante si opts.before o si es una línea vacía).
+     *
+     * Preparar varias fotos lleva unos segundos, y mientras tanto este editor puede cerrarse (se sale de la página, o se
+     * vuelve a pintar porque en otro dispositivo le cambian el icono): lo que falta va al contenido guardado de la página.
      */
     function attachFiles(list, target, opts) {
       opts = opts || {};
       if (ro || !W.Files || !list || !list.length) return Promise.resolve();
-      var fill = target && (target.t === 'img' || target.t === 'file') && !target.f && !target.src ? target : null;
-      var last = null;
-      var position = function () {
-        if (last && indexOf(last) >= 0) return indexOf(last) + 1;
-        if (target && indexOf(target) >= 0) {
-          if (opts.before || emptyText(target)) return indexOf(target);
-          return indexOf(target) + 1 + childrenOf(target).length;
+      var isHole = function (b) { return (b.t === 'img' || b.t === 'file') && !b.f && !b.src; };
+      // Por su id: los bloques del editor cambian de objeto cuando llega algo de otro dispositivo
+      var near = target ? target.id : null, fill = target && isHole(target) ? target.id : null, last = null;
+      var at = function (all, id) { for (var i = 0; id && i < all.length; i++) if (all[i].id === id) return i; return -1; };
+      var position = function (all) {
+        var i = at(all, last);
+        if (i >= 0) return i + 1;
+        i = at(all, near);
+        if (i >= 0) {
+          if (opts.before || emptyText(all[i])) return i;
+          var ind = all[i].i || 0;
+          do i++; while (i < all.length && (all[i].i || 0) > ind);
+          return i;
         }
-        var end = ed.blocks()[ed.blocks().length - 1];
-        return end && emptyText(end) ? indexOf(end) : ed.blocks().length;
+        var end = all[all.length - 1];
+        return end && emptyText(end) ? all.length - 1 : all.length;
       };
-      var big = list.length > 1 || list[0].size > 1500000;
+      var big = list.length > 1 || U.fileSize(list[0]) > 1500000;
       if (big) W.Toast.show({ text: list.length > 1 ? W.t('Añadiendo {n} archivos…', { n: list.length }) : W.t('Añadiendo «{name}»…', { name: list[0].name }), icon: 'paperclip', duration: 2200 });
       return list.reduce(function (pr, file) {
         return pr.then(function () {
           return W.Files.add(file, { scope: scope(), image: opts.image !== false }).then(function (r) {
-            if (ed.destroyed()) return;
+            var open = !ed.destroyed();
+            if (!open && !P().get(pageId)) return; // la página se ha borrado
             if (opts.image && !r.image) W.Toast.show({ text: W.t('«{name}» no se puede mostrar como imagen: se añade como archivo.', { name: r.n }), icon: 'paperclip' });
             var data = { f: r.f, n: r.n, m: r.m, s: r.s };
             if (r.image && r.ar) data.ar = r.ar;
             var type = r.image ? 'img' : 'file';
-            structural();
-            if (fill && indexOf(fill) >= 0) {
-              var keepX = fill.x, keepW = fill.w;
-              Object.keys(fill).forEach(function (k) { if (k !== 'id' && k !== 'i') delete fill[k]; });
-              Object.assign(fill, { t: type, x: type === 'img' ? keepX || '' : '' }, data);
-              if (type === 'img' && keepW) fill.w = keepW;
-              refreshBlock(fill); last = fill; fill = null;
+            var all = open ? ed.blocks() : P().content(pageId).blocks.slice(), i = at(all, fill), b = i >= 0 ? all[i] : null;
+            if (open) structural();
+            if (b && isHole(b)) {
+              var full = Object.assign({ t: type, x: type === 'img' ? b.x || '' : '' }, data);
+              if (type === 'img' && b.w) full.w = b.w;
+              if (open) {
+                Object.keys(b).forEach(function (k) { if (k !== 'id' && k !== 'i') delete b[k]; });
+                refreshBlock(Object.assign(b, full));
+              } else all[i] = Object.assign({ id: b.id, i: b.i }, full);
             } else {
-              var ind = target && indexOf(target) >= 0 ? target.i || 0 : 0;
-              var nb = newBlock(type, '', Object.assign(ind ? { i: ind } : {}, data));
-              insertAt(position(), nb); last = nb;
+              i = at(all, near);
+              var ind = i >= 0 ? all[i].i || 0 : 0;
+              b = newBlock(type, '', Object.assign(ind ? { i: ind } : {}, data));
+              if (open) insertAt(position(all), b); else all.splice(position(all), 0, b);
             }
-            save();
+            last = b.id; fill = null;
+            // 'remote': si la página está abierta en otro editor, lo enseña
+            if (open) save(); else P().setBlocks(pageId, all, { reason: 'remote' });
           }, function (e) {
             W.Toast.show({ text: W.Files.explain(e, file.name), type: 'danger', icon: 'alert', duration: 5000 });
           });
         });
       }, Promise.resolve()).then(function () {
-        if (last && ed.els()[last.id] && !W.Layout.desktop) ed.els()[last.id].scrollIntoView({ block: 'nearest', behavior: U.reducedMotion() ? 'auto' : 'smooth' });
+        if (last && ed.els()[last] && !W.Layout.desktop) ed.els()[last].scrollIntoView({ block: 'nearest', behavior: U.reducedMotion() ? 'auto' : 'smooth' });
       });
     }
     function bookmarkBlock(b) {
