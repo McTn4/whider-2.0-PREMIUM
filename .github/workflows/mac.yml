@@ -122,3 +122,6 @@ jobs:
       - name: Foto con la tarea
         if: ${{ !cancelled() && inputs.ver }}
         run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/10-tarea.png
+      - name: Foto con el iPhone girado
+        if: ${{ !cancelled() && inputs.ver }}
+        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/12-girado.png

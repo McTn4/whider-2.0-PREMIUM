@@ -889,6 +889,44 @@ const partes = {
     await sleep(2000);
     await cierra();
 
+    // La cámara dentro de la pantalla (la imita el propio Android): queda arriba y, con el teléfono girado, a un lado.
+    // La app se aparta de ella, y una sola vez: ya lo hace Android, y la página no puede volver a sumar ese margen
+    const RECORTE = 'com.android.internal.display.cutout.emulation.tall';
+    sh('cmd overlay enable ' + RECORTE + ' || true');
+    await sleep(4000);
+    const corte = Math.max(...(/cutout DisplayCutout\{insets=Rect\((\d+), (\d+) - (\d+), (\d+)\)/.exec(sh('dumpsys display')) || [0, 0]).slice(1).map(Number));
+    dato('cámara imitada: ' + corte + ' px de alto');
+    if (corte > 0) {
+      await cortes.forzar();
+      await abre();
+      const [corto, largo] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number).sort((x, y) => x - y);
+      for (const [giro, como, libre] of [
+        [0, 'arriba', (v) => v.screenY >= corte && v.screenX === 0 && v.width === corto],
+        [1, 'a la izquierda', (v) => v.screenX >= corte && v.screenX + v.width <= largo],
+        [3, 'a la derecha', (v) => v.screenX + v.width <= largo - corte]
+      ]) {
+        sh('settings put system user_rotation ' + giro);
+        await cumple((g) => (innerWidth > innerHeight) === !!g, 10000, giro);
+        await sleep(1200);
+        const v = JSON.parse((await paginas()).find((x) => /appassets/.test(x.url)).description);
+        const p = await E(() => {
+          const d = document.createElement('div');
+          d.style.cssText = 'position:fixed;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+          document.body.append(d);
+          const margen = getComputedStyle(d).padding;
+          d.remove();
+          return { margen, sobra: document.documentElement.scrollWidth - innerWidth };
+        });
+        captura('21-camara-' + giro);
+        ok(libre(v) && p.margen === '0px' && p.sobra <= 0, 'con la cámara ' + como + ', no tapa nada y el margen no se repite', { v, p, corte });
+      }
+      sh('settings put system user_rotation 0');
+    }
+    sh('cmd overlay disable ' + RECORTE + ' || true');
+    await sleep(4000);
+    await cortes.forzar();
+    await abre();
+
     // Las barras del sistema, a juego con el tema de la app
     for (const tema of ['light', 'dark']) {
       await E((t) => window.Whider.State.setSetting('theme', t), tema);

@@ -61,10 +61,10 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 /* ---------- Contenedor ---------- */
 .app {
   position: fixed; inset: 0; z-index: 1;
-  padding-left: var(--safe-l); padding-right: var(--safe-r);
   background: var(--bg);
 }
-.stage { position: absolute; inset: 0; }
+/* A los lados, hasta la muesca del iPhone girado: nada queda debajo */
+.stage { position: absolute; inset: 0 var(--safe-r) 0 var(--safe-l); }
 
 /* ---------- Pantallas ---------- */
 .screen {

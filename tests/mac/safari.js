@@ -136,6 +136,11 @@ function captura(que) {
   if (!MOVIL) {
     orden('defaults', ['write', '-g', 'AppleLanguages', '-array', 'es-ES', 'en-US']);
     orden('defaults', ['write', '-g', 'AppleLocale', '-string', 'es_ES']);
+    // La primera vez que se abre en un Mac recién encendido puede tardar más de lo que espera WebDriver
+    orden('open', ['-a', 'Safari']);
+    await sleep(25000);
+    orden('osascript', ['-e', 'quit app "Safari"']);
+    await sleep(3000);
   }
   const driver = spawn('safaridriver', ['-p', '4455'], { stdio: ['ignore', 'inherit', 'inherit'] });
   for (
@@ -151,7 +156,16 @@ function captura(que) {
   const quiero = MOVIL
     ? { browserName: 'Safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': UDID }
     : { browserName: 'Safari' };
-  const v = await pide('POST', '/session', { capabilities: { alwaysMatch: quiero } });
+  let v = null;
+  for (let i = 0; !v; i++) {
+    try {
+      v = await pide('POST', '/session', { capabilities: { alwaysMatch: quiero } });
+    } catch (e) {
+      console.log('     sesión, intento ' + (i + 1) + ': ' + e.message.slice(0, 300));
+      if (i === 4) throw e;
+      await sleep(5000);
+    }
+  }
   sesion = v.sessionId;
   visto('Navegador', JSON.stringify(v.capabilities));
   await s('POST', '/timeouts', { script: 20000, pageLoad: 60000 });

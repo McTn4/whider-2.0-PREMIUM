@@ -81,6 +81,17 @@ final class Instalar: XCTestCase {
     guarda("10-tarea", app)
     sleep(2)
     try sigue()
+
+    // Girado, la muesca queda a un lado: nada puede quedar debajo
+    XCUIDevice.shared.orientation = .landscapeLeft
+    sleep(3)
+    guarda("12-girado", app)
+    let ancho = app.frame.width
+    XCTAssertGreaterThan(ancho, app.frame.height, "la app no gira")
+    let todo = [app.staticTexts, app.buttons, app.textFields].flatMap { $0.allElementsBoundByIndex }
+    let tapado = todo.filter { $0.isHittable && ($0.frame.minX < 44 || $0.frame.maxX > ancho - 44) }.map { $0.label }
+    XCTAssertEqual(tapado, [], "debajo de la muesca")
+    XCUIDevice.shared.orientation = .portrait
   }
 
   /// La web está apagada: se abre igual desde su icono, con lo que había

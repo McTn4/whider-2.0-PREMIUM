@@ -27,22 +27,24 @@ const abierta = () => orden('pgrep', ['-f', APP + '/Contents/MacOS/WHIDER']).bie
 const NOMBRES = `
 import plistlib, glob, json
 out = {'en': [], 'es': []}
+otros = {}
 for s in ['/System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex', '/System/Library/CoreServices/CoreServicesUIAgent.app', '/System/Applications/System Settings.app']:
     for f in glob.glob(s + '/Contents/**/*.loctable', recursive=True):
         try: d = plistlib.load(open(f, 'rb'))
         except Exception: continue
         en, es = d.get('en') or {}, d.get('es') or {}
         for k, v in en.items():
+            if v in ('Done', 'OK', 'Move to Trash', 'Move to Bin') and isinstance(es.get(k), str): otros[v] = sorted(set(otros.get(v, []) + [es[k]]))
             if v in ('Open Anyway', 'Privacy & Security', 'System Settings') and isinstance(es.get(k), str):
                 if v not in out['en']: out['en'].append(v)
                 if es[k] not in out['es']: out['es'].append(es[k])
-print(json.dumps(out, ensure_ascii=False))
+print(json.dumps([out, otros], ensure_ascii=False))
 `;
 function nombres() {
   const f = path.join(TMP, 'nombres.py');
   fs.writeFileSync(f, NOMBRES);
-  const n = JSON.parse(orden('python3', ['-I', f]).texto);
-  visto('Como lo llama macOS', JSON.stringify(n));
+  const [n, otros] = JSON.parse(orden('python3', ['-I', f]).texto);
+  visto('Como lo llama macOS', JSON.stringify(n) + '\nOtros botones de esos avisos: ' + JSON.stringify(otros));
   for (const [idioma, html] of [
     ['es', 'sitio/index.html'],
     ['en', 'sitio/en/index.html']
@@ -105,9 +107,11 @@ function nombres() {
       '-e',
       'tell application "System Events" to tell process "System Settings" to get {name, position, size} of windows'
     ]).texto;
+  // En los Mac de GitHub puede quedarse abierta sin enseñar su ventana: se cierra y se vuelve a abrir, ya en su apartado
   for (let i = 0; i < 4 && !LISTA.test(texto(l)); i++) {
-    // Con el menú o, si ya estaba abierta sin ventana, con su icono del Dock
-    if (i % 2) teclea('tell process "Dock" to click UI element "System Settings" of list 1');
+    if (i) orden('killall', ['System Settings']);
+    await sleep(i ? 2000 : 0);
+    if (i % 2) orden('open', ['x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension']);
     else orden('open', ['-a', 'System Settings']);
     l = await espera(LISTA, 40);
     console.log('     ventanas: ' + ventanas());
@@ -144,10 +148,14 @@ function nombres() {
   // Pide la contraseña de quien usa el Mac: aquí, una puesta para la prueba
   orden('sudo', ['dscl', '.', '-passwd', '/Users/' + os.userInfo().username, CLAVE]);
   pulsa(boton);
-  l = await espera(/Open .?WHIDER|password|malware/i, 40);
+  // Lo pregunta otra vez, con «Trasladar a la papelera» destacado: hay que volver a pulsar «Abrir igualmente»
+  l = await espera(/Move to (Trash|Bin)|password/i, 40);
   visto('4. Al pulsarlo', texto(l));
-  const otra = l.find((x) => /Open Anyway/i.test(x.t) && Math.abs(x.y - boton.y) + Math.abs(x.x - boton.x) > 25);
-  if (otra) {
+  const papelera = l.find((x) => /Move to (Trash|Bin)/i.test(x.t));
+  if (papelera) {
+    foto('lo pregunta otra vez', png);
+    const lejos = (x) => Math.abs(x.y - papelera.y) + Math.abs(x.x - papelera.x);
+    const otra = l.filter((x) => /Open Anyway/i.test(x.t)).sort((a, b) => lejos(a) - lejos(b))[0];
     pulsa(otra);
     l = await espera(/password/i, 40);
     visto('5. Al confirmarlo', texto(l));

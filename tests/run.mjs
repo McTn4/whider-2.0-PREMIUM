@@ -55,6 +55,7 @@ export const GRUPOS = {
     'rediseno',
     'cuaderno-movil',
     'teclado-movil',
+    'muesca',
     'cuaderno-tablas',
     'cuaderno-portapapeles',
     'cuaderno-seguro',

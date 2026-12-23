@@ -450,7 +450,8 @@ html[data-layout="mobile"] .day-progress { width: 100%; }
 .ob-use-check .ic { stroke-width: 3; }
 @media (hover: hover) and (pointer: fine) { .ob-use:hover { background: var(--cell-hl); } }
 
-.auth-root { z-index: 55; }
+/* La tarjeta, con su altura: si se estira a la de la pantalla y no cabe (móvil girado), el logotipo se aplasta */
+.auth-root { z-index: 55; align-items: flex-start; }
 .auth-card { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 26rem; padding: 6px 0 24px; animation: fade-up .4s var(--ease-out) both; }
 .auth-card h1 { margin-top: -2px; font-size: var(--fs-large); font-weight: 800; line-height: 1.12; letter-spacing: var(--track-title); text-align: center; }
 .auth-sub { margin-top: -10px; font-size: var(--fs-sub); color: var(--t2); line-height: 1.5; text-align: center; }
