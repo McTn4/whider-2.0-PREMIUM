@@ -247,6 +247,19 @@ function app(opts) {
 }
 const R = (v) => ({ v, date: '2026-11-18', summary: 'Notas de ' + v, groups: [{ t: 'Novedades', items: ['algo'] }] });
 
+test('Novedades: con la app en inglés, ninguna nota sale en español', () => {
+  const W = cargar(['js/core/i18n.js', 'js/i18n/en.js', 'js/core/version.js'], {
+    almacen: { 'whider.lang': 'en' }
+  });
+  const nuestra = W.RELEASES.find((r) => r.v === PKG.version);
+  const textos = [nuestra.summary, ...nuestra.groups.flatMap((g) => [g.t, ...g.items])];
+  assert.deepEqual(
+    textos.filter((t) => !W.I18n.has(t)),
+    [],
+    'faltan en js/i18n/en.js'
+  );
+});
+
 test('Novedades: instalación nueva → nada que contar (y queda vista)', () => {
   const W = app({ onboarded: false });
   assert.equal(W.WhatsNew.pending().length, 0);

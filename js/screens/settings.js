@@ -390,22 +390,32 @@ window.Whider = window.Whider || {};
     return { title: W.t('Categorías'), body: [W.UI.section({ items: rows, footer: W.t('Toca una categoría para cambiarle el nombre, el icono o eliminarla.') })] };
   }
 
-  /** Android 12+: avisos a la hora exacta (permiso «Alarmas y recordatorios») */
-  function exactCell(nav) {
-    var b = window.WhiderAndroid;
-    if (!b || typeof b.exactAlarms !== 'function') return null;
-    var state;
-    try { state = b.exactAlarms(); } catch (e) { return null; }
-    if (state === 'unneeded') return null;
+  /*
+   * Los permisos se dan fuera de la página (un aviso del sistema, los ajustes del teléfono) y cada persona tarda lo suyo:
+   * al responder o al volver, si algo ha cambiado, la página de Avisos se pone al día.
+   */
+  var permits = null;   // lo que enseña ahora la página de Avisos
+  function permitsNow() { return W.Notify.permission() + ' ' + W.Notify.exact(); }
+  function permitsChanged() {
+    if (document.hidden || !current || permits === null || permits === permitsNow()) return;
+    permits = null;
+    current.refresh();
+  }
+
+  /** Avisos a la hora exacta (permiso «Alarmas y recordatorios») */
+  function exactCell() {
+    var state = W.Notify.exact();
+    if (!state) return null;
     var on = state === 'granted';
     return W.UI.section({ items: [W.UI.cell({ icon: 'alarm', title: W.t('Avisos a la hora exacta'), value: on ? W.t('Permitidos') : W.t('Sin permiso'),
-      onTap: on ? null : function () { b.requestExactAlarms(); setTimeout(function () { nav.refresh(); }, 2500); } })],
-      footer: on ? W.t('Los recordatorios suenan a su hora aunque el teléfono esté ahorrando batería.') : W.t('Sin este permiso, Android puede retrasar los avisos unos minutos. Tócalo y activa «Permitir alarmas y recordatorios».') });
+      onTap: on ? null : W.Notify.requestExact })],
+      footer: on ? W.t('Los recordatorios suenan a su hora aunque el teléfono esté ahorrando batería.') : W.t('Sin este permiso, Android puede retrasar los avisos hasta una hora. Tócalo y activa «Permitir alarmas y recordatorios».') });
   }
 
   function alertsPage(nav) {
     var st = S(), cfg = st.settings, set = st.setSetting, q = cfg.quietHours;
     var perm = W.Notify.permission();
+    permits = permitsNow();
     var permText = { granted: W.t('Activadas'), denied: W.t('Bloqueadas'), unsupported: W.t('No disponibles'), 'default': W.t('Desactivadas') }[perm] || perm;
     var quiet = [toggleCell({ icon: 'moon', title: W.t('Horas de silencio'), value: q.enabled, onChange: function (v) { q.enabled = v; st.saveSettings('settings:quiet'); nav.refresh(); } })];
     if (q.enabled) {
@@ -416,9 +426,9 @@ window.Whider = window.Whider || {};
       title: W.t('Avisos'),
       body: [
         W.UI.section({ items: [W.UI.cell({ icon: 'bell', title: W.t('Notificaciones'), value: permText,
-          onTap: perm === 'default' ? function () { W.Notify.request(); setTimeout(function () { nav.refresh(); }, 1500); } : null })],
+          onTap: perm === 'default' ? function () { W.Notify.request(); } : null })],
           footer: perm === 'denied' ? W.t('Están bloqueadas: actívalas en los ajustes del teléfono para recibir los avisos.') : null }),
-        exactCell(nav),
+        exactCell(),
         W.UI.group([
           toggleCell({ icon: 'alert', title: W.t('Avisar en las tareas nuevas'), value: cfg.defaultWarn, onChange: function (v) { set('defaultWarn', v); } }),
           menuCell({ icon: 'alarm', title: W.t('Recordatorio previo'), value: cfg.remindBefore, options: W.Editor.REMIND_OPTS, onChange: function (v) { set('remindBefore', v); } }, nav),
@@ -954,7 +964,9 @@ window.Whider = window.Whider || {};
       if (page === 'claude' && !(W.Claude && W.Claude.available())) pg = null;
       // Ya abiertos: se va a esa página
       if (current) { if (pg) current.open(pg); return current; }
-      var closed = function () { current = null; searchQ = ''; };
+      var off = S().subscribe(function (reason) { if (reason === 'permission') permitsChanged(); });
+      document.addEventListener('visibilitychange', permitsChanged);
+      var closed = function () { current = null; searchQ = ''; permits = null; off(); document.removeEventListener('visibilitychange', permitsChanged); };
       if (W.Layout.desktop) current = deskSettings(pg || rootPage, closed);
       else {
         current = W.Sheet.navigator(rootPage, { className: 'settings-m', onClose: closed });

@@ -189,3 +189,35 @@ html[data-layout="mobile"] body.chat-open[data-screen="chats"] .dock { display: 
 
 /* Mientras se abre el Cuaderno por primera vez */
 .pg-loading { min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--t3); }
+
+/*
+ * ---------- Móvil girado con el teclado abierto ----------
+ * Quedan unos 100-150 px de alto: la cabecera, los botones y la barra de abajo tapaban justo la línea en la que
+ * se escribe. Aquí las hojas ponen sus botones en la misma fila que el título y las barras se apartan.
+ */
+@media (max-height: 260px) and (min-width: 540px) {
+  .dock, .sheet-grip, .pal-foot { display: none; }
+  .screen, .onboarding-root { scroll-padding: 14px 0; }
+  .screen .nav, .screen .pg-top { position: relative; }
+  .sheet { max-height: 100%; }
+  .sheet.full { height: 100%; }
+  .sheet:not(.palette) { display: grid; grid-template: 46px minmax(0, 1fr) / auto minmax(0, 1fr) auto auto; align-items: center; }
+  .sheet-head { display: contents; }
+  .sheet-head h3, .sh-lead, .sh-trail, .sheet-foot { grid-row: 1; }
+  .sh-lead { margin-left: 12px; }
+  .sheet-head h3 { padding: 0 12px 0 10px; }
+  .sh-lead:empty + h3 { padding-left: 18px; }
+  .sheet-foot { grid-column: 3; padding: 0 12px 0 0; border: 0; background: none; }
+  .sheet-foot .btn { flex: 0 0 auto; width: auto; min-height: 36px; padding: 0 16px; font-size: var(--fs-sub); }
+  .sh-trail { grid-column: 4; margin-right: 12px; }
+  .sheet-body { grid-area: 2 / 1 / 3 / 5; align-self: stretch; min-height: 0; padding-bottom: 14px; scroll-padding: 14px 0; }
+  .alert-layer { padding: 4px 24px; }
+  .alert { width: min(32rem, 100%); max-height: 100%; overflow-y: auto; padding: 12px 18px; }
+  .alert-actions { margin-top: 10px; }
+  .ct-conv.mobile .ct-head { display: none; }
+  .ct-compose { padding-top: 4px; padding-bottom: 4px; }
+  .ct-replybar { padding: 0 8px 4px; }
+  .ct-input { max-height: 62px; }
+  body .kb-bar { padding-top: 2px; padding-bottom: 2px; }
+  body.kb-editing .screen { scroll-padding-top: 4px; }
+}

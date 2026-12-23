@@ -112,7 +112,7 @@ html[data-layout="desktop"] #screen-tasks.split.active { display: grid; grid-tem
 
 /* ---------- Contenido ---------- */
 html[data-layout="desktop"] .screen {
-  padding-bottom: 56px;
+  padding-bottom: 56px; scroll-padding-bottom: 12px;
   scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent;
 }
 html[data-layout="desktop"] .screen::-webkit-scrollbar { display: block; width: 12px; }

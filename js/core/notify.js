@@ -87,6 +87,17 @@ window.Whider = window.Whider || {};
       Notify.scheduleSync();
     },
     emit: function () { S().notify('permission'); },
+    /**
+     * Android 12+: ¿puede avisar a la hora exacta? 'granted', 'denied' o '' (no hace falta permiso, o no es Android).
+     * Desde Android 14 viene denegado, y sin él el sistema puede retrasar los avisos hasta una hora.
+     */
+    exact: function () {
+      var b = window.WhiderAndroid;
+      if (!b || typeof b.exactAlarms !== 'function') return '';
+      try { var v = b.exactAlarms(); return v === 'unneeded' ? '' : v; } catch (e) { return ''; }
+    },
+    /** Abre el ajuste de Android para permitirlo («Alarmas y recordatorios») */
+    requestExact: function () { try { window.WhiderAndroid.requestExactAlarms(); } catch (e) { /* sin puente */ } },
 
     /* ---------- Notificación del sistema ---------- */
     /** tag: «whider-<tarea>:pre» o «:due», como las alarmas de Android (ReminderReceiver): la misma no sale dos veces */

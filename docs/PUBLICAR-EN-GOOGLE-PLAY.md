@@ -88,9 +88,9 @@ El número de versión se cambia en un solo sitio (`node tools/version.js 2.3.4`
 - De borde a borde: la app aparta su contenido de la barra de estado, la de navegación, el recorte de la cámara y el teclado.
 - Botón Atrás con `OnBackPressedDispatcher` (compatible con el gesto predictivo).
 - Recordatorios: desde la 1.1 la app declara `SCHEDULE_EXACT_ALARM` (no `USE_EXACT_ALARM`, que Google reserva a despertadores
-  y calendarios). En Android 14+ viene desactivado: quien quiera los avisos a la hora exacta lo activa en
-  *Ajustes → Avisos → Avisos a la hora exacta*; sin él, los recordatorios siguen llegando con `setAndAllowWhileIdle`
-  (Android puede retrasarlos unos minutos). Si Play Console pide justificarlo, el motivo es que la función principal
+  y calendarios). En Android 14+ viene desactivado: la app lo ofrece en Inicio cuando hay una tarea con hora, y también está
+  en *Ajustes → Avisos → Avisos a la hora exacta*; sin él, los recordatorios siguen llegando con `setAndAllowWhileIdle`
+  (Android puede retrasarlos hasta una hora). Si Play Console pide justificarlo, el motivo es que la función principal
   son los recordatorios de tareas a la hora que eliges.
 - Widget «Hoy» para la pantalla de inicio y «Compartir con WHIDER» (texto y enlaces desde otras apps): no necesitan
   permisos.

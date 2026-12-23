@@ -84,6 +84,17 @@ window.Whider = window.Whider || {};
     }
   };
 
+  // Al girar el móvil con el teclado abierto, el campo en el que se escribe podía quedar fuera de la pantalla
+  var typing = 0;
+  window.addEventListener('resize', function () {
+    clearTimeout(typing);
+    if (Layout.desktop) return;
+    typing = setTimeout(function () {
+      var a = document.activeElement;
+      if (a && a.matches('input, textarea, [contenteditable="true"]')) a.scrollIntoView({ block: 'nearest' });
+    }, 120);
+  });
+
   Layout.apply();
   if (Layout.app) document.documentElement.classList.add('desktop-app', 'os-' + Layout.platform);
   if (mq) {

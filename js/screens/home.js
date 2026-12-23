@@ -174,6 +174,20 @@ window.Whider.Screens = window.Whider.Screens || {};
     return W.Layout.desktop ? W.t('Actívalas en los ajustes del navegador') : W.t('Actívalas en los ajustes del teléfono');
   }
 
+  /** Android 14+: sin el permiso de «Alarmas y recordatorios», los avisos pueden llegar tarde. Se ofrece aquí (y se puede cerrar) */
+  function exactCard(st) {
+    if (!W.Tips.show('exact') || !st.tasks.some(function (t) { return t.warn && t.time && t.date && !t.done; }) || W.Notify.exact() !== 'denied') return null;
+    return U.el('div.wn-card.bk-card', { attrs: { role: 'status' } }, [
+      U.el('span.wn-badge', { attrs: { 'aria-hidden': 'true' } }, [U.icon('alarm', 'xs')]),
+      U.el('div.wn-text', [
+        U.el('b', { text: W.t('Que los avisos lleguen a su hora') }),
+        U.el('small', { text: W.t('Sin permiso, Android puede retrasarlos hasta una hora.') })
+      ]),
+      U.el('button.btn.sm.soft', { text: W.t('Permitir'), attrs: { type: 'button' }, on: { click: W.Notify.requestExact } }),
+      U.el('button.circle-btn', { attrs: { type: 'button', 'aria-label': W.t('Cerrar') }, on: { click: function () { W.Tips.mark('exact'); W.Router.refresh(); } } }, [U.icon('close', 'xs')])
+    ]);
+  }
+
   /** Aviso, una sola vez, de que los hábitos ahora son tareas de cada día */
   function movedNotice(st) {
     var n = st.meta.habitsMoved;
@@ -273,6 +287,8 @@ window.Whider.Screens = window.Whider.Screens || {};
           sub: permissionText(perm), onTap: function () { W.Notify.request(); }
         })] }));
       }
+      var exact = perm === 'granted' ? exactCard(st) : null;
+      if (exact) notices.push(exact);
       // En el navegador del iPhone (o con el «Instalar» del navegador): cómo tenerla como app; nunca dos avisos a la vez
       var inst = W.Install ? W.Install.card() : null;
       if (inst) notices.push(inst);

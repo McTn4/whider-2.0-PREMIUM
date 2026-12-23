@@ -185,7 +185,7 @@ Arriba a la derecha de cada pantalla está **tu foto**: abre tu cuenta, con unos
 ## 📱 Pantalla y Android
 
 - **Widget «Hoy»** para la pantalla de inicio: las tareas de hoy (lo urgente primero), cuántas llevas y un botón para añadir.
-- **Avisos a la hora exacta** (Android 12+), si lo permites en *Ajustes → Avisos*; sin el permiso, los recordatorios llegan igualmente, con unos minutos de margen.
+- **Avisos a la hora exacta** (Android 12+), si lo permites en *Ajustes → Avisos*; sin el permiso (en Android 14 y posteriores viene quitado), los recordatorios llegan igualmente, pero Android puede retrasarlos hasta una hora. La app lo ofrece en Inicio cuando hay una tarea con hora.
 
 > **Descarga el APK de pruebas**: [WHIDER-android.apk](https://github.com/McTn4/whider-2.0-PREMIUM/releases/latest/download/WHIDER-android.apk), en cada versión publicada (pestaña **[Releases](https://github.com/McTn4/whider-2.0-PREMIUM/releases)**); la app avisa cuando hay una nueva. El **paquete para Google Play (AAB)** queda en los artefactos de cada compilación (**Actions → Compilar APK**). Cómo publicarla: [`docs/PUBLICAR-EN-GOOGLE-PLAY.md`](docs/PUBLICAR-EN-GOOGLE-PLAY.md).
 

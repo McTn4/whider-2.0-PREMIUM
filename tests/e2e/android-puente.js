@@ -3,6 +3,8 @@
 //    Con su nombre, su tipo y los acentos bien.
 //  - Los avisos de la web y las alarmas de Android llevan la misma etiqueta: no salen dos veces.
 //  - Las alarmas: solo las 200 más próximas, y no se vuelven a poner si nada ha cambiado.
+//  - Los permisos (notificaciones y hora exacta): se ofrecen cuando hacen falta y la app se entera al volver, se tarde
+//    lo que se tarde en contestar.
 //  - En una tableta no se ofrece imprimir (la vista web no puede).
 //  - En el navegador, exportar sigue descargando el archivo.
 const { chromium } = require('playwright');
@@ -110,7 +112,55 @@ const archivos = (p) => p.evaluate(() => { const a = window.__archivos; window._
     await ctx.close();
   }
 
-  /* 3. Tableta: sin «Imprimir»; en el navegador, sí, y exportar descarga */
+  /* 3. Permisos: sin el de la hora exacta (Android 14+), los avisos pueden llegar hasta una hora tarde */
+  {
+    const { ctx, p } = await abrir(b, movil, true);
+    await p.evaluate(() => {
+      window.__exacta = 'denied'; window.__notif = 'granted'; window.__pide = []; window.__oculta = false;
+      Object.assign(window.WhiderAndroid, {
+        exactAlarms: () => window.__exacta, requestExactAlarms: () => { window.__pide.push('exacta'); },
+        getNotificationPermission: () => window.__notif, requestNotificationPermission: () => { window.__pide.push('notificaciones'); }
+      });
+      // Ir a los ajustes del teléfono y volver
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__oculta });
+      window.__va = (oculta) => { window.__oculta = oculta; document.dispatchEvent(new Event('visibilitychange')); };
+    });
+    const pide = () => p.evaluate(() => { const x = window.__pide; window.__pide = []; return x.join(); });
+    const tarjeta = p.locator('#screen-home .wn-card', { hasText: 'Que los avisos lleguen a su hora' });
+    await p.evaluate(() => Whider.State.addTask({ text: 'Sin hora', date: Whider.U.today(), warn: true })); await sleep(300);
+    ok((await tarjeta.count()) === 0, 'sin tareas con hora, no se pide el permiso de la hora exacta');
+    await p.evaluate(() => Whider.State.addTask({ text: 'Con hora', date: Whider.U.today(), time: '23:58', warn: true })); await sleep(300);
+    ok((await tarjeta.count()) === 1 && (await tarjeta.isVisible()), 'con una, Inicio explica que los avisos pueden retrasarse');
+    ok(await p.evaluate(() => Array.from(document.querySelectorAll('.wn-card b, .wn-card small')).every((e) => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1)), 'y se lee entero');
+    if (await tarjeta.count()) await tarjeta.getByRole('button', { name: 'Permitir' }).click();
+    ok((await pide()) === 'exacta', '«Permitir» abre el ajuste de Android');
+    await p.evaluate(() => window.__va(true)); await sleep(3000);
+    await p.evaluate(() => { window.__exacta = 'granted'; window.__va(false); }); await sleep(400);
+    ok((await tarjeta.count()) === 0, 'al volver con el permiso dado, ya no se pide');
+    await p.evaluate(() => { window.__exacta = 'denied'; Whider.Router.refresh(); }); await sleep(300);
+    if (await tarjeta.count()) await tarjeta.getByRole('button', { name: 'Cerrar' }).click();
+    await sleep(300);
+    ok((await tarjeta.count()) === 0 && (await p.evaluate(() => !!(Whider.State.meta.tips || {}).exact)), 'y si se cierra, no se vuelve a pedir');
+
+    await p.evaluate(() => { window.__notif = 'default'; Whider.Settings.open('alerts'); }); await sleep(700);
+    const celda = (t) => p.locator('.sheet-layer.open .cell', { hasText: t }).first();
+    const antes = (await celda('Notificaciones').innerText()) + ' ' + (await celda('Avisos a la hora exacta').innerText());
+    ok(/Desactivadas/.test(antes) && /Sin permiso/.test(antes), 'Ajustes → Avisos dice qué permisos faltan', antes);
+    await celda('Notificaciones').click();
+    ok((await pide()) === 'notificaciones', 'tocar «Notificaciones» pide el permiso');
+    await sleep(2500);
+    await p.evaluate(() => { window.__notif = 'granted'; Whider.Notify.onNativePermissionResult(true); }); await sleep(400);
+    ok(/Activadas/.test(await celda('Notificaciones').innerText()), 'al contestar, la página lo dice, aunque se tarde', await celda('Notificaciones').innerText());
+    await celda('Avisos a la hora exacta').click();
+    ok((await pide()) === 'exacta', 'tocar «Avisos a la hora exacta» abre su ajuste');
+    await p.evaluate(() => window.__va(true)); await sleep(3000);
+    await p.evaluate(() => { window.__exacta = 'granted'; window.__va(false); }); await sleep(400);
+    ok(/Permitidos/.test(await celda('Avisos a la hora exacta').innerText()), 'y al volver del ajuste, también', await celda('Avisos a la hora exacta').innerText());
+    ok(!p.errs.length, 'sin errores', p.errs);
+    await ctx.close();
+  }
+
+  /* 4. Tableta: sin «Imprimir»; en el navegador, sí, y exportar descarga */
   for (const android of [true, false]) {
     const { ctx, p } = await abrir(b, { viewport: { width: 1280, height: 800 } }, android);
     await p.evaluate(() => { const m = Whider.Pages.create({ title: 'Página con ñ', blocks: [Whider.Pages.block('p', 'Texto con acentuación')] }); Whider.Notes.openPage(m.id); });

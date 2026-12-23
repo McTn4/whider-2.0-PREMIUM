@@ -34,7 +34,7 @@ window.Whider = window.Whider || {};
     var gap = r.point ? 2 : 6;
     var spaceBelow = lim.bottom - (r.bottom + gap), spaceAbove = (r.top - gap) - lim.top;
     var below = mh <= spaceBelow || spaceBelow >= spaceAbove;
-    var room = Math.max(120, below ? spaceBelow : spaceAbove);
+    var room = Math.min(lim.bottom - lim.top, Math.max(120, below ? spaceBelow : spaceAbove));
     var h = Math.min(mh, room);
     menu.style.maxHeight = room + 'px';
     var top = below ? r.bottom + gap : r.top - gap - h;

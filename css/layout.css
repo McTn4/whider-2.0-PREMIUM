@@ -73,6 +73,8 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch; scrollbar-width: none;
   padding-bottom: calc(var(--dock-h) + var(--dock-gap) + var(--safe-b) + 4rem);
+  /* Lo que se escribe o se enfoca nunca queda debajo de la barra de arriba ni de la de abajo */
+  scroll-padding: calc(var(--nav-h) + var(--safe-t) + 8px) 0 calc(var(--dock-h) + var(--dock-gap) + var(--safe-b) + 8px);
 }
 .screen::-webkit-scrollbar { display: none; }
 .screen.active { display: block; }

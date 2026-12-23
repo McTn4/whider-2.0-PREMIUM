@@ -115,6 +115,21 @@ async function register(p, name, email) {
   });
   ok('B: la tecla «Enviar» de cualquier teclado envía', porTeclado.evitado && porTeclado.nuevos === 1 && porTeclado.ultimo === 'Perfecto, gracias' && porTeclado.vacio, porTeclado);
   if (OUT) await B.screenshot({ path: OUT + '/m-chat.png' });
+  // Móvil girado con el teclado abierto (quedan unos 125 px de alto): se ve lo que se escribe, también en un mensaje largo y al responder
+  await B.setViewportSize({ width: 844, height: 125 }); await sleep(500);
+  const seVe = () => B.evaluate(() => { const t = document.querySelector('#screen-chats .ct-input'), c = t.getBoundingClientRect(), y = c.bottom - parseFloat(getComputedStyle(t).paddingBottom) - 4; return document.activeElement === t && y > 0 && y < innerHeight && document.elementFromPoint(c.left + 24, y) === t; });
+  await B.click('#screen-chats .ct-input');
+  for (let i = 0; i < 6; i++) { if (i) await B.keyboard.press('Shift+Enter'); await B.keyboard.type('Línea ' + i); }
+  const largo = await seVe();
+  await B.fill('#screen-chats .ct-input', '');
+  await B.locator('#screen-chats .ct-bubble').last().dispatchEvent('contextmenu'); await sleep(500);
+  const menu = await B.evaluate(() => { const r = document.querySelector('.menu').getBoundingClientRect(); return { arriba: Math.round(r.top), abajo: Math.round(r.bottom), alto: innerHeight }; });
+  await B.locator('.menu').getByText('Responder', { exact: true }).tap(); await sleep(500);
+  await B.keyboard.type('De acuerdo');
+  ok('B: con el móvil girado se ve lo que se escribe, también al responder', largo && await seVe(), { largo });
+  ok('B: y el menú de un mensaje cabe en la pantalla', menu.arriba >= 0 && menu.abajo <= menu.alto, menu);
+  await B.fill('#screen-chats .ct-input', ''); await B.click('#screen-chats .ct-replybar button');
+  await B.setViewportSize({ width: 390, height: 844 }); await sleep(500);
   // B edita su mensaje
   await B.evaluate(() => { const c = Whider.State.ui.chat, m = Whider.Chat.messages(c).filter(x => x.by === Whider.Chat.me())[0]; return Whider.Chat.edit(c, m.id, '¡Hola Lucía! ¿Vemos el informe mañana a las 10?'); }); await sleep(1200);
   await A.evaluate(() => Whider.Chat.loadMsgs(Whider.State.ui.chat)); await sleep(1200);

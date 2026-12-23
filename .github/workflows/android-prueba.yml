@@ -1,7 +1,8 @@
 # Prueba la app en un Android 16 de verdad (un emulador): instala el APK, toca la pantalla, usa el teclado, los permisos y
-# los selectores del sistema, corta la app a la fuerza, la actualiza desde la versión anterior y reinicia el teléfono
-# (tests/android/probar-app.js). Tarda una media hora. No bloquea la publicación de versiones.
-# Las capturas y el registro del teléfono quedan en el artefacto «whider-android-prueba».
+# los selectores del sistema, espera avisos con el teléfono dormido, corta la app a la fuerza, la actualiza desde la
+# versión anterior, reinicia el teléfono y la pasa a otro (tests/android/probar-app.js). Las partes se reparten entre
+# varios teléfonos a la vez: una media hora en total. No bloquea la publicación de versiones.
+# Las capturas y el registro de cada teléfono quedan en los artefactos «whider-android-prueba-N».
 name: Probar en Android
 
 on:
@@ -26,13 +27,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  probar:
-    name: Android 16
+  apk:
+    name: Los APK
     runs-on: ubuntu-latest
-    timeout-minutes: 75
-    env:
-      IMAGEN: system-images;android-36;google_apis;x86_64
-      ANDROID_AVD_HOME: /home/runner/avd
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,10 +40,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
 
       - name: Guardar los APK entre ejecuciones
         id: apk
@@ -60,6 +54,36 @@ jobs:
       - name: Compilar los APK (la versión anterior, la nueva sin cuentas y la que se descarga)
         if: steps.apk.outputs.cache-hit != 'true'
         run: bash tests/android/preparar-apk.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whider-android-apk
+          path: apk
+          retention-days: 3
+
+  probar:
+    name: Android 16 · ${{ matrix.partes }}
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        partes: ${{ fromJSON(inputs.partes && format('["{0}"]', inputs.partes) || '["anterior,estreno,tareas,cuaderno,atras", "cortes,copias,fotos,compartir,pantalla", "avisos", "negados,widget,reinicio,traslado", "memoria,mono,real"]') }}
+    env:
+      IMAGEN: system-images;android-36;google_apis;x86_64
+      ANDROID_AVD_HOME: /home/runner/avd
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: whider-android-apk
+          path: apk
 
       - name: Encender el teléfono
         run: |
@@ -82,7 +106,7 @@ jobs:
       - name: Probar la app
         run: node tests/android/probar-app.js apk
         env:
-          PARTES: ${{ inputs.partes }}
+          PARTES: ${{ matrix.partes }}
 
       - name: Si el teléfono no se enciende, por qué
         if: failure()
@@ -92,7 +116,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: whider-android-prueba
+          name: whider-android-prueba-${{ strategy.job-index }}
           path: |
             capturas
             emulador.log
@@ -100,24 +124,27 @@ jobs:
 
   # Temporal, para la auditoría: las capturas, en pequeño, en los avisos de la ejecución
   capturas:
-    name: Capturas ${{ matrix.parte }}
+    name: Capturas ${{ matrix.telefono }}-${{ matrix.parte }}
     needs: probar
     if: always()
     runs-on: ubuntu-latest
+    continue-on-error: true
     strategy:
+      fail-fast: false
       matrix:
-        parte: [0, 1, 2]
+        telefono: ${{ fromJSON(inputs.partes && '[0]' || '[0, 1, 2, 3, 4]') }}
+        parte: [0, 1]
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: whider-android-prueba
+          name: whider-android-prueba-${{ matrix.telefono }}
       - run: |
           pip install --quiet pillow
-          cat > trocea.py <<'EOF'
+          cat > trocea.py <<'FIN'
           import base64, glob, io, os
           from PIL import Image
           parte, salen = int(os.environ['PARTE']), []
-          for f in sorted(glob.glob('capturas/*.png'))[parte::3]:
+          for f in sorted(glob.glob('capturas/*.png'))[parte::2]:
               try:
                   im = Image.open(f).convert('RGB')
               except Exception:
@@ -132,7 +159,7 @@ jobs:
               salen += ['%s %d/%d %s' % (os.path.basename(f)[:-4], i + 1, len(trozos), x) for i, x in enumerate(trozos)]
           open('trozos.txt', 'w').write('\n'.join(salen[:50]))
           print(len(salen), 'trozos')
-          EOF
+          FIN
           python3 trocea.py
         env:
           PARTE: ${{ matrix.parte }}

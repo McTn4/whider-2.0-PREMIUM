@@ -1,7 +1,7 @@
 /**
  * Prueba la app en un Android de verdad (el emulador de .github/workflows/android-prueba.yml), como la usa una persona:
- * toques en la pantalla, el teclado de Google, los permisos y los selectores del sistema, avisos con la app cerrada, el
- * widget, cortes a la fuerza, una actualización y un reinicio del teléfono.
+ * toques en la pantalla, el teclado de Google, los permisos y los selectores del sistema, avisos con la app cerrada y el
+ * teléfono dormido, el widget, cortes a la fuerza, una actualización, un reinicio y el cambio a otro teléfono.
  *
  *   node tests/android/probar-app.js <carpeta con anterior.apk, nueva.apk y real.apk>
  *
@@ -107,15 +107,32 @@ const encaja = (n, r) => r.test(n.texto) || r.test(n.desc) || r.test(n.id);
 const seVe = () => nodos().map((n) => n.texto || n.desc).filter(Boolean).join(' | ').slice(0, 500);
 /** Toca algo de una pantalla del sistema (por su texto, su descripción o su identificador) */
 async function pulsa(regla, ms, largo) {
-  const n = await hasta(() => nodos().find((x) => encaja(x, regla)), ms || 12000, 500);
+  const n = await hasta(() => nodos().find((x) => (typeof regla === 'function' ? regla(x) : encaja(x, regla))), ms || 12000, 500);
   if (!n) return null;
   sh(largo ? `input swipe ${n.x} ${n.y} ${n.x} ${n.y} 1200` : `input tap ${n.x} ${n.y}`);
   await sleep(900);
   return n;
 }
 
+/** ¿Está WHIDER delante? */
+const delante = () => /com\.whider\.app/.test(sh('dumpsys window | grep mCurrentFocus'));
+/** El teléfono dormido, como de noche en la mesilla: sin cargador, con la pantalla apagada y en reposo profundo */
+function duerme() {
+  sh('svc power stayon false; dumpsys battery unplug');
+  tecla('KEYCODE_SLEEP');
+  sh('dumpsys deviceidle enable >/dev/null; dumpsys deviceidle force-idle >/dev/null');
+  return sh('dumpsys deviceidle get deep');
+}
+function despierta() {
+  sh('dumpsys deviceidle unforce >/dev/null; dumpsys battery reset');
+  tecla('KEYCODE_WAKEUP');
+  sh('svc power stayon true; wm dismiss-keyguard');
+}
+
 /* ---------- La web de dentro ---------- */
 let web = null;
+// Android congela las apps que se quedan detrás: entonces no contestan, y no hay que esperarlas para siempre
+const contesta = (promesa) => Promise.race([promesa, sleep(20000).then(() => { throw new Error('la app no contesta'); })]);
 const errores = [];
 const paginas = async () => (await fetch('http://127.0.0.1:' + PUERTO + '/json/list')).json();
 async function conecta() {
@@ -127,7 +144,7 @@ async function conecta() {
     adb(['forward', 'tcp:' + PUERTO, 'localabstract:webview_devtools_remote_' + p]);
     const pagina = (await paginas()).find((x) => x.type === 'page' && /appassets\.androidplatform\.net/.test(x.url));
     if (!pagina) return false;
-    web = await conectar(pagina.webSocketDebuggerUrl);
+    web = await contesta(conectar(pagina.webSocketDebuggerUrl));
     return true;
   }, 60000);
   if (!bien) throw new Error('la app no enseña su página · en pantalla: ' + seVe());
@@ -135,7 +152,7 @@ async function conecta() {
   const n = errores.push([]) - 1;
   errores[n] = suya.errores;
 }
-const lista = () => hasta(() => web.evalua(() => !!(window.Whider && window.Whider.State && document.documentElement.classList.contains('ready') && document.querySelector('.screen.active'))), 30000);
+const lista = () => hasta(() => E(() => !!(window.Whider && window.Whider.State && document.documentElement.classList.contains('ready') && document.querySelector('.screen.active'))), 30000);
 /** Abre la app como al tocar su icono. Devuelve los milisegundos hasta que se puede usar */
 async function abre(extra) {
   const t0 = Date.now();
@@ -144,8 +161,10 @@ async function abre(extra) {
   if (!(await lista())) throw new Error('la app no termina de abrirse');
   return Date.now() - t0;
 }
-const E = (f, ...datos) => web.evalua(f, ...datos);
-const cumple = (f, ms, ...datos) => hasta(() => web.evalua(f, ...datos), ms || 10000);
+const E = (f, ...datos) => contesta(web.evalua(f, ...datos));
+const cumple = (f, ms, ...datos) => hasta(() => E(f, ...datos), ms || 10000);
+/** Cierra lo que haya abierto en la app */
+const cierra = () => E(() => document.querySelectorAll('.sheet-layer.open .circle-btn').forEach((b) => b.click()));
 
 /** Toca algo de la app con el dedo: se busca su sitio, se comprueba que nada lo tapa y se toca ahí la pantalla */
 async function toca(sel, texto, ms) {
@@ -178,6 +197,21 @@ const teclado = () => {
   return /mInputShown=/.test(d) ? /mInputShown=true/.test(d) : /isVisible=true/.test(quiza(() => sh('dumpsys window InputMethod'), ''));
 };
 
+/** ¿Se ve entera la línea en la que se está escribiendo? (nada encima ni fuera de la pantalla) */
+const linea = () => E(() => {
+  const a = document.activeElement;
+  if (!a || !a.matches('input, textarea, [contenteditable="true"]')) return { ve: false, foco: (a && a.className) || '' };
+  const c = a.getBoundingClientRect(), s = getComputedStyle(a), sel = getSelection();
+  let y0 = c.top + (parseFloat(s.paddingTop) || 0) + (parseFloat(s.borderTopWidth) || 0), y1 = y0 + (parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.4);
+  const q = a.isContentEditable && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
+  if (q && q.height) { y0 = q.top; y1 = q.bottom; }
+  const ve = [y0 + 2, (y0 + y1) / 2, y1 - 2].every((y) => {
+    const e = y >= 0 && y < innerHeight ? document.elementFromPoint(c.left + 24, y) : null;
+    return !!e && (e === a || a.contains(e));
+  });
+  return { ve, linea: [Math.round(y0), Math.round(y1)], ancho: innerWidth, alto: innerHeight };
+});
+
 /* ---------- Instalar y dejarla lista ---------- */
 let instalada = '';
 function instala(cual, limpia) {
@@ -188,7 +222,7 @@ function instala(cual, limpia) {
 /** La versión nueva, abierta y con la presentación vista */
 async function asegura() {
   if (instalada !== 'nueva') instala('nueva', true);
-  if (!pid() || !web || !web.abierta() || !/mCurrentFocus.*com\.whider\.app/.test(sh('dumpsys window | grep mCurrentFocus'))) await abre();
+  if (!pid() || !web || !web.abierta() || !delante()) await abre();
   await E(() => {
     const S = window.Whider.State;
     localStorage.setItem('whider.seenVersion', '999.0.0');
@@ -247,14 +281,14 @@ const partes = {
       W.Pages.create({ title: 'Receta', blocks: [W.Pages.block('p', 'Harina y agua'), W.Pages.block('todo', 'Hornear')] });
     });
     await sleep(8000);
-    for (const como of ['forzar', 'deslizar']) {
-      await nueva('Justo antes de ' + como);
-      await sleep(1500);
+    for (const [como, ms] of [['forzar', 1500], ['forzar', 600], ['forzar', 200], ['matar', 200], ['deslizar', 200]]) {
+      const texto = 'Justo antes de ' + como + ' ' + ms;
+      await nueva(texto);
+      await sleep(ms);
       await cortes[como]();
       await sleep(1000);
       await abre();
-      const faltan = await estan('Justo antes de ' + como);
-      dato('la versión anterior, al ' + como + ' tras un cambio: ' + (faltan.length ? 'se pierde lo último' : 'no se pierde nada'));
+      dato('la versión anterior, al ' + como + ' ' + ms + ' ms después de un cambio: ' + ((await estan(texto)).length ? 'SE PIERDE' : 'no se pierde'));
       await sleep(6000);
     }
     const antes = await foto();
@@ -313,7 +347,7 @@ const partes = {
     await toca('.sheet-layer.open .btn.primary', 'Añadir');
     const t = await cumple(() => { const x = window.Whider.State.tasks.find((y) => y.text === 'Llamar al taller'); return x && { fecha: x.date === window.Whider.U.today(), hora: x.time, importante: x.highlight === 'purple' }; });
     ok(t && t.fecha && t.hora === '23:40' && t.importante, 'entiende el día, la hora y la importancia, y guarda la tarea', t || (await foto()).tareas);
-    await E(() => document.querySelectorAll('.sheet-layer.open .circle-btn').forEach((b) => b.click()));
+    await cierra();
 
     // Las teclas del teclado de Google, una a una: escribe por composición, que es lo que más se atraganta en Android
     await sleep(700);
@@ -328,7 +362,7 @@ const partes = {
       await toca('.sheet-layer.open .btn.primary', 'Añadir');
       ok(await cumple(() => window.Whider.State.tasks.some((x) => /^sol$/i.test(x.text))), 'y se guarda sin perder la última letra', await E(() => window.Whider.State.tasks.map((x) => x.text)));
     }
-    await E(() => document.querySelectorAll('.sheet-layer.open .circle-btn').forEach((b) => b.click()));
+    await cierra();
     await sleep(600);
 
     // Completar y deshacer con el dedo
@@ -377,6 +411,15 @@ const partes = {
       const tras = await E(() => { const W = window.Whider; return W.Pages.content(W.Pages.all().find((x) => x.title === 'Viaje').id).blocks.map((b) => String(b.x || '').trim()); });
       ok(tras.length === ve.guardado.length - 1 && /^pan$/i.test(tras[1]), 'al borrar hacia atrás se juntan los bloques', tras);
     }
+    // Al llegar abajo del todo, lo que se escribe sigue por encima de la barra de bloques
+    const tapadas = [];
+    for (let i = 1; i <= 12; i++) {
+      tecla(INTRO);
+      escribe('Otra linea ' + i);
+      if (!(await hasta(async () => (await linea()).ve, 2500))) tapadas.push(await linea());
+    }
+    captura('08-cuaderno-abajo');
+    ok(!tapadas.length, 'escribiendo doce líneas seguidas, la barra de bloques no tapa ninguna', tapadas.slice(0, 3));
     tecla(ATRAS);
     await hasta(() => !teclado(), 4000);
     tecla(ATRAS);
@@ -397,12 +440,13 @@ const partes = {
     tecla(ATRAS);
     ok(await cumple(() => document.querySelector('.screen.active').id === 'screen-home'), 'después vuelve a Inicio', await E(() => document.querySelector('.screen.active').id));
     tecla(ATRAS);
-    ok(await hasta(() => !/com\.whider\.app/.test(sh('dumpsys window | grep mCurrentFocus')), 6000), 'y desde Inicio sale de la app');
+    ok(await hasta(() => !delante(), 6000), 'y desde Inicio sale de la app');
     dato('volver a abrirla después de salir: ' + (await abre()) + ' ms');
 
     // Con los gestos (así vienen los móviles nuevos): deslizar desde el borde
     sh('cmd overlay enable com.android.internal.systemui.navbar.gestural');
     await sleep(2500);
+    await conecta();
     await lista();
     await toca('#fab');
     await hasta(teclado, 5000);
@@ -411,7 +455,7 @@ const partes = {
     const alto = +sh('wm size').match(/x(\d+)/)[1];
     sh(`input swipe 2 ${alto * 0.35} 500 ${alto * 0.35} 180`);
     ok(await cumple(() => !document.querySelector('.sheet-layer.open')), 'el gesto de deslizar desde el borde también cierra la ventana');
-    ok(/com\.whider\.app/.test(sh('dumpsys window | grep mCurrentFocus')), 'sin salir de la app');
+    ok(delante(), 'sin salir de la app');
     captura('08-gestos');
   },
 
@@ -422,7 +466,7 @@ const partes = {
     await sleep(8000);
     let n = 0;
     for (const como of ['forzar', 'matar', 'deslizar']) {
-      for (const espera of [1500, 600]) {
+      for (const espera of [600, 200]) {
         const texto = 'Última ' + ++n + ' «ñ» 🥐';
         await E((texto, n) => {
           const W = window.Whider;
@@ -443,40 +487,99 @@ const partes = {
   },
 
   async avisos() {
+    // Un teléfono nuevo: ni notificaciones ni hora exacta (desde Android 14, Android no la da al instalar)
+    instalada = '';
     await asegura();
-    sh('pm grant ' + PKG + ' android.permission.POST_NOTIFICATIONS');
-    // El permiso de «Alarmas y recordatorios», desde los ajustes de la app
+    const pagina = (t) => cumple((t) => { const s = document.querySelector('.sheet-layer.open'); const m = s && new RegExp(t + '\\s*(\\S[^\\n]*)').exec(s.innerText); return m ? m[1].trim() : ''; }, 3000, t);
+    await E(() => window.Whider.Settings.open('alerts'));
+    await sleep(700);
+    ok((await pagina('Notificaciones')) === 'Desactivadas' && (await pagina('Avisos a la hora exacta')) === 'Sin permiso', 'en un teléfono nuevo, Ajustes → Avisos dice que faltan los dos permisos', [await pagina('Notificaciones'), await pagina('Avisos a la hora exacta')]);
+    await toca('.sheet-layer.open .cell', 'Notificaciones');
+    await sleep(4000);   // lo que tarda alguien en leerlo
+    ok(await pulsa(/permission_allow_button$/), 'tocar «Notificaciones» abre el permiso de Android', seVe());
+    ok(await hasta(async () => (await pagina('Notificaciones')) === 'Activadas', 4000), 'y al permitirlo, la página lo dice', await pagina('Notificaciones'));
+    await cierra();
+    await sleep(500);
+
+    // Sin la hora exacta: cuánto retraso se permite Android, y cuánto tarda de verdad con el teléfono dormido
+    const lejos = await tareaConHora('Cena', 180, 0);
+    await sleep(1500);
+    dato('sin el permiso, a un aviso para dentro de 3 horas Android se permite retrasarlo ' + margen(lejos.id));
+    ok(await cumple(() => /Que los avisos lleguen a su hora/.test(document.querySelector('#screen-home').innerText)), 'Inicio lo explica y ofrece el permiso', await E(() => document.querySelector('#screen-home').innerText.slice(0, 300)));
+    captura('09-ofrece-hora-exacta');
+    const sin = await tareaConHora('Sin permiso', 4, 0);
+    await sleep(1500);
+    dato('y a uno para dentro de 4 minutos, ' + margen(sin.id));
+    await cerrada();
+    dato('teléfono dormido: ' + duerme());
+    const t1 = await sale(sin, 'due', 15 * 60000);
+    ok(t1 !== null, 'sin el permiso, el aviso acaba saliendo con la app cerrada y el teléfono dormido', diagnostico(sin.id));
+    dato('sin el permiso de hora exacta, con el teléfono dormido, el aviso sale ' + (t1 === null ? 'más de 15 min tarde (o nunca)' : t1 + ' s después de su hora'));
+    despierta();
+    await sleep(1500);
+
+    // Con el permiso, desde la tarjeta de Inicio
+    await abre();
+    await toca('#screen-home .wn-card .btn', 'Permitir');
+    await sleep(4000);
+    captura('10-alarmas');
+    ok(await pulsa(/switch_widget$|^android:id\/switch|Permitir|Allow/i), '«Permitir» abre el ajuste de Android', seVe());
+    tecla(ATRAS);
+    ok(await cumple(() => window.WhiderAndroid.exactAlarms() === 'granted' && !/Que los avisos lleguen a su hora/.test(document.querySelector('#screen-home').innerText)), 'al volver con el permiso dado, la app lo sabe y deja de pedirlo', await E(() => window.WhiderAndroid.exactAlarms()));
+    dato('con el permiso, el margen del aviso de la cena pasa a ser ' + margen(lejos.id));
     await E(() => window.Whider.Settings.open('alerts'));
     await sleep(600);
-    ok(await E(() => /Avisos a la hora exacta\s*Sin permiso/.test(document.querySelector('.sheet-layer.open').innerText)), 'Ajustes → Avisos dice que falta el permiso de hora exacta');
-    await toca('.sheet-layer.open .cell', 'Avisos a la hora exacta');
-    await sleep(1500);
-    captura('09-alarmas');
-    ok(await pulsa(/switch_widget$|^android:id\/switch|Permitir|Allow/i), 'se abre el ajuste de Android para permitirlo', seVe());
-    tecla(ATRAS);
-    await sleep(3200);
-    ok(await E(() => window.WhiderAndroid.exactAlarms() === 'granted' && /Avisos a la hora exacta\s*Permitidos/.test((document.querySelector('.sheet-layer.open') || document.body).innerText)), 'al volver, la app dice que está permitido', await E(() => window.WhiderAndroid.exactAlarms()));
-    await E(() => document.querySelectorAll('.sheet-layer.open .circle-btn').forEach((b) => b.click()));
+    ok((await pagina('Avisos a la hora exacta')) === 'Permitidos', 'y Ajustes → Avisos también lo dice', await pagina('Avisos a la hora exacta'));
+    await cierra();
+    await sleep(500);
 
-    // Un aviso con la app cerrada
-    const cuando = await avisoDentroDe('Sacar la basura', 2);
+    // El aviso previo y el de la hora, con la app cerrada y el teléfono dormido
+    const con = await tareaConHora('Sacar la basura', 3, 1);
     await sleep(1500);
-    tecla(INICIO);
-    await sleep(2500);
-    quiza(() => sh('am kill ' + PKG));
-    if (await hasta(() => !pid(), 5000)) dato('Android cierra la app, que estaba detrás');
-    else sh('kill -9 ' + pid());
-    const sale = await hasta(() => aviso('Sacar la basura'), cuando - Date.now() + 90000, 1000);
-    const tarde = Math.round((Date.now() - cuando) / 1000);
-    ok(sale && tarde < 30, 'el aviso sale con la app cerrada, a su hora', sale ? tarde + ' s tarde' : 'no ha salido');
-    if (sale) dato('el aviso sale ' + tarde + ' s después de su hora');
+    await cerrada();
+    duerme();
+    const previo = await sale(con, 'pre', 90000), justo = await sale(con, 'due', 90000);
+    ok(previo !== null && previo < 15, 'con el permiso, el aviso previo sale a su hora con la app cerrada y el teléfono dormido', previo === null ? diagnostico(con.id) : previo + ' s tarde');
+    ok(justo !== null && justo < 15, 'y el de la hora, también', justo === null ? diagnostico(con.id) : justo + ' s tarde');
+    dato('con el permiso, los avisos salen ' + previo + ' y ' + justo + ' s después de su hora');
+    despierta();
+    await sleep(1500);
+    captura('12-aviso-al-encender');
     sh('cmd statusbar expand-notifications');
     await sleep(1500);
-    captura('10-aviso');
-    ok(await pulsa(/Sacar la basura/), 'está en las notificaciones del teléfono', seVe());
+    captura('13-aviso');
+    ok(await pulsa(/Sacar la basura/), 'están en las notificaciones del teléfono', seVe());
+    if (!(await hasta(delante, 4000))) await pulsa(/Sacar la basura/, 4000);   // si Android las agrupa, el primer toque abre el grupo
     await conecta();
     ok((await lista()) && (await cumple(() => document.querySelector('.screen.active').id === 'screen-home')), 'al tocarlo se abre la app en Inicio');
-    ok(!(await estan('Sacar la basura')).length, 'con su tarea');
+    ok(!(await estan('Sacar la basura', 'Cena', 'Sin permiso')).length, 'con sus tareas');
+    // Al completarla, el aviso que quedaba puesto se quita
+    await E((id) => { window.Whider.State.setDone(id, true); }, lejos.id);
+    await sleep(1500);
+    ok(margen(lejos.id) === null, 'y al completar una tarea, se quita su aviso', margen(lejos.id));
+  },
+
+  async negados() {
+    // Quien dice que no a las notificaciones y luego cambia de idea
+    instalada = '';
+    await asegura();
+    await toca('#fab');
+    await hasta(teclado, 5000);
+    escribe('Pagar el recibo hoy a las 23:41');
+    await toca('.sheet-layer.open .btn.primary', 'Añadir');
+    ok(await pulsa(/permission_deny_button$/), 'al crear la primera tarea con hora, la app pide permiso para avisar', seVe());
+    ok(await cumple(() => window.WhiderAndroid.getNotificationPermission() === 'denied' && /Notificaciones bloqueadas/.test(document.querySelector('#screen-home').innerText)), 'si se le dice que no, Inicio dice que están bloqueadas', await E(() => document.querySelector('#screen-home').innerText.slice(0, 400)));
+    await cierra();
+    await sleep(500);
+    captura('14-bloqueadas');
+    await toca('#screen-home .cell', 'Notificaciones bloqueadas');
+    await sleep(2500);
+    captura('15-ajustes-notificaciones');
+    ok(!delante(), 'y al tocarlo se abren los ajustes de notificaciones de WHIDER', sh('dumpsys window | grep mCurrentFocus'));
+    await pulsa(/main_switch|switch_text|Todas las notificaciones|All .*notifications/i);
+    await sleep(3000);
+    for (let i = 0; i < 3 && !delante(); i++) { tecla(ATRAS); await sleep(1500); }
+    ok(await cumple(() => window.WhiderAndroid.getNotificationPermission() === 'granted' && !/Notificaciones bloqueadas/.test(document.querySelector('#screen-home').innerText)), 'al volver con ellas activadas, la app lo sabe', await E(() => window.WhiderAndroid.getNotificationPermission()));
   },
 
   async copias() {
@@ -494,21 +597,24 @@ const partes = {
     await sleep(600);
     await toca('.sheet-layer.open .cell', 'Recuperar una copia');
     await sleep(2000);
-    captura('11-selector');
-    const nombre = archivo ? path.basename(archivo) : 'whider';
-    let tocado = await pulsa(new RegExp('^' + nombre.replace(/[.()]/g, '\\$&').slice(0, 24)), 6000);
+    captura('16-selector');
+    const nombre = archivo ? path.basename(archivo) : 'whider-copia';
+    const suyo = (n) => n.texto.startsWith(nombre.slice(0, 23)) || n.desc.startsWith(nombre.slice(0, 23));
+    let tocado = await pulsa(suyo, 6000);
     if (!tocado) {
+      dato('la copia no sale en «Reciente»: hay que ir a Descargas › WHIDER');
       await pulsa(/Mostrar raíces|Show roots/i, 4000);
       await pulsa(/^(Descargas|Downloads)$/, 4000);
       await pulsa(/^WHIDER$/, 4000);
-      tocado = await pulsa(new RegExp('^' + nombre.replace(/[.()]/g, '\\$&').slice(0, 24)), 6000);
+      captura('17-selector-descargas');
+      tocado = await pulsa(suyo, 6000);
     }
     ok(tocado, 'el selector de archivos de Android enseña la copia', seVe());
     await sleep(1200);
-    const boton = await cumple(() => { const b = Array.from(document.querySelectorAll('.sheet-layer.open .btn, .sheet-layer.open .cell')).filter((x) => /^(Recuperar|Juntar|Aceptar)/.test(x.innerText.trim())).pop(); return b ? b.innerText.trim() : ''; }, 5000);
-    if (boton) await toca('.sheet-layer.open .btn, .sheet-layer.open .cell', boton);
+    ok(await cumple(() => /¿Recuperar la copia\?/.test((document.querySelector('.alert-layer.open') || document.head).innerText || ''), 8000), 'WHIDER dice qué tiene la copia y pregunta antes de recuperarla', await E(() => document.querySelector('#sheetRoot').innerText.slice(0, 300)));
+    await toca('.alert-layer.open .btn', 'Recuperar');
     ok(await hasta(async () => !(await estan('Para la copia')).length, 8000), 'y al recuperarla vuelve lo borrado', await E(() => document.querySelector('#sheetRoot').innerText.slice(0, 300)));
-    await E(() => document.querySelectorAll('.sheet-layer.open .circle-btn').forEach((b) => b.click()));
+    await cierra();
 
     // La copia automática del día
     const auto = await E(() => Promise.resolve(window.Whider.Backup.run(true)));
@@ -524,19 +630,19 @@ const partes = {
     adb(['push', path.join(CAPTURAS, 'foto-de-prueba.png'), '/sdcard/Pictures/foto-de-prueba.png']);
     quiza(() => sh('content call --uri content://media --method scan_volume --arg external_primary', 30000));
     await sleep(1500);
-    await E(() => { const W = window.Whider; const m = W.Pages.create({ title: 'Con foto', blocks: [W.Pages.block('p', 'Antes')] }); W.Router.go('notes'); W.Screens.notes.open(m.id || m); });
+    await E(() => { const W = window.Whider; const m = W.Pages.create({ title: 'Con foto', blocks: [W.Pages.block('p', 'Antes')] }); W.Notes.openPage(m.id); });
     await sleep(900);
     await toca('#screen-notes .pg-tool', 'Adjuntar');
     await sleep(700);
     await toca('.sheet-layer.open button', 'Fotos');
     await sleep(2500);
-    captura('12-fotos');
+    captura('18-fotos');
     const f = await pulsa(/(foto|photo|imagen|image|media).*\d|icon_thumbnail/i, 8000);
     if (ok(f, 'se abre el selector de fotos de Android', seVe())) {
       await pulsa(/^(Añadir|Add|Listo|Done|Hecho|Seleccionar|Select)/i, 5000);
       ok(await cumple(() => !!document.querySelector('#screen-notes img, #screen-notes .bk-file, #screen-notes .bk-image'), 12000), 'y la foto elegida sale en la página', await E(() => document.querySelector('#screen-notes').innerText.slice(0, 200)));
       await sleep(800);
-      captura('13-foto-puesta');
+      captura('19-foto-puesta');
     }
   },
 
@@ -546,13 +652,13 @@ const partes = {
     const llega = () => cumple(() => { const s = document.querySelector('.sheet-layer.open'); return s && Array.from(s.querySelectorAll('textarea, input')).map((x) => x.value).join('|').includes('https://example.com/entradas'); }, 12000);
     sh(envia);
     ok(await llega(), 'lo que se comparte desde otra app llega a una tarea nueva (app abierta)');
-    captura('14-compartir');
+    captura('20-compartir');
     await cortes.forzar();
     sh(envia);
     await conecta();
     await lista();
     ok(await llega(), 'y también con la app cerrada');
-    await E(() => document.querySelectorAll('.sheet-layer.open .circle-btn').forEach((b) => b.click()));
+    await cierra();
     // Los accesos directos del icono
     for (const [id, pantalla] of [['calendar', 'screen-calendar'], ['notes', 'screen-notes'], ['home', 'screen-home']]) {
       await cortes.forzar();
@@ -576,14 +682,21 @@ const partes = {
     escribe('A medias');
     sh('settings put system accelerometer_rotation 0');
     sh('settings put system user_rotation 1');
-    await sleep(2500);
-    const t = await cabe();
-    captura('15-girado');
+    const t0 = Date.now();
+    await cumple(() => innerWidth > innerHeight, 10000);
+    // Con el teclado puesto queda muy poca pantalla: la línea que se escribe tiene que verse
+    const seVio = await hasta(async () => teclado() && (await linea()).ve && (await E(() => innerHeight)) < 260, 12000);
+    const t = Object.assign(await cabe(), { teclado: teclado(), linea: await linea(), segundos: (Date.now() - t0) / 1000 });
+    captura('21-girado');
     ok(t.ancho > t.alto && t.sobra <= 0, 'al girar el teléfono, la pantalla se coloca a lo ancho sin que sobre nada', t);
+    ok(seVio, 'con el teléfono girado y el teclado abierto se ve la línea que se escribe', t);
+    dato('girado: ' + JSON.stringify(t));
     ok(await E(() => document.querySelector('.qa-input') && document.querySelector('.qa-input').value === 'A medias'), 'y no se pierde lo que se estaba escribiendo');
+    await toca('.sheet-layer.open .sheet-foot .btn', 'Añadir');
+    ok(await cumple(() => window.Whider.State.tasks.some((x) => x.text === 'A medias')), 'girado, el botón «Añadir» está a mano y crea la tarea');
     sh('settings put system user_rotation 0');
     await sleep(2000);
-    await E(() => document.querySelectorAll('.sheet-layer.open .circle-btn').forEach((b) => b.click()));
+    await cierra();
 
     // Las barras del sistema, a juego con el tema de la app
     for (const tema of ['light', 'dark']) {
@@ -592,7 +705,7 @@ const partes = {
       const [an, al] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
       const arriba = color(Math.round(an * 0.45), 6), abajo = color(Math.round(an * 0.12), al - 8);
       const clara = (c) => c[0] + c[1] + c[2] > 600;
-      captura('16-tema-' + tema);
+      captura('22-tema-' + tema);
       ok(clara(arriba) === (tema === 'light') && clara(abajo) === (tema === 'light'), 'tema ' + tema + ': la barra de arriba y la de abajo, del mismo color que la app', { arriba, abajo });
       const v = JSON.parse((await paginas()).find((x) => /appassets/.test(x.url)).description);
       ok(v.screenY > 0 && v.screenY + v.height < al, 'tema ' + tema + ': nada queda debajo de las barras del sistema', v);
@@ -605,7 +718,7 @@ const partes = {
     await abre();
     await sleep(700);
     const grande = await E(() => ({ escala: window.WhiderAndroid.fontScale(), texto: getComputedStyle(document.documentElement).fontSize, ajuste: window.Whider.State.settings.textSize || window.Whider.State.settings.fontSize || '' }));
-    captura('17-letra-grande');
+    captura('23-letra-grande');
     const g = await cabe();
     ok(grande.escala > 1.2 && g.sobra <= 0, 'con la letra del teléfono grande, cabe todo', { grande, g });
     dato('letra del teléfono al 130 %: ' + JSON.stringify(grande));
@@ -662,6 +775,7 @@ const partes = {
   },
 
   async widget() {
+    instalada = '';
     await asegura();
     await nueva('Regar las plantas', { date: await E(() => window.Whider.U.today()) });
     await sleep(1500);
@@ -678,11 +792,11 @@ const partes = {
       w = nodos().find((n) => /^WHIDER/.test(n.texto) || /^WHIDER/.test(n.desc));
       if (!w) { sh(`input swipe ${an / 2} ${al * 0.8} ${an / 2} ${al * 0.4} 300`); await sleep(900); }
     }
-    captura('18-widgets');
+    captura('24-widgets');
     if (!ok(w, 'WHIDER está en la lista de widgets', seVe())) return;
     sh(`input tap ${w.x} ${w.y}`);
     await sleep(1800);
-    captura('19-widget-elegir');
+    captura('25-widget-elegir');
     const vista = nodos().find((n) => n.y > w.y && (/Hoy|widget/i.test(n.desc) || /Hoy/.test(n.texto)));
     if (vista) sh(`input tap ${vista.x} ${vista.y}`);
     await sleep(1200);
@@ -693,7 +807,7 @@ const partes = {
     await sleep(2500);
     tecla(INICIO);
     await sleep(1500);
-    captura('20-widget');
+    captura('26-widget');
     const puesto = nodos();
     if (!ok(puesto.some((n) => /Regar las plantas/.test(n.texto)), 'el widget enseña la tarea de hoy', puesto.map((n) => n.texto || n.desc).filter(Boolean).join(' | ').slice(0, 500))) return;
     // Completarla desde el widget, con la app cerrada
@@ -701,7 +815,7 @@ const partes = {
     await sleep(1000);
     ok(await pulsa(/Marcar como hecha.*Regar las plantas/), 'tiene su círculo para completarla');
     await sleep(1200);
-    captura('21-widget-hecha');
+    captura('27-widget-hecha');
     await abre();
     ok(await cumple(() => { const t = window.Whider.State.tasks.find((x) => x.text === 'Regar las plantas'); return t && t.done; }), 'y al abrir la app está completada');
     tecla(INICIO);
@@ -716,20 +830,53 @@ const partes = {
     sh('pm grant ' + PKG + ' android.permission.POST_NOTIFICATIONS');
     sh('appops set ' + PKG + ' SCHEDULE_EXACT_ALARM allow');
     await nueva('Escrita antes de reiniciar');
-    const cuando = await avisoDentroDe('Aviso tras reiniciar', 4);
+    const t = await tareaConHora('Aviso tras reiniciar', 5, 0);
     await sleep(2500);
     tecla(INICIO);
     await sleep(1500);
     adb(['reboot']);
     await sleep(8000);
     await arranca();
-    const sale = await hasta(() => aviso('Aviso tras reiniciar'), Math.max(20000, cuando - Date.now() + 120000), 1500);
-    const tarde = Math.round((Date.now() - cuando) / 1000);
-    ok(sale, 'el aviso sale después de reiniciar el teléfono, sin abrir la app', 'no ha salido');
-    if (sale) dato('tras reiniciar, el aviso sale ' + tarde + ' s después de su hora');
-    captura('22-tras-reiniciar');
+    dato('encendido ' + Math.round((t.cuando - Date.now()) / 1000) + ' s antes de la hora del aviso');
+    const tarde = await sale(t, 'due', 120000);
+    ok(tarde !== null, 'el aviso sale después de reiniciar el teléfono, sin abrir la app', diagnostico(t.id));
+    if (tarde !== null) dato('tras reiniciar, el aviso sale ' + tarde + ' s después de su hora');
+    captura('28-tras-reiniciar');
     await abre();
     ok(!(await estan('Escrita antes de reiniciar', 'Aviso tras reiniciar')).length, 'y no se pierde nada al reiniciar');
+  },
+
+  async traslado() {
+    // Cambiar de teléfono: Google guarda los datos de la app y los devuelve en la instalación nueva
+    instalada = '';
+    await asegura();
+    await E(() => {
+      const W = window.Whider;
+      W.State.addTask({ text: 'Del teléfono de antes', date: W.U.today(), time: '23:45', notes: 'Con «eñes»', warn: true });
+      W.State.setSetting('theme', 'light');
+      W.Pages.create({ title: 'Página de antes', blocks: [W.Pages.block('p', 'Texto de la página')] });
+    });
+    await sleep(1500);
+    const antes = await foto();
+    tecla(INICIO);
+    await sleep(1500);
+    sh('bmgr enable true');
+    const elige = quiza(() => sh('bmgr transport com.android.localtransport/.LocalTransport'), '');
+    const copia = quiza(() => sh('bmgr backupnow --non-incremental ' + PKG, 180000), '');
+    if (!ok(/com\.whider\.app with result: Success/.test(copia), 'Android puede guardar una copia de los datos de WHIDER', elige + ' · ' + copia.slice(-300))) return;
+    instala('nueva', true);
+    await sleep(3000);
+    dato('al instalarla en el teléfono nuevo: ' + quiza(() => sh('bmgr restore ' + (sh('bmgr list sets').match(/^\s*(\w+) :/m) || [0, 1])[1] + ' ' + PKG, 180000), '?').replace(/\s+/g, ' ').slice(-120));
+    await abre();
+    const despues = await foto();
+    ok(igual(antes, despues), 'en el teléfono nuevo están las tareas, las páginas y el tema', { antes, despues });
+    ok(!(await E(() => window.Whider.Onboarding.isOpen())), 'sin volver a empezar');
+    await nueva('Ya en el nuevo');
+    await sleep(600);
+    await cortes.forzar();
+    await sleep(900);
+    await abre();
+    ok(!(await estan('Ya en el nuevo', 'Del teléfono de antes')).length, 'y lo que se añade después se guarda como siempre');
   },
 
   async mono() {
@@ -751,22 +898,27 @@ const partes = {
     ok(!/DEBUGGABLE/.test(sh('dumpsys package ' + PKG + ' | grep -i flags')), 'no está marcada como depurable', sh('dumpsys package ' + PKG + ' | grep -i flags').slice(0, 300));
     dato('abrir por primera vez la app que se descarga: ' + (await abre()) + ' ms');
     await sleep(1500);
-    captura('23-entrar');
+    captura('30-entrar');
     const botones = await E(() => Array.from(document.querySelectorAll('.provider-btn')).filter((b) => !b.hidden).map((b) => b.innerText.trim()));
     ok(botones.some((b) => /Google/.test(b)) && botones.some((b) => /Microsoft/.test(b)), 'la pantalla para entrar ofrece sus cuentas', botones);
     await toca('.provider-btn', 'Google');
     await sleep(6000);
-    captura('24-google');
+    captura('31-google');
     const g = await E(() => ({ error: (document.querySelector('.auth-error.show') || {}).innerText || '', esperando: !!document.querySelector('.provider-btn.loading') }));
     dato('Google, en un teléfono sin cuentas: ' + (g.error ? '«' + g.error.replace(/\s+/g, ' ') + '»' : 'se abre ' + sh('dumpsys window | grep mCurrentFocus').replace(/.*u0 |\}.*/g, '')));
-    if (!g.error) { tecla(ATRAS); await sleep(2500); }
-    ok(await cumple(() => !document.querySelector('.provider-btn.loading'), 15000), 'y al volver sin elegir cuenta, los botones se pueden usar');
+    if (!g.error) {
+      dato('en pantalla: ' + seVe().slice(0, 200));
+      for (let i = 0; i < 4 && (i === 0 || !delante()); i++) { tecla(ATRAS); await sleep(2500); }
+      if (!delante()) await abre();
+    }
+    ok(await cumple(() => !document.querySelector('.provider-btn.loading'), 15000), 'y al volver sin elegir cuenta, los botones se pueden usar', await E(() => document.querySelector('.screen.active, body').innerText.slice(0, 200)));
     await toca('.provider-btn', 'Microsoft');
-    const fuera = await hasta(() => !/com\.whider\.app/.test(sh('dumpsys window | grep mCurrentFocus')), 10000);
+    const fuera = await hasta(() => !delante(), 10000);
     await sleep(4000);
-    captura('25-microsoft');
+    captura('32-microsoft');
     ok(fuera, 'Microsoft se abre en una pestaña del navegador', sh('dumpsys window | grep mCurrentFocus'));
-    for (let i = 0; i < 3 && !/com\.whider\.app/.test(sh('dumpsys window | grep mCurrentFocus')); i++) { tecla(ATRAS); await sleep(1500); }
+    for (let i = 0; i < 4 && !delante(); i++) { tecla(ATRAS); await sleep(2000); }
+    if (!delante()) await abre();
     ok(await cumple(() => !document.querySelector('.provider-btn.loading'), 20000), 'y al cerrarla sin entrar se puede volver a intentar');
     // Sin conexión
     sh('cmd connectivity airplane-mode enable');
@@ -775,28 +927,82 @@ const partes = {
     dato('abrir sin conexión: ' + (await abre()) + ' ms');
     await toca('.provider-btn', 'Google');
     ok(await cumple(() => /conexi/i.test((document.querySelector('.auth-error.show') || {}).innerText || ''), 8000), 'sin conexión, la app se abre y explica que hace falta para entrar', await E(() => (document.querySelector('.auth-error') || {}).innerText));
-    captura('26-sin-conexion');
+    captura('33-sin-conexion');
     sh('cmd connectivity airplane-mode disable');
     await sleep(1500);
   }
 };
 
 /* ---------- Ayudas de algunas partes ---------- */
-/** Una tarea con aviso dentro de unos minutos. Devuelve cuándo tiene que sonar */
-async function avisoDentroDe(texto, minutos) {
-  return E((texto, minutos) => {
-    const W = window.Whider, d = new Date(Date.now() + minutos * 60000);
+/**
+ * Una tarea con hora dentro de unos minutos, como la crea una persona: con el «+» y escribiendo cuándo. «antes» son los
+ * minutos del recordatorio previo. Devuelve su id y a qué hora tiene que sonar cada aviso.
+ */
+async function tareaConHora(texto, minutos, antes) {
+  await cierra();
+  await sleep(400);
+  const h = await E((minutos) => {
+    const d = new Date(Date.now() + minutos * 60000), dos = (n) => String(n).padStart(2, '0');
+    if (d.getSeconds() > 20) d.setMinutes(d.getMinutes() + 1);
     d.setSeconds(0, 0);
-    if (d.getTime() - Date.now() < (minutos - 0.6) * 60000) d.setMinutes(d.getMinutes() + 1);
-    const dos = (n) => String(n).padStart(2, '0');
-    W.State.addTask({ text: texto, date: d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()), time: dos(d.getHours()) + ':' + dos(d.getMinutes()) });
-    return d.getTime();
-  }, texto, minutos);
+    return { cuando: d.getTime(), hora: dos(d.getHours()) + ':' + dos(d.getMinutes()), hoy: d.getDate() === new Date().getDate() };
+  }, minutos);
+  if (!h.hoy) throw new Error('a estas horas la tarea caería en mañana');
+  await E((antes) => { window.Whider.State.setSetting('remindBefore', antes); }, antes);
+  await toca('#fab');
+  await hasta(teclado, 5000);
+  escribe(texto + ' hoy a las ' + h.hora);
+  await sleep(400);
+  await toca('.sheet-layer.open .btn.primary', 'Añadir');
+  const t = await cumple((texto, antes) => {
+    const S = window.Whider.State, x = S.tasks.find((y) => y.text === texto);
+    if (x) S.updateTask(x.id, { remindBefore: antes });
+    return x && { id: x.id, avisa: x.warn, hora: x.time };
+  }, 6000, texto, antes);
+  if (!t || !t.avisa || t.hora !== h.hora) throw new Error('la tarea no se ha creado con su aviso: ' + JSON.stringify(t));
+  await cierra();
+  return { id: t.id, cuando: h.cuando, antes: antes };
 }
-/** ¿Está en las notificaciones del teléfono? */
-function aviso(texto) {
-  return sh('dumpsys notification --noredact').split('NotificationRecord(').some((r) => r.includes('pkg=' + PKG) && r.includes(texto));
+/** Cierra la app como lo hace Android cuando necesita memoria: se queda detrás y termina su proceso */
+async function cerrada() {
+  tecla(INICIO);
+  await sleep(2500);
+  quiza(() => sh('am kill ' + PKG));
+  if (!(await hasta(() => !pid(), 5000))) sh('kill -9 ' + pid());
 }
+/** Espera a que salga el aviso en las notificaciones del teléfono. Devuelve cuántos segundos tarde, o null si no sale */
+async function sale(t, cual, margen) {
+  const hora = t.cuando - (cual === 'pre' ? t.antes * 60000 : 0), etiqueta = 'whider-' + t.id + ':' + cual;
+  const esta = () => sh('dumpsys notification --noredact').split('NotificationRecord(').some((r) => r.includes('pkg=' + PKG) && r.includes(etiqueta));
+  if (Date.now() < hora - 3000 && esta()) throw new Error('el aviso ha salido antes de su hora');
+  const si = await hasta(esta, hora - Date.now() + margen, 1000);
+  return si ? Math.max(0, Math.round((Date.now() - hora) / 1000)) : null;
+}
+/** Las alarmas que WHIDER tiene puestas en Android, con el retraso que el sistema se permite en cada una */
+function alarmas() {
+  const l = [];
+  for (const b of quiza(() => sh('dumpsys alarm'), '').split(/\n(?=\s*(?:RTC|ELAPSED)\w* #\d+: )/)) {
+    if (!b.includes(PKG)) continue;
+    const m = /origWhen=(\d{4}-\d\d-\d\d [\d:]+)/.exec(b), v = /window=(\S+)/.exec(b);
+    if (m && v) l.push({ hora: m[1].slice(11), margen: v[1] });
+  }
+  return l;
+}
+/** El retraso que Android se permite en el aviso de una tarea (null: no tiene alarma puesta) */
+function margen(id) {
+  const lista = JSON.parse((quiza(() => sh('cat /data/data/' + PKG + '/shared_prefs/whider_reminders.xml'), '').match(/name="list">([^<]*)</) || ['', '[]'])[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+  const a = lista.find((x) => x.key === id + ':due');
+  if (!a) return null;
+  const hora = sh('date -d @' + Math.round(a.at / 1000) + ' +%H:%M:%S');
+  const puesta = alarmas().find((x) => x.hora === hora);
+  return puesta ? (puesta.margen === '0' ? 'nada (hora exacta)' : 'hasta ' + puesta.margen.replace(/^\+/, '').replace(/0s0ms$|0ms$/, '')) : 'sin alarma';
+}
+/** Por qué no ha salido un aviso */
+const diagnostico = (id) => JSON.stringify({
+  ahora: sh('date +%H:%M:%S'), alarmas: alarmas(), margen: quiza(() => margen(id), '?'), proceso: pid(),
+  permiso: quiza(() => sh('appops get ' + PKG + ' SCHEDULE_EXACT_ALARM'), ''),
+  registro: quiza(() => sh('logcat -d -v time | grep -iE "whider|ReminderReceiver" | tail -8', 30000), '')
+}).slice(0, 1500);
 /** Busca las teclas del teclado de Google probando a tocarlas y devuelve cómo escribir con ellas */
 async function teclas(campo) {
   const lee = () => E((s) => { const e = document.querySelector(s); return e ? (e.value !== undefined ? e.value : e.innerText) : null; }, campo);
@@ -805,8 +1011,8 @@ async function teclas(campo) {
   const arriba = v.screenY + v.height, paso = Math.round((al - arriba) / 14);
   const filas = {};
   const vacia = await lee();
-  // La primera columna: q en la fila de arriba y a en la siguiente
-  for (let y = arriba + Math.round(paso / 2); y < al - paso * 4 && !(filas.q && filas.a && filas.a.cierra); y += paso) {
+  // La primera columna: q en la fila de arriba y a en la siguiente (encima está la de iconos, que abre otros menús)
+  for (let y = arriba + Math.round(paso * 2.2); y < al - paso * 4 && !(filas.q && filas.a && filas.a.cierra); y += Math.round(paso * 0.7)) {
     sh(`input tap ${Math.round(an * 0.05)} ${y}`);
     await sleep(350);
     const t = String(await lee()).slice(String(vacia).length).trim().toLowerCase().slice(-1);
@@ -850,7 +1056,7 @@ async function arranca() {
 }
 
 (async () => {
-  setTimeout(() => { ok(false, 'ha tardado más de 40 minutos'); termina(); }, 2400000).unref();
+  setTimeout(() => { ok(false, 'ha tardado más de 35 minutos'); termina(); }, 2100000).unref();
   await arranca();
   dato('Android ' + sh('getprop ro.build.version.release') + ' (API ' + sh('getprop ro.build.version.sdk') + ') · ' + sh('getprop ro.product.model') + ' · ' + sh('getprop persist.sys.locale') + ' · ' + sh('wm size').replace(/.*: /, '') + ' · WebView ' + (quiza(() => sh('dumpsys webviewupdate | grep "Current WebView"').match(/[\d.]{8,}/)[0], '?')));
   for (const nombre of Object.keys(partes)) {

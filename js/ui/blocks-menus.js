@@ -112,7 +112,7 @@ window.Whider = window.Whider || {};
         var bar = document.querySelector('.kb-bar.show'), cr = caretRect() || m.t.getBoundingClientRect();
         var bottom = bar ? Math.min(lim.bottom, bar.getBoundingClientRect().top - 6) : lim.bottom;
         // Deja sitio para la línea que se escribe encima del menú
-        var h = Math.max(120, Math.min(natural, bottom - lim.top - Math.max(24, cr.height || 0) - 16));
+        var h = Math.min(bottom - lim.top, Math.max(120, Math.min(natural, bottom - lim.top - Math.max(24, cr.height || 0) - 16)));
         el.classList.add('docked');
         el.style.left = lim.left + 'px'; el.style.width = Math.max(200, lim.right - lim.left) + 'px';
         el.style.maxHeight = h + 'px'; el.style.top = (bottom - h) + 'px';
