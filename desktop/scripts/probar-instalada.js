@@ -89,15 +89,18 @@ async function abrir() {
   }
   if (!v) throw new Error('no ha abierto su ventana en 60 segundos');
 
-  /** Espera a que se cumpla algo en la página */
-  v.hasta = async function (f, que) {
-    for (let i = 0; i < 120; i++) {
-      if (await v.evalua(f).catch(() => false)) return;
+  /** ¿Se cumple esto en la página? Espera hasta 20 segundos: hay equipos lentos */
+  v.cumple = async function (f, dato) {
+    for (let i = 0; i < 80; i++) {
+      if (await v.evalua(f, dato).catch(() => false)) return true;
       await sleep(250);
     }
-    throw new Error('no llega a ' + que);
+    return false;
   };
-  v.lista = () => v.hasta(() => !!(window.Whider && window.Whider.State && document.querySelector('.screen.active')), 'enseñar la primera pantalla');
+  v.lista = async function () {
+    const bien = await v.cumple(() => !window.__vieja && !!(window.Whider && window.Whider.State && document.querySelector('.screen.active')));
+    if (!bien) throw new Error('no llega a enseñar la primera pantalla');
+  };
   /** Cierra la ventana, como una persona. En el Mac la app sigue abierta sin ventana: ahí se sale después */
   v.cerrar = async function () {
     await v.evalua(() => window.WhiderDesktop.setSetting('closeToTray', false));
@@ -125,29 +128,29 @@ async function abrir() {
   ok(await a.evalua(() => window.Whider.VERSION) === VERSION, 'es la versión ' + VERSION, await a.evalua(() => window.Whider.VERSION));
   const ajustes = await a.evalua(() => window.WhiderDesktop.getSettings());
   ok(ajustes && ajustes.version === VERSION, 'la ventana y la app de ordenador se entienden', ajustes);
-  ok(await a.evalua(() => window.Whider.Onboarding.isOpen()), 'la primera vez sale la presentación');
+  ok(await a.cumple(() => window.Whider.Onboarding.isOpen()), 'la primera vez sale la presentación');
 
-  await a.evalua(() => { localStorage.setItem('whider.meta.v1', JSON.stringify({ onboarded: true, createdAt: Date.now() })); location.reload(); });
-  await sleep(1500);
+  // Se da por vista y se vuelve a cargar la página
+  await a.evalua(() => { window.__vieja = true; localStorage.setItem('whider.meta.v1', JSON.stringify({ onboarded: true, createdAt: Date.now() })); location.reload(); });
   await a.lista();
   const vacias = [];
   for (const id of SECCIONES) {
     await a.evalua((x) => window.Whider.Router.go(x), id);
-    await sleep(900);
-    if (!(await a.evalua(() => document.querySelector('.screen.active').innerText.trim().length > 10))) vacias.push(id);
+    const llena = await a.cumple((x) => { const s = document.querySelector('.screen.active'); return s.id === 'screen-' + x && s.innerText.trim().length > 10; }, id);
+    if (!llena) vacias.push(id);
+    await sleep(400);
   }
   ok(!vacias.length, 'se abren todas las secciones', vacias);
   await a.evalua((texto) => { const W = window.Whider; W.State.addTask({ text: texto, date: W.U.today() }); W.Router.go('home'); }, TAREA);
-  await sleep(900);
   const seVe = (texto) => document.querySelector('.screen.active').innerText.indexOf(texto) >= 0;
-  ok(await a.evalua(seVe, TAREA), 'una tarea nueva sale en Inicio');
+  ok(await a.cumple(seVe, TAREA), 'una tarea nueva sale en Inicio');
   const errores = a.errores.concat(await a.evalua(() => window.Whider.Errors.list().map((e) => e.m || e.message || String(e))));
   ok(await a.cerrar(), 'se cierra al cerrar la ventana');
 
   a = await abrir();
-  await sleep(900);
-  ok(!(await a.evalua(() => window.Whider.Onboarding.isOpen())), 'al volver a abrir ya no sale la presentación');
-  ok(await a.evalua(seVe, TAREA), 'y la tarea sigue ahí');
+  ok(await a.cumple(seVe, TAREA), 'al volver a abrir, la tarea sigue ahí');
+  await sleep(2000);
+  ok(!(await a.evalua(() => window.Whider.Onboarding.isOpen())), 'y ya no sale la presentación');
   ok(!errores.concat(a.errores).length, 'sin errores', errores.concat(a.errores));
   const segunda = a.ms;
   await a.cerrar();
