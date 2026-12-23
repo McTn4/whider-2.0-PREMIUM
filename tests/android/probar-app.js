@@ -33,8 +33,11 @@ function apunta(l) {
 }
 function ok(c, m, x) {
   const l = m + (!c && x !== undefined ? '  → ' + (typeof x === 'string' ? x : JSON.stringify(x)).slice(0, 700) : '');
-  apunta((c ? 'OK   ' : 'FAIL ') + l);
-  if (!c) fallos.push(parteActual + ': ' + l);
+  apunta((c ? 'OK   ' : 'FAIL ') + l + (c ? '' : '  (' + quiza(() => sh('date +%T', 5000), '') + ')'));
+  if (!c) {
+    fallos.push(parteActual + ': ' + l);
+    if (parteActual && parteActual !== 'registro') captura('fallo-' + parteActual + '-' + fallos.length);
+  }
   return !!c;
 }
 const dato = (m) => apunta('  ·  ' + m);
@@ -129,6 +132,21 @@ function despierta() {
   sh('svc power stayon true; wm dismiss-keyguard');
 }
 
+/** Lo que apunta Android cuando la app no responde: el motivo, la carga del teléfono y en qué estaba su hilo principal */
+const vistos = new Set();
+function cuelgues() {
+  const log = quiza(() => sh('logcat -d -v time -s ActivityManager:E', 60000), '').split('\n');
+  log.forEach((l, i) => {
+    if (!/ANR in com\.whider/.test(l) || vistos.has(l)) return;
+    vistos.add(l);
+    const plano = (x) => x.replace(/^[\d-]+ [\d:.]+ E\/ActivityManager\(\s*\d+\): ?/, '').trim();
+    const resto = log.slice(i + 1, i + 45).map(plano).filter((x) => /^(Reason|Load|CPU usage|[\d.]+% )/.test(x)).slice(0, 14);
+    dato('la app no respondía a las ' + l.slice(6, 14) + ': ' + resto.join(' · ').slice(0, 1300));
+    const pila = quiza(() => sh('f=$(grep -l "Cmd line: com.whider.app" $(ls -t /data/anr/* | head -5) | head -1); head -4 $f; sed -n \'/^"main" prio/,/^$/p\' $f'), '');
+    dato('su hilo principal: ' + pila.split('\n').map((x) => x.trim()).filter((x) => /^(at |native: #|- |"main"|\| state)/.test(x)).map((x) => x.replace(/^at /, '').replace(/^native: (#\d+) +pc \S+ +(\S*\/)?/, '$1 ')).join(' < ').slice(0, 2200));
+  });
+}
+
 /* ---------- La web de dentro ---------- */
 let web = null;
 // Android congela las apps que se quedan detrás: entonces no contestan, y no hay que esperarlas para siempre
@@ -168,7 +186,7 @@ const cierra = () => E(() => document.querySelectorAll('.sheet-layer.open .circl
 
 /** Toca algo de la app con el dedo: se busca su sitio, se comprueba que nada lo tapa y se toca ahí la pantalla */
 async function toca(sel, texto, ms) {
-  let motivo = '';
+  let motivo = '', antes = '';
   const p = await hasta(async () => {
     const r = await E((sel, texto) => {
       const plano = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -184,9 +202,12 @@ async function toca(sel, texto, ms) {
       if (!d || !(d === e || e.contains(d) || d.contains(e))) return { motivo: d ? 'lo tapa ' + d.tagName + '.' + d.className : 'queda fuera de la pantalla' };
       return { x: x * devicePixelRatio, y: y * devicePixelRatio };
     }, sel, texto || '');
-    motivo = r.motivo || '';
-    return r.motivo ? null : r;
-  }, ms || 8000);
+    // Dos veces en el mismo sitio: una ventana que aún se mueve, o el teclado al cerrarse, dejarían el toque en otra parte
+    const sitio = r.motivo ? '' : Math.round(r.x) + ',' + Math.round(r.y), quieto = sitio && sitio === antes;
+    antes = sitio;
+    motivo = r.motivo || 'no se está quieto';
+    return quieto ? r : null;
+  }, ms || 8000, 120);
   if (!p) throw new Error('no se puede tocar «' + (texto || sel) + '»: ' + motivo);
   const v = JSON.parse((await paginas()).find((x) => /appassets/.test(x.url)).description || '{}');
   sh(`input tap ${Math.round((v.screenX || 0) + p.x)} ${Math.round((v.screenY || 0) + p.y)}`);
@@ -278,6 +299,8 @@ const partes = {
     instala('anterior', true);
     await abre();
     await toca('#onboardingRoot .nav-btn', 'Omitir');
+    const vista = () => E(() => !window.Whider.Onboarding.isOpen() && !!window.Whider.State.meta.onboarded);
+    ok(await hasta(vista, 4000), 'en la versión anterior, «Omitir» cierra la presentación');
     await sleep(800);
     dato('versión anterior: ' + (await E(() => window.Whider.VERSION)));
     await E(() => {
@@ -297,7 +320,7 @@ const partes = {
       await cortes[como]();
       await sleep(1000);
       await abre();
-      dato('la versión anterior, al ' + como + ' ' + ms + ' ms después de un cambio: ' + ((await estan(texto)).length ? 'SE PIERDE' : 'no se pierde'));
+      dato('la versión anterior, al ' + como + ' ' + ms + ' ms después de un cambio: ' + ((await estan(texto)).length ? 'SE PIERDE' : 'no se pierde') + ((await vista()) ? '' : ' · y vuelve a salir la presentación'));
       await sleep(6000);
     }
     const antes = await foto();
@@ -347,6 +370,7 @@ const partes = {
 
   async tareas() {
     await asegura();
+    sh('pm grant ' + PKG + ' android.permission.POST_NOTIFICATIONS');   // si no, lo pide al crear la primera con hora
     await toca('#fab');
     ok(await hasta(teclado, 5000), 'el «+» abre la tarea nueva con el teclado puesto');
     escribe('Llamar al taller hoy a las 23:40 !!');
@@ -360,9 +384,11 @@ const partes = {
     await cierra();
 
     // Las teclas del teclado de Google, una a una: escribe por composición, que es lo que más se atraganta en Android
+    await hasta(() => !teclado(), 5000);
     await sleep(700);
     await toca('#fab');
     await hasta(teclado, 5000);
+    ok(await cumple(() => document.activeElement.matches('.sheet-layer.open .qa-input'), 5000), 'el «+» se puede volver a tocar enseguida');
     const letras = await teclas('.qa-input');
     if (ok(!!letras, 'se encuentran las teclas del teclado de Google', seVe())) {
       await letras('sol');
@@ -564,14 +590,23 @@ const partes = {
     await sleep(1500);
     captura('13-aviso');
     ok(await pulsa(/Sacar la basura/), 'están en las notificaciones del teléfono', seVe());
+    const t2 = Date.now();
     if (!(await hasta(delante, 4000))) await pulsa(/Sacar la basura/, 4000);   // si Android las agrupa, el primer toque abre el grupo
     await conecta();
     ok((await lista()) && (await cumple(() => document.querySelector('.screen.active').id === 'screen-home')), 'al tocarlo se abre la app en Inicio');
+    dato('del aviso a la app abierta: ' + (Date.now() - t2) + ' ms');
     ok(!(await estan('Sacar la basura', 'Cena', 'Sin permiso')).length, 'con sus tareas');
     // Al completarla, el aviso que quedaba puesto se quita
     await E((id) => { window.Whider.State.setDone(id, true); }, lejos.id);
-    await sleep(1500);
-    ok(margen(lejos.id) === null, 'y al completar una tarea, se quita su aviso', margen(lejos.id));
+    const t3 = Date.now(), quitado = await hasta(() => margen(lejos.id) === null, 8000, 300);
+    ok(quitado, 'y al completar una tarea, se quita su aviso', margen(lejos.id) + ' · ' + JSON.stringify(await E((id) => ({ hecha: window.Whider.State.find(id).done, enviado: window.Whider.Notify.scheduled, oculta: document.hidden }), lejos.id).catch((e) => e.message)));
+    if (quitado) dato('el aviso de la tarea completada se quita en ' + (Date.now() - t3) + ' ms');
+    // Salir nada más crear una tarea, y que Android cierre la app en ese momento
+    const proceso = pid();
+    const prisa = await E(() => window.Whider.State.addTask({ text: 'Con prisa', date: window.Whider.U.today(), time: '23:57', warn: true }).id);
+    sh('input keyevent ' + INICIO + '; sleep 0.2; kill -9 ' + proceso);
+    await sleep(800);
+    ok(/hora exacta/.test(String(margen(prisa))), 'al salir nada más crear una tarea, su aviso queda puesto aunque Android cierre la app', String(margen(prisa)));
   },
 
   async negados() {
@@ -913,7 +948,7 @@ const partes = {
     // El círculo también la desmarca. Su descripción lleva el nombre de la tarea: para abrirla se busca el texto
     tecla(INICIO);
     await sleep(1200);
-    ok(await pulsa(/Marcar como no hecha.*Regar las plantas/, 8000), 'en el widget queda tachada, y su círculo la desmarca', seVe());
+    ok(await pulsa(/Marcar como pendiente.*Regar las plantas/, 8000), 'en el widget queda tachada, y su círculo la desmarca', seVe());
     ok(await pulsa((n) => n.texto === 'Regar las plantas', 8000), 'su nombre se puede tocar', seVe());
     await conecta();
     ok(await cumple(() => !!document.querySelector('.sheet-layer.open') && /Regar las plantas/.test(Array.from(document.querySelectorAll('.sheet-layer.open textarea, .sheet-layer.open input')).map((x) => x.value).join('|') + document.querySelector('.sheet-layer.open').innerText), 12000), 'y abre la tarea', seVe());
@@ -933,20 +968,7 @@ const partes = {
     const ingles = nativos();
     captura('27b-widget-ingles');
     ok(ingles.widget === 'Today' && ingles.avisos === 'Task reminders', 'con WHIDER en inglés, el widget y los avisos del teléfono también están en inglés', ingles);
-    // Temporal, para la auditoría: el mismo paquete repartido por idiomas, como se compilaba antes
-    if (fs.existsSync(path.join(APKS, 'antes'))) {
-      instala('antes');
-      await abre();
-      tecla(INICIO);
-      await sleep(2000);
-      dato('repartida por idiomas, como antes: ' + JSON.stringify(nativos()));
-      captura('27c-widget-como-antes');
-      instala('nueva');
-      await abre();
-      tecla(INICIO);
-      await sleep(2000);
-      dato('y otra vez como ahora: ' + JSON.stringify(nativos()));
-    }
+    instalada = '';   // la siguiente parte empieza en español
   },
 
   async reinicio() {
@@ -1195,10 +1217,10 @@ async function arranca() {
       await partes[nombre]();
     } catch (e) {
       ok(false, 'no se ha podido terminar', e.message + ' · ' + quiza(() => seVe(), ''));
-      captura('fallo-' + nombre);
       instalada = '';   // la siguiente parte empieza con la app recién instalada
       quiza(() => tecla(INICIO));
     }
+    cuelgues();
     dato(Math.round((Date.now() - t0) / 1000) + ' s');
   }
   // Lo que haya apuntado Android en todo el rato
@@ -1207,6 +1229,8 @@ async function arranca() {
   const caidas = log.split('\n').filter((l) => /FATAL EXCEPTION|ANR in com\.whider/.test(l));
   const nuestras = caidas.length ? log.split('\n').filter((l) => /AndroidRuntime.*(Process: com\.whider|whider)|ANR in com\.whider/.test(l)) : [];
   ok(!nuestras.length, 'Android no ha apuntado ningún cierre inesperado de WHIDER', nuestras.slice(0, 6));
+  const otras = [...new Set([...log.matchAll(/ANR in (\S+)/g)].map((m) => m[1]))].filter((x) => !x.startsWith(PKG));
+  if (otras.length) dato('otras apps del teléfono que han dejado de responder: ' + otras.join(', '));
   const js = [].concat(...errores);
   ok(!js.length, 'ni un error de JavaScript', js.slice(0, 4));
   fs.writeFileSync(path.join(CAPTURAS, 'registro.txt'), log);

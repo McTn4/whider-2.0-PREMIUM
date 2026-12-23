@@ -52,8 +52,4 @@ apk "${RUNNER_TEMP:-/tmp}/whider-anterior" anterior sin
 apk "$raiz" web sin
 tienda nueva
 apk "$raiz" real con
-# Temporal, para la auditoría: el mismo paquete repartido por idiomas, como se compilaba antes
-sed -i '/^    bundle {/,/^    }/d' android/app/build.gradle
-tienda antes
-git checkout android/app/build.gradle
 ls -lR apk
