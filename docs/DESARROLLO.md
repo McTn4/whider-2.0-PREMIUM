@@ -102,6 +102,10 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   sistema: permisos, avisos con la app cerrada, widget, cortes a la fuerza, la actualización desde la versión anterior y
   un reinicio. Se ejecuta en GitHub (**Actions → Probar en Android**), al cambiar `android/` o a mano; tarda una media
   hora y no bloquea la publicación.
+- `tests/mac/`: WHIDER en los aparatos de Apple. En el Safari de verdad, el del Mac y el del iPhone (con el simulador de
+  Apple); en el iPhone, instalada con los pasos de su guía y usada desde su icono; y la app de Mac recién descargada,
+  permitida en Ajustes del Sistema como dice la portada. Se ejecuta en GitHub (**Actions → Probar en Mac y iPhone**) al
+  publicar una versión o a mano, entera o por partes; con la casilla marcada, deja fotos en la página de la ejecución.
 
 ## 5. Cómo está hecho el código
 
