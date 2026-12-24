@@ -3,18 +3,24 @@
  *   node tests/mac/iphone.js prepara    crea y arranca un iPhone con el iOS más reciente; deja su nombre en $IPHONE
  *   node tests/mac/iphone.js compila    la prueba de Xcode (iphone/Instalar.swift)
  *   node tests/mac/iphone.js instala    la instala con los pasos de la guía, la usa desde su icono y la abre sin conexión
+ *   node tests/mac/iphone.js entra      entra con la cuenta, en Safari y desde el icono (con los emuladores de Firebase)
  */
 'use strict';
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { preparar, orden, sleep } = require('./_mac');
+const { preparar, orden, sleep, acaba } = require('./_mac');
 
 const RAIZ = path.join(__dirname, '../..'),
-  WEB = 'http://localhost:8651';
-const { ok, visto, fin } = preparar('WHIDER instalada en un iPhone');
+  WEB = 'http://localhost:8651',
+  CUENTAS = 'http://localhost:8652';
+// En un Mac con Intel, el iPhone simulado va mucho más despacio
+const LENTO = process.arch === 'x64' ? 4 : 1;
+const { ok, visto, fin, roto } = preparar(
+  process.argv[2] === 'entra' ? 'Entrar con la cuenta en un iPhone' : 'WHIDER instalada en un iPhone'
+);
 const simctl = (...a) => {
-  const r = orden('xcrun', ['simctl', ...a], 400);
+  const r = orden('xcrun', ['simctl', ...a], 1500);
   if (!r.bien) throw new Error('simctl ' + a[0] + ': ' + r.texto.slice(0, 600));
   return r.texto;
 };
@@ -49,7 +55,7 @@ async function prepara() {
   simctl('bootstatus', id, '-b');
   fs.appendFileSync(process.env.GITHUB_ENV, 'IPHONE=' + id + '\nIPHONE_ES=' + tipo.name + ' con ' + ios.name + '\n');
   ok(true, tipo.name + ' con ' + ios.name + ', en español');
-  process.exit(0);
+  acaba(0);
 }
 
 /** Los elementos de la pantalla que tienen nombre, uno por línea (del «debugDescription» de Xcode) */
@@ -95,7 +101,7 @@ function xcode(accion, destino, solo) {
       // Con «-quiet» no dice por qué falla una prueba
       solo ? '-only-testing:Instalar/Instalar/' + solo : '-quiet'
     ],
-    900
+    900 * Math.min(LENTO, 2)
   );
   const mal = r.texto
     .split('\n')
@@ -110,8 +116,56 @@ async function compila() {
   const c = xcode('build-for-testing', 'generic/platform=iOS Simulator');
   if (!c.bien) throw new Error('no compila: ' + c.por);
   ok(true, 'la prueba compila');
-  process.exit(0);
+  acaba(0);
 }
+
+/** Sirve una web compilada (la de esa carpeta) y espera a que conteste */
+async function sirve(carpeta, url) {
+  const web = spawn('python3', ['-I', 'tools/servir-web.py', carpeta, new URL(url).port], {
+    cwd: RAIZ,
+    stdio: 'ignore'
+  });
+  for (let i = 0; i < 60 && !(await responde(url)); i++) await sleep(250);
+  return web;
+}
+const responde = (url) =>
+  fetch(url + '/app').then(
+    (r) => r.ok,
+    () => false
+  );
+
+/* ---------- Lo que se ha visto en cada paso ---------- */
+const arboles = () =>
+  fs
+    .readdirSync(CARPETA)
+    .filter((x) => /^\d.*\.txt$|^falta\.txt$/.test(x))
+    .map((x) => ({ x, t: fs.statSync(path.join(CARPETA, x)).mtimeMs }))
+    .sort((a, b) => a.t - b.t)
+    .map((f) => f.x);
+const ultimas = [];
+/** Una de las pruebas; si falla, se enseña lo último que había en pantalla */
+function prueba(cual, que) {
+  const r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
+  if (!ok(r.bien, que, r.por)) ultimas.push(arboles().pop());
+  return r.bien;
+}
+/** Las notas de la prueba y lo que había en algunas pantallas (y siempre donde ha fallado) */
+function cuenta(pantallas) {
+  const notas = path.join(CARPETA, 'notas.txt');
+  if (fs.existsSync(notas)) visto('Notas', fs.readFileSync(notas, 'utf8'));
+  const hay = arboles();
+  for (const f of hay) console.log('     ' + f + ': ' + elementos(path.join(CARPETA, f)).replace(/\n/g, ' | '));
+  for (const f of new Set([...pantallas.filter((x) => hay.includes(x)), ...ultimas]))
+    if (f) visto(f.replace('.txt', ''), elementos(path.join(CARPETA, f)));
+  // La última pantalla, para la foto del final
+  if (hay.length)
+    fs.copyFileSync(path.join(CARPETA, hay.pop().replace('.txt', '.png')), path.join(CARPETA, 'ultima.png'));
+}
+/** Lo que necesita la prueba de Xcode, que solo ve las variables que empiezan así */
+const variables = (v) => {
+  const todas = Object.assign({ CARPETA, LENTO: String(LENTO) }, v);
+  for (const k of Object.keys(todas)) process.env['TEST_RUNNER_' + k] = todas[k];
+};
 
 async function instala() {
   fs.writeFileSync(path.join(RAIZ, 'dist/js/config.js'), 'window.WHIDER_CONFIG = { firebase: null };\n');
@@ -122,34 +176,8 @@ async function instala() {
       '<p><button onclick="c.focus()">En el toque</button><p><button onclick="setTimeout(()=>c.focus(),60)">Después</button>' +
       '<p><button onclick="c.blur()">Quitar</button><p><input id="c" aria-label="Campo">'
   );
-  const web = spawn('python3', ['-I', 'tools/servir-web.py', '.', '8651'], { cwd: RAIZ, stdio: 'ignore' });
-  for (
-    let i = 0;
-    i < 60 &&
-    !(await fetch(WEB + '/app').then(
-      (r) => r.ok,
-      () => false
-    ));
-    i++
-  )
-    await sleep(250);
-  process.env.TEST_RUNNER_CARPETA = CARPETA;
-  process.env.TEST_RUNNER_WEB = WEB + '/app';
-  process.env.TEST_RUNNER_CONTROL = WEB + '/teclado.html';
-  const ultimas = [];
-  /** Una de las pruebas; si falla, se enseña lo último que había en pantalla */
-  const prueba = (cual, que) => {
-    const r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
-    if (!ok(r.bien, que, r.por)) ultimas.push(arboles().pop());
-    return r.bien;
-  };
-  const arboles = () =>
-    fs
-      .readdirSync(CARPETA)
-      .filter((x) => /^\d.*\.txt$|^falta\.txt$/.test(x))
-      .map((x) => ({ x, t: fs.statSync(path.join(CARPETA, x)).mtimeMs }))
-      .sort((a, b) => a.t - b.t)
-      .map((f) => f.x);
+  const web = await sirve('.', WEB);
+  variables({ WEB: WEB + '/app', CONTROL: WEB + '/teclado.html' });
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');
   prueba('test1Instalar', 'se instala con los pasos de la guía, se abre desde su icono y guarda la tarea');
   // Con la app puesta, lo demás se prueba igual aunque algo de la instalación haya fallado
@@ -163,43 +191,81 @@ async function instala() {
     prueba('test4Girado', 'con el iPhone girado, la muesca no tapa nada');
   }
   web.kill();
-  for (
-    let i = 0;
-    i < 40 &&
-    (await fetch(WEB + '/app').then(
-      () => true,
-      () => false
-    ));
-    i++
-  )
-    await sleep(250);
+  for (let i = 0; i < 40 && (await responde(WEB)); i++) await sleep(250);
   if (hayIcono) prueba('test5SinConexion', 'sin conexión se abre igual, con la tarea y la página');
 
-  const notas = path.join(CARPETA, 'notas.txt');
-  if (fs.existsSync(notas)) visto('Notas', fs.readFileSync(notas, 'utf8'));
-  const hay = arboles();
-  for (const f of hay) console.log('     ' + f + ': ' + elementos(path.join(CARPETA, f)).replace(/\n/g, ' | '));
-  for (const f of new Set([
-    ...['2-menu.txt', '3-compartir.txt', '5-lista.txt'].filter((x) => hay.includes(x)),
-    ...ultimas
-  ]))
-    if (f) visto(f.replace('.txt', ''), elementos(path.join(CARPETA, f)));
-  // La última pantalla, para la foto del final
-  if (hay.length)
-    fs.copyFileSync(path.join(CARPETA, hay.pop().replace('.txt', '.png')), path.join(CARPETA, 'ultima.png'));
+  cuenta(['2-menu.txt', '3-compartir.txt', '5-lista.txt']);
   fin(
     process.env.IPHONE_ES +
       ': se instala con los pasos de la guía, se abre desde su icono, guarda lo que se escribe, la muesca no tapa nada y funciona sin conexión'
   );
 }
 
-({ prepara, compila, instala })[process.argv[2]]().catch((e) => {
-  console.log(
-    '::error title=iPhone::' +
-      String(e && e.message)
-        .slice(0, 3000)
-        .replace(/%/g, '%25')
-        .replace(/\r?\n/g, '%0A')
+/**
+ * Entrar con la cuenta: la ventana de Google es la de los emuladores de Firebase (y, en la web publicada, solo se mira que
+ * Google enseñe su página). La web de esta prueba es una copia con otra configuración y otro nombre, para que su icono no
+ * se confunda.
+ */
+async function entra() {
+  const copia = path.join(process.env.RUNNER_TEMP, 'cuentas'),
+    auth = 'http://127.0.0.1:9099';
+  fs.cpSync(path.join(RAIZ, 'dist'), path.join(copia, 'dist'), { recursive: true });
+  fs.copyFileSync(path.join(RAIZ, 'vercel.json'), path.join(copia, 'vercel.json'));
+  const cambia = (f, fn) =>
+    fs.writeFileSync(path.join(copia, 'dist', f), fn(fs.readFileSync(path.join(copia, 'dist', f), 'utf8')));
+  cambia(
+    'js/config.js',
+    () =>
+      'window.WHIDER_CONFIG = ' +
+      JSON.stringify({
+        firebase: {
+          apiKey: 'demo-key',
+          authDomain: 'demo-whider.firebaseapp.com',
+          projectId: 'demo-whider',
+          appId: '1:1:web:1'
+        },
+        requireAccount: true,
+        emulator: { auth, firestoreHost: '127.0.0.1', firestorePort: 8085 }
+      }) +
+      ';\n'
   );
-  process.exit(1);
-});
+  cambia('app.html', (t) =>
+    t.replace(
+      'name="apple-mobile-web-app-title" content="WHIDER"',
+      'name="apple-mobile-web-app-title" content="Cuentas"'
+    )
+  );
+  cambia('manifest.json', (t) => t.replace(/"(name|short_name)": "WHIDER"/g, '"$1": "Cuentas"'));
+  // Una cuenta que ya existe: la ventana la ofrece y se entra con un toque
+  const r = await fetch(auth + '/identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=demo-key', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      postBody:
+        'providerId=google.com&id_token=' +
+        encodeURIComponent(JSON.stringify({ sub: 'google-1', email: 'persona@example.com', email_verified: true })),
+      requestUri: 'http://localhost',
+      returnSecureToken: true
+    })
+  });
+  if (!r.ok) throw new Error('el emulador no crea la cuenta: ' + (await r.text()).slice(0, 300));
+  const web = await sirve(copia, CUENTAS);
+  variables({ CUENTAS: CUENTAS + '/app', PUBLICADA: 'https://whider-red.vercel.app/app' });
+  prueba('test6EntrarSafari', 'en Safari se entra con Google y se vuelve a WHIDER');
+  prueba(
+    'test7EntrarIcono',
+    'desde el icono se entra con Google, se vuelve y la sesión se queda; cerrar la ventana sin entrar no lo bloquea'
+  );
+  prueba('test8Google', 'en la web publicada, Google enseña su página para entrar');
+  web.kill();
+  cuenta([
+    '31-safari-ventana.txt',
+    '34-icono-ventana.txt',
+    '35-icono-cerrada.txt',
+    '36-icono-dentro.txt',
+    '38-google.txt'
+  ]);
+  fin(process.env.IPHONE_ES + ': se entra con la cuenta en Safari y desde el icono, y la sesión se queda');
+}
+
+({ prepara, compila, instala, entra })[process.argv[2]]().catch(roto);

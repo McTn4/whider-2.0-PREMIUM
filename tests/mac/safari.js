@@ -14,7 +14,7 @@ const MOVIL = process.argv[2] === 'iphone',
 const RAIZ = path.join(__dirname, '../..'),
   WEB = 'http://localhost:8650',
   DRIVER = 'http://127.0.0.1:4455';
-const { ok, visto, fin } = preparar(MOVIL ? 'WHIDER en el iPhone (Safari)' : 'WHIDER en Safari (Mac)');
+const { ok, visto, fin, roto } = preparar(MOVIL ? 'WHIDER en el iPhone (Safari)' : 'WHIDER en Safari (Mac)');
 const EL = 'element-6066-11e4-a52e-4f735466cecf';
 
 /* ---------- La web compilada, que se puede apagar ---------- */
@@ -125,17 +125,20 @@ const n = {
 /**
  * La pantalla de verdad, para mirarla después: $RUNNER_TEMP/fotos/<que>.png. Además se lee: que la página tenga un
  * texto no quiere decir que se vea. Hay Mac de GitHub que no enseñan lo que pinta Safari, ni siquiera una
- * página con un título y nada más (seVe): en ellos se mira la imagen que da el propio Safari.
+ * página con un título y nada más (seVe): en ellos se mira la imagen que da el propio Safari y, si tampoco sale en
+ * ella, solo se comprueba que todo funcione.
  */
 const FOTOS = path.join(process.env.RUNNER_TEMP || TMP, MOVIL ? 'fotos-iphone' : 'fotos');
 let ojos = null,
-  seVe = true;
+  /** @type {'pantalla' | 'imagen' | 'nada'} */
+  seVe = 'pantalla';
 async function captura(que, re) {
   const f = path.join(FOTOS, que + '.png');
+  if (seVe === 'nada') re = null;
   fs.mkdirSync(FOTOS, { recursive: true });
   for (let i = 0; ; i++) {
     if (MOVIL) orden('xcrun', ['simctl', 'io', UDID, 'screenshot', f]);
-    else if (seVe || !re) orden('screencapture', ['-x', f]);
+    else if (seVe === 'pantalla' || !re) orden('screencapture', ['-x', f]);
     else fs.writeFileSync(f, Buffer.from(await s('GET', '/screenshot'), 'base64'));
     if (!re) return true;
     const t = ojos.texto(ojos.lee(f));
@@ -149,13 +152,15 @@ async function control() {
     '<!doctype html><meta charset="utf-8"><title>Control</title><h1><font size="7">Esto se ve</font></h1>'
   );
   await n.abre('/control.html');
-  const l = ojos.texto(await ojos.espera(/Esto se ve/i, 10));
-  seVe = /Esto se ve/i.test(l);
-  const f = path.join(TMP, 'control.png');
+  const titulo = /Esto se ve/i,
+    f = path.join(TMP, 'control.png');
+  const pantalla = ojos.texto(await ojos.espera(titulo, 10));
   fs.writeFileSync(f, Buffer.from(await s('GET', '/screenshot'), 'base64'));
+  const imagen = ojos.texto(ojos.lee(f));
+  seVe = titulo.test(pantalla) ? 'pantalla' : titulo.test(imagen) ? 'imagen' : 'nada';
   visto(
     'Una página con un título y nada más',
-    JSON.stringify({ enLaPantalla: seVe, enLaImagenDeSafari: ojos.texto(ojos.lee(f)), seLee: l.slice(0, 300) })
+    JSON.stringify({ seVe, enLaPantalla: pantalla.slice(0, 300), enLaImagenDeSafari: imagen })
   );
 }
 /** Al crear una tarea con aviso, Safari pregunta por las notificaciones en una ventana suya: se pulsa «Permitir» en ella */
@@ -282,14 +287,7 @@ async function aviso(re) {
     (MOVIL ? 'iOS ' + (cap['safari:platformVersion'] || '') + ', ' : '') +
       'Safari ' +
       cap.browserVersion +
-      ': la portada, la presentación, tareas, calendario, Cuaderno y ajustes funcionan; al recargar sigue todo y se abre sin conexión'
+      ': la portada, la presentación, tareas, calendario, Cuaderno y ajustes funcionan; al recargar sigue todo y se abre sin conexión' +
+      (seVe === 'nada' ? ' (este Mac no enseña lo que pinta Safari: el aspecto no se ha mirado)' : '')
   );
-})().catch((e) => {
-  console.log(
-    '::error title=Safari::' +
-      String(e && e.message)
-        .slice(0, 1500)
-        .replace(/\r?\n/g, ' ')
-  );
-  process.exit(1);
-});
+})().catch(roto);

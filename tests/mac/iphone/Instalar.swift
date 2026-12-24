@@ -7,10 +7,14 @@ final class Instalar: XCTestCase {
   let inicio = XCUIApplication(bundleIdentifier: "com.apple.springboard")
   let app = XCUIApplication(bundleIdentifier: "com.apple.webapp")
   let carpeta = ProcessInfo.processInfo.environment["CARPETA"] ?? "/tmp"
-  let web = ProcessInfo.processInfo.environment["WEB"] ?? ""
+  /// Cuántas veces más se espera a cada cosa: en un Mac con Intel, el iPhone simulado va mucho más despacio
+  let lento = Double(ProcessInfo.processInfo.environment["LENTO"] ?? "") ?? 1
 
   // Si algo falla se apunta y se sigue: así una sola pasada enseña todo lo que hay
   override func setUp() { continueAfterFailure = true }
+
+  func direccion(_ cual: String) -> String { ProcessInfo.processInfo.environment[cual] ?? "" }
+  func pausa(_ segundos: Double) { Thread.sleep(forTimeInterval: segundos * lento) }
 
   // MARK: - Mirar, y apuntar lo que se ve
 
@@ -27,7 +31,7 @@ final class Instalar: XCTestCase {
   }
   func ve(_ a: XCUIApplication, _ nombre: String, _ segundos: Double = 5, _ como: String = "==") -> XCUIElement? {
     let e = a.descendants(matching: .any).matching(NSPredicate(format: "label " + como + " %@", nombre))
-    let hasta = Date().addingTimeInterval(segundos)
+    let hasta = Date().addingTimeInterval(segundos * lento)
     repeat {
       if let x = e.allElementsBoundByIndex.first(where: { $0.isHittable }) { return x }
       usleep(300_000)
@@ -51,7 +55,7 @@ final class Instalar: XCTestCase {
   }
   /// Un texto de la app, también si es lo que hay escrito en un campo
   func escrito(_ t: String, _ segundos: Double = 10) -> XCUIElementSnapshot? {
-    let hasta = Date().addingTimeInterval(segundos)
+    let hasta = Date().addingTimeInterval(segundos * lento)
     repeat {
       if let x = todo().first(where: { $0.children.isEmpty && ($0.label.contains(t) || (($0.value as? String) ?? "").contains(t)) }) { return x }
       usleep(500_000)
@@ -61,16 +65,16 @@ final class Instalar: XCTestCase {
   /// La primera vez, Safari tapa la página con un consejo suyo (dice dónde está ahora «Compartir»): se cierra, como haría cualquiera
   func sinConsejo(_ segundos: Double) {
     let x = safari.buttons["xmark.circle.fill"].firstMatch
-    if x.waitForExistence(timeout: segundos) {
+    if x.waitForExistence(timeout: segundos * lento) {
       guarda("1-consejo", safari)
       x.tap()
-      sleep(1)
+      pausa(1)
     }
   }
   /// ¿Está el teclado en la pantalla? Se le da un momento, para que termine de salir o de irse
   func hayTeclado(_ segundos: Double = 4) -> Bool {
-    sleep(1)
-    return app.keyboards.firstMatch.waitForExistence(timeout: segundos)
+    pausa(1)
+    return app.keyboards.firstMatch.waitForExistence(timeout: segundos * lento)
   }
   /// Lo que la app deja en un campo tiene que poder escribirse sin tocarlo otra vez. Safari solo saca el teclado si el cursor
   /// entra durante el propio toque; si no ha salido, se toca el campo para seguir con la prueba
@@ -81,7 +85,7 @@ final class Instalar: XCTestCase {
       let x = q.matching(NSPredicate(format: "label == %@", nombre)).allElementsBoundByIndex.first(where: { $0.isHittable })
       if let x = x {
         x.tap()
-        if app.keyboards.firstMatch.waitForExistence(timeout: 8) { return }
+        if app.keyboards.firstMatch.waitForExistence(timeout: 8 * lento) { return }
       }
     }
     guarda("falta", app)
@@ -94,16 +98,16 @@ final class Instalar: XCTestCase {
   /// segundo (un momento después), no: por eso WHIDER lo pone siempre durante el toque (U.focusLater, js/core/util.js)
   func test0Teclado() throws {
     safari.launch()
-    safari.open(URL(string: ProcessInfo.processInfo.environment["CONTROL"] ?? "")!)
-    guard safari.buttons["En el toque"].waitForExistence(timeout: 90) else { return XCTFail("no se abre la página de control") }
+    safari.open(URL(string: direccion("CONTROL"))!)
+    guard safari.buttons["En el toque"].waitForExistence(timeout: 90 * lento) else { return XCTFail("no se abre la página de control") }
     sinConsejo(20)
     var sale: [String: Bool] = [:]
     for b in ["Después", "En el toque"] {
       safari.buttons[b].firstMatch.tap()
-      sleep(1)
-      sale[b] = safari.keyboards.firstMatch.waitForExistence(timeout: 5)
+      pausa(1)
+      sale[b] = safari.keyboards.firstMatch.waitForExistence(timeout: 5 * lento)
       safari.buttons["Quitar"].firstMatch.tap()
-      sleep(2)
+      pausa(2)
     }
     nota("teclado al poner el cursor durante el toque: \(sale["En el toque"]!) · un momento después: \(sale["Después"]!)")
     XCTAssertTrue(sale["En el toque"]!, "ni durante el toque sale el teclado")
@@ -111,12 +115,14 @@ final class Instalar: XCTestCase {
 
   // MARK: - Instalarla
 
-  func test1Instalar() throws {
+  /// Los pasos de la guía, desde una dirección en Safari hasta su icono en la pantalla de inicio. seVe: algo de su primera pantalla
+  func instala(_ direccion: String, seVe: String, icono: String) -> Bool {
+    func falta(_ que: String) -> Bool { guarda("falta", safari); XCTFail(que); return false }
     safari.launch()
-    safari.open(URL(string: web)!)
-    XCTAssertTrue(safari.webViews.firstMatch.waitForExistence(timeout: 90), "Safari no abre WHIDER")
+    safari.open(URL(string: direccion)!)
+    guard safari.webViews.firstMatch.waitForExistence(timeout: 90 * lento) else { return falta("Safari no abre la página") }
     sinConsejo(20)
-    XCTAssertNotNil(ve(safari, "Omitir", 60), "no se ve la bienvenida")
+    if ve(safari, seVe, 60) == nil { return falta("no se ve «\(seVe)»") }
     guarda("1-safari", safari)
 
     // «Pulsa Compartir. Si no lo ves, está en el menú que hay junto a la dirección»
@@ -129,80 +135,92 @@ final class Instalar: XCTestCase {
       nota("botones junto a la dirección: " + menus.map { $0.label }.joined(separator: ", "))
       for b in menus {
         b.tap()
-        if ve(safari, "Compartir", 3) != nil { break }
+        if ve(safari, "Compartir", 5) != nil { break }
         guarda("1-menu-equivocado", safari)
         safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        pausa(1)
       }
       guarda("2-menu", safari)
     }
-    guard let compartir = ve(safari, "Compartir") else { return XCTFail("no se ve «Compartir»") }
+    guard let compartir = ve(safari, "Compartir") else { return falta("no se ve «Compartir»") }
     compartir.tap()
-    sleep(3)
+    pausa(3)
     guarda("3-compartir", safari)
 
     // «Elige «Añadir a pantalla de inicio». Si no lo ves, pulsa «Ver más» o desliza la lista hacia arriba»
     let nombre = "Añadir a pantalla de inicio"
     if ve(safari, nombre, 2) == nil, let mas = ve(safari, "Ver más", 2) {
       mas.tap()
-      sleep(2)
+      pausa(2)
       guarda("4-ver-mas", safari)
     }
     for _ in 0..<4 where ve(safari, nombre, 2) == nil { safari.swipeUp() }
     guarda("5-lista", safari)
-    guard let anadir = ve(safari, nombre) else { return XCTFail("no se ve «\(nombre)»") }
+    guard let anadir = ve(safari, nombre) else { return falta("no se ve «\(nombre)»") }
     anadir.tap()
-    sleep(2)
+    // El botón se puede pulsar cuando Safari ya tiene el nombre y el icono de la app
+    let si = safari.buttons["Añadir"].firstMatch
+    let hasta = Date().addingTimeInterval(40 * lento)
+    while !(si.exists && si.isEnabled) && Date() < hasta { usleep(500_000) }
     guarda("6-anadir", safari)
-    guard let si = ve(safari, "Añadir", 10) else { return XCTFail("no se ve «Añadir»") }
+    guard si.exists && si.isEnabled else { return falta("no se puede pulsar «Añadir»") }
     si.tap()
 
     // «Abre WHIDER desde su icono»
-    XCTAssertTrue(inicio.icons["WHIDER"].waitForExistence(timeout: 30), "no sale el icono de WHIDER")
-    sleep(2)
+    guard inicio.icons[icono].waitForExistence(timeout: 30 * lento) else {
+      guarda("7-inicio", inicio)
+      return falta("no sale el icono de \(icono)")
+    }
+    pausa(2)
     guarda("7-inicio", inicio)
-    try abre()
+    return true
+  }
+
+  func test1Instalar() throws {
+    guard instala(direccion("WEB"), seVe: "Omitir", icono: "WHIDER") else { return }
+    abre()
     guarda("8-app", app)
     if let omitir = ve(app, "Omitir", 30) {
       omitir.tap()
-      sleep(2)
+      pausa(2)
     }
     let campo = app.textFields["Nueva tarea para hoy"].firstMatch
-    XCTAssertTrue(campo.waitForExistence(timeout: 20), "no se ve el campo de Inicio")
+    guard campo.waitForExistence(timeout: 20 * lento) else { guarda("falta", app); return XCTFail("no se ve el campo de Inicio") }
     campo.tap()
-    sleep(1)
+    pausa(1)
     guarda("9-teclado", app)
     app.typeText("Regar las plantas\n")
     XCTAssertNotNil(ve(app, "Regar las plantas", 10), "la tarea no sale en la lista")
     guarda("10-tarea", app)
     XCTAssertTrue(hayTeclado(), "al añadir con Intro se cierra el teclado: no se puede seguir con la siguiente")
-    sleep(2)
-    try vuelve()
+    pausa(2)
+    vuelve()
     XCTAssertNotNil(ve(app, "Regar las plantas", 30), "al volver a abrirla no está la tarea")
   }
 
-  func abre() throws {
+  func abre(_ nombre: String = "WHIDER") {
     XCUIDevice.shared.press(.home)
-    sleep(1)
-    let icono = inicio.icons["WHIDER"].firstMatch
-    XCTAssertTrue(icono.waitForExistence(timeout: 10), "no está el icono")
+    pausa(1)
+    let icono = inicio.icons[nombre].firstMatch
+    XCTAssertTrue(icono.waitForExistence(timeout: 10 * lento), "no está el icono")
     for _ in 0..<3 where !icono.isHittable {
       inicio.swipeLeft()
-      sleep(1)
+      pausa(1)
     }
     icono.tap()
-    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "no se abre como una app")
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30 * lento), "no se abre como una app")
   }
-  func vuelve() throws {
+  func vuelve(_ nombre: String = "WHIDER") {
     app.terminate()
-    sleep(1)
-    try abre()
+    pausa(1)
+    abre(nombre)
   }
 
   // MARK: - Usarla
 
   /// El «+», el Calendario y una página del Cuaderno más larga que la pantalla, con el teclado del iPhone
   func test2Usar() throws {
-    try vuelve()
+    vuelve()
     toca("Nueva tarea")
     entra("Nueva tarea", "«+»")
     app.typeText("Llamar al dentista hoy a las 23:50")
@@ -210,7 +228,7 @@ final class Instalar: XCTestCase {
     toca("Añadir")
     // Al crear una tarea con aviso, el iPhone pregunta por las notificaciones
     let pregunta = inicio.alerts.firstMatch
-    let permitido = pregunta.waitForExistence(timeout: 8)
+    let permitido = pregunta.waitForExistence(timeout: 8 * lento)
     if permitido {
       guarda("13-permiso", inicio)
       nota("pregunta por las notificaciones: " + pregunta.label)
@@ -220,23 +238,23 @@ final class Instalar: XCTestCase {
     }
     XCTAssertNotNil(escrito("Llamar al dentista"), "la tarea no sale en Inicio")
     if permitido {
-      let hasta = Date().addingTimeInterval(8)
+      let hasta = Date().addingTimeInterval(8 * lento)
       while ve(app, "Activar notificaciones", 0) != nil && Date() < hasta { usleep(500_000) }
       XCTAssertNil(ve(app, "Activar notificaciones", 0), "con las notificaciones permitidas, Inicio las sigue ofreciendo")
       try avisa()
     }
     toca("Calendario")
-    sleep(1)
+    pausa(1)
     XCTAssertNotNil(escrito("Llamar al dentista"), "la tarea no sale en el Calendario")
     guarda("14-calendario", app)
 
     toca("Cuaderno")
     toca("Página en blanco", "BEGINSWITH")
-    sleep(1)
+    pausa(1)
     entra("Título de la página", "«Página en blanco»")
     app.typeText("Compra\n")
     for i in 1...14 { app.typeText("Dato \(i)" + (i < 14 ? "\n" : "")) }
-    sleep(1)
+    pausa(1)
     guarda("15-pagina", app)
     guard let linea = escrito("Dato 14") else { return XCTFail("no está lo escrito en la página") }
     let teclado = app.keyboards.firstMatch.frame
@@ -246,8 +264,8 @@ final class Instalar: XCTestCase {
     XCTAssertLessThanOrEqual(linea.frame.maxY, barra.frame.minY + 2, "la barra del Cuaderno tapa la línea que se escribe")
     XCTAssertGreaterThan(linea.frame.minY, 40, "la línea que se escribe queda fuera de la pantalla")
     barra.tap()
-    sleep(2)
-    try vuelve()
+    pausa(2)
+    vuelve()
     toca("Cuaderno")
     toca("Compra", "BEGINSWITH")
     XCTAssertNotNil(escrito("Dato 14"), "al volver a abrirla, la página no tiene lo escrito")
@@ -256,7 +274,7 @@ final class Instalar: XCTestCase {
   /// Un aviso de verdad con WHIDER abierta: una tarea que vence en este mismo minuto
   func avisa() throws {
     let campo = app.textFields["Nueva tarea para hoy"].firstMatch
-    guard campo.waitForExistence(timeout: 10) else { return nota("el aviso no se prueba: no se ve el campo de Inicio") }
+    guard campo.waitForExistence(timeout: 10 * lento) else { return nota("el aviso no se prueba: no se ve el campo de Inicio") }
     campo.tap()
     let f = DateFormatter()
     f.locale = Locale(identifier: "en_GB")
@@ -266,7 +284,7 @@ final class Instalar: XCTestCase {
     var dentro = false
     var fuera = false
     let limite = NSPredicate(format: "label CONTAINS[c] %@", "hora límite")
-    let hasta = Date().addingTimeInterval(45)
+    let hasta = Date().addingTimeInterval(45 * lento)
     repeat {
       if !dentro { dentro = escrito("sigue pendiente", 0) != nil }
       fuera = inicio.descendants(matching: .any).matching(limite).firstMatch.exists
@@ -275,12 +293,12 @@ final class Instalar: XCTestCase {
     guarda("17-aviso", inicio)
     nota("aviso con la app abierta: dentro de ella, \(dentro ? "sí" : "no se ha visto") · notificación del iPhone, \(fuera ? "sí" : "no se ha visto")")
     XCTAssertTrue(dentro || fuera, "una tarea que vence no avisa, ni con la app abierta")
-    try vuelve()
+    vuelve()
   }
 
   /// Casillas y tablas en una página, sin soltar el teclado
   func test3Bloques() throws {
-    try vuelve()
+    vuelve()
     toca("Cuaderno")
     toca("Compra", "BEGINSWITH")
     guard let linea = escrito("Dato 14") else { return XCTFail("no está la página") }
@@ -300,17 +318,17 @@ final class Instalar: XCTestCase {
 
   /// Girado, la muesca queda a un lado: nada puede quedar debajo
   func test4Girado() throws {
-    try vuelve()
+    vuelve()
     _ = ve(app, "Regar las plantas", 30)
     XCUIDevice.shared.orientation = .landscapeLeft
-    sleep(3)
+    pausa(3)
     let ancho = app.frame.width
     let alto = app.frame.height
     nota("girado: \(ancho)×\(alto)")
     let clases: [XCUIElement.ElementType] = [.staticText, .button, .textField, .textView]
     for s in ["Inicio", "Tareas", "Calendario", "Cuaderno", "Compra"] {
       toca(s, s == "Compra" ? "BEGINSWITH" : "==")
-      sleep(2)
+      pausa(2)
       guarda("16-girado-" + s, app)
       let tapado = todo().filter { x in
         clases.contains(x.elementType) && !x.label.isEmpty && x.frame.width > 0 && x.frame.maxY > 0 && x.frame.minY < alto
@@ -323,9 +341,101 @@ final class Instalar: XCTestCase {
   }
   override func tearDown() { XCUIDevice.shared.orientation = .portrait }
 
+  // MARK: - Entrar con la cuenta
+
+  /// La web de esta prueba usa las cuentas de los emuladores de Firebase; ya hay una, y su ventana la ofrece
+  let botonGoogle = "Continuar con Google"
+  let cuenta = "persona@example.com"
+
+  /// ¿Dónde ha quedado la ventana para entrar: encima de la app o en Safari?
+  func ventana() -> XCUIApplication { safari.state == .runningForeground && app.state != .runningForeground ? safari : app }
+
+  /// En Safari: la ventana de Google es otra pestaña, y al terminar se vuelve a WHIDER con la sesión puesta
+  func test6EntrarSafari() throws {
+    safari.launch()
+    safari.open(URL(string: direccion("CUENTAS"))!)
+    sinConsejo(20)
+    guard let boton = ve(safari, botonGoogle, 60) else { guarda("falta", safari); return XCTFail("no se ve «\(botonGoogle)»") }
+    guarda("30-safari", safari)
+    boton.tap()
+    guard let fila = ve(safari, cuenta, 40, "CONTAINS") else { guarda("falta", safari); return XCTFail("en Safari no se abre la ventana para entrar") }
+    guarda("31-safari-ventana", safari)
+    fila.tap()
+    let dentro = ve(safari, "Omitir", 40) != nil
+    guarda("32-safari-dentro", safari)
+    XCTAssertTrue(dentro, "en Safari no se vuelve a WHIDER con la sesión puesta")
+  }
+
+  /// Desde el icono: cerrar la ventana sin entrar deja volver a intentarlo, y al entrar se vuelve con la sesión puesta
+  func test7EntrarIcono() throws {
+    guard instala(direccion("CUENTAS"), seVe: botonGoogle, icono: "Cuentas") else { return }
+    abre("Cuentas")
+    guard ve(app, botonGoogle, 60) != nil else { guarda("falta", app); return XCTFail("desde el icono no se ve «\(botonGoogle)»") }
+    guarda("33-icono", app)
+    toca(botonGoogle)
+    pausa(8)
+    nota("al pulsar «\(botonGoogle)»: la app \(app.state.rawValue), Safari \(safari.state.rawValue) (4 es delante)")
+    guarda("34-icono-ventana", ventana())
+    XCTAssertNotNil(ve(ventana(), cuenta, 40, "CONTAINS"), "desde el icono no se abre la ventana para entrar")
+
+    // Se cierra sin haber entrado
+    let cierra = NSPredicate(format: "label IN %@", ["Cerrar", "Listo", "OK", "Hecho", "Aceptar", "Close", "Done"])
+    if let x = ventana().buttons.matching(cierra).allElementsBoundByIndex.first(where: { $0.isHittable }) {
+      nota("la ventana se cierra con «\(x.label)»")
+      x.tap()
+      pausa(12)
+      guarda("35-icono-cerrada", app)
+      toca(botonGoogle)
+      if ve(ventana(), cuenta, 40, "CONTAINS") == nil { guarda("falta", ventana()); XCTFail("tras cerrar la ventana sin entrar, el botón ya no responde") }
+    } else {
+      nota("no se ve con qué cerrar la ventana")
+      vuelve("Cuentas")
+      toca(botonGoogle)
+    }
+    guard let fila = ve(ventana(), cuenta, 40, "CONTAINS") else { guarda("falta", ventana()); return XCTFail("no se ve la cuenta en la ventana") }
+    fila.tap()
+    let dentro = ve(app, "Omitir", 40)
+    guarda("36-icono-dentro", ventana())
+    guard let omitir = dentro else { return XCTFail("desde el icono no se vuelve a WHIDER con la sesión puesta") }
+    omitir.tap()
+    let campo = app.textFields["Nueva tarea para hoy"].firstMatch
+    guard campo.waitForExistence(timeout: 20 * lento) else { guarda("falta", app); return XCTFail("tras entrar no se ve Inicio") }
+    campo.tap()
+    app.typeText("Regar las plantas\n")
+    XCTAssertNotNil(ve(app, "Regar las plantas", 10), "la tarea no sale en la lista")
+    pausa(4)
+    vuelve("Cuentas")
+    let sigue = ve(app, "Regar las plantas", 40) != nil
+    guarda("37-icono-otra-vez", app)
+    XCTAssertTrue(sigue, "al volver a abrirla ya no está la sesión, o falta la tarea")
+  }
+
+  /// La web publicada: Google tiene que enseñar su página para entrar (rechaza las ventanas que no son de un navegador)
+  func test8Google() throws {
+    guard instala(direccion("PUBLICADA"), seVe: botonGoogle, icono: "WHIDER") else { return }
+    abre()
+    guard ve(app, botonGoogle, 60) != nil else { guarda("falta", app); return XCTFail("desde el icono no se ve «\(botonGoogle)»") }
+    toca(botonGoogle)
+    let entrar = "correo electrónico o teléfono|email or phone|elige una cuenta|choose an account"
+    let hasta = Date().addingTimeInterval(60 * lento)
+    var pagina = ""
+    repeat {
+      pausa(2)
+      pagina = textos(ventana())
+    } while pagina.range(of: entrar, options: [.regularExpression, .caseInsensitive]) == nil && Date() < hasta
+    guarda("38-google", ventana())
+    nota("la página de Google: " + String(pagina.prefix(600)))
+    XCTAssertNotNil(pagina.range(of: entrar, options: [.regularExpression, .caseInsensitive]), "Google no enseña su página para entrar")
+  }
+  func textos(_ a: XCUIApplication) -> String {
+    (a.staticTexts.allElementsBoundByIndex + a.textFields.allElementsBoundByIndex).prefix(60).map { $0.label }.joined(separator: " | ")
+  }
+
+  // MARK: - Sin conexión
+
   /// La web está apagada: se abre igual desde su icono, con lo que había
   func test5SinConexion() throws {
-    try vuelve()
+    vuelve()
     XCTAssertNotNil(ve(app, "Regar las plantas", 30), "sin conexión no está la tarea")
     toca("Cuaderno")
     toca("Compra", "BEGINSWITH")

@@ -21,7 +21,7 @@ const DMG = path.resolve(process.argv[2] || '');
 const APP = '/Applications/WHIDER.app';
 const CUENTA = 'prueba';
 const CLAVE = 'whider-prueba';
-const { ok, visto, foto, fin } = preparar('WHIDER descargada en un Mac');
+const { ok, visto, foto, fin, roto } = preparar('WHIDER descargada en un Mac');
 const abierta = () => orden('pgrep', ['-f', APP + '/Contents/MacOS/WHIDER']).bien;
 
 /* ---------- La portada llama a cada sitio como macOS ---------- */
@@ -205,12 +205,4 @@ function nombres() {
       version +
       ': la frena con el aviso que se puede permitir; en Privacidad y seguridad → «Open Anyway» se permite, y se abre'
   );
-})().catch((e) => {
-  console.log(
-    '::error title=WHIDER descargada en un Mac::' +
-      String(e && e.message)
-        .replace(/%/g, '%25')
-        .replace(/\r?\n/g, ' ')
-  );
-  process.exit(1);
-});
+})().catch(roto);

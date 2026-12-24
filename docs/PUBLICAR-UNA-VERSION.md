@@ -154,5 +154,5 @@ se actualiza sola.
   otra versión: *Actions → Probar la actualización del ordenador → Run workflow*.
 - [«Probar en Mac y iPhone»](../.github/workflows/mac.yml), también con la versión ya publicada: que quien la descarga en
   un Mac pueda abrirla con los pasos de la portada, que funcione en Safari y que en el iPhone se instale con los pasos de
-  la guía. Apple cambia esos menús de vez en cuando: si falla por eso, se corrigen en la portada (`sitio/`), en la guía
-  (`js/ui/install.js`) y en las notas de las versiones (`tools/version.js`).
+  la guía y se pueda entrar con la cuenta. Apple cambia esos menús de vez en cuando: si falla por eso, se corrigen en la
+  portada (`sitio/`), en la guía (`js/ui/install.js`) y en las notas de las versiones (`tools/version.js`).
