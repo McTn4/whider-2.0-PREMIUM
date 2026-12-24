@@ -586,6 +586,8 @@ body.select-mode .task.selected .check svg { stroke: var(--on-accent); }
 .bb-btn.main { background: var(--accent); color: var(--on-accent); }
 .bb-btn:active { transform: scale(.95); }
 .bb-btn:disabled { opacity: .35; pointer-events: none; }
+/* En una pantalla de 320 o menos, «Eliminar» quedaba cortado */
+@media (max-width: 343px) { .bb-btn { min-width: 48px; padding: 0 4px; } }
 body.select-mode .dock { transform: translateY(160%); transition: transform .25s var(--ease); }
 body.select-mode .screen { padding-bottom: calc(var(--safe-b) + 150px); }
 
@@ -771,11 +773,36 @@ html[data-theme="light"][data-contrast="high"] { --t2: #1F2933; --t3: #2F3A44; -
   .auth-form > :not(:last-child), .auth-out > :not(:last-child) { margin-bottom: 12px; }
   .ob-body > :not(:last-child) { margin-bottom: 14px; }
   .auth-card > :not(:last-child), .in-steps > :not(:last-child) { margin-bottom: 16px; }
-  .sheet-body > :not(:last-child), .st-page > :not(:last-child) { margin-bottom: 22px; }
+  .sheet-body > :not(:last-child), .st-page > :not(:last-child), .st-secs > :not(:last-child) { margin-bottom: 22px; }
+  .cal-dots > :not(:last-child) { margin-right: 3px; }
+  .bk-table-acts > :not(:last-child) { margin-right: 4px; }
+  .cal-arrows > :not(:last-child), .pg-addons > :not(:last-child), .ob-dots > :not(:last-child), .bb-acts > :not(:last-child), .pg-sync.wide > :not(:last-child) { margin-right: 6px; }
+  .rt-toggle > :not(:last-child) { margin-right: 8px; }
+  .bb-head > :not(:last-child) { margin-right: 10px; }
+  .pg-strip > :not(:last-child), .pal-box > :not(:last-child), .pal-item > :not(:last-child), html .cell-row > :not(:last-child) { margin-right: 12px; }
+  .cal-day > .cal-num { margin-bottom: 3px; }
+  .wk-day > :not(:last-child) { margin-bottom: 4px; }
+  .bulkbar > .bb-head { margin-bottom: 8px; }
+  html .cell.col > :not(:last-child), html[data-layout="mobile"] .day-head > :not(:last-child) { margin: 0 0 10px; }
+  html .auth-card > .app-icon { margin-bottom: 18px; }
+  /* Lo que pasa a otra línea */
+  .chips.wrap > *, .pg-meta > *, .allday > * { margin-right: 8px; margin-bottom: 8px; }
   /* Con el texto suelto, sin nada que lo envuelva */
   .cp-opt > *, .cal-new > .ic { margin-right: 7px; }
-  /* Antes de la 79 no hay min(): girado, la barra de abajo iría de lado a lado */
+  .btn:not([aria-label]) > .ic, .version > svg, .tint-opt > i { margin-right: 8px; }
+  .cal-title > .ic, .qa-tag > button { margin-left: 6px; }
+  .prio-opt > .prio { margin-bottom: 8px; }
+  .bb-btn > .ic { margin-bottom: 4px; }
+  /* En los menús, lo primero que se ve es lo último que se escribe */
+  .menu-item > .mi-ic { margin-right: 12px; }
+  .menu-item > .mi-check { margin-right: 0; }
+  /* Antes de la 79 no hay min() ni max(): la «W» de la carga llenaría la pantalla y la barra de abajo iría, girado, de lado a lado */
+  .splash-w { width: 84px; max-width: 22vw; }
   .dock { width: calc(100% - 24px); max-width: 440px; }
+  .alert { width: 20rem; max-width: 100%; }
+  .menu { max-width: 20rem; }
+  .bulkbar, html[data-layout="mobile"] .bk-find { left: 12px; right: 12px; }
+  .kb-bar { padding: 6px 8px; }
   /* Y antes de la 66, el de las rejillas se llama de otra forma */
   .smart-grid, .pg-cards, .dbv-gallery { grid-gap: 12px; }
   .dt-tiles, .pg-tpls, .pg-covers { grid-gap: 10px; }

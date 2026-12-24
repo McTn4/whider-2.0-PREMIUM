@@ -160,13 +160,17 @@ const arboles = () =>
     .map((f) => f.x);
 const ultimas = [],
   TOQUES = path.join(CARPETA, 'toques.log');
-/** Lo que le ha llegado a la página, más corto: sin los dedos que acaban en clic y con lo que se repite en una sola línea */
+/**
+ * Lo que le ha llegado a la página, más corto: sin los dedos que acaban en clic y con lo que se repite en una sola línea. Quién
+ * tiene el cursor solo se cuenta tras tocar algo, hasta que sale el teclado
+ */
 const resumen = (t) =>
   t
     .split('\n')
     .filter(
       (l, i, a) =>
-        !/ focusin/.test(l) && !(/ touch(start|end)/.test(l) && a.slice(i, i + 9).some((x) => / click/.test(x)))
+        (!/ focus(in|out)/.test(l) || a.slice(Math.max(0, i - 8), i).some((x) => / click/.test(x))) &&
+        !(/ touch(start|end)/.test(l) && a.slice(i, i + 9).some((x) => / click/.test(x)))
     )
     .reduce((a, l) => {
       const que = l.replace(/^[\d:.]+ /, ''),

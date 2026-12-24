@@ -135,7 +135,7 @@ async function pulsa(regla, ms, largo) {
 }
 
 /** ¿Está WHIDER delante? */
-const delante = () => /com\.whider\.app/.test(sh('dumpsys window | grep mCurrentFocus'));
+const delante = () => /com\.whider\.app/.test(quiza(() => sh('dumpsys window | grep mCurrentFocus'), ''));
 /**
  * Que nada del teléfono se quede encima de la app: los toques irían allí. Recién encendido tarda en ponerla delante, y el panel
  * de avisos y ajustes rápidos se puede haber quedado abierto
@@ -175,11 +175,15 @@ function cuelgues() {
     const plano = (x) => x.replace(/^[\d-]+ [\d:.]+ E\/ActivityManager\(\s*\d+\): ?/, '').trim();
     const resto = log.slice(i + 1, i + 45).map(plano).filter((x) => /^(Reason|Load|CPU usage|[\d.]+% )/.test(x)).slice(0, 14);
     dato('la app no respondía a las ' + l.slice(6, 14) + ': ' + resto.join(' · ').slice(0, 1300));
-    const pila = quiza(() => sh('f=$(grep -l "Cmd line: com.whider.app" $(ls -t /data/anr/* | head -5) | head -1); head -4 $f; sed -n \'/^"main" prio/,/^$/p\' $f'), '');
-    const claro = (t) => t.split('\n').map((x) => x.trim()).filter((x) => /^(at |native: #|- |"(main|RenderThread)"|\| state)/.test(x)).map((x) => x.replace(/^at /, '').replace(/^native: (#\d+) +pc \S+ +(\S*\/)?/, '$1 ').replace(/ \(BuildId: \w+\)/, '')).join(' < ');
+    const hilo = (nombre) => quiza(() => sh('f=$(grep -l "Cmd line: com.whider.app" $(ls -t /data/anr/* | head -5) | head -1); sed -n \'/^"' + nombre + '/,/^$/p\' $f'), '');
+    const claro = (t) => t.split('\n').map((x) => x.trim()).filter((x) => /^(at |native: #|#\d|- |"|\| state)/.test(x)).map((x) => x.replace(/^at /, '').replace(/^(?:native: )?(#\d+) +pc \S+ +(\S*\/)?/, '$1 ').replace(/ \(BuildId: \w+\)/, '')).join(' < ');
+    const pila = hilo('main" prio');
     dato('su hilo principal: ' + claro(pila).slice(0, 2200));
-    // Si esperaba a que se dibujara la pantalla, qué estaba haciendo quien la dibuja: ¿la app o el teléfono emulado?
-    if (/DrawFrameTask/.test(pila)) dato('y el que dibuja: ' + claro(quiza(() => sh('f=$(grep -l "Cmd line: com.whider.app" $(ls -t /data/anr/* | head -5) | head -1); sed -n \'/^"RenderThread"/,/^$/p\' $f'), '')).slice(0, 1200));
+    // Si esperaba a que se dibujara la pantalla: quien la dibuja espera a su vez al de la gráfica. ¿Es la app o el teléfono emulado?
+    if (/DrawFrameTask/.test(pila)) {
+      dato('y el que dibuja: ' + claro(hilo('RenderThread')).slice(0, 1200));
+      dato('y el de la gráfica: ' + (claro(hilo('Chrome_InProcGp')) || claro(hilo('CrGpuMain')) || 'no está').slice(0, 1800));
+    }
   });
 }
 
@@ -215,7 +219,16 @@ async function conecta() {
   const n = errores.push([]) - 1;
   errores[n] = suya.errores;
 }
-const lista = () => hasta(() => E(() => !!(window.Whider && window.Whider.State && document.documentElement.classList.contains('ready') && document.querySelector('.screen.active'))), 30000);
+/** Recién instalada, Android puede rehacer la pantalla de la app (y con ella su página) justo después de abrirla: se mira la nueva */
+async function lista() {
+  const bien = () => E(() => !!(window.Whider && window.Whider.State && document.documentElement.classList.contains('ready') && document.querySelector('.screen.active')));
+  for (let i = 0; ; i++) {
+    const v = await hasta(async () => !web.abierta() || (await bien()), 30000);
+    if (web.abierta() || i > 2) return v && web.abierta();
+    dato('Android ha rehecho la pantalla de la app: se mira la página nueva');
+    await conecta();
+  }
+}
 /** Si no termina de abrirse: cómo está la página, qué hay delante y lo último que Android ha apuntado de la app */
 async function comoEsta() {
   const pagina = await (async () => E(() => [document.documentElement.className, document.readyState, document.hidden ? 'oculta' : 'a la vista', window.Whider ? 'con WHIDER' : 'sin WHIDER', document.querySelector('.screen.active') ? 'con pantalla' : 'sin pantalla'].join(' · ')))().catch((e) => e.message);
@@ -683,15 +696,15 @@ const partes = {
     }
     ok(!mal.length, 'y las cuatro secciones llenan la pantalla, sin nada fuera de su sitio', mal);
 
-    // Una tarea con el teclado
+    // Una tarea con el teclado. El de estos teléfonos está en inglés y los antiguos corrigen las palabras («hoy» → «hot»): valen en los dos idiomas
     await toca('#fab');
     ok(await abierto(), 'el «+» abre la tarea nueva con el teclado puesto');
-    await escribeEn('.qa-input', 'Llamar al taller hoy a las 23:40 !!');
+    ok(await escribeEn('.qa-input', 'Taxi 23:40 !!'), 'lo que se teclea llega entero', await E(() => document.querySelector('.qa-input').value));
     captura('antiguo-4-tarea');
     ok(await E(() => ['.qa-input', '.sheet-layer.open .btn.primary'].map((s) => document.querySelector(s).getBoundingClientRect()).every((r) => r.top >= 0 && r.bottom <= innerHeight + 1)), 'el campo y «Añadir» quedan por encima del teclado');
     await registra();
     await toca('.sheet-layer.open .btn.primary', 'Añadir');
-    const guardada = await cumple(() => { const t = window.Whider.State.tasks.find((x) => x.text === 'Llamar al taller'); return t && t.date === window.Whider.U.today() && t.time === '23:40'; });
+    const guardada = await cumple(() => { const t = window.Whider.State.tasks.find((x) => x.text === 'Taxi'); return t && t.date === window.Whider.U.today() && t.time === '23:40'; });
     if (!guardada) {
       dato('le ha llegado: ' + (await registro()));
       dato('la vista: ' + ((await paginas()).find((x) => /appassets/.test(x.url)).description || '') + ' · los botones: ' + JSON.stringify(await E(() => Array.from(document.querySelectorAll('.sheet-layer.open .btn')).map((b) => { const c = b.getBoundingClientRect(); return [b.innerText, Math.round(c.left), Math.round(c.top), Math.round(c.right), Math.round(c.bottom), b.disabled]; }).concat([[innerWidth, innerHeight, devicePixelRatio]]))) + ' · ' + quiza(() => sh('dumpsys window windows | grep -E "Window #|mFrame|mVisibleFrame|touchable" | grep -iE -A3 "whider|InputMethod" | head -12'), '').replace(/\s+/g, ' '));
@@ -706,12 +719,12 @@ const partes = {
     await toca('.sheet-layer.open .cell', 'Página en blanco');
     await toca('#screen-notes h1.pg-title');
     await abierto();
-    escribe('Viaje');
+    escribe('Hotel');
     tecla(INTRO);
     await sleep(500);
     const tapadas = [];
     for (let i = 1; i <= 8; i++) {
-      escribe('Linea ' + i);
+      escribe('Plan ' + i);
       if (!(await hasta(async () => (await linea()).ve, 2500))) tapadas.push(await linea());
       if (i < 8) tecla(INTRO);
       await sleep(250);
@@ -720,7 +733,7 @@ const partes = {
     captura('antiguo-5-cuaderno');
     ok(!tapadas.length, 'en una página del Cuaderno, lo que se escribe queda siempre a la vista', tapadas.slice(0, 3));
     const pagina = await E(() => { const W = window.Whider, m = W.Pages.all()[0]; return [m.title].concat(W.Pages.content(m.id).blocks.map((b) => String(b.x || '').trim())).join('|'); });
-    ok(pagina === 'Viaje|' + [1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'Linea ' + i).join('|'), 'y se guarda tal cual', pagina);
+    ok(pagina === 'Hotel|' + [1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'Plan ' + i).join('|'), 'y se guarda tal cual', pagina);
     tecla(ATRAS);
     await hasta(() => !teclado(), 4000);
     tecla(ATRAS);
@@ -736,7 +749,7 @@ const partes = {
     const archivo = await hasta(() => sh('ls /sdcard/Download/WHIDER/*.json /sdcard/Download/*.json 2>/dev/null; true').split('\n').filter(Boolean).pop(), 10000, 700);
     const copia = archivo && quiza(() => JSON.parse(adb(['shell', 'cat "' + archivo + '"'])), null);
     captura('antiguo-6-copia');
-    ok(copia && copia.tasks.some((t) => t.text === 'Llamar al taller'), 'la copia queda en el teléfono, con todo', archivo || seVe());
+    ok(copia && copia.tasks.some((t) => t.text === 'Taxi'), 'la copia queda en el teléfono, con todo', archivo || seVe());
     if (api < 29) ok(await cumple(() => /Última copia guardada/.test((document.querySelector('.sheet-layer.open') || document.body).innerText), 6000), 'y WHIDER lo sabe');
     if (!delante()) await abre();
     await cierra();
@@ -748,7 +761,7 @@ const partes = {
     await sleep(900);
     dato('volver a abrirla: ' + (await abre()) + ' ms');
     ok(igual(antes, await foto()), 'tras «Forzar detención» está todo', { antes, ahora: await foto() });
-    const t = await tareaConHora('Regar las plantas', 2, 0);
+    const t = await tareaConHora('Radio', 2, 0, ' ');
     await cerrada();
     const tarde = await sale(t, 'due', 150000);
     ok(tarde !== null, 'el aviso sale con la app cerrada', diagnostico(t.id));
@@ -756,7 +769,7 @@ const partes = {
     sh('cmd statusbar expand-notifications');
     await sleep(1500);
     captura('antiguo-7-aviso');
-    ok(await pulsa(/Regar las plantas/, 8000), 'el aviso se ve en el teléfono', seVe());
+    ok(await pulsa(/Radio/, 8000), 'el aviso se ve en el teléfono', seVe());
     ok(await hasta(delante, 10000), 'y al tocarlo se abre WHIDER');
     await conecta();
     await lista();
@@ -1716,7 +1729,7 @@ const partes = {
  * Una tarea con hora dentro de unos minutos, como la crea una persona: con el «+» y escribiendo cuándo. «antes» son los
  * minutos del recordatorio previo. Devuelve su id y a qué hora tiene que sonar cada aviso.
  */
-async function tareaConHora(texto, minutos, antes) {
+async function tareaConHora(texto, minutos, antes, enlace) {
   await cierra();
   await sleep(400);
   const h = await E((minutos) => {
@@ -1732,7 +1745,7 @@ async function tareaConHora(texto, minutos, antes) {
   await toca('#fab');
   await abierto();
   await E(() => window.__apunta('SE ESCRIBE'));
-  if (!(await escribeEn('.qa-input', texto + ' hoy a las ' + h.hora))) throw new Error('el teclado no ha escrito la tarea: ' + (await E(() => document.querySelector('.qa-input').value)) + ' · el teclado, conectado: ' + conexiones(desde) + ' · la página: ' + (await registro()));
+  if (!(await escribeEn('.qa-input', texto + (enlace || ' hoy a las ') + h.hora))) throw new Error('el teclado no ha escrito la tarea: ' + (await E(() => document.querySelector('.qa-input').value)) + ' · el teclado, conectado: ' + conexiones(desde) + ' · la página: ' + (await registro()));
   await toca('.sheet-layer.open .btn.primary', 'Añadir');
   const t = await cumple((texto, antes) => {
     const S = window.Whider.State, x = S.tasks.find((y) => y.text === texto);

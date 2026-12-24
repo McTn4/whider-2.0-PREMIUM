@@ -1,6 +1,7 @@
 // Detalles que se notan al usar WHIDER cada día: buscar sin tildes (completadas y Cuaderno), duplicar una tarea mensual
 // del día 31, el aviso al mover una tarea de día en la semana del ordenador, avisos que no tapan la pantalla, sitio para
-// el dedo en lo pequeño, lo que se comparte con WHIDER mientras se presenta la app y dónde se desbloquean las notificaciones.
+// el dedo en lo pequeño, lo que se comparte con WHIDER mientras se presenta la app, dónde se desbloquean las notificaciones
+// y la barra que sale al elegir varias tareas en una ventana estrecha.
 const { chromium, devices } = require('playwright');
 const { APP } = require('./_util');
 
@@ -138,7 +139,38 @@ const MOVIL = { ...devices['Pixel 7'] }, PC = { viewport: { width: 1280, height:
     }
   };
 
-  await Promise.all([buscar(), semana(), movil(), compartir(), bloqueadas()]);
+  const seleccion = async () => {
+    // Una ventana de 1000 píxeles (un portátil pequeño, una tableta apaisada): los últimos botones quedaban cortados
+    const { ctx, p } = await abrir(b, { viewport: { width: 1000, height: 700 } });
+    await p.evaluate(() => {
+      for (let i = 1; i <= 24; i++) Whider.State.addTask({ text: 'Tarea ' + i, date: Whider.U.today() });
+      Whider.Router.go('tasks');
+      Whider.Screens.tasks.open({ type: 'smart', id: 'all' });
+    });
+    await sleep(400);
+    for (const i of [0, 1]) await p.locator('#screen-tasks .task').nth(i).click({ modifiers: ['Control'], position: { x: 220, y: 14 } });
+    await sleep(500);
+    const r = await p.evaluate(() => {
+      const barra = document.querySelector('.bulkbar.show'), caja = barra.querySelector('.bb-acts').getBoundingClientRect();
+      const cortados = Array.from(barra.querySelectorAll('.bb-btn')).filter((x) => x.getBoundingClientRect().right > caja.right + 1).map((x) => x.textContent);
+      const s = document.getElementById('screen-tasks');
+      s.scrollTop = s.scrollHeight;
+      const ultima = Array.from(s.querySelectorAll('.task')).pop().getBoundingClientRect();
+      const fin = { ultima: Math.round(ultima.bottom), barra: Math.round(barra.getBoundingClientRect().top) };
+      s.scrollTop = 0;
+      return { cortados, fin };
+    });
+    ok(!r.cortados.length, 'en una ventana estrecha se ven todos los botones de la barra de selección', r.cortados);
+    ok(r.fin.ultima <= r.fin.barra, 'y la última tarea de la lista queda por encima de la barra', r.fin);
+    await p.locator('.bulkbar .bb-btn.danger').click();
+    await p.locator('.alert-layer .danger-fill').click();
+    await sleep(400);
+    ok(await p.evaluate(() => Whider.State.tasks.length) === 22, 'el último, «Eliminar», quita las dos elegidas');
+    ok(!p.errs.length, 'selección: sin errores', p.errs);
+    await ctx.close();
+  };
+
+  await Promise.all([buscar(), semana(), movil(), compartir(), bloqueadas(), seleccion()]);
   await b.close();
   console.log(fails ? 'FALLOS: ' + fails : 'TODO BIEN');
   process.exit(fails ? 1 : 0);

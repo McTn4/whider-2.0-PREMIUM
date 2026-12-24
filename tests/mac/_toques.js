@@ -57,7 +57,7 @@ function apunta(puerto) {
     if (t === 'pointerdown') Object.assign(T, { baja: performance.now(), dura: null });
     else T.dura = Math.round(performance.now() - T.baja);
   });
-  oye('touchstart touchend touchcancel click contextmenu popstate pagehide focusin', (e, t) => {
+  oye('touchstart touchend touchcancel click contextmenu popstate pagehide focusin focusout', (e, t) => {
     if (t === 'click') T.clics++;
     di(t + cual(e.target));
   });

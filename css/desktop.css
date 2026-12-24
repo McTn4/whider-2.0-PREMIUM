@@ -323,8 +323,12 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; }
 /* Barra lateral: análisis y herramientas, filtros y modo compacto */
 
 /* ---------- Selección en el ordenador: barra flotante sobre el contenido ---------- */
-.bulkbar.desk { left: 50%; right: auto; bottom: 22px; width: max-content; max-width: calc(100vw - 48px); flex-direction: row; align-items: center; gap: 14px; padding: 8px 10px; translate: -50% 0; border-radius: 16px; }
-.bulkbar.desk .bb-head { padding: 0; }
+/* En una ventana estrecha, los botones pasan a otra fila: en una sola, los últimos («Eliminar») quedaban cortados */
+.bulkbar.desk { left: 50%; right: auto; bottom: 22px; width: max-content; max-width: calc(100vw - 48px); flex-flow: row wrap; align-items: center; gap: 8px 14px; padding: 8px 10px; translate: -50% 0; border-radius: 16px; }
+.bulkbar.desk .bb-head { min-height: 36px; padding: 0; }
+.bulkbar.desk .bb-acts { flex: 1 1 auto; }
+/* Con la barra puesta, la lista se puede bajar hasta ver la última tarea por encima */
+html[data-layout="desktop"] body.selecting .screen { padding-bottom: 136px; scroll-padding-bottom: 128px; }
 .bulkbar.desk .bb-head strong { flex: none; min-width: 7.5rem; }
 .bulkbar.desk .bb-btn { flex-direction: row; min-width: 0; height: 36px; gap: 7px; padding: 0 12px; border-radius: 10px; font-size: 13px; }
 .bulkbar.desk .bb-btn .ic { width: 16px; height: 16px; }
@@ -421,3 +425,23 @@ html[data-layout="desktop"] #screen-friends { --content-max: 760px; }
 .wg-col .cal-new.slot { left: 3px; right: 3px; }
 /* Ajustes: ventana grande y centrada, con los apartados a la izquierda */
 html[data-layout="desktop"] .sheet.settings-desk { max-width: min(1080px, 100%); height: min(88vh, 860px); max-height: none; }
+
+/* Tabletas con la vista web anterior a Chromium 84: sin huecos en las filas (los del móvil, al final de components.css) */
+@supports not ((inset: 0) or (appearance: none)) {
+  .mg-items > :not(:last-child) { margin-bottom: 3px; }
+  .pl-body > :not(:last-child) { margin-bottom: 4px; }
+  .ct-arrows > :not(:last-child), .mg-chip > :not(:last-child) { margin-right: 6px; }
+  .tb-nav > :not(:last-child), .tb-item > :not(:last-child), .tb-search > :not(:last-child), .tb-me > :not(:last-child),
+  .pl-item > :not(:last-child), .pt-top > :not(:last-child) { margin-right: 8px; }
+  .tb-brand > :not(:last-child), .tb-tools > :not(:last-child), .ct-left > :not(:last-child), .ct-right > :not(:last-child),
+  .task-tools > :not(:last-child), .inline-add > :not(:last-child), .upc-row > :not(:last-child) { margin-right: 10px; }
+  .tp-item > :not(:last-child), .hm-page > :not(:last-child) { margin-right: 12px; }
+  .st-nav-top > :not(:last-child), .cal-toolbar > * { margin-bottom: 12px; }
+  .desk-side > :not(:last-child) { margin-bottom: 26px; }
+  .bulkbar.desk .bb-head { margin: 0 14px 0 0; }
+  .bulkbar.desk .bb-btn > .ic { margin: 0 7px 0 0; }
+}
+/* Antes de Chromium 104 no hay «translate» suelto: la barra de selección empezaría en el centro y se saldría por la derecha */
+@supports not (translate: 0) {
+  .bulkbar.desk { left: 0; right: 0; margin: 0 auto; }
+}
