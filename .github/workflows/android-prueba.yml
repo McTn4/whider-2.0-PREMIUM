@@ -69,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        partes: ${{ fromJSON(inputs.partes && format('["{0}"]', inputs.partes) || '["anterior,estreno,tareas,cuaderno,atras", "cortes,copias,fotos,compartir,pantalla", "avisos", "negados,widget,reinicio,traslado", "memoria,mono,real", "letras"]') }}
+        partes: ${{ fromJSON(inputs.partes && format('["{0}"]', inputs.partes) || '["anterior,estreno,tareas,cuaderno,atras", "cortes,copias,fotos,compartir,pantalla", "avisos", "negados,widget,reinicio,traslado", "memoria,mono,real", "letras,copiar"]') }}
     env:
       IMAGEN: system-images;android-36;google_apis;x86_64
       ANDROID_AVD_HOME: /home/runner/avd

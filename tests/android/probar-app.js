@@ -928,6 +928,112 @@ const partes = {
     await sleep(800);
   },
 
+  /**
+   * Copiar en WHIDER y pegar, como en cualquier app. La vista web de Android es más estricta con el portapapeles que un
+   * navegador: se apunta qué deja usar, y después se mira lo que importa, que lo copiado se pueda pegar
+   */
+  async copiar() {
+    await asegura();
+    await E(() => {
+      const W = window.Whider, B = W.Pages.block;
+      W.State.addTask({ text: 'Comprar pan de pueblo', notes: 'En la plaza' });
+      window.__pagina = W.Pages.create({ title: 'Para copiar', blocks: [B('p', 'Una linea suelta'), B('code', 'let total = 1'), B('table', '', { rows: [['Leche', '2'], ['Huevos', '12']] }), B('p', 'La ultima')] }).id;
+      window.__avisos = [];
+      new MutationObserver((l) => l.forEach((x) => x.addedNodes.forEach((n) => window.__avisos.push(n.textContent.trim())))).observe(document.getElementById('toastRoot'), { childList: true });
+      document.addEventListener('click', () => {
+        const c = navigator.clipboard;
+        if (!c) { window.__deja = 'no existe'; return; }
+        c.writeText('control').then(() => 'deja', (e) => e.name + ': ' + e.message).then((r) => { window.__deja = r; });
+      }, { once: true, capture: true });
+    });
+    await toca('.dock [data-go]', 'Tareas');
+    dato('navigator.clipboard, tras tocar la pantalla: ' + (await cumple(() => window.__deja, 6000)));
+
+    // Desde Android 13, el sistema enseña unos segundos lo copiado abajo a la izquierda: se espera a que se quite para no tocarlo
+    const sinTarjeta = () => hasta(() => !/ClipboardOverlay/.test(quiza(() => sh('dumpsys window windows'), '')), 12000, 700);
+    /** Pega en una tarea nueva con el teclado del teléfono: con Ctrl V y, si no sale nada, con la tecla de pegar */
+    let como = '';
+    const pegado = async (antes) => {
+      await E(() => { window.Whider.Router.go('home'); });
+      await sleep(600);
+      await sinTarjeta();
+      await toca('#fab');
+      await abierto();
+      if (antes) await antes();
+      const lee = () => E(() => document.querySelector('.sheet-layer.open .qa-input').value);
+      let hay = '';
+      for (const [n, f] of [['Ctrl V', () => sh('input keycombination 113 50')], ['la tecla de pegar', () => tecla('KEYCODE_PASTE')]]) {
+        quiza(f);
+        hay = await hasta(lee, 2500, 300);
+        if (hay) { como = n; break; }
+      }
+      await E(() => { const c = document.querySelector('.sheet-layer.open .qa-input'); c.value = ''; c.dispatchEvent(new Event('input', { bubbles: true })); });
+      await cierra();
+      await hasta(() => !teclado(), 5000);
+      await sleep(700);
+      return String(hay || '');
+    };
+    /** Copia con lo que se pasa y mira qué ha dicho la app y qué se pega */
+    const copia = async (que, debe, dice, f) => {
+      await E(() => { window.__avisos = []; });
+      await f();
+      await cumple(() => window.__avisos.length, 4000);
+      const avisos = await E(() => window.__avisos.join(' · '));
+      captura('copiar-' + que.replace(/\W+/g, '-').toLowerCase());
+      await cierra();
+      await sleep(500);
+      const sale = await pegado();
+      ok(debe.test(sale) && dice.test(avisos), que + ': se copia, la app lo dice y se puede pegar', { avisos, sale: sale.slice(0, 160) });
+    };
+
+    // Antes de nada, que pegar funcione: se escribe, se copia y se borra con el teclado
+    const control = await pegado(async () => {
+      escribe('Control');
+      await sleep(400);
+      ['113 29', '113 31'].forEach((k) => quiza(() => sh('input keycombination ' + k)));
+      await sleep(400);
+      tecla('KEYCODE_DEL');
+      await sleep(400);
+      await sinTarjeta();
+    });
+    dato('copiar y pegar con el teclado: «' + control + '»' + (como ? ', con ' + como : ''));
+
+    await copia('«Copiar el texto» de una tarea', /pan de pueblo/, /Copiada/, async () => {
+      await toca('.dock [data-go]', 'Tareas');
+      await toca('#screen-tasks .smart', 'Todas');
+      await toca('.screen.active li.task', 'Comprar pan de pueblo');
+      await toca('.sheet-layer.open [aria-label="Más opciones de la tarea"]');
+      await toca('.menu .menu-item', 'Copiar el texto');
+    });
+    const pagina = async () => {
+      await E(() => { window.Whider.Router.go('notes'); window.Whider.Notes.openPage(window.__pagina); });
+      await sleep(900);
+    };
+    await copia('«Copiar el código»', /let total = 1/, /Copiado/, async () => {
+      await pagina();
+      await toca('#screen-notes .bk-copy');
+    });
+    await copia('«Copiar la tabla»', /Leche[^]*12/, /Tabla copiada/, async () => {
+      await pagina();
+      await toca('#screen-notes .bk-cell', 'Leche');
+      await sleep(900);
+      await toca('#screen-notes [title="Opciones de la tabla"]');
+      await toca('.menu .menu-item', 'Copiar la tabla');
+    });
+    await copia('«Copiar» de un bloque', /^Una linea suelta$/, /Bloque copiado/, async () => {
+      await pagina();
+      await toca('#screen-notes .bk-text', 'Una linea suelta');
+      await abierto();
+      await toca('.kb-bar.show .kb-btn[aria-label^="Opciones del bloque"]');
+      await toca('.menu .menu-item', 'Copiar');
+    });
+    await copia('«Copiar el contenido» de la página', /Una linea suelta[^]*La ultima/, /Contenido copiado/, async () => {
+      await pagina();
+      await toca('#screen-notes .pg-acts [aria-label="Más opciones"]');
+      await toca('.menu .menu-item', 'Copiar el contenido');
+    });
+  },
+
   async pantalla() {
     await asegura();
     const cabe = () => E(() => ({ ancho: innerWidth, alto: innerHeight, sobra: document.documentElement.scrollWidth - innerWidth }));
