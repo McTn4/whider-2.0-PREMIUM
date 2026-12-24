@@ -183,7 +183,7 @@ window.Whider = window.Whider || {};
     return U.el('div.auth-card', [
       U.el('div.app-icon.sm', [U.svg('svg', { viewBox: '0 0 64 64' }, [U.svg('use', { href: '#logo' })])]),
       U.el('h1', { text: W.t('Entrar con tu correo') }),
-      U.el('p.auth-sub', { text: W.t('Para las cuentas que ya tenías con correo y contraseña. Las nuevas se crean con Google, Microsoft o Apple.') }),
+      U.el('p.auth-sub', { text: W.t('Para las cuentas que ya tenías con correo y contraseña. Las nuevas se crean con Google o Microsoft.') }),
       form,
       U.el('button.link-btn.muted.auth-guest', { text: W.t('Volver'), on: { click: function () { mode = 'providers'; render(); } } })
     ]);

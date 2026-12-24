@@ -62,6 +62,8 @@ function termina() {
 
 /* ---------- El teléfono ---------- */
 const adb = (args, ms) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 1 << 28, timeout: ms || 60000, stdio: ['ignore', 'pipe', 'pipe'] });
+/** Donde la app apunta los avisos que le ha pedido a Android */
+const AVISOS = '/data/data/' + PKG + '/shared_prefs/whider_reminders.xml';
 const sh = (orden, ms) => adb(['shell', orden], ms).replace(/\r/g, '').trim();
 const quiza = (f, si_no) => {
   try {
@@ -165,6 +167,9 @@ function despierta() {
   sh('svc power stayon true; wm dismiss-keyguard');
 }
 
+/** Cuánto trabaja el teléfono y en qué: recién despertado hace de golpe todo lo que tenía pendiente */
+const carga = () => quiza(() => sh('echo carga $(cut -d" " -f1-3 /proc/loadavg) con $(nproc) núcleos; top -b -n 2 -d 1 -m 6 -o %CPU,ARGS | tail -n 6', 30000), 'no se sabe').split('\n').map((x) => x.trim().replace(/\s+/g, ' ').slice(0, 60)).filter(Boolean).join(' · ');
+
 /** Lo que apunta Android cuando la app no responde: el motivo, la carga del teléfono y en qué estaba su hilo principal */
 const vistos = new Set();
 function cuelgues() {
@@ -266,7 +271,8 @@ const cierra = () => E(() => document.querySelectorAll('.sheet-layer.open .circl
 /** Toca algo de la app con el dedo: se busca su sitio, se comprueba que nada lo tapa y se toca ahí la pantalla (o se mantiene pulsado) */
 async function toca(sel, texto, ms, pulsado) {
   let motivo = '', antes = '';
-  const p = await hasta(async () => {
+  const t0 = Date.now(), sitios = [];
+  const mira = async () => {
     const r = await E((sel, texto) => {
       const plano = (s) => String(s || '').replace(/\s+/g, ' ').trim();
       const e = Array.from(document.querySelectorAll(sel)).filter((x) => {
@@ -284,14 +290,31 @@ async function toca(sel, texto, ms, pulsado) {
     // Dos veces en el mismo sitio: una ventana que aún se mueve, o el teclado al cerrarse, dejarían el toque en otra parte
     const sitio = r.motivo ? '' : Math.round(r.x) + ',' + Math.round(r.y), quieto = sitio && sitio === antes;
     antes = sitio;
+    if (sitio) sitios.push(sitio + ' a los ' + (Date.now() - t0) + ' ms');
     motivo = r.motivo || 'no se está quieto';
     return quieto ? r : null;
-  }, ms || 8000, 120);
-  if (!p) throw new Error('no se puede tocar «' + (texto || sel) + '»: ' + motivo);
+  };
+  let p = await hasta(mira, ms || 8000, 120);
+  // Un teléfono muy cargado tarda segundos en contestar a cada mirada: que no falten miradas por eso
+  while (!p && /quieto/.test(motivo) && sitios.length < 8 && Date.now() - t0 < 60000) p = await hasta(mira, 1000, 120);
+  const donde = sitios.length + ' miradas: ' + sitios.slice(-6).join(' · ');
+  if (!p) throw new Error('no se puede tocar «' + (texto || sel) + '»: ' + motivo + (sitios.length ? ' (' + donde + ')' : ''));
+  if (/quieto/.test(motivo) && Date.now() - t0 > 5000 && sitios.length > 1) dato('«' + (texto || sel) + '» tarda en poderse tocar. ' + donde + ' · ' + carga());
   const v = JSON.parse((await paginas()).find((x) => /appassets/.test(x.url)).description || '{}');
   const sitio = `${Math.round((v.screenX || 0) + p.x)} ${Math.round((v.screenY || 0) + p.y)}`;
   sh(pulsado ? `input swipe ${sitio} ${sitio} ${pulsado}` : 'input tap ' + sitio);
   await sleep(450);
+}
+/**
+ * El teclado de Google de los teléfonos antiguos enseña la primera vez un globo («Tap to Google Search and more») encima de la
+ * app: lo que queda debajo no se puede tocar. Se cierra con su ✕, como haría cualquiera
+ */
+async function quitaGlobo() {
+  const globo = () => /InputMethod\}[^\n]*touchable region=SkRegion\(\((\d+),(\d+),(\d+),(\d+)\)\(\d/.exec(quiza(() => sh('dumpsys window windows'), '').replace(/\n\s+/g, ' ').replace(/ Window #/g, '\n Window #'));
+  const g = globo();
+  if (!g) return;
+  sh('input tap ' + (+g[3] - 57) + ' ' + (+g[2] + 38));
+  dato('el teclado de Google tapa parte de la app con un globo: ' + ((await hasta(() => !globo(), 3000, 300)) ? 'se cierra con su ✕' : 'no se cierra con su ✕'));
 }
 const teclado = () => {
   const d = sh('dumpsys input_method');
@@ -701,6 +724,7 @@ const partes = {
     ok(await abierto(), 'el «+» abre la tarea nueva con el teclado puesto');
     ok(await escribeEn('.qa-input', 'Taxi 23:40 !!'), 'lo que se teclea llega entero', await E(() => document.querySelector('.qa-input').value));
     captura('antiguo-4-tarea');
+    await quitaGlobo();
     ok(await E(() => ['.qa-input', '.sheet-layer.open .btn.primary'].map((s) => document.querySelector(s).getBoundingClientRect()).every((r) => r.top >= 0 && r.bottom <= innerHeight + 1)), 'el campo y «Añadir» quedan por encima del teclado');
     await registra();
     await toca('.sheet-layer.open .btn.primary', 'Añadir');
@@ -854,6 +878,7 @@ const partes = {
     ok(t1 !== null, 'sin el permiso, el aviso acaba saliendo con la app cerrada y el teléfono dormido', diagnostico(sin.id));
     dato('sin el permiso de hora exacta, con el teléfono dormido, el aviso sale ' + (t1 === null ? 'más de 15 min tarde (o nunca)' : t1 + ' s después de su hora'));
     despierta();
+    dato('recién despertado: ' + carga());
     await sleep(1500);
 
     // Con el permiso, desde la tarjeta de Inicio
@@ -881,6 +906,7 @@ const partes = {
     ok(justo !== null && justo < 15, 'y el de la hora, también', justo === null ? diagnostico(con.id) : justo + ' s tarde');
     dato('con el permiso, los avisos salen ' + previo + ' y ' + justo + ' s después de su hora');
     despierta();
+    dato('recién despertado: ' + carga());
     await sleep(1500);
     captura('12-aviso-al-encender');
     sh('cmd statusbar expand-notifications');
@@ -898,14 +924,15 @@ const partes = {
     const t3 = Date.now(), quitado = await hasta(() => margen(lejos.id) === null, 8000, 300);
     ok(quitado, 'y al completar una tarea, se quita su aviso', margen(lejos.id) + ' · ' + JSON.stringify(await E((id) => ({ hecha: window.Whider.State.find(id).done, enviado: window.Whider.Notify.scheduled, oculta: document.hidden }), lejos.id).catch((e) => e.message)));
     if (quitado) dato('el aviso de la tarea completada se quita en ' + (Date.now() - t3) + ' ms');
-    // Salir nada más crear una tarea, y que Android cierre la app en ese momento
+    // Salir nada más crear una tarea, y que Android cierre la app en cuanto el aviso está puesto. Cuánto tarda en estarlo se
+    // mide en el propio teléfono (/proc/uptime): con el emulado muy cargado, un margen fijo mediría lo lento que va él
     const proceso = pid();
     const prisa = await E(() => window.Whider.State.addTask({ text: 'Con prisa', date: window.Whider.U.today(), time: '23:57', warn: true }).id);
-    // (el teléfono emulado puede tardar en dejar la app: lo que se mide es lo que pasa desde que la deja)
-    const vueltas = sh('input keyevent ' + INICIO + '; n=0; while [ $n -lt 50 ] && dumpsys activity activities | grep -m1 ResumedActivity | grep -q ' + PKG + '; do n=$((n+1)); sleep 0.05; done; echo $n; sleep 0.2; kill -9 ' + proceso);
-    dato('la app se deja tras mirarlo ' + vueltas.trim() + ' veces');
+    const [sale1, puesto] = sh('input keyevent ' + INICIO + '; read a r < /proc/uptime; n=0; while [ $n -lt 200 ] && ! grep -q "' + prisa + ':due" ' + AVISOS + '; do n=$((n+1)); sleep 0.03; done; read b r < /proc/uptime; kill -9 ' + proceso + '; echo $a $b').split(' ').map(Number);
+    const tardo = Math.round((puesto - sale1) * 1000);
+    dato('al salir nada más crear una tarea, su aviso queda puesto a los ' + tardo + ' ms · ' + carga());
     await sleep(800);
-    ok(/hora exacta/.test(String(margen(prisa))), 'al salir nada más crear una tarea, su aviso queda puesto aunque Android cierre la app', String(margen(prisa)));
+    ok(tardo < 5000 && /hora exacta/.test(String(margen(prisa))), 'al salir nada más crear una tarea, su aviso queda puesto aunque Android cierre la app', String(margen(prisa)));
   },
 
   async negados() {
@@ -1783,7 +1810,7 @@ function alarmas() {
 }
 /** El retraso que Android se permite en el aviso de una tarea (null: no tiene alarma puesta) */
 function margen(id) {
-  const lista = JSON.parse((quiza(() => sh('cat /data/data/' + PKG + '/shared_prefs/whider_reminders.xml'), '').match(/name="list">([^<]*)</) || ['', '[]'])[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+  const lista = JSON.parse((quiza(() => sh('cat ' + AVISOS), '').match(/name="list">([^<]*)</) || ['', '[]'])[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
   const a = lista.find((x) => x.key === id + ':due');
   if (!a) return null;
   const hora = sh('date -d @' + Math.round(a.at / 1000) + ' +%H:%M:%S');
@@ -1870,6 +1897,7 @@ async function arranca() {
       await partes[nombre]();
     } catch (e) {
       ok(false, 'no se ha podido terminar', e.message + ' · ' + quiza(() => seVe(), ''));
+      dato(carga());
       instalada = '';   // la siguiente parte empieza con la app recién instalada
       quiza(() => tecla(INICIO));
     }

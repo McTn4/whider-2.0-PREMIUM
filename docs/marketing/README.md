@@ -107,7 +107,8 @@ Facebook, al subir cada imagen).
   la app, con su permiso), con la cifra exacta.
 - **Nada de prisas falsas**: ni cuentas atrás, ni «quedan pocas plazas» si no es verdad. «Sé de los primeros» es cierto
   mientras la app de Android esté en pruebas; no decimos «antes que nadie» porque la web y el APK ya son públicos.
-- **WHIDER pide cuenta** (Google, Microsoft o Apple): nunca «sin registro» ni «sin cuenta».
+- **WHIDER pide cuenta** (Google o Microsoft): nunca «sin registro» ni «sin cuenta». Apple, solo cuando su botón salga
+  en la app.
 - **Google Play, cuando sea verdad**: ni «Disponible en Google Play» ni su insignia hasta que la ficha esté publicada.
   Entonces, la historia 3 deja de usarse.
 

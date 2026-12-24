@@ -13,10 +13,10 @@ datos de ejemplo, sin nombres de personas: `node tools/capturas/play.js` (con `p
 WHIDER: tareas y calendario
 ```
 
-**Descripción breve** (80 como máximo):
+**Descripción breve** (80 como máximo; Google aconseja no poner aquí «gratis», «sin anuncios» ni otros reclamos):
 
 ```text
-Tareas por importancia, las de cada día, calendario y notas. Sin anuncios.
+Tareas por importancia, las de cada día, calendario y notas en un solo sitio.
 ```
 
 **Descripción completa** (4000 como máximo):
@@ -55,7 +55,7 @@ TRAE TUS TAREAS
 • Comparte texto o enlaces con WHIDER desde otras apps para convertirlos en tareas.
 
 EN TODOS TUS DISPOSITIVOS
-• Entras con tu cuenta de Google, Microsoft o Apple y todo se sincroniza entre el móvil, el navegador y el ordenador
+• Entras con tu cuenta de Google o Microsoft y todo se sincroniza entre el móvil, el navegador y el ordenador
   (Windows, macOS y Linux).
 • Si cambias cosas distintas de una tarea en dos dispositivos a la vez, se conservan las dos.
 • También funciona sin conexión.
@@ -85,7 +85,7 @@ WHIDER: tasks and calendar
 **Short description**:
 
 ```text
-Tasks by importance, everyday tasks, a calendar and notes. No ads.
+Tasks by importance, everyday tasks, a calendar and notes, all in one place.
 ```
 
 **Full description**:
@@ -124,7 +124,7 @@ BRING YOUR TASKS
 • Share text or links with WHIDER from other apps to turn them into tasks.
 
 ON ALL YOUR DEVICES
-• Sign in with your Google, Microsoft or Apple account and everything syncs between your phone, the browser and your computer (Windows, macOS and Linux).
+• Sign in with your Google or Microsoft account and everything syncs between your phone, the browser and your computer (Windows, macOS and Linux).
 • If you change different things in a task on two devices at once, both are kept.
 • It also works offline.
 • “Today” widget for your home screen and reminders at the exact time (optional).

@@ -48,7 +48,7 @@ GitHub lo compila solo con cada cambio de la app, o a mano: **Actions → Compil
      *Ajustes → Cuenta* que pone «Sincronizado»: al entrar en la nueva con la misma cuenta, vuelve todo.
 5. Completa **Contenido de la app**:
    - **Política de privacidad**: `https://whider-red.vercel.app/privacidad/`
-   - **Acceso a la app**: WHIDER solo se usa con una cuenta (Google, Microsoft o Apple; ya no hay «Continuar sin
+   - **Acceso a la app**: WHIDER solo se usa con una cuenta (Google o Microsoft; ya no hay «Continuar sin
      cuenta»), así que marca que **parte o toda la funcionalidad está restringida** y da a los revisores una forma de
      entrar. Lo más sencillo: crea una cuenta de Google solo para la revisión (sin verificación en dos pasos), entra
      una vez con ella en WHIDER para comprobar que funciona y pon en Play Console su correo y su contraseña con la

@@ -76,6 +76,10 @@ Si Apple está activado pero le faltan el Team ID, el Key ID o la clave (Firebas
 Apple`), nadie puede entrar con Apple. Mientras sea así, WHIDER no enseña el botón de Apple (lo comprueba cada pocas
 horas) y vuelve a aparecer solo en cuanto Firebase lo acepta. Lo mismo con Microsoft o Google si se desactivan.
 
+Para no prometer lo que no hay, los textos que se leen antes de entrar solo nombran Google y Microsoft. Al activar Apple,
+añádelo en la portada (`sitio/index.html` y `sitio/en/index.html`), en la ficha de Google Play (`docs/play/FICHA.md`) y en
+el formulario de las cuentas de correo (`js/screens/auth.js`).
+
 Quien entra con Apple puede ocultar su correo: Apple da una dirección de reenvío (`…@privaterelay.appleid.com`).
 WHIDER no envía correos a esas cuentas, así que no hace falta configurar nada más.
 

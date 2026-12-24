@@ -1993,14 +1993,14 @@ window.Whider.I18n.add('en', {
   'Escribe un correo válido.': 'Enter a valid email.',
   'Iniciando sesión…': 'Signing in…',
   'Entrar con tu correo': 'Sign in with your email',
-  'Para las cuentas que ya tenías con correo y contraseña. Las nuevas se crean con Google, Microsoft o Apple.': 'For the email and password accounts you already had. New accounts are created with Google, Microsoft or Apple.',
+  'Para las cuentas que ya tenías con correo y contraseña. Las nuevas se crean con Google o Microsoft.': 'For the email and password accounts you already had. New accounts are created with Google or Microsoft.',
   'Volver': 'Back',
   // js/screens/settings.js
   'Has iniciado sesión con {name}.': 'You\'re signed in with {name}.',
   // js/ui/help.js
   'En tu cuenta, en la nube, y en tu dispositivo, para que WHIDER funcione sin conexión. Solo tú puedes leerlos.': 'In your account, in the cloud, and on your device, so WHIDER works offline. Only you can read them.',
   '¿Dónde están los ajustes?': 'Where are the settings?',
-  'Entra con la misma cuenta en los dos (Google, Microsoft o Apple). Todo se sincroniza solo: tareas, Cuaderno y ajustes.': 'Sign in with the same account on both (Google, Microsoft or Apple). Everything syncs on its own: tasks, Notebook and settings.',
+  'Entra con la misma cuenta en los dos. Todo se sincroniza solo: tareas, Cuaderno y ajustes.': 'Sign in with the same account on both. Everything syncs on its own: tasks, Notebook and settings.',
   'Tus datos ya están en tu cuenta. Si además quieres un archivo: Ajustes → Datos → Guardar una copia. En el ordenador y desde Android 10 también puedes activar una copia automática cada día.': 'Your data is already in your account. If you also want a file: Settings → Data → Save a backup. On the computer, and on Android 10 or later, you can also turn on an automatic backup every day.',
   'Toca tu foto y después tu nombre: «Eliminar la cuenta», al final. Se borran tus datos de la nube. También puedes hacerlo desde la web, en /app#cuenta.': 'Tap your photo and then your name: “Delete account”, at the end. Your data in the cloud is deleted. You can also do it from the web, at /app#cuenta.',
   // js/screens/settings.js

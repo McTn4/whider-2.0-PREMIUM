@@ -81,7 +81,7 @@ La portada los ofrece en [whider-red.vercel.app/descargar](https://whider-red.ve
 - Ventana con la franja de título integrada en el diseño (Windows y macOS); recuerda su tamaño y posición.
 - **Sigue en la bandeja del sistema** al cerrar la ventana para avisarte de tus tareas, y puede **abrirse al iniciar el ordenador** (Ajustes → App de escritorio). Desde la bandeja: abrir, nueva tarea, buscar, las tareas de hoy, una página nueva y salir.
 - Notificaciones del sistema y aviso en el icono de la barra de tareas cuando hay tareas vencidas.
-- **Entrar con Google, Microsoft o Apple**: se abre tu navegador, eliges la cuenta y vuelves a la app ya dentro (ninguno de los tres permite iniciar sesión dentro de otras apps). Las cuentas de correo y contraseña de antes entran directamente.
+- **Entrar con Google o Microsoft** (y con Apple, cuando esté configurado): se abre tu navegador, eliges la cuenta y vuelves a la app ya dentro (ninguno de los tres permite iniciar sesión dentro de otras apps). Las cuentas de correo y contraseña de antes entran directamente.
 - Funciona sin conexión: la app web va dentro y tus datos se guardan en el ordenador y en tu cuenta.
 
 <p align="center">
@@ -141,7 +141,7 @@ Arriba a la derecha de cada pantalla está **tu foto**: abre tu cuenta, con unos
 - Tus contactos solo ven tu **nombre y tu foto** (o tu inicial); nunca tus tareas ni tu Cuaderno, salvo lo que compartas.
 
 **Cuentas y copia en la nube**
-- Se entra con **Google, Microsoft o Apple** (en Android, Google con el selector nativo de cuentas del teléfono; Microsoft y Apple, en el navegador, que vuelve a la app ya dentro). No hace falta crear otra contraseña.
+- Se entra con **Google o Microsoft**, y con **Apple** en cuanto esté configurado del todo (hasta entonces, su botón no sale). En Android, Google con el selector nativo de cuentas del teléfono; Microsoft y Apple, en el navegador, que vuelve a la app ya dentro. No hace falta crear otra contraseña.
 - Las cuentas con **correo y contraseña** de versiones anteriores siguen entrando (y recuperan la contraseña por correo); ya no se crean cuentas nuevas así.
 - Tus tareas, categorías, tu Cuaderno y tus ajustes se guardan en tu cuenta y se **sincronizan al momento** entre dispositivos; los cambios de varios dispositivos se fusionan sin perder nada.
 - Funciona sin internet y sincroniza al volver la conexión. Cerrar sesión y **eliminar la cuenta** desde tu cuenta (toca tu foto).
@@ -348,7 +348,7 @@ Cómo instalar, ejecutar, probar y compilar todo desde cero: [docs/DESARROLLO.md
 
 ## 🔒 Privacidad
 
-Se entra con Google, Microsoft o Apple, y los datos se guardan en tu proyecto de Firebase (y en el dispositivo, para usarla sin conexión), protegidos por reglas que solo permiten a cada usuario acceder a lo suyo ([`firestore.rules`](firestore.rules)). Tus contactos solo ven tu perfil público (tu nombre y tu foto o tu inicial), nunca tus tareas ni tu Cuaderno. Los mensajes de un chat solo los leen sus miembros, y las páginas de un equipo y sus archivos adjuntos, solo los miembros del equipo. WHIDER nunca ve ni guarda contraseñas (las gestionan Google, Microsoft, Apple o, en las cuentas de correo de antes, Firebase Authentication), no muestra publicidad y permite eliminar la cuenta y todos sus datos de la nube (también el Cuaderno con sus archivos, el perfil público y el código de contacto) desde tu cuenta o, sin la app, desde la web (`https://whider-red.vercel.app/app#cuenta`). Política completa: [`privacidad/index.html`](privacidad/index.html), publicada en `https://whider-red.vercel.app/privacidad/`.
+Se entra con Google o Microsoft (y con Apple, cuando esté configurado), y los datos se guardan en tu proyecto de Firebase (y en el dispositivo, para usarla sin conexión), protegidos por reglas que solo permiten a cada usuario acceder a lo suyo ([`firestore.rules`](firestore.rules)). Tus contactos solo ven tu perfil público (tu nombre y tu foto o tu inicial), nunca tus tareas ni tu Cuaderno. Los mensajes de un chat solo los leen sus miembros, y las páginas de un equipo y sus archivos adjuntos, solo los miembros del equipo. WHIDER nunca ve ni guarda contraseñas (las gestionan Google, Microsoft, Apple o, en las cuentas de correo de antes, Firebase Authentication), no muestra publicidad y permite eliminar la cuenta y todos sus datos de la nube (también el Cuaderno con sus archivos, el perfil público y el código de contacto) desde tu cuenta o, sin la app, desde la web (`https://whider-red.vercel.app/app#cuenta`). Política completa: [`privacidad/index.html`](privacidad/index.html), publicada en `https://whider-red.vercel.app/privacidad/`.
 
 ---
 

@@ -1,7 +1,7 @@
 // Detalles que se notan al usar WHIDER cada día: buscar sin tildes (completadas y Cuaderno), duplicar una tarea mensual
 // del día 31, el aviso al mover una tarea de día en la semana del ordenador, avisos que no tapan la pantalla, sitio para
-// el dedo en lo pequeño, lo que se comparte con WHIDER mientras se presenta la app, dónde se desbloquean las notificaciones
-// y la barra que sale al elegir varias tareas en una ventana estrecha.
+// el dedo en lo pequeño, lo que se comparte con WHIDER mientras se presenta la app, dónde se desbloquean las notificaciones,
+// la barra que sale al elegir varias tareas en una ventana estrecha y las filas de botones con ratón.
 const { chromium, devices } = require('playwright');
 const { APP } = require('./_util');
 
@@ -149,6 +149,7 @@ const MOVIL = { ...devices['Pixel 7'] }, PC = { viewport: { width: 1280, height:
     });
     await sleep(400);
     for (const i of [0, 1]) await p.locator('#screen-tasks .task').nth(i).click({ modifiers: ['Control'], position: { x: 220, y: 14 } });
+    await p.locator('.bulkbar.show .bb-btn.danger').waitFor();
     await sleep(500);
     const r = await p.evaluate(() => {
       const barra = document.querySelector('.bulkbar.show'), caja = barra.querySelector('.bb-acts').getBoundingClientRect();
@@ -170,7 +171,38 @@ const MOVIL = { ...devices['Pixel 7'] }, PC = { viewport: { width: 1280, height:
     await ctx.close();
   };
 
-  await Promise.all([buscar(), semana(), movil(), compartir(), bloqueadas(), seleccion()]);
+  const filas = async () => {
+    // Las filas de botones se deslizan con el dedo. Con un ratón no: lo que no cabía quedaba fuera, sin que se notara
+    const largo = 'Entregar el trabajo final mañana a las 18:30 cada semana !!! #Estudios';
+    for (const [como, opts] of [['en el ordenador', PC], ['en media pantalla de un portátil', { viewport: { width: 683, height: 720 } }], ['en el móvil', MOVIL]]) {
+      const { ctx, p } = await abrir(b, opts);
+      const fila = async (sel) => {
+        await p.locator(sel).waitFor();
+        return p.evaluate((sel) => {
+          const f = document.querySelector(sel), c = f.getBoundingClientRect(), l = Array.from(f.children).map((x) => x.getBoundingClientRect());
+          return { fuera: l.filter((x) => x.right > c.right + 1).length, filas: new Set(l.map((x) => Math.round(x.top))).size, botones: l.length };
+        }, sel);
+      };
+      await p.evaluate(() => { Whider.State.addList('Estudios de la universidad'); Whider.Router.go('notes'); Whider.Notes.newPage(); });
+      const plantillas = await fila('.pg-start .chips');
+      await sleep(500);
+      await p.evaluate(() => { document.activeElement.blur(); Whider.Router.go('home'); Whider.QuickAdd.open(); });
+      await p.locator('.sheet-layer.open .qa-input').fill(largo);
+      await p.waitForFunction(() => /Cada semana/.test(document.querySelector('.sheet-layer.open .quick-add .chips').textContent));
+      const tarea = await fila('.sheet-layer.open .quick-add .chips');
+      if (opts === MOVIL) ok(plantillas.filas === 1 && tarea.filas === 1, como + ', las filas de botones siguen en una línea, que se desliza con el dedo', { plantillas, tarea });
+      else {
+        ok(plantillas.botones === 6 && !plantillas.fuera, como + ' se ven todas las plantillas de una página en blanco', plantillas);
+        ok(!tarea.fuera, 'y todos los botones de «Nueva tarea», por largos que sean', tarea);
+        await p.locator('.sheet-layer.open .quick-add .chips .chip').last().click({ timeout: 4000 });
+        ok(await p.locator('.menu').first().isVisible(), 'el último («Cada semana») abre su menú');
+      }
+      ok(!p.errs.length, 'filas de botones, ' + como + ': sin errores', p.errs);
+      await ctx.close();
+    }
+  };
+
+  await Promise.all([buscar(), semana(), movil(), compartir(), bloqueadas(), seleccion(), filas()]);
   await b.close();
   console.log(fails ? 'FALLOS: ' + fails : 'TODO BIEN');
   process.exit(fails ? 1 : 0);
