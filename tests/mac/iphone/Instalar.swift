@@ -663,8 +663,10 @@ final class Instalar: XCTestCase {
   /// página de la misma web, y con qué se vuelve
   func test6Archivos() throws {
     guard instala(direccion("ARCHIVOS"), seVe: "Bajar", icono: "Ficheros") else { return }
-    for (i, b) in ["Bajar", "Bajar un PDF", "Otra página", "Mandar", "En papel"].enumerated() {
+    for (i, b) in ["Bajar", "En papel", "Bajar un PDF", "Otra página", "Mandar"].enumerated() {
       vuelve("Ficheros", conCarga: false)
+      // Recién abierta otra vez, el simulador no siempre la ve
+      if ve(app, b, 20) == nil { vuelve("Ficheros", conCarga: false) }
       guard ve(app, b, 40) != nil else { guarda("falta", app); XCTFail("no se abre la página de control"); continue }
       toca(b)
       pausa(6)
@@ -693,6 +695,38 @@ final class Instalar: XCTestCase {
     borde.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
     pausa(3)
     return (ve(app, boton, 3) != nil ? "solo se vuelve deslizando desde el borde" : "NO SE PUEDE VOLVER") + " (\(hay))"
+  }
+  /// La misma página de control, en Safari: descargas que se aceptan unos segundos después de pedirlas
+  func test6Descargas() throws {
+    app = safari
+    safari.launch()
+    safari.open(URL(string: direccion("ARCHIVOS"))!)
+    sinConsejo(20)
+    for (i, b) in ["Bajar", "Bajar y soltar"].enumerated() {
+      guard ve(safari, b, 40) != nil else { guarda("falta", safari); return XCTFail("no se abre la página de control") }
+      toca(b)
+      pausa(5)
+      guarda("62-descarga-\(i)", safari)
+      if let si = ve(safari, "Descargar", 5) { pulsa(si) } else { nota("«\(b)»: Safari no pregunta antes") }
+      pausa(6)
+      guarda("63-descarga-\(i)", safari)
+    }
+    toca("Otra app")
+    pausa(4)
+    guarda("64-otra-app", safari)
+  }
+  /// El enlace de una invitación. En el iPhone no hay app que abrir: su botón lleva a WHIDER en la web
+  func test9Invitacion() throws {
+    app = safari
+    safari.launch()
+    safari.open(URL(string: direccion("PORTADA") + "i/?c=WH-ABC123&k=clave&t=f&n=Ana")!)
+    sinConsejo(5)
+    guard ve(safari, "Ana te invita a conectar", 60) != nil else { guarda("falta", safari); return XCTFail("no se abre la invitación") }
+    guarda("47-invitacion", safari)
+    toca("Abrir WHIDER")
+    let bien = dentro(safari, 40)
+    guarda("48-invitacion-abierta", safari)
+    XCTAssertTrue(bien, "la invitación no abre WHIDER")
   }
   /// En Safari sí se descarga. Pregunta antes, y se tarda un poco en contestar
   func test9Guardar() throws {

@@ -23,14 +23,21 @@ window.Whider = window.Whider || {};
   function enc(v) { return encodeURIComponent(String(v || '')); }
 
   /* ---------- Enlaces ---------- */
-  function personLink(kind) {
-    var st = S(), code = st.social.code;
-    if (!code) return null;
-    var k = W.People.invite(kind);
-    return base() + '/i/?c=' + enc(code) + '&k=' + enc(k) + '&t=' + (kind === 'work' ? 'w' : 'f') + '&n=' + enc(W.People.myName());
+  function linkOf(inv) {
+    return base() + '/i/?' + (inv.type === 'team'
+      ? 's=' + enc(inv.sid) + '&k=' + enc(inv.key) + '&n=' + enc(inv.name) + '&by=' + enc(inv.by)
+      : 'c=' + enc(inv.code) + '&k=' + enc(inv.key) + '&t=' + (inv.kind === 'work' ? 'w' : 'f') + '&n=' + enc(inv.name));
   }
-  function teamLink(sid, key, name) {
-    return base() + '/i/?s=' + enc(sid) + '&k=' + enc(key) + '&n=' + enc(name) + '&by=' + enc(W.People.myName());
+  function personLink(kind) {
+    var code = S().social.code;
+    return code ? linkOf({ code: code, key: W.People.invite(kind), kind: kind, name: W.People.myName() }) : null;
+  }
+  function teamLink(sid, key, name) { return linkOf({ type: 'team', sid: sid, key: key, name: name, by: W.People.myName() }); }
+  /** Para seguir en otro navegador: la invitación que está esperando a que entres o, si no hay, la app */
+  function elsewhere() {
+    var inv = null;
+    try { inv = JSON.parse(localStorage.getItem(PENDING) || 'null'); } catch (e) { /* sin almacenamiento */ }
+    return inv ? linkOf(inv) : base() + '/app';
   }
   /** Lee una invitación de un enlace (web, whider:// o la parte tras #i=), o de un código WH-XXXXXX */
   function parse(raw) {
@@ -262,7 +269,7 @@ window.Whider = window.Whider || {};
   }
 
   var Invite = {
-    base: base, personLink: personLink, teamLink: teamLink, parse: parse, open: open, accept: accept,
+    base: base, personLink: personLink, teamLink: teamLink, elsewhere: elsewhere, parse: parse, open: open, accept: accept,
     qrNode: qrNode, qrSheet: qrSheet, loadQR: loadQR, scan: scan, share: share, copy: copy,
     /** Al arrancar: invitación en la dirección (#i=… o ?c=…) */
     fromLocation: function () {

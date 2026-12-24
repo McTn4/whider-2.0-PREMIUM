@@ -68,6 +68,14 @@ window.Whider = window.Whider || {};
     return W.t('Tu sesión ha caducado.') + ' ' + (mail ? W.t('Vuelve a entrar con {email} y todo seguirá como estaba.', { email: mail }) : W.t('Vuelve a entrar con la misma cuenta y todo seguirá como estaba.'));
   }
 
+  /** En el navegador interno de otra app (Instagram, TikTok…), Google puede no dejar entrar: cómo seguir en el del móvil */
+  function insideApp() {
+    return U.embedded() ? U.el('div.auth-out', [
+      U.el('p', { text: W.t('Estás dentro de otra app, y Google puede no dejarte entrar desde aquí. Lo seguro es abrir WHIDER en {browser}: copia el enlace y pégalo allí.', { browser: U.ios() ? 'Safari' : 'Chrome' }) }),
+      U.el('button.btn.block.primary', { text: W.t('Copiar el enlace'), attrs: { type: 'button' }, on: { click: function () { W.Invite.copy(W.Invite.elsewhere()); } } })
+    ]) : null;
+  }
+
   /** Entrar con Google, Microsoft o Apple: lo único con lo que se puede usar WHIDER */
   function renderProviders() {
     var errorBox = errorArea();
@@ -130,6 +138,7 @@ window.Whider = window.Whider || {};
       U.el('div.app-icon.sm', [U.svg('svg', { viewBox: '0 0 64 64' }, [U.svg('use', { href: '#logo' })])]),
       U.el('h1', { text: W.t('Entra en WHIDER') }),
       U.el('p.auth-sub', { text: again ? comeBack() : W.t('Tus tareas, tu calendario y tus notas, guardados en tu cuenta y en todos tus dispositivos.') }),
+      insideApp(),
       U.el('div.auth-providers', buttons),
       errorBox,
       U.el('p.auth-legal', W.tp('Al continuar, aceptas la {link}.', { link: U.el('button.link-btn', { text: W.t('política de privacidad'), attrs: { type: 'button' }, on: { click: privacy } }) })),

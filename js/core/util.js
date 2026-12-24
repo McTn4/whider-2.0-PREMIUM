@@ -355,6 +355,16 @@ window.Whider = window.Whider || {};
       return /iPhone|iPad|iPod/.test(navigator.userAgent || '') || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
     },
     /**
+     * ¿En el navegador interno de otra app (Instagram, TikTok…)? Ahí Google puede no dejar entrar y no se puede instalar la web.
+     * Se los reconoce por su nombre o, si no lo dan, por ser una vista web: en Android pone «wv» y en el iPhone falta «Safari».
+     */
+    embedded: function () {
+      var ua = navigator.userAgent || '', w = /** @type {any} */ (window);
+      if (w.WhiderAndroid || w.WhiderDesktop || /** @type {any} */ (navigator).standalone) return false;
+      return /\b(Instagram|Barcelona|FB\w+\/|musical_ly|Bytedance|Snapchat|LinkedInApp|Twitter|Pinterest|Reddit\/|Line\/|WAiOS|WA4A|MicroMessenger)|; wv\)/i.test(ua)
+        || (U.ios() && !/Safari\//.test(ua));
+    },
+    /**
      * Para poner el cursor en un campo que todavía no está en su sitio. En el iPhone y el iPad, el teclado solo sale si el
      * cursor entra en un campo durante el propio toque, y se cierra si ese campo desaparece: mientras tanto lo guarda uno
      * que no se ve. Devuelve la función que lo quita, para cuando el cursor ya esté en el de verdad.

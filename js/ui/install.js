@@ -31,7 +31,7 @@ window.Whider = window.Whider || {};
     return !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || /** @type {any} */ (navigator).standalone === true);
   }
   /** ¿Se puede ofrecer instalarla aquí? */
-  function canInstall() { return !isApp() && !standalone() && (U.ios() || !!deferred); }
+  function canInstall() { return !isApp() && !standalone() && !U.embedded() && (U.ios() || !!deferred); }
   function dismissed() { try { return !!localStorage.getItem(KEY); } catch (e) { return false; } }
   function mark(v) { try { localStorage.setItem(KEY, v || String(Date.now())); } catch (e) { /* sin almacenamiento */ } }
 

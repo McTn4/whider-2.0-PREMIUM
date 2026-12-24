@@ -72,6 +72,19 @@ const path = p => new URL(p.url()).pathname;
   ok(errs.length === 0, 'sin errores ' + JSON.stringify(errs));
   await c.close();
 
+  // En el iPhone y el iPad (que se presenta como un Mac con pantalla táctil) no hay app que abrir ni descargas: solo la web
+  for (const [aparato, opciones, boton, consejo] of [['iPhone', Object.assign({}, devices['iPhone 15'], { locale: 'es-ES' }), 'Abrir WHIDER', /pantalla de inicio.*Personas/],
+    ['iPad', { viewport: { width: 820, height: 1180 }, hasTouch: true, locale: 'en-US' }, 'Open WHIDER', /Home Screen.*People/]]) {
+    ({ c, p, errs } = await fresh(opciones));
+    if (aparato === 'iPad') await c.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'MacIntel' }); Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 5 }); });
+    await p.goto(BASE + '/i/?c=WH-ABC123&k=clave&t=f&n=Ana'); await sleep(900);
+    const ve = await p.evaluate(() => ({ enlaces: [...document.querySelectorAll('.card a, .downloads a')].filter(a => a.getClientRects().length).map(a => a.textContent), texto: document.body.innerText.replace(/\s+/g, ' ') }));
+    ok(ve.enlaces.join() === boton && consejo.test(ve.texto) && !/Windows|Linux/.test(ve.texto), 'invitación en el ' + aparato + ': un solo botón, «' + boton + '», y sin descargas ' + JSON.stringify(ve.enlaces));
+    await p.getByRole('link', { name: boton }).click(); await sleep(2000);
+    ok(path(p) === '/app' && await p.evaluate(() => !!(window.Whider && Whider.State)) && errs.length === 0, '  y abre la app ' + JSON.stringify(errs));
+    await c.close();
+  }
+
   // La misma página, en inglés: con el navegador en inglés y sin haber usado WHIDER (si no, en el idioma de WHIDER)
   ({ c, p, errs } = await fresh(Object.assign({}, devices['Pixel 7'], { locale: 'en-US' })));
   await p.goto(BASE + '/i/?c=WH-ABC123&k=clave&t=w&n=Ana'); await sleep(900);

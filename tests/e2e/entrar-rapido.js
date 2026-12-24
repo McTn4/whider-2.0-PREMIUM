@@ -5,6 +5,8 @@
 //  - Si aun así Firebase rechaza un método, el error lo dice claro.
 //  - Con el dominio propio (ownAuthDomain), en el móvil se entra en la misma pestaña: ida y vuelta al proveedor, sin
 //    ventanas. Volver sin entrar no da error. En el ordenador, la ventana de siempre (la app no se recarga).
+//  - Desde el navegador interno de otra app (Instagram, TikTok…), donde Google puede no dejar entrar, se dice y se copia el
+//    enlace para seguir en el del móvil, con la invitación si se venía de una.
 //  - En el iPhone, desde su icono, se entra en la página /entrar/, encima de la app: es ella la que abre la ventana de Google
 //    y le pasa la sesión (la ventana de Firebase no puede). Cerrarla sin entrar deja el botón listo otra vez.
 //  - Android con el dominio propio: Microsoft y Apple en una pestaña dentro de la app, preparada al abrir la pantalla
@@ -134,6 +136,34 @@ const caducar = (p) =>
   const err = await A.evaluate(() => ({ text: (document.querySelector('#authRoot .auth-error.show') || {}).textContent || '', loading: !!document.querySelector('#authRoot .provider-btn.loading') }));
   ok(/aún no está disponible\. Entra con otro/.test(err.text) && !err.loading, 'un método rechazado: «aún no está disponible. Entra con otro» (y se puede elegir otro)', err);
 
+  /* 1 b. En el navegador interno de otra app */
+  const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ', AND = 'Mozilla/5.0 (Linux; Android 10; K';
+  const INSTAGRAM = IOS + 'Mobile/15E148 Instagram 408.0.0.51.78 (iPhone15,3; iOS 18_5; es_ES; es; scale=3.00; IABMV/1) Safari/604.1';
+  const dentro = { Instagram: INSTAGRAM, TikTok: IOS + 'Version/18.5 Mobile/15E148 Safari/604.1 musical_ly_46.4.0 JsSdk/2.0 BytedanceWebview/d8a21c6',
+    'Facebook en Android': AND + ') AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/540.0.0.0;]',
+    'otra, en el iPhone': IOS + 'Mobile/15E148', 'otra, en Android': AND + '; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36' };
+  const fuera = { Safari: IOS + 'Version/18.5 Mobile/15E148 Safari/604.1', 'Chrome en el iPhone': IOS + 'CriOS/143.0.0.0 Mobile/15E148 Safari/604.1', 'Firefox en el iPhone': IOS + 'FxiOS/146.0 Mobile/15E148 Safari/605.1.15',
+    'Chrome en Android': AND + ') AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36', 'Samsung Internet': AND + ') AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/29.0 Chrome/136.0.0.0 Mobile Safari/537.36' };
+  const mal = await A.evaluate(([d, f]) => {
+    const es = (ua) => { Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true }); return Whider.U.embedded(); };
+    return Object.keys(d).filter((k) => !es(d[k])).concat(Object.keys(f).filter((k) => es(f[k])));
+  }, [dentro, fuera]);
+  ok(!mal.length, 'se reconocen los navegadores internos de otras apps, y no los de verdad', mal);
+  const N = await device(b, cfg, { ...devices['iPhone 15'], userAgent: INSTAGRAM, permissions: ['clipboard-read', 'clipboard-write'] }, null, 'Instagram');
+  await N.goto(APP + '#i=' + encodeURIComponent('c=WH-ABC123&k=clave&t=f&n=Ana'));
+  await waitFor(N, () => Whider.AuthScreen.isOpen());
+  await sleep(1500); // al arrancar, la app recoge la invitación y la vuelve a dejar esperando
+  const copiado = async () => {
+    await N.getByRole('button', { name: 'Copiar el enlace' }).click().catch(() => {});
+    await sleep(300);
+    return N.evaluate(() => navigator.clipboard.readText());
+  };
+  ok(/dentro de otra app.* Safari/.test(await N.innerText('#authRoot')) && (await copiado()) === cfg.links.base + '/i/?c=WH-ABC123&k=clave&t=f&n=Ana', 'desde Instagram: se dice cómo seguir en Safari, y el enlace que se copia lleva la invitación', await copiado());
+  await N.evaluate(() => localStorage.removeItem('whider.pendingInvite'));
+  ok((await copiado()) === cfg.links.base + '/app', 'sin invitación, el de WHIDER', await copiado());
+  ok((await visibles(N)).length > 1 && !(await N.evaluate(() => Whider.Install.canInstall())), 'los botones para entrar siguen ahí, y no se ofrece instalarla');
+  ok(!(await A.evaluate(() => { delete navigator.userAgent; Whider.AuthScreen.close(); Whider.AuthScreen.open(); return !!document.querySelector('.auth-out'); })), 'en un navegador de verdad no sale nada');
+
   /* 2. Web en el móvil con el dominio propio: en la misma pestaña */
   const M = await device(b, propio, { viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true }, null, 'Móvil');
   const ventanas = [];
@@ -262,7 +292,7 @@ const caducar = (p) =>
   ok(st.estable === 1 && st.go && st.back, '/entrar/: si se vuelve sin entrar, espera al botón (sin bucles)', st);
   ok(st.cancel, '/entrar/: en Android, que ya tiene la barra del navegador para cerrarla, no sale «Cancelar»', st);
 
-  const errs = [].concat(A.errs, M.errs, O.errs, I.errs, And.errs, And2.errs, E.errs, E2.errs);
+  const errs = [].concat(A.errs, N.errs, M.errs, O.errs, I.errs, And.errs, And2.errs, E.errs, E2.errs);
   ok(errs.length === 0, 'sin errores', errs);
   await b.close();
   console.log(fails ? fails + ' FALLOS' : 'TODO OK');

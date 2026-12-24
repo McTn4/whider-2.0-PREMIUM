@@ -236,26 +236,32 @@ const variables = (v) => {
   for (const k of Object.keys(todas)) process.env['TEST_RUNNER_' + k] = todas[k];
 };
 
-/** La copia que ha quedado en el disco del iPhone, en Archivos o en las descargas de Safari: tiene que estar entera */
-function copiaGuardada(donde, tarea) {
-  const r = orden('find', [
+/** Los archivos con ese nombre que han quedado en el disco del iPhone, en Archivos o en las descargas de Safari */
+const enElDisco = (nombre) =>
+  orden('find', [
     path.join(os.homedir(), 'Library/Developer/CoreSimulator/Devices', process.env.IPHONE, 'data/Containers'),
-    ...['-name', 'whider-copia-*', '-newer', path.join(CARPETA, 'dd'), '-not', '-path', '*/tmp/*']
-  ]);
-  const hay = r.texto.split('\n').filter((f) => /whider-copia-.*\.json$/.test(f)),
+    ...['-name', nombre, '-newer', path.join(CARPETA, 'dd'), '-not', '-path', '*/tmp/*']
+  ])
+    .texto.split('\n')
+    .filter((f) => /\.json$/.test(f));
+/** La copia tiene que estar entera: con esa tarea, si se ha creado */
+function copiaGuardada(donde, tarea) {
+  const hay = enElDisco('whider-copia-*'),
     tareas = hay.map((f) => {
       try {
         return JSON.parse(fs.readFileSync(f, 'utf8')).tasks.map((t) => t.text);
       } catch (e) {
-        return [e.message];
+        return null;
       }
     });
   visto(
     'En el disco del iPhone',
-    hay.map((f, i) => f.replace(/^.*Containers/, '') + ': ' + tareas[i].join(', ')).join('\n') || 'nada'
+    hay
+      .map((f, i) => f.replace(/^.*Containers/, '') + ': ' + (tareas[i] ? tareas[i].join(', ') : 'NO SE LEE'))
+      .join('\n') || 'nada'
   );
   ok(
-    tareas.some((t) => t.includes(tarea)),
+    tareas.some((t) => t && (!tarea || t.includes(tarea))),
     'la copia ' + donde + ' tiene las tareas'
   );
 }
@@ -268,6 +274,9 @@ async function instala() {
   const apunta = toques.escucha(TOQUES);
   fs.writeFileSync(path.join(RAIZ, 'dist/teclado.html'), toques.teclado);
   fs.writeFileSync(path.join(RAIZ, 'dist/ficheros.html'), toques.archivos);
+  // Con su manifiesto, como WHIDER: sin él, iOS pone una barra con «Cerrar» en lo que se abre desde el icono
+  const ficheros = { name: 'Ficheros', id: 'ficheros', start_url: '/ficheros.html', scope: '/', display: 'standalone' };
+  fs.writeFileSync(path.join(RAIZ, 'dist/ficheros.json'), JSON.stringify(ficheros));
   const web = await sirve('.', WEB);
   variables({
     WEB: WEB + '/app',
@@ -278,6 +287,11 @@ async function instala() {
   // Un experimento, solo si se pide: con otro iOS puede cambiar lo que pasa con la app al descargar
   if (/test6Archivos/.test(process.env.PRUEBAS || ''))
     prueba('test6Archivos', 'qué hace iOS con una descarga y con otra página, desde el icono');
+  if (/test6Descargas/.test(process.env.PRUEBAS || '')) {
+    prueba('test6Descargas', 'qué hace Safari con una descarga que se acepta más tarde');
+    const hay = ['prueba.json', 'suelta.json'].map((n) => n + ': ' + (enElDisco(n).length ? 'descargado' : 'NO ESTÁ'));
+    visto('Descargas aceptadas más tarde', hay.join('\n'));
+  }
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');
   const foco = toques.lee(TOQUES).match(/^.* foco .*$/gm);
   if (foco) visto('Un campo de abajo, con el teclado saliendo', foco.join('\n'));
@@ -296,8 +310,10 @@ async function instala() {
       copiaGuardada('de Archivos', 'Regar las plantas');
     prueba('test4Paginas', 'de la política de privacidad se vuelve a la app');
   }
-  prueba('test9Safari', 'en Safari, sin instalarla, ni su barra ni el teclado tapan las de WHIDER');
-  if (prueba('test9Guardar', 'en Safari, la copia se descarga')) copiaGuardada('descargada en Safari', 'Comprar pan');
+  const compra = prueba('test9Safari', 'en Safari, sin instalarla, ni su barra ni el teclado tapan las de WHIDER');
+  if (prueba('test9Guardar', 'en Safari, la copia se descarga'))
+    copiaGuardada('descargada en Safari', compra && 'Comprar pan');
+  prueba('test9Invitacion', 'en Safari, el enlace de una invitación abre WHIDER');
   web.kill();
   for (let i = 0; i < 40 && (await responde(WEB)); i++) await sleep(250);
   if (hayIcono) prueba('test5SinConexion', 'sin conexión se abre igual, con la tarea y la página');

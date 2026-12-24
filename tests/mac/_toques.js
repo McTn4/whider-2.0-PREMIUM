@@ -217,6 +217,7 @@ const teclado =
  */
 const archivos =
   '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Ficheros</title>' +
+  '<link rel="manifest" href="/ficheros.json">' +
   '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ficheros">' +
   '<style>button{display:block;margin:10px;padding:12px;font-size:18px}</style><body><script>(' +
   function (puerto) {
@@ -228,14 +229,17 @@ const archivos =
           () => di(que + ': hecho'),
           (e) => di(que + ': ' + e.name + ' ' + e.message)
         );
-    const baja = (nombre, tipo) => {
+    const baja = (nombre, tipo, vale) => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['{"hola":1}'], { type: tipo }));
       a.download = nombre;
       document.body.appendChild(a).click();
+      if (vale) setTimeout(() => URL.revokeObjectURL(a.href), vale);
     };
     const casos = {
       Bajar: () => baja('prueba.json', 'application/json'),
+      // La dirección del archivo deja de valer antes de que dé tiempo a responder a la pregunta de Safari
+      'Bajar y soltar': () => baja('suelta.json', 'application/json', 800),
       'Bajar un PDF': () => baja('prueba.pdf', 'application/pdf'),
       'Otra página': () => window.open('/teclado.html', '_blank', 'noopener'),
       Mandar: () =>
@@ -243,7 +247,9 @@ const archivos =
           'compartir',
           nav.share({ files: [new File(['{"hola":1}'], 'prueba.json', { type: 'application/json' })] })
         ),
-      'En papel': () => window.print()
+      'En papel': () => window.print(),
+      // En el iPhone nadie abre estas direcciones: son de las apps de Android y de ordenador
+      'Otra app': () => (location.href = 'whider://i?c=x')
     };
     for (const k of Object.keys(casos)) {
       const b = document.body.appendChild(document.createElement('button'));

@@ -81,11 +81,13 @@
       doc: 'Invitation to WHIDER', title: 'You’ve been invited to WHIDER', text: 'Tasks, calendar, Notebook, chats and teams in a single app.',
       open: 'Open in the app', web: 'Continue in the browser', get: 'Don’t have the app yet? Download it for free:',
       tip: 'If you already have WHIDER installed, “Open in the app” connects you right away.', soon: 'Google Play · Coming soon', win: 'Installer',
+      whider: 'Open WHIDER', icon: 'If you already have WHIDER on your Home Screen, you can also open it, go to People and paste this invitation’s link there.',
       byTeam: ' invites you to the team', noByTeam: 'You’re invited to the team', team: 'Team', quote: ['“', '”'],
       teamText: 'A team chat, shared tasks and Notebook pages you edit together.',
       someone: 'Someone', byPerson: ' invites you to connect', work: 'Work', friends: 'Friends',
       workText: 'To work together: chats, teams and shared pages.', friendsText: 'To chat and get organized together.'
     } : {
+      whider: 'Abrir WHIDER', icon: 'Si ya tienes WHIDER en la pantalla de inicio, también puedes abrirla, entrar en Personas y pegar ahí el enlace de esta invitación.',
       byTeam: ' te invita al equipo', noByTeam: 'Te invitan al equipo', team: 'Equipo', quote: ['«', '»'],
       teamText: 'Chat del equipo, tareas en común y páginas del Cuaderno que se editan a la vez.',
       someone: 'Alguien', byPerson: ' te invita a conectar', work: 'Trabajo', friends: 'Amigos',
@@ -127,6 +129,13 @@
     var fallback = (D && D.play) || inWeb;
     $('open').href = android ? 'intent://i?' + q + '#Intent;scheme=whider;package=com.whider.app;S.browser_fallback_url=' + encodeURIComponent(fallback) + ';end' : appLink;
     $('web').href = '../app#i=' + encodeURIComponent(q);
+    // En el iPhone y el iPad, WHIDER es la web: no hay app que abrir (Safari daría un error) ni nada que descargar
+    if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1)) {
+      $('open').hidden = $('get').hidden = $('downloads').hidden = true;
+      $('web').className = 'btn primary';
+      $('web').textContent = T.whider;
+      $('tip').textContent = T.icon;
+    }
     if (!q) { $('open').hidden = true; $('title').textContent = 'WHIDER'; }
   })();
 </script>

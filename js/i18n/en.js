@@ -1983,6 +1983,8 @@ window.Whider.I18n.add('en', {
   'Se ha abierto tu navegador: entra allí con {name} y vuelve a WHIDER.': 'Your browser has opened: sign in there with {name} and come back to WHIDER.',
   'Entra con {name} en la pestaña que se ha abierto. Al terminar, vuelves aquí.': 'Sign in with {name} in the tab that just opened. When you\'re done, you\'ll come back here.',
   'Entra en WHIDER': 'Sign in to WHIDER',
+  'Estás dentro de otra app, y Google puede no dejarte entrar desde aquí. Lo seguro es abrir WHIDER en {browser}: copia el enlace y pégalo allí.': 'You’re inside another app, and Google may not let you sign in from here. The safe way is to open WHIDER in {browser}: copy the link and paste it there.',
+  'Copiar el enlace': 'Copy the link',
   'Tus tareas, tu calendario y tus notas, guardados en tu cuenta y en todos tus dispositivos.': 'Your tasks, calendar and notes, saved in your account and on all your devices.',
   'Al continuar, aceptas la {link}.': 'By continuing, you accept the {link}.',
   '¿Tu cuenta es de correo y contraseña?': 'Is your account an email and password one?',
