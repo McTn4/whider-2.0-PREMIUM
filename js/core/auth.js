@@ -180,10 +180,26 @@ window.Whider = window.Whider || {};
     return F.signInWithRedirect(auth, provider).then(function () { return new Promise(function () { /* la página se va al proveedor */ }); });
   }
 
+  /**
+   * iPhone, desde su icono: Firebase abre ahí su ventana con un enlace, y una ventana abierta así no sabe qué app la ha
+   * abierto: se entra con Google y no se vuelve nunca con la sesión. Abierta como en cualquier navegador (window.open) sí la
+   * encuentra, y además se nota si se cierra. Firebase solo mira navigator.standalone, así que se le tapa mientras la abre.
+   */
+  function openLikeBrowser(resolver) {
+    var open = resolver && resolver.prototype && resolver.prototype._openPopup;
+    if (!open || !(/** @type {any} */ (navigator).standalone)) return;
+    resolver.prototype._openPopup = function () {
+      var back = function () { delete (/** @type {any} */ (navigator).standalone); };
+      Object.defineProperty(navigator, 'standalone', { value: false, configurable: true });
+      return open.apply(this, arguments).then(function (w) { back(); return w; }, function (e) { back(); throw e; });
+    };
+  }
+
   function setup() {
     if (initialized) return;
     initialized = true;
     F = window.WFB;
+    openLikeBrowser(F.browserPopupRedirectResolver);
     app = F.initializeApp(firebaseConfig());
     var opts = { persistence: [F.indexedDBLocalPersistence, F.browserLocalPersistence] };
     // En Android el acceso con Google es nativo: no hace falta el sistema de ventanas web

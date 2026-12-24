@@ -262,12 +262,6 @@ function conCuentas(nombre, url, mas) {
     )
   );
   cambia('manifest.json', (t) => t.replace(/"(name|short_name)": "WHIDER"/g, `"$1": "${nombre}"`));
-  // Lo que se quiere saber ahora: ¿vuelve la sesión si Firebase abre la ventana con window.open también desde el icono?
-  cambia('js/vendor/firebase.js', (t) => {
-    const n = t.replace(/if\(\w+\(\w+\)&&(\w+)!=="_self"\)return \w+\(\w+\|\|"",\1\),new \w+\(null\);/, '');
-    if (n === t) throw new Error('el SDK de Firebase ha cambiado');
-    return n;
-  });
   return copia;
 }
 

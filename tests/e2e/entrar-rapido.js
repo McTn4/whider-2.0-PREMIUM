@@ -5,14 +5,15 @@
 //  - Si aun así Firebase rechaza un método, el error lo dice claro.
 //  - Con el dominio propio (ownAuthDomain), en el móvil se entra en la misma pestaña: ida y vuelta al proveedor, sin
 //    ventanas. Volver sin entrar no da error. En el ordenador, la ventana de siempre (la app no se recarga).
-//  - En el iPhone, desde su icono, cerrar la ventana sin entrar no deja el botón dando vueltas para siempre.
+//  - En el iPhone, desde su icono, la ventana encuentra a WHIDER y la sesión vuelve (Firebase, sola, la abre de forma que
+//    no la encuentra); y cerrarla sin entrar no deja el botón dando vueltas para siempre.
 //  - Android con el dominio propio: Microsoft y Apple en una pestaña dentro de la app, preparada al abrir la pantalla
 //    de acceso; sin él, en el navegador como siempre. La página /entrar/ va directa al proveedor (sin pulsar nada) y
 //    vuelve a la app con la sesión; si se vuelve sin entrar, espera al botón (no vuelve a empezar sola).
 // La ventana y la redirección de cada proveedor se simulan (ver _cuentas.js); todo lo demás es lo de verdad.
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 const { APP, BASE } = require('./_util');
-const { simular, entrar } = require('./_cuentas');
+const { simular, entrar, cuenta, marcoDeFirebase, ventanaDeFirebase, VENTANA } = require('./_cuentas');
 
 const EMU = 'http://127.0.0.1:9099', PROJECT = 'demo-whider';
 const cfg = {
@@ -170,23 +171,34 @@ const caducar = (p) =>
   await entrar(O, 'gael@example.com', 'Gael');
   ok(await waitFor(O, () => !!(Whider.Auth.user && !Whider.AuthScreen.isOpen() && window.__marca === 1)), 'ordenador: entra con la ventana de Google, sin recargar la app');
 
-  // En el iPhone, desde su icono: Firebase no se entera de que se ha cerrado la ventana sin entrar y no contesta nunca
-  const I = await device(b, cfg, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, () => {
-    Object.defineProperty(navigator, 'standalone', { value: true });
-  }, 'iPhone');
+  // En el iPhone, desde su icono, con la ventana de Firebase de verdad (aquí no se simula signInWithPopup)
+  const iphone = await b.newContext({ ...devices['iPhone 15'] });
+  await iphone.addInitScript((c) => { window.WHIDER_CONFIG = c; Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true }); }, cfg);
+  await iphone.addInitScript(marcoDeFirebase);
+  await iphone.route(VENTANA, ventanaDeFirebase(cuenta('noa@example.com', 'Noa')));
+  const I = await iphone.newPage();
+  I.errs = [];
+  I.setDefaultTimeout(10000);
+  I.on('pageerror', (e) => I.errs.push('iPhone: ' + e.message));
   await I.goto(APP);
   await waitFor(I, () => Whider.AuthScreen.isOpen() && !!window.WFB);
-  await I.evaluate(() => {
-    window.__veces = 0;
-    window.WFB.signInWithPopup = () => new Promise(() => { window.__veces++; });
-  });
-  await I.click('#authRoot .provider-btn.google');
-  await sleep(500);
-  ok(await I.evaluate(() => window.__veces === 1 && !!document.querySelector('#authRoot .provider-btn.google.loading')), 'iPhone, desde su icono: se abre la ventana de Google');
+  const abre = async () => {
+    const w = iphone.waitForEvent('page', { timeout: 8000 }).catch(() => null);
+    await I.click('#authRoot .provider-btn.google');
+    return w;
+  };
+  let v = await abre();
+  ok(v && (await v.textContent('p')) === 'encuentra a la app', 'iPhone, desde su icono: la ventana de Google encuentra a WHIDER');
+  ok(await I.evaluate(() => navigator.standalone === true), 'y WHIDER sigue sabiendo que está abierta desde su icono');
+  // Cerrarla sin entrar
+  if (v) await v.close();
   const libre = await waitFor(I, () => !document.querySelector('#authRoot .provider-btn.loading, #authRoot .provider-btn:disabled'), null, 14000);
-  if (libre) await I.click('#authRoot .provider-btn.google');
-  await sleep(300);
-  ok(libre && (await I.evaluate(() => window.__veces)) === 2, 'y si se cierra sin entrar, se puede volver a intentar sin reiniciar la app', libre);
+  ok(libre && !(await I.evaluate(() => document.querySelector('#authRoot .auth-error.show'))), 'si se cierra sin entrar, el botón vuelve a servir, sin dar error');
+  v = await abre();
+  if (v) await v.click('button').catch(() => {});
+  ok(await waitFor(I, () => !!Whider.Auth.user && !Whider.AuthScreen.isOpen(), null, 12000), 'y al entrar, la sesión vuelve a WHIDER');
+  ok(await waitFor(I, () => true) && iphone.pages().length === 1, 'y la ventana se cierra sola', iphone.pages().length);
+  await iphone.close();
 
   /* 4. Android con el dominio propio: pestaña dentro de la app, preparada de antemano */
   const android = () => {

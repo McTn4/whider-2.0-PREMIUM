@@ -50,6 +50,35 @@ function simular() {
 }
 
 /**
+ * La ventana de Firebase de verdad, sin «simular»: el SDK la abre y recibe de ella la sesión. Aquí no llega el marco de
+ * Google por el que viaja (apis.google.com), así que se imita: la ventana (ventanaDeFirebase) le da el recado a la app que
+ * la ha abierto, si la encuentra, y la app se lo pasa al SDK como haría ese marco. Para addInitScript.
+ */
+function marcoDeFirebase() {
+  let alEntrar = null;
+  const marco = {
+    restyle: () => Promise.resolve(),
+    ping: (fn) => Promise.resolve(fn()),
+    register: (que, fn) => { if (que === 'authEvent') alEntrar = fn; },
+    // Después de contestar, el SDK siempre lanza un error que el marco de verdad se calla
+    send: (que, msg, fn) => setTimeout(() => { try { fn([{ webStorageSupport: true }]); } catch (e) { /* nada */ } })
+  };
+  window.gapi = { iframes: { Iframe: function () {}, CROSS_ORIGIN_IFRAMES_FILTER: {}, getContext: () => ({ open: (o, fn) => fn(marco) }) } };
+  window.addEventListener('message', (e) => { if (e.data && e.data.recado && alEntrar) alEntrar({ authEvent: e.data.recado }); });
+}
+/** Lo que enseña esa ventana (context.route sobre VENTANA): un botón para entrar con esa cuenta, y busca a la app como la de verdad */
+const VENTANA = '**/emulator/auth/handler?**';
+const ventanaDeFirebase = (c) => (route) => route.fulfill({
+  contentType: 'text/html',
+  body: `<!doctype html><title>Google</title><button>Entrar</button><p></p><script>
+    const q = new URLSearchParams(location.search), app = window.opener;
+    document.querySelector('p').textContent = app ? 'encuentra a la app' : 'no encuentra a la app';
+    document.querySelector('button').onclick = () => app && app.postMessage({ recado: { type: q.get('authType'), eventId: q.get('eventId'), sessionId: 'x', postBody: null, error: null,
+      urlResponse: 'http://localhost/?providerId=' + q.get('providerId') + '&id_token=' + encodeURIComponent(${JSON.stringify(JSON.stringify({ sub: c.sub, email: c.email, name: c.name, email_verified: true }))}) } }, '*');
+  </script>`
+});
+
+/**
  * Una cuenta de prueba: el mismo correo y proveedor son siempre la misma cuenta. Las de Microsoft llegan sin el correo
  * verificado (como pasa a veces de verdad), para comprobar que se pueden usar igual.
  */
@@ -67,4 +96,4 @@ async function entrar(p, email, name, proveedor) {
   await p.click('#authRoot .provider-btn.' + c.proveedor);
 }
 
-module.exports = { simular, cuenta, entrar };
+module.exports = { simular, cuenta, entrar, marcoDeFirebase, ventanaDeFirebase, VENTANA };

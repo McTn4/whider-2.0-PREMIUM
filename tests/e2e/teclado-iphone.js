@@ -133,6 +133,25 @@ const cierra = async (p) => {
   await p.keyboard.press('Enter');
   await p.tap('.kb-bar [aria-label="Casilla"]');
   await escribe(p, 'una casilla desde la barra', '.bk[data-t="todo"] .bk-text', 'Pan');
+  // Safari avisa cuando sale el teclado, pero su barra (∧ ∨ ✓) aparece después, y a veces mueve la página, sin avisar
+  const barra = await p.evaluate(async () => {
+    const vv = /** @type {any} */ (window.visualViewport), fin = {};
+    const pon = (alto, desde) => { Object.defineProperty(vv, 'height', { value: alto, configurable: true }); Object.defineProperty(vv, 'offsetTop', { value: desde, configurable: true }); };
+    const mide = () => innerHeight - Math.round(document.querySelector('.kb-bar').getBoundingClientRect().bottom);
+    const alto = innerHeight;
+    pon(alto - 300, 0);
+    vv.dispatchEvent(new Event('resize'));
+    fin.sale = mide();
+    pon(alto - 370, 30);
+    await new Promise((r) => setTimeout(r, 700));
+    fin.despues = mide();
+    delete vv.height;
+    delete vv.offsetTop;
+    await new Promise((r) => setTimeout(r, 700));
+    fin.vuelve = mide();
+    return fin;
+  });
+  ok(barra.sale === 300 && barra.despues === 340 && barra.vuelve === 0, 'la barra del Cuaderno queda justo encima del teclado, aunque Safari termine de colocarlo sin avisar', barra);
   for (const [que, nombre, campo, texto] of [['una tabla', 'Tabla', '.bk-cell', 'Leche'], ['una base de datos en la página', 'Base de datos', '.dbv-title', 'Recetas']]) {
     await p.locator('#screen-notes .bk[data-t="todo"] .bk-text').last().tap();
     await p.keyboard.press('End');

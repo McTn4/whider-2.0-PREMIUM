@@ -42,7 +42,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     editorLoading = Promise.all([css].concat(files.map(load)));
     return editorLoading;
   }
-  var screenRoot = null, treeEl = null, paneEl = null, unsub = null, titleTimer = null, kbBar = null;
+  var screenRoot = null, treeEl = null, paneEl = null, unsub = null, titleTimer = null, kbBar = null, kbLook = 0;
   // Guarda ya el título que se está escribiendo (si lo hay pendiente)
   var flushTitle = null;
 
@@ -747,10 +747,9 @@ window.Whider.Screens = window.Whider.Screens || {};
       kbBar._edges = edges;
       document.body.appendChild(kbBar);
       var place = function () {
-        if (!kbBar) return;
         var vv = window.visualViewport;
-        var bottom = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
-        kbBar.style.bottom = bottom + 'px';
+        var bottom = (vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0) + 'px';
+        if (kbBar.style.bottom !== bottom) kbBar.style.bottom = bottom;
       };
       if (window.visualViewport) { window.visualViewport.addEventListener('resize', place); window.visualViewport.addEventListener('scroll', place); }
       // Al girar el móvil cambia el ancho: lo que cabe (y los degradados de los bordes) también
@@ -761,8 +760,11 @@ window.Whider.Screens = window.Whider.Screens || {};
     document.body.classList.add('kb-editing');
     kbBar._place();
     kbBar._edges();
+    // El iPhone avisa antes de terminar de sacar el teclado (y su propia barra, la de ∧ ∨ ✓): mientras está, se vuelve a mirar
+    clearInterval(kbLook);
+    kbLook = setInterval(kbBar._place, 300);
   }
-  function hideKb() { if (kbBar) kbBar.classList.remove('show'); document.body.classList.remove('kb-editing'); }
+  function hideKb() { clearInterval(kbLook); if (kbBar) kbBar.classList.remove('show'); document.body.classList.remove('kb-editing'); }
 
   /* ---------- Pantalla ---------- */
   W.Screens.notes = {

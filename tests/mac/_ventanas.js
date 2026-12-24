@@ -2,7 +2,8 @@
  * Una página de control para el iPhone: abierta desde su icono, qué ventanas encuentran a la app que las ha abierto y qué
  * comparten con ella. De eso depende que se vuelva a WHIDER después de entrar con Google (js/core/auth.js): la página de
  * Firebase busca a la app (window.opener) y, en ella, su marco. Las dos páginas son la misma dirección con dos nombres
- * (localhost y 127.0.0.1): para el navegador son dos webs distintas, como WHIDER y Firebase.
+ * (localhost y 127.0.0.1): para el navegador son dos webs distintas, como WHIDER y Firebase. También cuenta qué se lleva el
+ * icono de lo que Safari tenía guardado al instalarla.
  */
 /* global di, oye, guardado */
 'use strict';
@@ -38,12 +39,18 @@ function comun(puerto) {
 /** La app: cada botón abre la ventana de una manera */
 function app(otraWeb) {
   oye('app');
-  localStorage.setItem('marca', 'la de la app');
   di(
     '--- app ' +
       (navigator.standalone ? 'desde el icono' : 'en Safari') +
-      (location.hash ? ' · vuelve ' + location.hash : '')
+      (location.hash ? ' · vuelve ' + location.hash : '') +
+      ` · guardado: ${guardado('marca')} · galletas: ${document.cookie}`
   );
+  localStorage.setItem('marca', navigator.standalone ? 'la del icono' : 'la de Safari');
+  if (!navigator.standalone) document.cookie = 'traspaso=de-Safari; max-age=900; path=/; samesite=strict';
+  let galletas = document.cookie;
+  setInterval(() => {
+    if (document.cookie !== galletas) di('   app: le llega por las galletas: ' + (galletas = document.cookie));
+  }, 500);
   const medidas = 'location=yes,resizable=yes,statusbar=yes,toolbar=no,width=500,height=600,top=0,left=0';
   const casos = {
     // Como la abre Firebase desde un icono
@@ -78,8 +85,11 @@ function app(otraWeb) {
         clearInterval(mira);
         di(`   app: ve cerrarse la ventana «${caso}»`);
       }, 200);
-      // Al recibir el recado, la app la cierra (como Firebase)
-      addEventListener('message', (e) => e.data && e.data.caso === caso && setTimeout(() => w.close(), 3000));
+      // Al recibir el recado después de haber pasado por otra web, la app la cierra (como Firebase)
+      addEventListener(
+        'message',
+        (e) => e.data && e.data.caso === 'vuelta-' + caso && setTimeout(() => w.close(), 2000)
+      );
     };
   document.addEventListener('visibilitychange', () => di('   app: ' + document.visibilityState));
 }
@@ -105,13 +115,21 @@ function ventana() {
   }
   di(
     `   ventana «${caso}» en ${location.host}: ${o ? 'encuentra a la app' : 'no encuentra a la app'}, ${marcos} marcos · ` +
-      `guardado aquí: ${guardado('marca')} · del marco: ${guardado('marco')} · icono: ${navigator.standalone}`
+      `guardado aquí: ${guardado('marca')} · del marco: ${guardado('marco')} · galletas: ${document.cookie} · ` +
+      `icono: ${navigator.standalone}`
   );
+  document.cookie = 'recado=' + caso + '; max-age=900; path=/; samesite=strict';
   localStorage.setItem('recado', caso + ' ' + Date.now());
   new BroadcastChannel('recados').postMessage(caso);
   document.getElementById('otra').onclick = () =>
     di('   ventana: abre otra: ' + !!window.open('/ventana.html?caso=nieta-' + caso, 'nieta', 'width=500,height=600'));
   document.getElementById('cierra').onclick = () => window.close();
+  // Como al entrar con Google: a otra web y de vuelta
+  document.getElementById('ida').onclick = () => {
+    const vuelta = location.href.replace('caso=', 'caso=vuelta-'),
+      otra = location.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+    location.href = `http://${otra}:${location.port}/ida.html?a=${encodeURIComponent(vuelta)}`;
+  };
   document.getElementById('vuelve').onclick = () =>
     (location.href = location.href.replace('127.0.0.1', 'localhost').replace(/ventana.*/, 'ventanas.html#' + caso));
 }
@@ -145,9 +163,18 @@ module.exports = function prepara(dist, puerto, apuntar) {
     path.join(dist, 'ventana.html'),
     pagina(
       'Ventana',
-      '<button id="otra">Otra ventana</button><button id="cierra">Terminar</button><button id="vuelve">Volver a la app</button>',
+      '<button id="otra">Otra ventana</button><button id="ida">Ir y volver</button><button id="cierra">Terminar</button>' +
+        '<button id="vuelve">Volver a la app</button>',
       codigo + `(${ventana})();`
     )
   );
   fs.writeFileSync(path.join(dist, 'marco.html'), pagina('Marco', 'marco', codigo + `(${marco})();`));
+  fs.writeFileSync(
+    path.join(dist, 'ida.html'),
+    pagina(
+      'Otra web',
+      'Otra web',
+      "setTimeout(() => (location.href = new URLSearchParams(location.search).get('a')), 700)"
+    )
+  );
 };

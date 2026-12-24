@@ -557,11 +557,17 @@ final class Instalar: XCTestCase {
       toca(b)
       pausa(5)
       guarda("50-ventana-\(i)", app)
-      // Otra más desde esa
-      if i < 4, let otra = ve(app, "Otra ventana", 3) {
-        pulsa(otra)
-        pausa(4)
-        guarda("51-otra-\(i)", app)
+      if i < 4 {
+        // Otra más desde esa
+        if let otra = ve(app, "Otra ventana", 3) {
+          pulsa(otra)
+          pausa(4)
+          guarda("51-otra-\(i)", app)
+          if let x = ve(app, "Terminar", 3) { pulsa(x); pausa(3) }
+        }
+        // A otra web y de vuelta, como al entrar con Google: si la app se entera, la cierra ella
+        if let ida = ve(app, "Ir y volver", 3) { pulsa(ida); pausa(8) }
+        guarda("53-vuelta-\(i)", app)
       }
       if let x = ve(app, i < 4 ? "Terminar" : "Volver a la app", 3) {
         pulsa(x)
