@@ -10,6 +10,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { preparar, orden, sleep, acaba } = require('./_mac');
+const toques = require('./_toques');
 
 const RAIZ = path.join(__dirname, '../..'),
   WEB = 'http://localhost:8651',
@@ -142,11 +143,16 @@ const arboles = () =>
     .map((x) => ({ x, t: fs.statSync(path.join(CARPETA, x)).mtimeMs }))
     .sort((a, b) => a.t - b.t)
     .map((f) => f.x);
-const ultimas = [];
-/** Una de las pruebas; si falla, se enseña lo último que había en pantalla */
+const ultimas = [],
+  TOQUES = path.join(CARPETA, 'toques.log');
+/** Una de las pruebas; si falla, se enseña lo último que había en pantalla y qué toques llegaron a la página */
 function prueba(cual, que) {
+  const antes = toques.lee(TOQUES).length;
   const r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
-  if (!ok(r.bien, que, r.por)) ultimas.push(arboles().pop());
+  if (!ok(r.bien, que, r.por)) {
+    ultimas.push(arboles().pop());
+    visto('Toques de ' + cual, toques.lee(TOQUES).slice(antes).slice(-3900));
+  }
   return r.bien;
 }
 /** Las notas de la prueba y lo que había en algunas pantallas (y siempre donde ha fallado) */
@@ -168,7 +174,8 @@ const variables = (v) => {
 };
 
 async function instala() {
-  fs.writeFileSync(path.join(RAIZ, 'dist/js/config.js'), 'window.WHIDER_CONFIG = { firebase: null };\n');
+  fs.writeFileSync(path.join(RAIZ, 'dist/js/config.js'), 'window.WHIDER_CONFIG = { firebase: null };' + toques.codigo);
+  const apunta = toques.escucha(TOQUES);
   // Dos botones que ponen el cursor en un campo: uno durante el toque y otro justo después
   fs.writeFileSync(
     path.join(RAIZ, 'dist/teclado.html'),
@@ -179,6 +186,7 @@ async function instala() {
   const web = await sirve('.', WEB);
   variables({ WEB: WEB + '/app', CONTROL: WEB + '/teclado.html' });
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');
+  prueba('test0Toques', 'cada toque es un clic, también el primero');
   prueba('test1Instalar', 'se instala con los pasos de la guía, se abre desde su icono y guarda la tarea');
   // Con la app puesta, lo demás se prueba igual aunque algo de la instalación haya fallado
   const hayIcono = fs.existsSync(path.join(CARPETA, '10-tarea.png'));
@@ -194,6 +202,7 @@ async function instala() {
   for (let i = 0; i < 40 && (await responde(WEB)); i++) await sleep(250);
   if (hayIcono) prueba('test5SinConexion', 'sin conexión se abre igual, con la tarea y la página');
 
+  apunta.kill();
   cuenta(['2-menu.txt', '3-compartir.txt', '5-lista.txt']);
   fin(
     process.env.IPHONE_ES +
@@ -227,7 +236,8 @@ async function entra() {
         requireAccount: true,
         emulator: { auth, firestoreHost: '127.0.0.1', firestorePort: 8085 }
       }) +
-      ';\n'
+      ';' +
+      toques.codigo
   );
   cambia('app.html', (t) =>
     t.replace(
@@ -249,7 +259,8 @@ async function entra() {
     })
   });
   if (!r.ok) throw new Error('el emulador no crea la cuenta: ' + (await r.text()).slice(0, 300));
-  const web = await sirve(copia, CUENTAS);
+  const web = await sirve(copia, CUENTAS),
+    apunta = toques.escucha(TOQUES);
   variables({ CUENTAS: CUENTAS + '/app', PUBLICADA: 'https://whider-red.vercel.app/app' });
   prueba('test6EntrarSafari', 'en Safari se entra con Google y se vuelve a WHIDER');
   prueba(
@@ -258,6 +269,7 @@ async function entra() {
   );
   prueba('test8Google', 'en la web publicada, Google enseña su página para entrar');
   web.kill();
+  apunta.kill();
   cuenta([
     '31-safari-ventana.txt',
     '34-icono-ventana.txt',

@@ -692,3 +692,38 @@ html[data-theme="light"][data-contrast="high"] { --t2: #1F2933; --t3: #2F3A44; -
 .st-body.paging-back { animation: pop-in .28s var(--ease-out) both; }
 .st-page { display: flex; flex-direction: column; gap: 22px; max-width: 680px; margin: 0 auto; }
 .st-page > * { flex-shrink: 0; }
+
+/* ---------- Colores forzados (alto contraste de Windows) ----------
+   El sistema pone sus colores y quita los fondos y las sombras: todo se lee, pero se pierde qué está elegido, encendido o
+   enfocado. Aquí se vuelve a ver, con los colores del propio sistema (los demás no los respeta). Los !important, para lo
+   que se define en las hojas que se cargan después. */
+@media (forced-colors: active) {
+  .sheet, .sheet:focus, .menu, .menu:focus, .alert, .alert:focus, .toast, .dock, .kb-bar { background: Canvas; outline: 1px solid CanvasText; outline-offset: -1px; }
+  .btn, .chip, .circle-btn, .input, .segmented, .stepper, .switch .track, .ct-bubble { outline: 1px solid ButtonBorder; outline-offset: -1px; }
+  /* Elegido */
+  .tb-item.active, .tab.active .tab-ic, .segmented button.active, .hp-kind.on, .chip.on, .cp-opt.on, .tint-opt.active, .prio-opt.on, .day-opt.on, .ct-plan.on,
+  .tp-item.active, .st-item.on, .pt-item.active, .dbv-tab.on, .pal-item.active, .pg-icon-opt.on, .pg-cover-opt.on, .ob-use.on, .ct-react.on,
+  .cal-day.selected .cal-num, .mg-cell.selected, .mg-cell.today .mg-num, .wg-day.today b, .wg-day.selected b, .wk-day.selected { outline: 2px solid Highlight; outline-offset: -2px; }
+  /* Encendido o hecho */
+  .switch .track::after { background: ButtonText; }
+  .switch input:checked + .track { background: Highlight; }
+  .switch input:checked + .track::after { background: HighlightText; }
+  .bk-check, .dbv-check { outline: 1.5px solid ButtonBorder; outline-offset: -1.5px; }
+  .check.on.on.on, .bk-check.on, .dbv-check.on { background: Highlight !important; border-color: Highlight; }
+  .check.on.on.on svg, .bk-check.on svg, .dbv-check.on svg { stroke: HighlightText !important; }
+  .ob-use:not(.on) .ob-use-check { visibility: hidden; }
+  /* Barras, líneas y viñetas que solo son un fondo */
+  .bar > i, .rt-bar > i, .wk-day .wk-bar i, .dc-bar, .ob-dots i.on, .bk-hr::before, .bk-drop, .pt-item.drop-before::before { background: CanvasText !important; }
+  .bk .bk-bullet::before { background: CanvasText !important; }
+  .dc-col.now .dc-bar { background: Highlight !important; }
+  .ob-dots i { outline: 1px solid CanvasText; }
+  /* Los iconos con un color propio se quedarían con el del tema de la app, que puede ser el del fondo del sistema */
+  .ic { color: inherit !important; }
+  /* Aquí el color es la información */
+  .tint-dot, .tint-opt i, .prio, .imp-dot, .cal-dots i, .now-line { forced-color-adjust: none; }
+  /* Enfocado (en los demás ya es una línea y no una sombra) */
+  .input:focus, .qa-box:focus-within, .inline-add:focus-within, .cal-new.row:focus-within, .st-search:focus-within, .list-name:focus, .ct-input:focus,
+  .bk-cell:focus, .bk-find input:focus, .task-body:focus-visible, .tab:focus-visible .tab-ic, .switch input:focus-visible + .track, .pg-tool:focus-visible,
+  .bkf-main:focus-visible, .bkf-btn:focus-visible, .bk-img-tool:focus-visible, .btn:focus-visible, .chip:focus-visible, .circle-btn:focus-visible { outline: 3px solid Highlight !important; outline-offset: 1px; }
+  .menu-item:focus-visible, .dbv-td:focus { outline: 2px solid Highlight !important; outline-offset: -2px; }
+}

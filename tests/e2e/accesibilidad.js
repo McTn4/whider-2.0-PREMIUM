@@ -1,4 +1,5 @@
-// Accesibilidad (axe-core, WCAG 2.1 A/AA) en todas las pantallas, Ajustes y hojas, en móvil y ordenador
+// Accesibilidad (axe-core, WCAG 2.1 A/AA) en todas las pantallas, Ajustes y hojas, en móvil y ordenador. Y con el alto
+// contraste de Windows, que quita los fondos: se tiene que ver qué está elegido, encendido y enfocado
 const { chromium, devices } = require('playwright');
 const { APP, AXE: AXE_RUTA, axePrep } = require('./_util');
 const fs = require('fs');
@@ -37,11 +38,48 @@ async function run(label, opts) {
   await audit(p, label + ':presentacion');
   await b.close();
 }
+/** Lo que se pinta de verdad con los colores del sistema. Devuelve lo que no se distingue */
+async function contraste() {
+  const b = await chromium.launch(), mal = [];
+  const p = await b.newPage({ viewport: { width: 1280, height: 800 }, forcedColors: 'active', locale: 'es-ES' });
+  await p.addInitScript(() => { window.WHIDER_CONFIG = { firebase: null }; localStorage.setItem('whider.meta.v1', JSON.stringify({ onboarded: true, createdAt: Date.now() - 9e8 })); });
+  await p.goto(APP); await sleep(1500);
+  const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + 'alto contraste: ' + m); if (!c) mal.push(m); };
+  const foto = async (sel) => { const l = p.locator(sel).first(); await l.scrollIntoViewIfNeeded(); await sleep(400); return (await l.screenshot()).toString('base64'); };
+  const colores = (png) => p.evaluate(async (x) => {
+    const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + x)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext('2d');
+    c.drawImage(i, 0, 0);
+    return new Set(new Uint32Array(c.getImageData(0, 0, i.width, i.height).data.buffer)).size;
+  }, png);
+
+  await p.evaluate(() => { Whider.State.addTask({ text: 'Leer', date: Whider.U.today() }); Whider.Editor.open(Whider.State.tasks[0].id); }); await sleep(700);
+  const interruptor = '.sheet-layer.open .switch:has(input[aria-label="Hora"])', no = await foto(interruptor);
+  await p.locator(interruptor + ' input').click(); await p.mouse.move(5, 5);
+  const si = await foto(interruptor);
+  ok((await colores(no)) > 1 && (await colores(si)) > 1, 'los interruptores se ven');
+  ok(si !== no, 'y se distingue el encendido del apagado');
+  const prio = '.sheet-layer.open .prio-opt', antes = await foto(prio + ':nth-child(3)');
+  await p.locator(prio + ':nth-child(3)').click(); await p.mouse.move(5, 5);
+  ok((await foto(prio + ':nth-child(3)')) !== antes, 'la prioridad elegida');
+  await p.evaluate(() => Whider.Sheet.closeTop()); await p.click('.alert-layer .danger-fill'); await sleep(700);
+  await p.evaluate(() => Whider.Router.go('calendar')); await sleep(600);
+  const linea = (sel) => p.locator(sel).first().evaluate((e) => getComputedStyle(e).outlineStyle + ' ' + getComputedStyle(e).outlineColor);
+  ok((await linea('#screen-calendar .segmented button.active')) !== (await linea('#screen-calendar .segmented button:not(.active)')), 'la vista elegida del calendario');
+  ok((await linea('.tb-item.active')) !== (await linea('.tb-item:not(.active)')), 'la sección en la que estás');
+  await p.evaluate(() => Whider.QuickAdd.open({})); await sleep(700);
+  ok(/^solid/.test(await linea('.qa-box')), 'el campo en el que se escribe');
+  await p.locator('.sheet-layer.open .chip', { hasText: 'Hoy' }).click(); await sleep(400);
+  await p.keyboard.press('ArrowDown'); await sleep(200);
+  ok(/^solid/.test(await p.evaluate(() => getComputedStyle(document.activeElement).outlineStyle)) && (await p.evaluate(() => document.activeElement.matches('.menu-item'))), 'la opción del menú con el foco');
+  await b.close();
+  return mal;
+}
 (async () => {
+  const mal = await contraste();
   await run('movil', Object.assign({}, devices['Pixel 7'], { deviceScaleFactor: 1 }));
   await run('pc', { viewport: { width: 1440, height: 900 } });
   const keys = Object.keys(summary);
   for (const k of keys) { const s = summary[k]; console.log(`\n[${s.impact}] ${k}: ${s.help}\n  en: ${s.where.slice(0, 8).join(', ')}${s.where.length > 8 ? ' …(' + s.where.length + ')' : ''}\n  ej: ${(s.ex || []).slice(0, 3).join('\n      ')}`); }
   console.log('\nreglas incumplidas:', keys.length);
-  process.exit(keys.length ? 1 : 0);
+  process.exit(keys.length || mal.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

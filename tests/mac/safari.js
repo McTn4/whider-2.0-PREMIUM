@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { preparar, orden, pantalla, sleep, TMP } = require('./_mac');
 const recorrido = require('./_recorrido');
+const toques = require('./_toques');
 
 const MOVIL = process.argv[2] === 'iphone',
   UDID = process.argv[3];
@@ -94,6 +95,22 @@ async function busca(css, t) {
   }
   throw new Error('no se ve ' + css + (t ? ' «' + t + '»' : ''));
 }
+/* En el iPhone, ¿el toque ha sido un clic? Si el simulador lo ha hecho durar tanto que Safari lo toma por una pulsación
+   larga, no es cosa de WHIDER: se apunta y se pulsa de otra forma. Si ha sido un toque corto, sí: un clic perdido */
+const largos = [];
+const clics = () => js(() => (window.__toques ? window.__toques.clics : -1));
+async function llega(e, antes) {
+  if (antes < 0) return;
+  let t = null;
+  for (let i = 0; i < 16; i++) {
+    t = await js(() => window.__toques);
+    if (!t || t.clics !== antes) return;
+    await sleep(250);
+  }
+  if (t.dura !== null && t.dura < 400) return ok(false, 'cada toque es un clic', t);
+  largos.push(t.dura === null ? 'sin levantar' : t.dura + ' ms');
+  await js((x) => x.click(), { [EL]: e });
+}
 const n = {
   js,
   abre: (r) => s('POST', '/url', { url: WEB + r }),
@@ -104,7 +121,9 @@ const n = {
         const e = await busca(css, t);
         // En un iPhone simulado el toque puede durar tanto que un enlace enseña su previsualización en vez de abrirse
         if (MOVIL && (await js((x) => (x.matches('a[href]') ? (x.click(), true) : false), { [EL]: e }))) return;
+        const antes = MOVIL ? await clics() : 0;
         await s('POST', '/element/' + e + '/click', {});
+        if (MOVIL) await llega(e, antes);
         return;
       } catch (e) {
         // Se ha vuelto a dibujar o aún se está moviendo: como una persona, lo intenta otra vez
@@ -186,7 +205,12 @@ async function aviso(re) {
 
 (async () => {
   // Sin cuentas: aquí no se puede entrar con la de nadie
-  fs.writeFileSync(path.join(RAIZ, 'dist/js/config.js'), 'window.WHIDER_CONFIG = { firebase: null };\n');
+  fs.writeFileSync(
+    path.join(RAIZ, 'dist/js/config.js'),
+    'window.WHIDER_CONFIG = { firebase: null };' + (MOVIL ? toques.codigo : '\n')
+  );
+  const apuntes = path.join(TMP, 'toques.log'),
+    apunta = MOVIL ? toques.escucha(apuntes) : null;
   await red(true);
   ojos = pantalla();
   orden('sudo', ['safaridriver', '--enable']);
@@ -283,11 +307,19 @@ async function aviso(re) {
   await s('DELETE', '').catch(() => {});
   driver.kill();
   web.kill();
+  if (apunta) {
+    apunta.kill();
+    visto(
+      'Toques',
+      (largos.length ? 'demasiado largos: ' + largos.join(', ') + '\n' : '') + toques.lee(apuntes).slice(0, 3600)
+    );
+  }
   fin(
     (MOVIL ? 'iOS ' + (cap['safari:platformVersion'] || '') + ', ' : '') +
       'Safari ' +
       cap.browserVersion +
       ': la portada, la presentación, tareas, calendario, Cuaderno y ajustes funcionan; al recargar sigue todo y se abre sin conexión' +
-      (seVe === 'nada' ? ' (este Mac no enseña lo que pinta Safari: el aspecto no se ha mirado)' : '')
+      (seVe === 'nada' ? ' (este Mac no enseña lo que pinta Safari: el aspecto no se ha mirado)' : '') +
+      (largos.length ? ' (' + largos.length + ' toques le han salido demasiado largos al simulador)' : '')
   );
 })().catch(roto);

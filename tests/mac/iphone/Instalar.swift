@@ -113,6 +113,27 @@ final class Instalar: XCTestCase {
     XCTAssertTrue(sale["En el toque"]!, "ni durante el toque sale el teclado")
   }
 
+  /// Un toque, un clic. El primero es el que más hace (deja sonar a la app y prepara «Atrás») y no se puede perder. Si se
+  /// pierde, se repite sin una cosa y sin la otra, para saber cuál es
+  func test0Toques() throws {
+    safari.launch()
+    func hacenFalta(_ sin: String) -> Int {
+      safari.open(URL(string: direccion("WEB") + "?sin=" + sin)!)
+      sinConsejo(5)
+      guard ve(safari, "Continuar", 60) != nil else { guarda("falta", safari); XCTFail("no sale la presentación"); return 0 }
+      pausa(2)
+      for i in 1...3 {
+        ve(safari, "Continuar")?.tap()
+        if ve(safari, "Tu perfil", 6) != nil { return i }
+      }
+      return 0
+    }
+    let con = hacenFalta("nada")
+    nota("toques que hacen falta para pasar de pantalla: \(con)")
+    XCTAssertEqual(con, 1, "el primer toque se pierde (0: ninguno de tres hace nada)")
+    if con != 1 { nota("sin el sonido: \(hacenFalta("sonido")) · sin el historial: \(hacenFalta("historial"))") }
+  }
+
   // MARK: - Instalarla
 
   /// Los pasos de la guía, desde una dirección en Safari hasta su icono en la pantalla de inicio. seVe: algo de su primera pantalla
@@ -180,10 +201,7 @@ final class Instalar: XCTestCase {
     guard instala(direccion("WEB"), seVe: "Omitir", icono: "WHIDER") else { return }
     abre()
     guarda("8-app", app)
-    if let omitir = ve(app, "Omitir", 30) {
-      omitir.tap()
-      pausa(2)
-    }
+    omite()
     let campo = app.textFields["Nueva tarea para hoy"].firstMatch
     guard campo.waitForExistence(timeout: 20 * lento) else { guarda("falta", app); return XCTFail("no se ve el campo de Inicio") }
     campo.tap()
@@ -198,6 +216,18 @@ final class Instalar: XCTestCase {
     XCTAssertNotNil(ve(app, "Regar las plantas", 30), "al volver a abrirla no está la tarea")
   }
 
+  /// Cierra la presentación. Un toque tiene que bastar; si no, se sigue para poder probar lo demás
+  func omite() {
+    for i in 1...4 {
+      guard let omitir = ve(app, "Omitir", i == 1 ? 30 : 4) else {
+        if i == 1 { nota("la app se abre sin la presentación, o no se deja tocar «Omitir»") }
+        return
+      }
+      if i == 2 { XCTFail("«Omitir» no responde al primer toque") }
+      omitir.tap()
+      pausa(2)
+    }
+  }
   func abre(_ nombre: String = "WHIDER") {
     XCUIDevice.shared.press(.home)
     pausa(1)
@@ -396,8 +426,8 @@ final class Instalar: XCTestCase {
     fila.tap()
     let dentro = ve(app, "Omitir", 40)
     guarda("36-icono-dentro", ventana())
-    guard let omitir = dentro else { return XCTFail("desde el icono no se vuelve a WHIDER con la sesión puesta") }
-    omitir.tap()
+    guard dentro != nil else { return XCTFail("desde el icono no se vuelve a WHIDER con la sesión puesta") }
+    omite()
     let campo = app.textFields["Nueva tarea para hoy"].firstMatch
     guard campo.waitForExistence(timeout: 20 * lento) else { guarda("falta", app); return XCTFail("tras entrar no se ve Inicio") }
     campo.tap()
