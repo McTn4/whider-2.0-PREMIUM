@@ -3,9 +3,10 @@
  * comparten con ella. De eso depende que se vuelva a WHIDER después de entrar con Google (js/core/auth.js): la página de
  * Firebase busca a la app (window.opener) y, en ella, su marco. Las dos páginas son la misma dirección con dos nombres
  * (localhost y 127.0.0.1): para el navegador son dos webs distintas, como WHIDER y Firebase. También cuenta qué se lleva el
- * icono de lo que Safari tenía guardado al instalarla.
+ * icono de lo que Safari tenía guardado al instalarla, y si una página aparte de la propia web puede entrar ella con Google
+ * y pasarle la sesión a la app.
  */
-/* global di, oye, guardado */
+/* global di, oye, guardado, marcos */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -34,6 +35,22 @@ function comun(puerto) {
     );
     new BroadcastChannel('recados').onmessage = (e) => di(`   ${quien}: le llega «${e.data}» por el canal`);
   };
+  /** Cuántos marcos ve en esa ventana, y si le deja mirar dentro */
+  window.marcos = (o) => {
+    try {
+      const n = o.frames.length;
+      let que = '';
+      for (let i = 0; i < n; i++)
+        try {
+          que += ' ' + o.frames[i].location.pathname;
+        } catch (e) {
+          que += ' ' + e.name;
+        }
+      return n + ' marcos' + que;
+    } catch (e) {
+      return 'sus marcos no: ' + e.name;
+    }
+  };
 }
 
 /** La app: cada botón abre la ventana de una manera */
@@ -53,16 +70,9 @@ function app(otraWeb) {
   }, 500);
   const medidas = 'location=yes,resizable=yes,statusbar=yes,toolbar=no,width=500,height=600,top=0,left=0';
   const casos = {
-    // Como la abre Firebase desde un icono
-    enlace(url) {
-      const a = document.createElement('a'),
-        e = document.createEvent('MouseEvent');
-      a.href = url;
-      a.target = 'ventana1';
-      e.initMouseEvent('click', true, true, window, 1, 0, 0, 0, 0, false, false, false, false, 1, null);
-      a.dispatchEvent(e);
-    },
-    // Como la abre en un navegador
+    // Una página de la propia web, que entra ella con Google
+    aparte: () => window.open('/aparte.html', 'ventana1', medidas),
+    // Como la abre Firebase en un navegador
     abrir: (url) => window.open(url, 'ventana2', medidas),
     // Primero la ventana y después la dirección
     vacia(url) {
@@ -74,7 +84,7 @@ function app(otraWeb) {
     propia: (url) => window.open(url.replace(otraWeb, location.origin), 'ventana4', medidas),
     misma: (url) => void (location.href = url)
   };
-  for (const b of document.querySelectorAll('button'))
+  for (const b of document.querySelectorAll('button[data-caso]'))
     b.onclick = () => {
       const caso = b.dataset.caso,
         w = casos[caso](otraWeb + '/ventana.html?caso=' + caso);
@@ -95,34 +105,25 @@ function app(otraWeb) {
 }
 
 /** La ventana: ¿encuentra a la app y su marco? Deja el recado por todos los caminos */
-function ventana() {
+function ventana(otraWeb) {
   const caso = new URLSearchParams(location.search).get('caso'),
     o = window.opener;
-  let marcos = 0;
-  try {
-    for (let i = 0; o && i < o.frames.length; i++)
-      try {
-        if (o.frames[i].location.pathname === '/marco.html') {
-          marcos++;
-          o.frames[i].postMessage({ caso }, '*');
-        }
-      } catch {
-        /* es de otra web */
-      }
-    if (o) o.postMessage({ caso }, '*');
-  } catch (e) {
-    di('   ventana: ' + e.message);
-  }
-  di(
-    `   ventana «${caso}» en ${location.host}: ${o ? 'encuentra a la app' : 'no encuentra a la app'}, ${marcos} marcos · ` +
-      `guardado aquí: ${guardado('marca')} · del marco: ${guardado('marco')} · galletas: ${document.cookie} · ` +
-      `icono: ${navigator.standalone}`
+  if (o) o.postMessage({ caso }, '*');
+  // Un momento después, por si quien la ha abierto acaba de cargarse
+  setTimeout(
+    () =>
+      di(
+        `   «${caso}» en ${location.hostname}: ${o ? 'encuentra a quien la abre, ' + marcos(o) : 'no encuentra a quien la abre'}` +
+          ` · guardado: ${guardado('marca')} · marco: ${guardado('marco')} · galletas: ${document.cookie}`
+      ),
+    1000
   );
   document.cookie = 'recado=' + caso + '; max-age=900; path=/; samesite=strict';
   localStorage.setItem('recado', caso + ' ' + Date.now());
   new BroadcastChannel('recados').postMessage(caso);
+  // Desde una página de la propia web, otra ventana con la otra web: ¿ve el marco de esta?
   document.getElementById('otra').onclick = () =>
-    di('   ventana: abre otra: ' + !!window.open('/ventana.html?caso=nieta-' + caso, 'nieta', 'width=500,height=600'));
+    di('   abre otra: ' + !!window.open(otraWeb + '/ventana.html?caso=nieta-' + caso, 'nieta', 'width=500,height=600'));
   document.getElementById('cierra').onclick = () => window.close();
   // Como al entrar con Google: a otra web y de vuelta
   document.getElementById('ida').onclick = () => {
@@ -132,6 +133,34 @@ function ventana() {
   };
   document.getElementById('vuelve').onclick = () =>
     (location.href = location.href.replace('127.0.0.1', 'localhost').replace(/ventana.*/, 'ventanas.html#' + caso));
+}
+
+/** La página aparte: entra ella, con los emuladores de Firebase, y le da la sesión a la app */
+function aparte() {
+  const F = /** @type {any} */ (window).WFB,
+    cfg = /** @type {any} */ (window).WHIDER_CONFIG,
+    R = F.browserPopupRedirectResolver,
+    abre = R.prototype._openPopup,
+    auth = F.initializeAuth(F.initializeApp(cfg.firebase, 'aparte'), {
+      persistence: F.browserLocalPersistence,
+      popupRedirectResolver: R
+    });
+  F.connectAuthEmulator(auth, cfg.emulator.auth, { disableWarnings: true });
+  // Desde un icono, Firebase abre su ventana con un enlace que no sabe volver: aquí, como en un navegador
+  R.prototype._openPopup = function () {
+    Object.defineProperty(navigator, 'standalone', { value: false, configurable: true });
+    return abre.apply(this, arguments).finally(() => delete (/** @type {any} */ (navigator).standalone));
+  };
+  di(`   aparte: ${window.opener ? 'encuentra a la app' : 'no encuentra a la app'} · guardado: ${guardado('marca')}`);
+  document.getElementById('entra').onclick = () =>
+    F.signInWithPopup(auth, new F.GoogleAuthProvider()).then(
+      (r) => {
+        di('   aparte: DENTRO con ' + r.user.email);
+        window.opener.postMessage({ caso: 'sesión de ' + r.user.email }, location.origin);
+        setTimeout(() => window.close(), 1500);
+      },
+      (e) => di('   aparte: ' + e.code)
+    );
 }
 
 /** El marco de la otra web, dentro de la app: lo que hace el de Firebase */
@@ -153,10 +182,18 @@ module.exports = function prepara(dist, puerto, apuntar) {
     path.join(dist, 'ventanas.html'),
     pagina(
       'Ventanas',
-      '<button data-caso="enlace">Con un enlace</button><button data-caso="abrir">Con window.open</button>' +
+      '<button data-caso="aparte">En una página aparte</button><button data-caso="abrir">Con window.open</button>' +
         '<button data-caso="vacia">Primero la ventana</button><button data-caso="propia">De la propia web</button>' +
-        `<button data-caso="misma">En la misma ventana</button><iframe src="${otraWeb}/marco.html" height="40"></iframe>`,
+        '<button data-caso="misma">En la misma ventana</button>' +
+        `<a href="x-safari-https://whider-red.vercel.app/app">Abrir en Safari</a><p><iframe src="${otraWeb}/marco.html" height="40"></iframe>`,
       codigo + `(${app})(${JSON.stringify(otraWeb)});`
+    )
+  );
+  fs.writeFileSync(
+    path.join(dist, 'aparte.html'),
+    pagina('Aparte', '<button id="entra">Entrar aquí</button>', codigo + `(${aparte})();`).replace(
+      '<script>',
+      '<script src="/js/config.js"></script><script src="/js/vendor/firebase-auth.js"></script><script>'
     )
   );
   fs.writeFileSync(
@@ -164,8 +201,8 @@ module.exports = function prepara(dist, puerto, apuntar) {
     pagina(
       'Ventana',
       '<button id="otra">Otra ventana</button><button id="ida">Ir y volver</button><button id="cierra">Terminar</button>' +
-        '<button id="vuelve">Volver a la app</button>',
-      codigo + `(${ventana})();`
+        `<button id="vuelve">Volver a la app</button><iframe src="${otraWeb}/marco.html" height="40"></iframe>`,
+      codigo + `(${ventana})(${JSON.stringify(otraWeb)});`
     )
   );
   fs.writeFileSync(path.join(dist, 'marco.html'), pagina('Marco', 'marco', codigo + `(${marco})();`));

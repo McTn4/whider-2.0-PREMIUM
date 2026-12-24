@@ -47,8 +47,15 @@ function apunta(puerto) {
     if (t === 'click') T.clics++;
     di(t + cual(e.target));
   });
-  oye('keydown', (e) => {
-    if (e.key.length > 1) di('tecla ' + (e.shiftKey ? 'Mayús+' : '') + e.key + (e.isComposing ? ' (a medias)' : ''));
+  oye('keydown keyup', (e, t) => {
+    if (e.key.length > 1 && (t === 'keydown' || e.key === 'Shift'))
+      di(
+        (t === 'keyup' ? 'suelta ' : 'tecla ') +
+          (e.shiftKey ? 'Mayús+' : '') +
+          e.key +
+          (e.code && e.code !== e.key ? ' de ' + e.code : '') +
+          (e.isComposing ? ' (a medias)' : '')
+      );
   });
   oye('beforeinput', (e) => {
     if (e.inputType !== 'insertText') di('pide ' + e.inputType);
@@ -66,7 +73,8 @@ function apunta(puerto) {
   );
   /**
    * Lo que se ve de la página: alto de la ventana y de la parte sin teclado, cuánto se ha desplazado, y dónde quedan la barra
-   * del Cuaderno y la de abajo. Con «sin avisar», lo que ha cambiado sin que Safari lo cuente a la página
+   * del Cuaderno, su menú y la barra de abajo (desde lo primero que se ve). Con «sin avisar», lo que ha cambiado sin que Safari
+   * lo cuente a la página
    */
   const v = window.visualViewport;
   let vista = '';
@@ -80,7 +88,8 @@ function apunta(puerto) {
       x =
         (alto - v.height > 120 ? 'teclado sí' : 'teclado no') +
         ` · ventana ${innerHeight} (${alto}) · se ve ${Math.round(v.height)} desde ${Math.round(v.offsetTop)}` +
-        ` · página ${Math.round(scrollY)} · barra ${donde('.kb-bar.show')} · abajo ${donde('.dock')}`;
+        ` · página ${Math.round(scrollY)} · barra ${donde('.kb-bar.show')} · menú ${donde('.bk-menu')}` +
+        ` · abajo ${donde('.dock')}`;
     if (x !== vista) di('vista ' + por + ' · ' + (vista = x));
   };
   v.addEventListener('resize', () => mide('resize'));

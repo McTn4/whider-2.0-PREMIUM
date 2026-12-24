@@ -98,6 +98,7 @@ final class Instalar: XCTestCase {
     var alto = 0
     var desde = 0
     var barra: [Int] = []
+    var menu: [Int] = []
     var abajo: [Int] = []
     var texto = "no se sabe"
   }
@@ -113,6 +114,7 @@ final class Instalar: XCTestCase {
     v.teclado = l.contains("teclado sí")
     if ve.count == 2 { v.alto = ve[0]; v.desde = ve[1] }
     v.barra = numeros("barra (-?\\d+)-(-?\\d+)")
+    v.menu = numeros("menú (-?\\d+)-(-?\\d+)")
     v.abajo = numeros("abajo (-?\\d+)-(-?\\d+)")
     v.texto = l.components(separatedBy: " · ").dropFirst().joined(separator: " · ")
     return v
@@ -144,14 +146,33 @@ final class Instalar: XCTestCase {
     XCTAssertEqual(ahora.desde, 0, cuando + ", la página se queda desplazada")
     XCTAssertEqual(ahora.abajo, antes.abajo, cuando + ", la barra de abajo no vuelve a su sitio")
   }
-  /// Con el teclado abierto en una página del Cuaderno: su barra, justo encima del teclado, y la línea que se escribe, a la vista
+  /// Con el teclado abierto en una página del Cuaderno: su barra, justo encima del teclado, y la línea que se escribe, a la vista.
+  /// Las medidas de la página empiezan en lo primero que se ve de ella, que en la pantalla está bajo la hora y la batería
   func barraEnSuSitio(_ linea: Pieza, _ donde: String) {
     let v = vista()
-    nota(donde + ", con el teclado: " + v.texto + " · última línea \(linea.marco)")
-    guard v.barra.count == 2, let boton = escrito("Ocultar el teclado", 3) else { return XCTFail(donde + ": no se ve la barra del Cuaderno sobre el teclado") }
-    XCTAssertEqual(Double(v.barra[1]), Double(v.desde + v.alto), accuracy: 2, donde + ": la barra del Cuaderno no queda justo encima del teclado")
+    let hay = piezas()
+    guard v.barra.count == 2, let boton = hay.last(where: { $0.nombre == "Ocultar el teclado" }) else { return XCTFail(donde + ": no se ve la barra del Cuaderno sobre el teclado") }
+    nota(donde + ", con el teclado: " + v.texto + " · última línea \(linea.marco) · «Ocultar el teclado» \(boton.marco)")
+    XCTAssertEqual(Double(v.barra[1]), Double(v.alto), accuracy: 2, donde + ": la barra del Cuaderno no queda justo encima del teclado")
+    XCTAssertLessThanOrEqual(boton.marco.maxY, arriba + CGFloat(v.alto) + 1, donde + ": el teclado tapa la barra del Cuaderno")
     XCTAssertLessThanOrEqual(linea.marco.maxY, boton.marco.minY, donde + ": la barra del Cuaderno tapa la línea que se escribe")
     XCTAssertGreaterThan(linea.marco.minY, 0, donde + ": la línea que se escribe queda fuera de la pantalla")
+  }
+  /// Dónde empieza la página en la pantalla: con el iPhone de pie, bajo la hora y la batería
+  var arriba: CGFloat { app.frame.width > app.frame.height ? 0 : 62 }
+  /// Las cuatro secciones de la barra de abajo, para quien usa VoiceOver: cada una en su sitio y ninguna encima de otra
+  func seccionesEnSuSitio(_ donde: String) {
+    let hay = piezas()
+    let alto = app.frame.height
+    var s: [Pieza] = []
+    for n in ["Inicio", "Tareas", "Calendario", "Cuaderno"] {
+      if let x = hay.last(where: { $0.tipo == "Button" && $0.nombre.hasSuffix(n) && $0.marco.minY > alto * 0.6 }) { s.append(x) }
+    }
+    nota(donde + ", las secciones: " + s.map { $0.nombre + " \($0.marco)" }.joined(separator: " · "))
+    XCTAssertEqual(s.count, 4, donde + ": faltan secciones en la barra de abajo")
+    for (a, b) in zip(s, s.dropFirst()) {
+      XCTAssertLessThanOrEqual(a.marco.maxX, b.marco.minX + 1, donde + ": «\(a.nombre)» queda encima de «\(b.nombre)»")
+    }
   }
   /// El Intro del teclado de la pantalla, con el dedo
   func intro() {
@@ -315,12 +336,17 @@ final class Instalar: XCTestCase {
     pausa(1)
     let icono = inicio.icons[nombre].firstMatch
     XCTAssertTrue(icono.waitForExistence(timeout: 10 * lento), "no está el icono")
-    for _ in 0..<3 where !icono.isHittable {
+    // En otra página del inicio, preguntar si se puede tocar ya da la prueba por fallida: se mira dónde está
+    for _ in 0..<3 where !enPantalla(icono) {
       inicio.swipeLeft()
       pausa(1)
     }
     icono.tap()
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30 * lento), "no se abre como una app")
+  }
+  func enPantalla(_ x: XCUIElement) -> Bool {
+    let f = x.frame
+    return !f.isEmpty && inicio.frame.contains(CGPoint(x: f.midX, y: f.midY))
   }
   func vuelve(_ nombre: String = "WHIDER") {
     app.terminate()
@@ -337,6 +363,7 @@ final class Instalar: XCTestCase {
     pausa(2)
     let antes = vista()
     nota("sin teclado: " + antes.texto)
+    seccionesEnSuSitio("de pie")
     toca("Nueva tarea")
     entra("Nueva tarea", "«+»")
     app.typeText("Llamar al dentista hoy a las 23:50")
@@ -449,11 +476,24 @@ final class Instalar: XCTestCase {
     let suelto = escrito("Suelto", 5)
     XCTAssertLessThan(suelto?.marco.minX ?? 999, casilla.marco.minX, "con Intro en una casilla vacía no se sale de la lista")
     if hayTeclado() { app.typeText("/") }
+    pausa(2)
     guarda("18-menu", app)
+    menuEnSuSitio("el menú de bloques")
+    app.typeText("tabla")
+    pausa(1)
+    guarda("18-menu-tabla", app)
     toca("Tabla", "BEGINSWITH")
     if hayTeclado() { app.typeText("Leche") } else { XCTFail("al poner una tabla se cierra el teclado") }
     XCTAssertNotNil(escrito("Leche", 5), "la tabla no tiene lo escrito")
     guarda("19-tabla", app)
+  }
+  /// Un menú abierto mientras se escribe tiene que caber entero entre lo alto de la página y la barra del Cuaderno
+  func menuEnSuSitio(_ cual: String) {
+    let v = vista()
+    nota(cual + ": " + v.texto)
+    guard v.menu.count == 2, v.barra.count == 2 else { return XCTFail(cual + ": no se ve") }
+    XCTAssertGreaterThanOrEqual(v.menu[0], 0, cual + " se sale por arriba")
+    XCTAssertLessThanOrEqual(v.menu[1], v.barra[0] + 1, cual + " queda debajo de la barra o del teclado")
   }
   /// Un toque detrás de la última letra: ahí se queda el cursor
   func tocaLinea(_ x: Pieza) {
@@ -481,6 +521,7 @@ final class Instalar: XCTestCase {
       }
       let tapado = hay.filter { $0.marco.minX < 44 || $0.marco.maxX > ancho - 44 }.map { $0.nombre + " \($0.marco)" }
       nota("girado, " + s + ": \(hay.count) a la vista, " + (tapado.isEmpty ? "ninguno junto a los lados" : "junto a los lados " + tapado.joined(separator: " · ")))
+      if s == "Inicio" { seccionesEnSuSitio("girado") }
       XCTAssertGreaterThan(hay.count, 3, s + ", girado: no se ve nada")
       // En las demás hay filas que se deslizan de lado, y es normal que lleguen al borde
       if s == "Inicio" || s == "Compra" { XCTAssertEqual(tapado, [], s + ": debajo de la muesca") }
@@ -551,29 +592,62 @@ final class Instalar: XCTestCase {
   /// Una página de control, abierta desde su icono: qué ventanas encuentran a la app que las abre (tests/mac/_ventanas.js).
   /// De eso depende que se vuelva de entrar con Google. Lo que pasa lo cuenta el registro
   func test6Ventanas() throws {
-    guard instala(direccion("VENTANAS"), seVe: "Con un enlace", icono: "Ventanas") else { return }
-    for (i, b) in ["Con un enlace", "Con window.open", "Primero la ventana", "De la propia web", "En la misma ventana"].enumerated() {
-      vuelve("Ventanas")
+    guard instala(direccion("VENTANAS"), seVe: "Con window.open", icono: "Ventanas") else { return }
+    abre("Ventanas")
+    guard ve(app, "Con window.open", 60) != nil else { guarda("falta", app); return XCTFail("no se abre la página de control") }
+    // Una página aparte de la propia web, que entra ella con Google
+    toca("En una página aparte")
+    if let entra = ve(app, "Entrar aquí", 20) {
+      pulsa(entra)
+      if let fila = ve(app, cuenta, 30, "CONTAINS") { pulsa(fila) } else { nota("aparte: no sale la ventana de Google") }
+      pausa(10)
+    } else {
+      nota("aparte: no se abre la página")
+    }
+    guarda("54-aparte", app)
+    for (i, b) in ["De la propia web", "Con window.open", "Primero la ventana", "En la misma ventana"].enumerated() {
+      cierraVentanas()
       toca(b)
       pausa(5)
       guarda("50-ventana-\(i)", app)
-      if i < 4 {
-        // Otra más desde esa
+      if i < 3 {
+        // Otra más desde esa, y a otra web y de vuelta, como al entrar con Google: si la app se entera, la cierra ella
         if let otra = ve(app, "Otra ventana", 3) {
           pulsa(otra)
-          pausa(4)
-          guarda("51-otra-\(i)", app)
+          pausa(5)
           if let x = ve(app, "Terminar", 3) { pulsa(x); pausa(3) }
         }
-        // A otra web y de vuelta, como al entrar con Google: si la app se entera, la cierra ella
         if let ida = ve(app, "Ir y volver", 3) { pulsa(ida); pausa(8) }
         guarda("53-vuelta-\(i)", app)
-      }
-      if let x = ve(app, i < 4 ? "Terminar" : "Volver a la app", 3) {
+      } else if let x = ve(app, "Volver a la app", 3) {
         pulsa(x)
         pausa(4)
       }
-      guarda("52-despues-\(i)", app)
+    }
+    // Y a Safari, que es donde sí se puede entrar
+    cierraVentanas()
+    toca("Abrir en Safari")
+    pausa(6)
+    guarda("56-abrir-en-safari", inicio)
+    let pregunta = inicio.alerts.firstMatch
+    if pregunta.exists {
+      nota("al abrir en Safari pregunta: " + pregunta.label + " · " + pregunta.buttons.allElementsBoundByIndex.map { $0.label }.joined(separator: ", "))
+      pregunta.buttons.allElementsBoundByIndex.last?.tap()
+      pausa(6)
+    }
+    nota("«Abrir en Safari»: la app \(app.state.rawValue), Safari \(safari.state.rawValue) (4 es delante)")
+  }
+  /// Fuera las ventanas que hayan quedado encima; si la app no vuelve a verse, se abre otra vez
+  func cierraVentanas() {
+    for _ in 0..<4 {
+      if ve(app, "Con window.open", 1) != nil { return }
+      guard let x = ve(app, "Cerrar", 2) else { break }
+      pulsa(x)
+      pausa(2)
+    }
+    if ve(app, "Con window.open", 4) == nil {
+      vuelve("Ventanas")
+      _ = ve(app, "Con window.open", 30)
     }
   }
 
