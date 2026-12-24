@@ -58,6 +58,7 @@ export const GRUPOS = {
     'teclado-movil',
     'teclado-iphone',
     'muesca',
+    'foco',
     'cuaderno-tablas',
     'cuaderno-portapapeles',
     'cuaderno-seguro',

@@ -1,7 +1,7 @@
 // Lo que se está escribiendo no se pierde. WHIDER vuelve a pintar la pantalla cuando algo cambia (una tarea marcada, lo que
 // llega de otro dispositivo o del equipo): en cada campo se escribe una frase entera mientras se repinta sin parar y tiene
 // que quedar igual, con el cursor en su sitio. Y los clics, como los de una persona (con el botón pulsado un instante): el
-// que saca de un campo hace lo suyo a la primera y lo escrito se guarda.
+// que saca de un campo hace lo suyo a la primera y lo escrito se guarda. Una ventana con algo escrito pregunta al cerrarla.
 const { chromium, devices } = require('playwright');
 const { APP } = require('./_util');
 
@@ -272,8 +272,70 @@ async function comunes(p, escribe, movil) {
     await ctx.close();
   };
 
+  /* ---------- La barra de arriba del ordenador: cada botón, a la primera aunque llegue algo mientras se pulsa ---------- */
+  const barra = async () => {
+    const { ctx, p } = await abrir(b, PC);
+    const perdidos = [];
+    // Por su sitio en la pantalla, como con el ratón: el botón se vuelve a dibujar sin parar
+    const pulsa = async (sel) => { const c = await p.evaluate((x) => { const r = document.querySelector(x).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel); await p.mouse.click(c[0], c[1], CLIC); };
+    await p.evaluate(() => window.llegan(30));
+    for (const s of ['tasks', 'calendar', 'notes', 'friends', 'home']) {
+      await pulsa('#topbar [data-go="' + s + '"]');
+      await sleep(250);
+      if (await p.evaluate(() => Whider.State.activeScreen) !== s) perdidos.push(s);
+    }
+    for (const [boton, abierta] of [['.tb-new', '.sheet-layer.open .quick-add'], ['.tb-search', '.sheet-layer.open .palette'], ['.tb-me', '.menu-layer.open']]) {
+      await pulsa('#topbar ' + boton);
+      await sleep(450);
+      if (!(await p.locator(abierta).count())) perdidos.push(boton);
+      await p.keyboard.press('Escape');
+      await sleep(450);
+    }
+    await p.evaluate(() => clearInterval(window.reloj));
+    ok(!perdidos.length, 'la barra de arriba: cada botón responde a la primera mientras llegan cambios', perdidos);
+    ok(!p.errs.length, 'barra: sin errores', p.errs);
+    await ctx.close();
+  };
+
+  /* ---------- Una ventana con algo escrito no se cierra sin preguntar ---------- */
+  const ventanas = async (donde, opts) => {
+    const { ctx, p } = await abrir(b, opts);
+    const campo = p.locator('.sheet-layer.open textarea').first(), abiertas = () => p.locator('.sheet-layer.open').count();
+    for (const [que, abre] of [['«Nueva tarea»', () => Whider.QuickAdd.open({})], ['«Enviar comentarios»', () => Whider.Help.feedback('idea')]]) {
+      await p.evaluate(abre);
+      await sleep(600);
+      await p.mouse.click(8, 60);
+      await sleep(550);
+      ok(!(await abiertas()), donde + ' · ' + que + ': vacía, se cierra al tocar fuera', await abiertas());
+      await p.evaluate(abre);
+      await sleep(600);
+      await campo.click();
+      await p.keyboard.type('Pedir presupuesto');
+      const preguntas = [];
+      for (const cierra of [() => p.mouse.click(8, 60), () => p.evaluate(() => { Whider.App.handleBack(); }), () => p.locator('.sheet-layer.open .sh-trail button').click()]) {
+        await cierra();
+        await sleep(400);
+        preguntas.push(await p.locator('.alert-layer.open').count());
+        if (preguntas[preguntas.length - 1]) await p.locator('.alert-layer.open .btn.ghost').click();
+        await sleep(350);
+      }
+      const texto = (await abiertas()) ? await campo.inputValue() : null;
+      ok(preguntas.join() === '1,1,1' && texto === 'Pedir presupuesto', donde + ' · ' + que + ': al tocar fuera, con Atrás o con ✕, pregunta, y se puede seguir escribiendo', [preguntas, texto]);
+      if (await abiertas()) {
+        await p.evaluate(() => { Whider.App.handleBack(); });
+        await sleep(400);
+        await p.locator('.alert-layer.open .danger-fill').click();
+        await sleep(550);
+      }
+      ok(!(await abiertas()) && !(await hay(p, 'Pedir presupuesto')).length, donde + ' · ' + que + ': «Descartar» la cierra sin guardar nada');
+    }
+    ok(!p.errs.length, donde + ', ventanas: sin errores', p.errs);
+    await ctx.close();
+  };
+
   await Promise.all([ordenador(), movil()]);
   await Promise.all([tareas(), calendario(), cuaderno()]);
+  await Promise.all([barra(), ventanas('ordenador', PC), ventanas('móvil', MOVIL)]);
   await b.close();
 
   /* ---------- La hora, escrita número a número (con reloj de 24 horas) ---------- */

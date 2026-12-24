@@ -208,13 +208,20 @@ window.Whider = window.Whider || {};
     var closeBtn = U.el('button.circle-btn', { attrs: { type: 'button', 'aria-label': W.t('Cerrar') }, on: { click: function () { nav.close(); } } }, [U.icon('close')]);
     var nav = {
       desk: true,
-      push: function (page) { var cur = entries[entries.length - 1]; if (cur) cur.scroll = body.scrollTop; entries.push({ page: page }); render(1); },
-      pop: function () { if (entries.length < 2) return false; entries.pop(); render(-1); return true; },
-      refresh: function () { render(0); },
+      push: function (page) {
+        var cur = entries[entries.length - 1];
+        if (cur) { cur.scroll = body.scrollTop; cur.trail = W.UI.trail(); }
+        entries.push({ page: page });
+        render(1);
+        // La opción que la ha abierto ya no está: el foco, en el título de la página
+        if (document.activeElement === document.body) /** @type {any} */ (head.querySelector('.st-title')).focus({ preventScroll: true });
+      },
+      pop: function () { if (entries.length < 2) return false; entries.pop(); render(-1); entries[entries.length - 1].trail(); return true; },
+      refresh: function () { W.UI.keepCaret(s.el, function () { render(0); }); },
       close: function () { s.close(); },
       depth: function () { return entries.length; },
       /** Un apartado del índice: la columna derecha empieza de cero con él */
-      open: function (page) { entries = [{ page: page }]; render(0, true); }
+      open: function (page) { var back = W.UI.trail(); entries = [{ page: page }]; render(0, true); back(); }
     };
     function active() { return entries.length ? entries[0].page : null; }
     function navItem(it) {
@@ -245,7 +252,7 @@ window.Whider = window.Whider || {};
       U.clear(head);
       if (prev) head.appendChild(U.el('button.nav-btn.back', { attrs: { type: 'button', 'aria-label': W.t('Volver a {page}', { page: prev.title || W.t('la página anterior') }) }, on: { click: function () { nav.pop(); } } },
         [U.icon('back'), prev.title && prev.title.length <= 22 ? prev.title : W.t('Atrás')]));
-      head.appendChild(U.el('h2.st-title', { text: e.title }));
+      head.appendChild(U.el('h2.st-title', { attrs: { tabindex: '-1' }, text: e.title }));
       head.appendChild(closeBtn);
       U.clear(body);
       U.append(body, U.el('div.st-page', p.body));

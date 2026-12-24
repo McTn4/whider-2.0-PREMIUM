@@ -55,7 +55,17 @@ async function escribe(p, que, campo, texto) {
   const d = await estado(p);
   ok(e.teclado && enElCampo && !e.sobra && (!texto || d.dice.includes(texto)), que, { e, enElCampo, d });
 }
-const cierra = async (p) => { await p.evaluate(() => { for (let i = 0; i < 6 && Whider.Sheet.closeTop(); i++); if (document.activeElement) /** @type {any} */ (document.activeElement).blur(); }); await sleep(600); };
+/** Fuera todo lo que haya delante (con algo escrito, pregunta: se descarta) */
+const cierra = async (p) => {
+  await p.evaluate(async () => {
+    for (let i = 0; i < 6 && Whider.Sheet.closeTop(); i++) {
+      const si = /** @type {any} */ (document.querySelector('.alert-layer .danger-fill'));
+      if (si) { si.click(); await new Promise((r) => setTimeout(r)); }
+    }
+    if (document.activeElement) /** @type {any} */ (document.activeElement).blur();
+  });
+  await sleep(600);
+};
 
 (async () => {
   const b = await chromium.launch();

@@ -46,21 +46,133 @@ window.Whider = window.Whider || {};
     U.$$('button', wrap).forEach(function (b) { b.classList.toggle('after-active', b.previousElementSibling === act); });
   }
 
+  /* ---------- El foco del teclado ---------- */
+
+  /** Lo que se escribe: ahí el foco no se mueve solo (en el móvil sacaría o escondería el teclado) */
+  function isField(a) { return !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable); }
+
+  /** Por lo que se reconoce un botón, o una tarea, que se ha vuelto a dibujar (una sección, por su destino: su contador cambia) */
+  function nameOf(x) {
+    var task = x.matches('.task-body') ? x.closest('[data-id]') : null;
+    return task ? task.getAttribute('data-id') : x.getAttribute('data-go') || x.getAttribute('aria-label') || x.textContent;
+  }
+
+  /** ¿Se sabe si el foco es del teclado? Los navegadores antiguos no lo saben, y al preguntárselo dan error */
+  var SEES_FOCUS = !!(window.CSS && CSS.supports && CSS.supports('selector(:focus-visible)'));
+
   /**
-   * keepCaret(root, paint): repinta sin cortar a quien escribe. Si el cursor estaba en un campo de root, vuelve al mismo
-   * campo (por su nombre accesible) y al mismo sitio. El texto a medias lo guarda quien crea cada campo.
+   * trail(): con el teclado, recuerda en qué botón (o en qué tarea) está el foco y devuelve la función que lo pone otra vez
+   * ahí, aunque mientras tanto se haya vuelto a dibujar: si no, habría que llegar otra vez desde el principio de la página.
+   * No hace nada si el foco ya está en otro sitio.
+   */
+  function trail() {
+    var a = /** @type {any} */ (document.activeElement);
+    if (!a || !SEES_FOCUS || !a.matches('button:focus-visible, a:focus-visible, .task-body:focus-visible')) return function () { /* nada que recordar */ };
+    var root = a.closest('.sheet, .screen, .topbar') || document.body, name = nameOf(a);
+    var kind = a.matches('.task-body') ? '.task-body' : a.tagName.toLowerCase();
+    var same = function () { return U.$$(kind, root).filter(function (x) { return nameOf(x) === name; }); };
+    var i = same().indexOf(a);
+    return function () {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      var el = root.contains(a) ? a : same()[i];
+      if (!el) return;
+      if (kind === '.task-body') el.setAttribute('tabindex', '-1');
+      el.focus({ preventScroll: true });
+    };
+  }
+
+  /**
+   * keepCaret(root, paint): repinta sin cortar a quien escribe ni a quien va con el teclado. Si el cursor estaba en un campo
+   * de root, vuelve al mismo campo (por su nombre accesible) y al mismo sitio; si el foco estaba en un botón, al mismo botón.
+   * El texto a medias lo guarda quien crea cada campo.
    */
   function keepCaret(root, paint) {
-    var a = /** @type {any} */ (document.activeElement);
+    var a = /** @type {any} */ (document.activeElement), back = trail();
     var name = a && root.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName) ? a.getAttribute('aria-label') : null;
     var from = name ? a.selectionStart : null, to = name ? a.selectionEnd : null;
     paint();
+    back();
     if (!name || root.contains(a)) return;
     var el = /** @type {any} */ (U.$$('input, textarea', root).filter(function (x) { return x.getAttribute('aria-label') === name; })[0]);
     if (!el) return;
     el.focus({ preventScroll: true });
     // En los campos de hora o de fecha no hay cursor que poner (from es null)
     if (from !== null) el.setSelectionRange(from, to);
+  }
+
+  /* ---------- Lo que está delante de todo ---------- */
+
+  /*
+   * Con un diálogo, un menú, el inicio de sesión o la bienvenida delante, lo de detrás no se ve: tampoco se puede usar con el
+   * teclado (Intro volvía a pulsar el botón que lo había abierto y el tabulador recorría la app de detrás) ni lo lee un lector
+   * de pantalla. Aquí está lo que hay delante, de abajo arriba.
+   */
+  var layers = [];
+  function hideBehind() {
+    var top = layers.length ? layers[layers.length - 1].el : null;
+    [document.getElementById('app')].concat(layers.map(function (l) { return l.el; })).forEach(function (el) {
+      // Lo que tiene el foco no puede esconderse (en el móvil, un campo de detrás con el teclado abierto)
+      if (top && el !== top && !el.contains(document.activeElement)) el.setAttribute('aria-hidden', 'true');
+      else el.removeAttribute('aria-hidden');
+    });
+  }
+
+  /** Devuelve la función que pone otra vez el cursor en ese campo, donde estaba */
+  function toField(a) {
+    var sel = window.getSelection(), range = a.isContentEditable && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+    return function () {
+      if (!a.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
+      a.focus({ preventScroll: true });
+      if (range && a.contains(range.commonAncestorContainer)) { sel.removeAllRanges(); sel.addRange(range); }
+    };
+  }
+
+  /**
+   * cover(layer, { box, under }): layer se ha puesto delante. Con box (el diálogo o el menú), el foco entra en él; con under,
+   * va por debajo de los diálogos (entrar y la bienvenida). Devuelve la función para cuando se cierre: el foco vuelve adonde
+   * estaba.
+   */
+  function cover(layer, opts) {
+    var o = opts || {}, me = { el: layer }, back = trail();
+    if (o.under) layers.unshift(me); else layers.push(me);
+    requestAnimationFrame(function () {
+      if (layers.indexOf(me) < 0) return;
+      var a = /** @type {any} */ (document.activeElement);
+      // Con el dedo, si se está escribiendo en un campo de detrás, el foco no se toca: se cerraría el teclado
+      var writing = isField(a) && (a.matches('.kb-hold') || window.matchMedia('(pointer: coarse)').matches);
+      if (o.box && layers[layers.length - 1] === me && !layer.contains(a) && !writing) {
+        if (isField(a)) back = toField(a);
+        o.box.focus({ preventScroll: true });
+      }
+      hideBehind();
+    });
+    return function () {
+      layers = layers.filter(function (l) { return l !== me; });
+      // El foco no se queda en algo que está desapareciendo (y los atajos vuelven a funcionar)
+      if (layer.contains(document.activeElement)) /** @type {any} */ (document.activeElement).blur();
+      hideBehind();
+      back();
+    };
+  }
+
+  // Al pasar de lo de detrás a lo de delante, lo de detrás ya puede esconderse
+  document.addEventListener('focusin', function () { if (layers.length) hideBehind(); });
+
+  /** El tabulador no sale de lo que está delante: del último pasa al primero (y al revés) */
+  function keepInside(e) {
+    var layer = layers.length ? layers[layers.length - 1].el : null, a = document.activeElement;
+    if (!layer || e.defaultPrevented) return;
+    var inside = layer.contains(a);
+    // Fuera de la app también hay cosas: un aviso con «Deshacer», el visor de fotos…
+    if (!inside && a && a !== document.body && !layers.some(function (l) { return l.el.contains(a); }) && !document.getElementById('app').contains(a)) return;
+    var list = U.$$('a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]', layer).filter(function (x) {
+      return !x.disabled && (x.tabIndex >= 0 || x.isContentEditable) && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden';
+    });
+    // Mientras quede alguno por delante (o, con Mayús, por detrás), lo lleva el navegador
+    var side = e.shiftKey ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING;
+    if (inside && list.some(function (x) { return x !== a && x.compareDocumentPosition(a) & side; })) return;
+    e.preventDefault();
+    if (list.length) list[e.shiftKey ? list.length - 1 : 0].focus();
   }
 
   /** Botón de barra: { icon, text, label, onTap, back, round } o un nodo. Con solo icono, botón redondeado. */
@@ -96,6 +208,9 @@ window.Whider = window.Whider || {};
     /** afterPress(fn): fn() ya o, si se está pulsando el ratón, en cuanto se suelte (y después del clic) */
     afterPress: afterPress,
     keepCaret: keepCaret,
+    trail: trail,
+    cover: cover,
+    keepInside: keepInside,
 
     /**
      * Cabecera de pantalla: barra superior fija + título.

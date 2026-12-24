@@ -264,7 +264,7 @@ window.Whider.Screens = window.Whider.Screens || {};
         var host = U.el('div.sec.done-sec');
         var drawDone = function () {
           U.clear(host);
-          host.appendChild(U.el('button.done-toggle', { attrs: { type: 'button', 'aria-expanded': showDone ? 'true' : 'false' }, on: { click: function () { showDone = !showDone; drawDone(); } } }, [
+          host.appendChild(U.el('button.done-toggle', { attrs: { type: 'button', 'aria-expanded': showDone ? 'true' : 'false' }, on: { click: function () { var back = W.UI.trail(); showDone = !showDone; drawDone(); back(); } } }, [
             U.icon(showDone ? 'down' : 'chev', 'xs'),
             U.el('span', { text: U.plural(doneToday.length, 'hecha hoy', 'hechas hoy') })
           ]));

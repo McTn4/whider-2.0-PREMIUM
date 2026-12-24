@@ -109,6 +109,11 @@ window.Whider = window.Whider || {};
     ]));
     fit();
   }
+  /** Vuelve a dibujarla sin quitarle el sitio a quien va con el teclado */
+  function repaint() {
+    queued = false;
+    W.UI.keepCaret(el, render);
+  }
 
   /*
    * Que nada se pise: si las herramientas de la derecha (o el logotipo) tocan las secciones del centro, la barra se
@@ -154,11 +159,11 @@ window.Whider = window.Whider || {};
     },
     /** Vuelve a medir si la barra cabe entera */
     fit: fit,
-    /** Vuelve a pintar en el siguiente fotograma (varios cambios seguidos = un solo pintado) */
+    /** Vuelve a pintar en el siguiente fotograma (varios cambios seguidos = un solo pintado), nunca a mitad de un clic */
     refresh: function () {
       if (!el || queued || !W.Layout.desktop) return;
       queued = true;
-      requestAnimationFrame(function () { queued = false; render(); });
+      requestAnimationFrame(function () { W.UI.afterPress(repaint); });
     }
   };
 

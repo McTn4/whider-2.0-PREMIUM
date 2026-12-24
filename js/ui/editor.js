@@ -251,10 +251,6 @@ window.Whider = window.Whider || {};
         } else store();
         sheet.close();
       };
-      var askDiscard = function () {
-        W.Sheet.confirm({ title: isNew ? W.t('¿Descartar la tarea nueva?') : W.t('¿Descartar los cambios?'), ok: W.t('Descartar'), cancel: W.t('Seguir editando'), danger: true })
-          .then(function (ok) { if (ok) sheet.close(); });
-      };
 
       var body = [
         U.el('div.group.editor-fields', [U.el('label.cell', [title]), U.el('label.cell', [notes])]),
@@ -279,9 +275,9 @@ window.Whider = window.Whider || {};
         } } }, [U.icon('dots')]);
       var sheet = W.Sheet.open({
         title: isNew ? W.t('Nueva tarea') : W.t('Editar tarea'), full: true, className: 'editor', body: body, lead: lead,
-        trail: U.el('button.circle-btn', { attrs: { 'aria-label': W.t('Cerrar') }, on: { click: function () { if (dirty()) askDiscard(); else sheet.close(); } } }, [U.icon('close')]),
+        trail: 'close',
         foot: foot,
-        guard: dirty, onGuard: askDiscard
+        guard: dirty, discard: isNew ? W.t('¿Descartar la tarea nueva?') : W.t('¿Descartar los cambios?')
       });
       requestAnimationFrame(function () { autosize(title); autosize(notes); });
       if (isNew) U.focusLater(title, W.Layout.desktop ? 30 : 380);

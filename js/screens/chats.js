@@ -270,6 +270,11 @@ window.Whider.Screens = window.Whider.Screens || {};
     ]);
   }
   /** Al llegar los perfiles de los contactos: sus personajes en la lista, la cabecera y el chat del equipo */
+  /** Ha llegado un mensaje al chat abierto (o ha cambiado alguno) */
+  function newMessages() {
+    var c = openId() && C().get(openId());
+    if (c && msgsHost && msgsHost.isConnected) drawMessages(c);
+  }
   function onProfiles() {
     if (S().activeScreen !== 'chats') return;
     if (listEl && listEl.isConnected) drawList();
@@ -305,10 +310,10 @@ window.Whider.Screens = window.Whider.Screens || {};
     render: function (root, full) {
       if (!unsub) unsub = C().subscribe(function (r, cid) {
         if (S().activeScreen !== 'chats') return;
-        if (r === 'list' || r === 'error') drawList();
-        if (r === 'msgs' && cid && cid === openId()) { var c = C().get(cid); if (c && msgsHost && msgsHost.isConnected) drawMessages(c); }
+        if (r === 'list' || r === 'error') W.UI.afterPress(drawList);
+        if (r === 'msgs' && cid && cid === openId()) W.UI.afterPress(newMessages);
       });
-      if (!unsubPeople) unsubPeople = W.People.subscribe(function (r) { if (r === 'profiles') onProfiles(); });
+      if (!unsubPeople) unsubPeople = W.People.subscribe(function (r) { if (r === 'profiles') W.UI.afterPress(onProfiles); });
       var b = W.People.blocker();
       if (b && !b.soft) {
         listEl = convEl = null;

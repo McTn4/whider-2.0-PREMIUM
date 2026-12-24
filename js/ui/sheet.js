@@ -50,7 +50,8 @@ window.Whider = window.Whider || {};
 
   var Sheet = {
     /**
-     * open({ title, body, foot, lead, trail, full, className, onClose, dismissible, guard, onGuard })
+     * open({ title, body, foot, lead, trail, full, className, onClose, dismissible, guard, discard })
+     * guard() dice si hay algo a medias que se perdería al cerrarla, y discard es lo que se pregunta entonces.
      * Devuelve { el, body, close, setTitle, setLead, setTrail }
      */
     open: function (o) {
@@ -61,24 +62,25 @@ window.Whider = window.Whider || {};
       var head = U.el('div.sheet-head', [lead, title, trail]);
       var body = U.el('div.sheet-body', o.body);
       var sheet = U.el('div.sheet' + (o.full ? '.full' : '') + (o.className ? '.' + o.className : ''),
-        { attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title || W.t('Diálogo') } },
+        { attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title || W.t('Diálogo'), tabindex: '-1' } },
         [U.el('div.sheet-grip'), head, body, o.foot ? U.el('div.sheet-foot', o.foot) : null]);
       layer.appendChild(scrim);
       layer.appendChild(sheet);
       root().appendChild(layer);
 
-      var closed = false;
+      var closed = false, uncover = W.UI.cover(layer, { box: sheet });
       // Mientras desaparece ya no atiende: el segundo clic de un doble clic en «Añadir» creaba otra tarea
       ['click', 'keydown'].forEach(function (type) {
         layer.addEventListener(type, function (e) { if (closed) { e.preventDefault(); e.stopPropagation(); } }, true);
       });
-      var closeBtn = U.el('button.circle-btn', { attrs: { 'aria-label': W.t('Cerrar') }, on: { click: function () { api.close(); } } }, [U.icon('close')]);
+      var closeBtn = U.el('button.circle-btn', { attrs: { 'aria-label': W.t('Cerrar') }, on: { click: function () { api.dismiss(); } } }, [U.icon('close')]);
       var api = {
         el: sheet, body: body, back: null,
-        /** Cierre "suave" (fondo, arrastre, Atrás): si hay cambios sin guardar, se pregunta antes */
+        /** Cerrarla sin haber terminado (✕, fondo, arrastre, Atrás o Escape): si se perdería algo, se pregunta antes */
         dismiss: function () {
-          if (o.guard && o.guard()) { sheet.style.transform = ''; if (o.onGuard) o.onGuard(); return; }
-          api.close();
+          if (!o.guard || !o.guard()) { api.close(); return; }
+          sheet.style.transform = '';
+          Sheet.confirm({ title: o.discard, ok: W.t('Descartar'), cancel: W.t('Seguir editando'), danger: true }).then(function (ok) { if (ok) api.close(); });
         },
         setTitle: function (t) { title.textContent = t || ''; sheet.setAttribute('aria-label', t || W.t('Diálogo')); },
         setLead: function (spec) { U.clear(lead); var b = headBtn(spec); if (b) lead.appendChild(b); },
@@ -88,8 +90,7 @@ window.Whider = window.Whider || {};
           closed = true;
           stack = stack.filter(function (s) { return s !== api; });
           syncBody();
-          // El foco no se queda en un campo que está desapareciendo (los atajos vuelven a funcionar)
-          if (layer.contains(document.activeElement)) document.activeElement.blur();
+          uncover();
           layer.classList.remove('open');
           sheet.style.transform = '';
           if (o.onClose) try { o.onClose(result); } catch (e) { console.error(e); }
@@ -131,9 +132,9 @@ window.Whider = window.Whider || {};
       var s = Sheet.open({ title: '', body: [], full: opts.full !== false, className: 'nav-sheet' + (opts.className ? '.' + opts.className : ''), onClose: opts.onClose, lead: null, trail: done });
       var nav = {
         sheet: s,
-        push: function (page) { var cur = entries[entries.length - 1]; if (cur) cur.scroll = s.body.scrollTop; entries.push({ page: page }); render(1); },
-        pop: function () { if (entries.length < 2) return false; entries.pop(); render(-1); return true; },
-        refresh: function () { render(0); },
+        push: function (page) { var cur = entries[entries.length - 1]; if (cur) { cur.scroll = s.body.scrollTop; cur.trail = W.UI.trail(); } entries.push({ page: page }); render(1); },
+        pop: function () { if (entries.length < 2) return false; entries.pop(); render(-1); entries[entries.length - 1].trail(); return true; },
+        refresh: function () { W.UI.keepCaret(s.body, function () { render(0); }); },
         close: function () { s.close(); },
         depth: function () { return entries.length; }
       };
@@ -155,6 +156,8 @@ window.Whider = window.Whider || {};
         s.body.classList.remove('paging', 'paging-back');
         if (dir && !U.reducedMotion()) { void s.body.offsetWidth; s.body.classList.add(dir > 0 ? 'paging' : 'paging-back'); }
         s.body.scrollTop = keep;
+        // La opción que ha abierto esta página ya no está: el foco, en la hoja (y un lector de pantalla dice su título)
+        if (dir > 0 && document.activeElement === document.body) s.el.focus({ preventScroll: true });
       }
       s.back = function () { return nav.pop(); };
       entries.push({ page: rootPage });
@@ -193,7 +196,7 @@ window.Whider = window.Whider || {};
             if (closed) return;
             closed = true;
             stack = stack.filter(function (s) { return s !== api; });
-            if (layer.contains(document.activeElement)) document.activeElement.blur();
+            uncover();
             layer.classList.remove('open');
             setTimeout(function () { if (layer.parentNode) layer.parentNode.removeChild(layer); }, 260);
             resolve(result);
@@ -202,12 +205,14 @@ window.Whider = window.Whider || {};
         var cancel = U.el('button.btn.ghost', { text: cancelLabel, on: { click: function () { api.close(); } } });
         var ok = U.el('button.btn.' + (o.danger ? 'danger-fill' : 'primary'), { text: okLabel, on: { click: function () { result = true; api.close(); } } });
         layer.appendChild(U.el('div.alert-scrim', { on: { click: function () { api.close(); } } }));
-        layer.appendChild(U.el('div.alert', [
+        var box = U.el('div.alert', { attrs: { tabindex: '-1' } }, [
           U.el('div.alert-title', { text: o.title }),
           o.text ? U.el('div.alert-text', { text: o.text }) : null,
           U.el('div.alert-actions' + (stackBtns ? '.stack' : ''), [cancel, ok])
-        ]));
+        ]);
+        layer.appendChild(box);
         root().appendChild(layer);
+        var uncover = W.UI.cover(layer, { box: box });
         stack.push(api);
         requestAnimationFrame(function () { requestAnimationFrame(function () { layer.classList.add('open'); }); });
       });

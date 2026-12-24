@@ -7,7 +7,7 @@ window.Whider = window.Whider || {};
 (function (W) {
   'use strict';
   var U = W.U, A = function () { return W.Auth; };
-  var root = null, mode = 'providers', busy = false, view = 'form';
+  var root = null, mode = 'providers', busy = false, view = 'form', uncover = null;
   // La sesión se cerró sola (caducó) y los datos de la cuenta siguen en este dispositivo
   var again = false;
 
@@ -107,6 +107,8 @@ window.Whider = window.Whider || {};
             else if (pv.id === 'google.com') D.cancelGoogle(); else if (D.cancelBrowserSignIn) D.cancelBrowserSignIn();
           } } });
         (pv.id === 'google.com' ? A().google() : A().oauth(pv.id)).then(function () { setBusy(b, false); }, function (err) { fail(b, err); });
+        // En el iPhone, desde su icono, Firebase no se entera de que se ha cerrado la ventana sin entrar: el botón vuelve a servir igual
+        if (/** @type {any} */ (navigator).standalone) setTimeout(function () { setBusy(b, false); }, 10000);
       });
       return b;
     });
@@ -230,6 +232,7 @@ window.Whider = window.Whider || {};
       // Que al pulsar un botón todo esté ya listo: el sistema de cuentas descargado y, en Android, el navegador
       if (A()) { A().preload(); A().prepareBrowser(); }
       render();
+      if (!uncover) uncover = W.UI.cover(root, { under: true });
       requestAnimationFrame(function () { root.classList.add('open'); });
     },
     showVerify: function () { view = 'verify'; if (!Screen.isOpen()) Screen.open({ view: 'verify' }); else render(); },
@@ -237,6 +240,7 @@ window.Whider = window.Whider || {};
       if (!root) return;
       root.classList.remove('open');
       document.body.classList.remove('no-tabs');
+      if (uncover) { uncover(); uncover = null; }
       setTimeout(function () { if (!root.classList.contains('open')) { U.clear(root); root.style.display = 'none'; } }, 450);
     },
     /** Atrás de Android: del acceso con correo se vuelve a los botones; a la app no se puede volver sin cuenta */

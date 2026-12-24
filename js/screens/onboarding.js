@@ -12,7 +12,7 @@ window.Whider = window.Whider || {};
 (function (W) {
   'use strict';
   var U = W.U, S = function () { return W.State; };
-  var root = null, steps = [], step = 0, data = {};
+  var root = null, steps = [], step = 0, data = {}, uncover = null;
 
   function finish(skipped) {
     var st = S(), prof = st.getProfile() || {};
@@ -25,6 +25,7 @@ window.Whider = window.Whider || {};
     st.setMeta('onboarded', true);
     root.classList.remove('open');
     document.body.classList.remove('no-tabs');
+    uncover();
     setTimeout(function () { U.clear(root); root.style.display = 'none'; }, 320);
     W.Router.go(st.settings.startScreen || 'home');
     setTimeout(W.App.openShared, 400);
@@ -149,6 +150,7 @@ window.Whider = window.Whider || {};
       root.style.display = 'flex';
       document.body.classList.add('no-tabs');
       render();
+      uncover = W.UI.cover(root, { under: true });
       requestAnimationFrame(function () { root.classList.add('open'); });
     }
   };

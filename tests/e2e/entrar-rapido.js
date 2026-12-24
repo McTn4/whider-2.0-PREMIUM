@@ -5,6 +5,7 @@
 //  - Si aun así Firebase rechaza un método, el error lo dice claro.
 //  - Con el dominio propio (ownAuthDomain), en el móvil se entra en la misma pestaña: ida y vuelta al proveedor, sin
 //    ventanas. Volver sin entrar no da error. En el ordenador, la ventana de siempre (la app no se recarga).
+//  - En el iPhone, desde su icono, cerrar la ventana sin entrar no deja el botón dando vueltas para siempre.
 //  - Android con el dominio propio: Microsoft y Apple en una pestaña dentro de la app, preparada al abrir la pantalla
 //    de acceso; sin él, en el navegador como siempre. La página /entrar/ va directa al proveedor (sin pulsar nada) y
 //    vuelve a la app con la sesión; si se vuelve sin entrar, espera al botón (no vuelve a empezar sola).
@@ -169,6 +170,24 @@ const caducar = (p) =>
   await entrar(O, 'gael@example.com', 'Gael');
   ok(await waitFor(O, () => !!(Whider.Auth.user && !Whider.AuthScreen.isOpen() && window.__marca === 1)), 'ordenador: entra con la ventana de Google, sin recargar la app');
 
+  // En el iPhone, desde su icono: Firebase no se entera de que se ha cerrado la ventana sin entrar y no contesta nunca
+  const I = await device(b, cfg, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, () => {
+    Object.defineProperty(navigator, 'standalone', { value: true });
+  }, 'iPhone');
+  await I.goto(APP);
+  await waitFor(I, () => Whider.AuthScreen.isOpen() && !!window.WFB);
+  await I.evaluate(() => {
+    window.__veces = 0;
+    window.WFB.signInWithPopup = () => new Promise(() => { window.__veces++; });
+  });
+  await I.click('#authRoot .provider-btn.google');
+  await sleep(500);
+  ok(await I.evaluate(() => window.__veces === 1 && !!document.querySelector('#authRoot .provider-btn.google.loading')), 'iPhone, desde su icono: se abre la ventana de Google');
+  const libre = await waitFor(I, () => !document.querySelector('#authRoot .provider-btn.loading, #authRoot .provider-btn:disabled'), null, 14000);
+  if (libre) await I.click('#authRoot .provider-btn.google');
+  await sleep(300);
+  ok(libre && (await I.evaluate(() => window.__veces)) === 2, 'y si se cierra sin entrar, se puede volver a intentar sin reiniciar la app', libre);
+
   /* 4. Android con el dominio propio: pestaña dentro de la app, preparada de antemano */
   const android = () => {
     window.WhiderAndroid = { openUrl: (u) => (window.__navegador = u), openAuth: (u) => (window.__pestana = u), prepareAuth: (u) => (window.__preparada = u) };
@@ -219,7 +238,7 @@ const caducar = (p) =>
   const st = await E2.evaluate(() => ({ estable: window.__estable, go: !document.getElementById('go').disabled, back: document.getElementById('back').hidden }));
   ok(st.estable === 1 && st.go && st.back, '/entrar/: si se vuelve sin entrar, espera al botón (sin bucles)', st);
 
-  const errs = [].concat(A.errs, M.errs, O.errs, And.errs, And2.errs, E.errs, E2.errs);
+  const errs = [].concat(A.errs, M.errs, O.errs, I.errs, And.errs, And2.errs, E.errs, E2.errs);
   ok(errs.length === 0, 'sin errores', errs);
   await b.close();
   console.log(fails ? fails + ' FALLOS' : 'TODO OK');

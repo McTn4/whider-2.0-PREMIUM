@@ -192,6 +192,7 @@ window.Whider = window.Whider || {};
         title: W.t('Nueva tarea'), className: 'quick-add',
         body: [U.el('div.qa-box', [input, detected]), chips, help, addedNote],
         foot: [more, addBtn],
+        guard: function () { return !!input.value.trim(); }, discard: W.t('¿Descartar la tarea nueva?'),
         onClose: function () { current = null; var f = document.getElementById('fab'); if (f) f.classList.remove('open'); }
       });
       current = sheet;

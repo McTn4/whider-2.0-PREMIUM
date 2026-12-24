@@ -88,6 +88,7 @@ window.Whider = window.Whider || {};
 
   function onKey(e) {
     var k = e.key, mod = e.ctrlKey || e.metaKey;
+    if (k === 'Tab') { W.UI.keepInside(e); return; }
     if (k === 'Escape') {
       if (typing() && !overlayOpen()) { document.activeElement.blur(); return; }
       W.App.handleBack({ keyboard: true });

@@ -76,7 +76,8 @@ window.Whider = window.Whider || {};
         U.el('label.hp-check', { attrs: { for: 'hp-tech' } }, [tech, U.el('span', { text: W.t('Añadir datos técnicos: versión, sistema y, si algo falla, los últimos errores (nunca tus tareas ni tu Cuaderno).') })]),
         U.el('p.hint', { text: signedIn() ? W.t('Se envía sin tu nombre ni tu cuenta. No podremos contestarte por aquí.') : W.t('Sin cuenta, puedes escribirlo en GitHub (es público: cualquiera lo verá) o copiarlo y enviarlo como prefieras.') })
       ],
-      foot: [send, signedIn() ? null : copy]
+      foot: [send, signedIn() ? null : copy],
+      guard: function () { return !!(/** @type {HTMLTextAreaElement} */ (text).value.trim()); }, discard: W.t('¿Descartar tu comentario?')
     });
     send.addEventListener('click', function () {
       var b = body();

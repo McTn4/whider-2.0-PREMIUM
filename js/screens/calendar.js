@@ -101,7 +101,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     if (st.ui.calShowDone === undefined) st.ui.calShowDone = true;
     return st.ui;
   }
-  function rerender() { if (rootEl) W.Screens.calendar.render(rootEl); }
+  function rerender() { if (!rootEl) return; var back = W.UI.trail(); W.Screens.calendar.render(rootEl); back(); }
   function select(st, ds) {
     st.ui.calSelected = ds;
     var d = U.parse(ds);

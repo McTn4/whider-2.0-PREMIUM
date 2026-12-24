@@ -653,6 +653,7 @@ window.Whider.I18n.add('en', {
   'Se envía sin tu nombre ni tu cuenta. No podremos contestarte por aquí.': 'It\'s sent without your name or your account. We won\'t be able to reply to you here.',
   'Sin cuenta, puedes escribirlo en GitHub (es público: cualquiera lo verá) o copiarlo y enviarlo como prefieras.': 'Without an account, you can write it on GitHub (it\'s public: anyone will see it) or copy it and send it however you like.',
   'Escribe primero tu comentario': 'Write your feedback first',
+  '¿Descartar tu comentario?': 'Discard your feedback?',
   'Gracias. Lo leeremos con calma.': 'Thank you. We\'ll read it carefully.',
   'No se pudo enviar. Inténtalo con conexión.': 'Couldn\'t send it. Try again when you\'re online.',
   'Copiado': 'Copied',

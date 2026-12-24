@@ -543,7 +543,7 @@ html[data-layout="mobile"] .pal-results { padding-bottom: calc(10px + var(--safe
 /* ---------- Teclado: foco visible ---------- */
 .task-body:focus { outline: none; }
 .task-body:focus-visible { background: var(--hover-bg); box-shadow: inset 0 0 0 2px var(--link); border-radius: 10px; }
-.menu:focus { outline: none; }
+.menu:focus, .sheet:focus, .alert:focus, .st-title:focus { outline: none; }
 .menu-item:focus-visible { outline: none; background: var(--fill-2); }
 
 /* ---------- Selección de varias tareas ---------- */

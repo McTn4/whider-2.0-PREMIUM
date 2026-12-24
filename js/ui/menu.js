@@ -89,23 +89,20 @@ window.Whider = window.Whider || {};
         root().appendChild(layer);
         place(menu, anchor);
 
-        var closed = false;
+        var closed = false, uncover = W.UI.cover(layer, { box: menu });
         var api = {
           close: function () {
             if (closed) return;
             closed = true;
             if (current === api) current = null;
-            if (layer.contains(document.activeElement)) document.activeElement.blur();
+            uncover();
             layer.classList.remove('open');
             setTimeout(function () { if (layer.parentNode) layer.parentNode.removeChild(layer); }, 200);
             resolve(chosen);
           }
         };
         current = api;
-        requestAnimationFrame(function () {
-          layer.classList.add('open');
-          if (opts.keyboard || (W.Layout && W.Layout.desktop)) menu.focus({ preventScroll: true });
-        });
+        requestAnimationFrame(function () { layer.classList.add('open'); });
       });
     },
 
@@ -125,20 +122,20 @@ window.Whider = window.Whider || {};
       layer.addEventListener('contextmenu', function (e) { e.preventDefault(); api.close(); });
       root().appendChild(layer);
       place(menu, anchor);
-      var closed = false;
+      var closed = false, uncover = W.UI.cover(layer, { box: menu });
       var api = {
         close: function () {
           if (closed) return;
           closed = true;
           if (current === api) current = null;
-          if (layer.contains(document.activeElement)) document.activeElement.blur();
+          uncover();
           layer.classList.remove('open');
           setTimeout(function () { if (layer.parentNode) layer.parentNode.removeChild(layer); }, 200);
           if (opts.onClose) try { opts.onClose(); } catch (e) { console.error(e); }
         }
       };
       current = api;
-      requestAnimationFrame(function () { layer.classList.add('open'); menu.focus({ preventScroll: true }); });
+      requestAnimationFrame(function () { layer.classList.add('open'); });
       return api;
     },
 

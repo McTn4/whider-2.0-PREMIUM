@@ -147,9 +147,11 @@ window.Whider.Screens = window.Whider.Screens || {};
         W.Sheet.confirm({ title: W.t('¿Salir del equipo?'), text: W.t('Dejarás de ver su chat, sus tareas y sus páginas.'), ok: W.t('Salir'), danger: true }).then(function (ok) { if (ok) PE().leaveTeam(id).then(function () { s.close(); }); });
       } } }, [U.icon('logout', 'sm'), W.t('Salir del equipo')])],
       onClose: function () { clearInterval(teamTimer); } });
+    // Lo que llega solo, nunca a mitad de un clic ni quitándole el sitio a quien va con el teclado
+    var redraw = function () { W.UI.keepCaret(host, draw); };
     PE().loadTeam(id).then(draw).catch(function () { draw(); });
     clearInterval(teamTimer);
-    teamTimer = setInterval(function () { if (!document.hidden) PE().loadTeam(id).then(draw).catch(function () {}); }, 12000);
+    teamTimer = setInterval(function () { if (!document.hidden) PE().loadTeam(id).then(function () { W.UI.afterPress(redraw); }).catch(function () {}); }, 12000);
   }
 
   /* ---------- Pantalla ---------- */

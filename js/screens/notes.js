@@ -783,7 +783,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       if (!unsub) unsub = P().subscribe(function (r) {
         if (S().activeScreen !== 'notes') return;
         var id = openId();
-        if (r.remote && id && (r.remote === id || r.remote === true) && cur && cur.editor) { cur.editor.remote(); }
+        if (r.remote && id && (r.remote === id || r.remote === true) && cur && cur.editor) W.UI.afterPress(cur.editor.remote);
         if (r.create || r.meta || r.title || r.trash || r.restore || r.destroy || r.move || r.import || r.remote || r.index || r.team || r.reset || r.schema) drawTree();
         if ((r.trash || r.destroy || r.reset || r.team) && ui().page && !openId()) drawPane();
         if (id && (r.title || r.meta || r.trash || r.restore || r.destroy || r.index)) freshNames();
