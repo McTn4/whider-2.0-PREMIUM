@@ -139,7 +139,7 @@ const responde = (url) =>
 const arboles = () =>
   fs
     .readdirSync(CARPETA)
-    .filter((x) => /^\d.*\.txt$|^falta\.txt$/.test(x))
+    .filter((x) => /^(\d|falta).*\.txt$/.test(x))
     .map((x) => ({ x, t: fs.statSync(path.join(CARPETA, x)).mtimeMs }))
     .sort((a, b) => a.t - b.t)
     .map((f) => f.x);

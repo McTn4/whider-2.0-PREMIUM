@@ -32,15 +32,29 @@ final class Instalar: XCTestCase {
   func ve(_ a: XCUIApplication, _ nombre: String, _ segundos: Double = 5, _ como: String = "==") -> XCUIElement? {
     let e = a.descendants(matching: .any).matching(NSPredicate(format: "label " + como + " %@", nombre))
     let hasta = Date().addingTimeInterval(segundos * lento)
+    var veces = 0
     repeat {
-      if let x = e.allElementsBoundByIndex.first(where: { $0.isHittable }) { return x }
+      let hay = e.allElementsBoundByIndex
+      if let x = hay.first(where: { $0.isHittable }) { return x }
+      // De la ventana de Safari que se abre encima de una app, Xcode dice que nada se puede tocar, y sí: basta con que esté
+      let pantalla = inicio.frame
+      if let x = hay.first(where: { !$0.frame.isEmpty && pantalla.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }) {
+        veces += 1
+        if veces > 3 { return x }
+      } else {
+        veces = 0
+      }
       usleep(300_000)
     } while Date() < hasta
     return nil
   }
+  /// Un toque en su centro
+  func pulsa(_ x: XCUIElement) {
+    if x.isHittable { x.tap() } else { x.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+  }
   func toca(_ nombre: String, _ como: String = "==") {
-    guard let x = ve(app, nombre, 15, como) else { guarda("falta", app); return XCTFail("no se ve «\(nombre)»") }
-    x.tap()
+    guard let x = ve(app, nombre, 15, como) else { guarda("falta-\(nombre)", app); return XCTFail("no se ve «\(nombre)»") }
+    pulsa(x)
   }
   /// Todo lo que hay en la app, de una vez
   func todo() -> [XCUIElementSnapshot] {
@@ -123,7 +137,7 @@ final class Instalar: XCTestCase {
       guard ve(safari, "Continuar", 60) != nil else { guarda("falta", safari); XCTFail("no sale la presentación"); return 0 }
       pausa(2)
       for i in 1...3 {
-        ve(safari, "Continuar")?.tap()
+        if let x = ve(safari, "Continuar") { pulsa(x) }
         if ve(safari, "Tu perfil", 6) != nil { return i }
       }
       return 0
@@ -154,9 +168,9 @@ final class Instalar: XCTestCase {
           && b.label.range(of: "más|menú|página|more|menu|page", options: [.regularExpression, .caseInsensitive]) != nil
       }
       nota("botones junto a la dirección: " + menus.map { $0.label }.joined(separator: ", "))
-      for b in menus {
+      for b in menus + menus {
         b.tap()
-        if ve(safari, "Compartir", 5) != nil { break }
+        if ve(safari, "Compartir", 8) != nil { break }
         guarda("1-menu-equivocado", safari)
         safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
         pausa(1)
@@ -164,21 +178,21 @@ final class Instalar: XCTestCase {
       guarda("2-menu", safari)
     }
     guard let compartir = ve(safari, "Compartir") else { return falta("no se ve «Compartir»") }
-    compartir.tap()
+    pulsa(compartir)
     pausa(3)
     guarda("3-compartir", safari)
 
     // «Elige «Añadir a pantalla de inicio». Si no lo ves, pulsa «Ver más» o desliza la lista hacia arriba»
     let nombre = "Añadir a pantalla de inicio"
     if ve(safari, nombre, 2) == nil, let mas = ve(safari, "Ver más", 2) {
-      mas.tap()
+      pulsa(mas)
       pausa(2)
       guarda("4-ver-mas", safari)
     }
     for _ in 0..<4 where ve(safari, nombre, 2) == nil { safari.swipeUp() }
     guarda("5-lista", safari)
     guard let anadir = ve(safari, nombre) else { return falta("no se ve «\(nombre)»") }
-    anadir.tap()
+    pulsa(anadir)
     // El botón se puede pulsar cuando Safari ya tiene el nombre y el icono de la app
     let si = safari.buttons["Añadir"].firstMatch
     let hasta = Date().addingTimeInterval(40 * lento)
@@ -224,7 +238,7 @@ final class Instalar: XCTestCase {
         return
       }
       if i == 2 { XCTFail("«Omitir» no responde al primer toque") }
-      omitir.tap()
+      pulsa(omitir)
       pausa(2)
     }
   }
@@ -385,12 +399,12 @@ final class Instalar: XCTestCase {
     safari.launch()
     safari.open(URL(string: direccion("CUENTAS"))!)
     sinConsejo(20)
-    guard let boton = ve(safari, botonGoogle, 60) else { guarda("falta", safari); return XCTFail("no se ve «\(botonGoogle)»") }
+    guard let boton = ve(safari, botonGoogle, 60) else { guarda("falta-safari", safari); return XCTFail("no se ve «\(botonGoogle)»") }
     guarda("30-safari", safari)
-    boton.tap()
-    guard let fila = ve(safari, cuenta, 40, "CONTAINS") else { guarda("falta", safari); return XCTFail("en Safari no se abre la ventana para entrar") }
+    pulsa(boton)
+    guard let fila = ve(safari, cuenta, 40, "CONTAINS") else { guarda("falta-safari", safari); return XCTFail("en Safari no se abre la ventana para entrar") }
     guarda("31-safari-ventana", safari)
-    fila.tap()
+    pulsa(fila)
     let dentro = ve(safari, "Omitir", 40) != nil
     guarda("32-safari-dentro", safari)
     XCTAssertTrue(dentro, "en Safari no se vuelve a WHIDER con la sesión puesta")
@@ -416,14 +430,14 @@ final class Instalar: XCTestCase {
       pausa(12)
       guarda("35-icono-cerrada", app)
       toca(botonGoogle)
-      if ve(ventana(), cuenta, 40, "CONTAINS") == nil { guarda("falta", ventana()); XCTFail("tras cerrar la ventana sin entrar, el botón ya no responde") }
+      if ve(ventana(), cuenta, 40, "CONTAINS") == nil { guarda("falta-otra-vez", ventana()); XCTFail("tras cerrar la ventana sin entrar, el botón ya no responde") }
     } else {
       nota("no se ve con qué cerrar la ventana")
       vuelve("Cuentas")
       toca(botonGoogle)
     }
     guard let fila = ve(ventana(), cuenta, 40, "CONTAINS") else { guarda("falta", ventana()); return XCTFail("no se ve la cuenta en la ventana") }
-    fila.tap()
+    pulsa(fila)
     let dentro = ve(app, "Omitir", 40)
     guarda("36-icono-dentro", ventana())
     guard dentro != nil else { return XCTFail("desde el icono no se vuelve a WHIDER con la sesión puesta") }
