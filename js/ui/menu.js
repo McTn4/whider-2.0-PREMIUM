@@ -13,9 +13,8 @@ window.Whider = window.Whider || {};
 
   /** El ancla es un elemento o un punto { x, y } (menú del botón derecho) */
   function rectOf(anchor) {
-    if (anchor && typeof anchor.getBoundingClientRect === 'function') return anchor.getBoundingClientRect();
-    var x = anchor && anchor.x || 0, y = anchor && anchor.y || 0;
-    return { left: x, right: x, top: y, bottom: y, width: 0, height: 0, point: true };
+    var el = !!anchor && typeof anchor.getBoundingClientRect === 'function', x = anchor && anchor.x || 0, y = anchor && anchor.y || 0;
+    return Object.assign(W.Layout.rect(el ? anchor : { left: x, right: x, top: y, bottom: y, width: 0, height: 0 }), { point: !el });
   }
 
   /**

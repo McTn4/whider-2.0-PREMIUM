@@ -109,8 +109,8 @@ window.Whider = window.Whider || {};
       el.style.maxHeight = '';
       var natural = Math.min(340, el.scrollHeight);
       if (!W.Layout.desktop) {
-        var bar = document.querySelector('.kb-bar.show'), cr = caretRect() || m.t.getBoundingClientRect();
-        var bottom = bar ? Math.min(lim.bottom, bar.getBoundingClientRect().top - 6) : lim.bottom;
+        var bar = document.querySelector('.kb-bar.show'), cr = W.Layout.rect(caretRect() || m.t);
+        var bottom = bar ? Math.min(lim.bottom, W.Layout.rect(bar).top - 6) : lim.bottom;
         // Deja sitio para la línea que se escribe encima del menú
         var h = Math.min(bottom - lim.top, Math.max(120, Math.min(natural, bottom - lim.top - Math.max(24, cr.height || 0) - 16)));
         el.classList.add('docked');
@@ -120,7 +120,7 @@ window.Whider = window.Whider || {};
         return;
       }
       el.classList.remove('docked'); el.style.width = '';
-      var r = caretRect() || m.t.getBoundingClientRect();
+      var r = W.Layout.rect(caretRect() || m.t);
       var spaceBelow = lim.bottom - (r.bottom + 6), spaceAbove = (r.top - 6) - lim.top;
       var below = natural <= spaceBelow || spaceBelow >= spaceAbove;
       var room = Math.max(120, Math.min(340, below ? spaceBelow : spaceAbove));
@@ -134,16 +134,12 @@ window.Whider = window.Whider || {};
      */
     var roomFor = null;
     function keepCaretAbove(m, menuTop) {
-      var r = caretRect() || m.t.getBoundingClientRect(), over = r.bottom + 10 - menuTop;
+      var r = W.Layout.rect(caretRect() || m.t), over = r.bottom + 10 - menuTop;
       if (over <= 0) return;
-      var sc = null;
-      for (var p = m.t.parentElement; p && p !== document.body; p = p.parentElement) {
-        var oy = getComputedStyle(p).overflowY;
-        if (oy === 'auto' || oy === 'scroll') { sc = p; break; }
-      }
+      var sc = U.scroller(m.t);
       if (!sc) { window.scrollBy(0, over); return; }
       if (!roomFor || roomFor.el !== sc) { releaseRoom(); roomFor = { el: sc, orig: sc.style.paddingBottom, base: parseFloat(getComputedStyle(sc).paddingBottom) || 0 }; }
-      sc.style.paddingBottom = Math.max(roomFor.base, window.innerHeight - menuTop + 24) + 'px';
+      sc.style.paddingBottom = Math.max(roomFor.base, document.documentElement.clientHeight - menuTop + 24) + 'px';
       sc.scrollTop += over;
     }
     function releaseRoom() { if (roomFor) { roomFor.el.style.paddingBottom = roomFor.orig; roomFor = null; } }

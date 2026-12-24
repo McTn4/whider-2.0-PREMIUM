@@ -16,6 +16,20 @@ window.Whider = window.Whider || {};
     return true;
   }
 
+  /**
+   * El teclado del iPhone tapa media página sin encogerla: mientras está, los avisos van en lo que queda a la vista. Encima de
+   * él (y de la barra del Cuaderno) o, con una hoja abierta, arriba. En los demás casos los coloca la hoja de estilos.
+   */
+  function place() {
+    var root = document.getElementById('toastRoot'), v = W.Layout.viewport(), bar = /** @type {any} */ (document.querySelector('.kb-bar.show'));
+    var up = v.keyboard && document.body.classList.contains('sheet-open');
+    root.style.top = up ? v.top + 12 + 'px' : '';
+    root.style.bottom = v.keyboard && !up ? v.below + (bar ? bar.offsetHeight : 0) + 12 + 'px' : '';
+  }
+  ['resize', 'scroll'].forEach(function (type) {
+    if (window.visualViewport) window.visualViewport.addEventListener(type, function () { if (document.querySelector('.toast')) place(); });
+  });
+
   W.Toast = {
     /** Quita un aviso antes de tiempo (el que devolvió show) */
     hide: dismiss,
@@ -40,6 +54,7 @@ window.Whider = window.Whider || {};
         } } }));
       }
       node.addEventListener('click', function (e) { if (!e.target.closest('.toast-action')) dismiss(node); });
+      place();
       root.appendChild(node);
       setTimeout(function () { dismiss(node); }, o.duration || (o.action ? 5500 : 2800));
       return node;

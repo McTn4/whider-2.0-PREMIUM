@@ -15,6 +15,18 @@ window.Whider = window.Whider || {};
   var bridge = window.WhiderDesktop || null;
   var probe = null;
 
+  /** Un punto invisible en la esquina de lo que está fijo: ahí se miden los márgenes del sistema y dónde ha quedado */
+  function corner() {
+    if (!probe) {
+      probe = document.createElement('div');
+      probe.setAttribute('aria-hidden', 'true');
+      probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+        'padding:var(--safe-t) env(safe-area-inset-right, 0px) var(--safe-b) env(safe-area-inset-left, 0px)';
+      document.body.appendChild(probe);
+    }
+    return probe;
+  }
+
   var Layout = {
     /** true con diseño de ordenador */
     desktop: false,
@@ -56,25 +68,31 @@ window.Whider = window.Whider || {};
      * invisible porque env(safe-area-inset-*) solo se resuelve dentro de CSS.
      */
     insets: function () {
-      if (!probe) {
-        probe = document.createElement('div');
-        probe.setAttribute('aria-hidden', 'true');
-        probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
-          'padding:var(--safe-t) env(safe-area-inset-right, 0px) var(--safe-b) env(safe-area-inset-left, 0px)';
-        document.body.appendChild(probe);
-      }
-      var cs = getComputedStyle(probe);
+      var cs = getComputedStyle(corner());
       return { top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0, left: parseFloat(cs.paddingLeft) || 0, right: parseFloat(cs.paddingRight) || 0 };
     },
 
     /**
-     * Zona que se ve de verdad, en coordenadas de position: fixed. Con el teclado del móvil abierto
-     * es más baja (y en iOS puede estar desplazada); `keyboard` dice si lo está.
+     * Zona que se ve de verdad, en coordenadas de position: fixed; `below` es lo que queda tapado por debajo. Con el teclado
+     * del iPhone (`keyboard`) es menos de media página: los demás móviles la encogen, y el iPhone la tapa y la va subiendo para
+     * que se vea lo que se escribe. Lo que está fijo sube con ella, e innerHeight encoge otro tanto: por eso aquí no se usa.
      */
     viewport: function () {
-      var vv = window.visualViewport;
-      var top = vv ? vv.offsetTop : 0, height = vv ? vv.height : window.innerHeight;
-      return { top: top, height: height, bottom: top + height, width: vv ? vv.width : window.innerWidth, keyboard: !!vv && window.innerHeight - vv.height > 120 };
+      var vv = window.visualViewport, full = document.documentElement.clientHeight;
+      var top = vv ? vv.offsetTop : 0, height = vv ? vv.height : full;
+      return {
+        top: top, height: height, bottom: top + height, width: vv ? vv.width : window.innerWidth,
+        below: Math.max(0, full - top - height), keyboard: !!vv && full - vv.height * vv.scale > 120
+      };
+    },
+
+    /**
+     * Dónde está algo (un elemento, un trozo de texto o un rectángulo de getBoundingClientRect), en esas mismas coordenadas.
+     * getBoundingClientRect cuenta desde lo que se ve, y con la página subida lo fijo ya no empieza ahí.
+     */
+    rect: function (x) {
+      var r = x.getBoundingClientRect ? x.getBoundingClientRect() : x, moved = -corner().getBoundingClientRect().top;
+      return { left: r.left, right: r.right, top: r.top + moved, bottom: r.bottom + moved, width: r.width, height: r.height };
     },
 
     /** Límites verticales para colocar menús y ventanas flotantes sin que nada los tape */

@@ -213,7 +213,7 @@ window.Whider = window.Whider || {};
         ]);
         layer.appendChild(box);
         root().appendChild(layer);
-        var uncover = W.UI.cover(layer, { box: box });
+        var uncover = W.UI.cover(layer, { box: box, ask: true });
         stack.push(api);
         requestAnimationFrame(function () { requestAnimationFrame(function () { layer.classList.add('open'); }); });
       });

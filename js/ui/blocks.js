@@ -800,11 +800,11 @@ window.Whider = window.Whider || {};
         document.body.appendChild(toolbar);
       }
       toolbar._t = t;
-      var rect = r.getBoundingClientRect();
+      var rect = W.Layout.rect(r);
       toolbar.classList.add('show');
       var w = toolbar.offsetWidth, x = Math.max(8, Math.min(window.innerWidth - w - 8, rect.left + rect.width / 2 - w / 2));
       var y = rect.top - toolbar.offsetHeight - 10;
-      if (y < 8 + W.Layout.topInset()) y = rect.bottom + 10;
+      if (y < W.Layout.safeArea(8).top) y = rect.bottom + 10;
       toolbar.style.left = x + 'px'; toolbar.style.top = y + 'px';
     }
     function t2() { return toolbar && toolbar._t ? toolbar._t : document.createElement('div'); }

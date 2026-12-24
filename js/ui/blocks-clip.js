@@ -615,7 +615,7 @@ window.Whider = window.Whider || {};
       caseBtn.addEventListener('click', function () { caseBtn.setAttribute('aria-pressed', caseBtn.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); run(hitAt); });
       var keys = function (e) {
         if (e.key === 'Escape') { e.preventDefault(); closeFind(true); }
-        else if (e.key === 'Enter' && e.target === q) { e.preventDefault(); go(e.shiftKey ? -1 : 1); }
+        else if (e.key === 'Enter' && e.target === q) { e.preventDefault(); go(W.UI.shiftEnter(e) ? -1 : 1); }
         else if (e.key === 'Enter' && e.target === r) { e.preventDefault(); replace(e.ctrlKey || e.metaKey); }
         else if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) { e.preventDefault(); q.focus(); q.select(); }
       };
@@ -630,8 +630,8 @@ window.Whider = window.Whider || {};
     function reveal() {
       var h = hits[hitAt]; if (!h) return;
       paintHits();
-      var rect = h.range.getBoundingClientRect(), vh = window.innerHeight;
-      if (rect.top < 120 || rect.bottom > vh - 80) { var e = h.el.closest('.bk'); if (e) e.scrollIntoView({ block: 'center' }); }
+      var rect = W.Layout.rect(h.range), v = W.Layout.viewport(), e = h.el.closest('.bk');
+      if (e && (rect.top < v.top + 120 || rect.bottom > v.bottom - 80)) { room(v.keyboard ? v.below + 80 + 'px' : ''); e.scrollIntoView({ block: 'center' }); }
       if (finder) finder.querySelector('.bk-find-n').textContent = W.t('{i} de {n}', { i: hitAt + 1, n: hits.length });
     }
     function go(dir) { if (!hits.length) return; hitAt = (hitAt + dir + hits.length) % hits.length; reveal(); }
@@ -658,9 +658,12 @@ window.Whider = window.Whider || {};
       W.Toast.show({ text: todo.length === 1 ? W.t('1 cambio') : W.t('{n} cambios', { n: todo.length }), icon: 'check', duration: 1500, action: { label: W.t('Deshacer'), fn: function () { back(); if (finder) finder._run(hitAt); } } });
       finder._run(every ? 0 : hitAt);
     }
+    /** El teclado del iPhone tapa media página sin encogerla: se cuenta con él al centrar, y para que lo último también suba */
+    function room(px) { var sc = U.scroller(root); if (sc) sc.style.paddingBottom = sc.style.scrollPaddingBottom = px; }
     function closeFind(refocus) {
       if (!finder) return;
       var h = hits[hitAt];
+      room('');
       if (finder.parentNode) finder.parentNode.removeChild(finder);
       finder = null; hits = []; hitAt = -1;
       if (HL) { CSS.highlights.delete('whider-find'); CSS.highlights.delete('whider-find-on'); }

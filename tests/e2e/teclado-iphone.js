@@ -5,25 +5,11 @@
 // igual. El iPhone simulado de Apple lo prueba de verdad en tests/mac/iphone.js.
 const { chromium, devices } = require('playwright');
 const { APP } = require('./_util');
+const { NORMA } = require('./_iphone');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const ok = (c, m, extra) => { console.log((c ? 'OK   ' : 'FAIL ') + m + (!c && extra !== undefined ? '  → ' + JSON.stringify(extra) : '')); if (!c) fails++; };
-
-/** La norma: window.teclado dice si estaría en la pantalla */
-const NORMA = () => {
-  const campo = () => { const a = /** @type {any} */ (document.activeElement); return !!a && (a.isContentEditable || a.matches('textarea, input:not([type="checkbox"]):not([type="radio"])')); };
-  let toque = false;
-  window.teclado = false;
-  window.guardados = 0;
-  const luego = new MessageChannel();
-  luego.port1.onmessage = () => { toque = false; if (!campo()) window.teclado = false; };
-  const mira = () => luego.port2.postMessage(0);
-  ['touchstart', 'touchend', 'mousedown', 'mouseup', 'click'].forEach((e) => window.addEventListener(e, (x) => { if (x.isTrusted) { toque = true; mira(); } }, true));
-  window.addEventListener('focusin', () => { if (campo() && (toque || window.teclado)) window.teclado = true; });
-  window.addEventListener('focusout', mira);
-  new MutationObserver((c) => { mira(); c.forEach((m) => m.addedNodes.forEach((n) => { if (/** @type {any} */ (n).className === 'kb-hold') window.guardados++; })); }).observe(document, { childList: true, subtree: true });
-};
 
 async function abrir(b, movil) {
   const ctx = await b.newContext(Object.assign({}, devices[movil]));
@@ -133,25 +119,6 @@ const cierra = async (p) => {
   await p.keyboard.press('Enter');
   await p.tap('.kb-bar [aria-label="Casilla"]');
   await escribe(p, 'una casilla desde la barra', '.bk[data-t="todo"] .bk-text', 'Pan');
-  // Safari avisa cuando sale el teclado, pero su barra (∧ ∨ ✓) aparece después, y a veces mueve la página, sin avisar
-  const barra = await p.evaluate(async () => {
-    const vv = /** @type {any} */ (window.visualViewport), fin = {};
-    const pon = (alto, desde) => { Object.defineProperty(vv, 'height', { value: alto, configurable: true }); Object.defineProperty(vv, 'offsetTop', { value: desde, configurable: true }); };
-    const mide = () => innerHeight - Math.round(document.querySelector('.kb-bar').getBoundingClientRect().bottom);
-    const alto = innerHeight;
-    pon(alto - 300, 0);
-    vv.dispatchEvent(new Event('resize'));
-    fin.sale = mide();
-    pon(alto - 370, 30);
-    await new Promise((r) => setTimeout(r, 700));
-    fin.despues = mide();
-    delete vv.height;
-    delete vv.offsetTop;
-    await new Promise((r) => setTimeout(r, 700));
-    fin.vuelve = mide();
-    return fin;
-  });
-  ok(barra.sale === 300 && barra.despues === 340 && barra.vuelve === 0, 'la barra del Cuaderno queda justo encima del teclado, aunque Safari termine de colocarlo sin avisar', barra);
   for (const [que, nombre, campo, texto] of [['una tabla', 'Tabla', '.bk-cell', 'Leche'], ['una base de datos en la página', 'Base de datos', '.dbv-title', 'Recetas']]) {
     await p.locator('#screen-notes .bk[data-t="todo"] .bk-text').last().tap();
     await p.keyboard.press('End');

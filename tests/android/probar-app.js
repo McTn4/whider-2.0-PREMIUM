@@ -1380,7 +1380,8 @@ async function arranca() {
   const caidas = log.split('\n').filter((l) => /FATAL EXCEPTION|ANR in com\.whider/.test(l));
   const nuestras = caidas.length ? log.split('\n').filter((l) => /AndroidRuntime.*(Process: com\.whider|whider)|ANR in com\.whider/.test(l)) : [];
   ok(!nuestras.length, 'Android no ha apuntado ningún cierre inesperado de WHIDER', nuestras.slice(0, 6));
-  const otras = [...new Set([...log.matchAll(/ANR in (\S+)/g)].map((m) => m[1]))].filter((x) => !x.startsWith(PKG));
+  // «ANR in Window{…» es lo que apunta antes de decir de qué app es la ventana: no es otra app
+  const otras = [...new Set([...log.matchAll(/ANR in (\S+)/g)].map((m) => m[1]))].filter((x) => !x.startsWith(PKG) && !x.startsWith('Window{'));
   if (otras.length) dato('otras apps del teléfono que han dejado de responder: ' + otras.join(', '));
   const js = [].concat(...errores);
   ok(!js.length, 'ni un error de JavaScript', js.slice(0, 4));

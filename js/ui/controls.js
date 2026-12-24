@@ -38,12 +38,13 @@ window.Whider = window.Whider || {};
 
   /**
    * En el iPhone y el iPad, el teclado de la pantalla dice que Mayús está puesta cuando es él quien va a escribir la mayúscula
-   * siguiente (en una línea vacía, detrás de un punto). Eso no es Mayús + Intro: solo cuenta la tecla de un teclado de verdad.
+   * siguiente (en una línea vacía, detrás de un punto), y hasta que se ha pulsado. Eso no es Mayús + Intro: con ese teclado,
+   * Intro es siempre Intro, y sin él, solo cuenta la tecla de uno de verdad.
    */
   var shiftDown = false;
   window.addEventListener('keydown', function (e) { shiftDown = e.key === 'Shift' || (shiftDown && e.shiftKey); }, true);
   window.addEventListener('keyup', function (e) { if (e.key === 'Shift') shiftDown = false; }, true);
-  function shiftEnter(e) { return e.key === 'Enter' && e.shiftKey && (!U.ios() || shiftDown); }
+  function shiftEnter(e) { return e.key === 'Enter' && e.shiftKey && (!U.ios() || (shiftDown && !W.Layout.viewport().keyboard)); }
   /** Un salto de línea donde está el cursor. Se hace aquí porque Safari, con Mayús + Intro, pide un párrafo nuevo */
   function lineBreak() { if (!document.execCommand('insertLineBreak')) document.execCommand('insertText', false, '\n'); }
 
@@ -141,9 +142,9 @@ window.Whider = window.Whider || {};
   }
 
   /**
-   * cover(layer, { box, under }): layer se ha puesto delante. Con box (el diálogo o el menú), el foco entra en él; con under,
-   * va por debajo de los diálogos (entrar y la bienvenida). Devuelve la función para cuando se cierre: el foco vuelve adonde
-   * estaba.
+   * cover(layer, { box, ask, under }): layer se ha puesto delante. Con box (el diálogo o el menú), el foco entra en él; con ask
+   * es una pregunta y tiene que verse entera; con under, va por debajo de los diálogos (entrar y la bienvenida). Devuelve la
+   * función para cuando se cierre: el foco vuelve adonde estaba.
    */
   function cover(layer, opts) {
     var o = opts || {}, me = { el: layer }, back = trail();
@@ -151,8 +152,9 @@ window.Whider = window.Whider || {};
     requestAnimationFrame(function () {
       if (layers.indexOf(me) < 0) return;
       var a = /** @type {any} */ (document.activeElement);
-      // Con el dedo, si se está escribiendo en un campo de detrás, el foco no se toca: se cerraría el teclado
-      var writing = isField(a) && (a.matches('.kb-hold') || window.matchMedia('(pointer: coarse)').matches);
+      // Con el dedo, si se está escribiendo en un campo de detrás, el foco no se toca: se cerraría el teclado. Una pregunta sí
+      // lo cierra en el iPhone: su teclado tapa la mitad de la página sin encogerla y no se vería entera
+      var writing = isField(a) && (a.matches('.kb-hold') || (window.matchMedia('(pointer: coarse)').matches && !(o.ask && W.Layout.viewport().keyboard)));
       if (o.box && layers[layers.length - 1] === me && !layer.contains(a) && !writing) {
         if (isField(a)) back = toField(a);
         o.box.focus({ preventScroll: true });

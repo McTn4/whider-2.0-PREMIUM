@@ -352,6 +352,13 @@ window.Whider = window.Whider || {};
       var release = U.holdKeyboard();
       setTimeout(function () { if (typeof field === 'function') field(); else field.focus(); release(); }, ms);
     },
+    /** Lo que se desplaza con ese elemento dentro: el primero que lo contiene y tiene desplazamiento propio (o null) */
+    scroller: function (el) {
+      for (var p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
+      }
+      return null;
+    },
     reducedMotion: function () {
       return document.documentElement.getAttribute('data-motion') === 'reduced' ||
         (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);

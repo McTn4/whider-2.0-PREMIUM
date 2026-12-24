@@ -139,13 +139,13 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 /*
  * ---------- Barra de abajo: una isla flotante y redondeada con cuatro secciones y el «+» en el centro ----------
- * Personas está arriba, junto a tu foto (controls.js).
+ * Personas está arriba, junto a tu foto (controls.js). Se centra con los márgenes y no con transform: en el iPhone, VoiceOver
+ * recibiría sus secciones fuera de su sitio y unas encima de otras.
  */
 .dock {
-  position: fixed; z-index: 30; left: 50%; bottom: calc(var(--dock-gap) + var(--safe-b));
+  position: fixed; z-index: 30; left: 0; right: 0; bottom: calc(var(--dock-gap) + var(--safe-b)); margin: 0 auto;
   width: min(440px, calc(100% - 24px - var(--safe-l) - var(--safe-r))); height: var(--dock-h); padding: 0 6px;
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto repeat(2, minmax(0, 1fr)); align-items: center;
-  transform: translateX(-50%);
   border-radius: calc(var(--dock-h) / 2); background: var(--dock-bg);
   box-shadow: 0 10px 30px rgba(0, 0, 0, .28), 0 0 0 .5px rgba(var(--ink-rgb), .1);
   -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);

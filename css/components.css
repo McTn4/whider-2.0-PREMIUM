@@ -576,7 +576,7 @@ body.select-mode .task.selected .check svg { stroke: var(--on-accent); }
 .bb-btn.main { background: var(--accent); color: var(--on-accent); }
 .bb-btn:active { transform: scale(.95); }
 .bb-btn:disabled { opacity: .35; pointer-events: none; }
-body.select-mode .dock { transform: translate(-50%, 160%); transition: transform .25s var(--ease); }
+body.select-mode .dock { transform: translateY(160%); transition: transform .25s var(--ease); }
 body.select-mode .screen { padding-bottom: calc(var(--safe-b) + 150px); }
 
 /* ---------- Ajustes ---------- */
