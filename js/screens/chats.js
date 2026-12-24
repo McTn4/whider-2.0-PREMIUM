@@ -163,7 +163,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       if (!v) return;
       if (v === 'reply') { replyTo = m; editing = null; drawComposer(c); }
       else if (v.indexOf('r:') === 0) C().react(c.id, m.id, v.slice(2));
-      else if (v === 'copy') W.Invite.copy(m.text || (m.ref && (m.ref.text || m.ref.title)) || '');
+      else if (v === 'copy') W.UI.copyText(m.text || (m.ref && (m.ref.text || m.ref.title)) || '', W.t('Copiado'));
       else if (v === 'task') W.Editor.open(null, { text: String(m.text).slice(0, 200) });
       else if (v === 'edit') { editing = m; replyTo = null; drawComposer(c); }
       else if (v === 'del') W.Sheet.confirm({ title: W.t('¿Eliminar el mensaje?'), text: W.t('Se borra para todos.'), ok: W.t('Eliminar'), danger: true }).then(function (ok) { if (ok) C().remove(c.id, m.id); });

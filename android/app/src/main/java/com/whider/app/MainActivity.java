@@ -6,6 +6,7 @@ import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
@@ -844,6 +845,23 @@ public class MainActivity extends AppCompatActivity {
                 send.putExtra(Intent.EXTRA_TEXT, text);
                 try { startActivity(Intent.createChooser(send, Lang.str(MainActivity.this, R.string.share_invite))); } catch (ActivityNotFoundException ignored) { }
             });
+        }
+
+        /**
+         * Lo que hay copiado en el teléfono ({ text, html }), para «Pegar debajo» del Cuaderno: la vista web no deja leerlo.
+         * Solo se lee al tocar esa opción, y desde Android 12 el sistema lo dice.
+         */
+        @JavascriptInterface
+        public String clipboard() {
+            JSONObject o = new JSONObject();
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                ClipData clip = cm == null ? null : cm.getPrimaryClip();
+                ClipData.Item it = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0);
+                if (it != null && it.getText() != null) o.put("text", it.getText().toString());
+                if (it != null && it.getHtmlText() != null) o.put("html", it.getHtmlText());
+            } catch (Exception ignored) { }
+            return o.toString();
         }
 
         /**

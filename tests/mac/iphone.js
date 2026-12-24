@@ -9,7 +9,7 @@
  * Con PRUEBAS="test1Instalar test2Usar", solo esas.
  */
 'use strict';
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -309,6 +309,18 @@ async function instala() {
     if (prueba('test4Guardar', '«Guardar una copia» la deja en Archivos y se vuelve a la app'))
       copiaGuardada('de Archivos', 'Regar las plantas');
     prueba('test4Paginas', 'de la política de privacidad se vuelve a la app');
+    const copiado = (que, debe) => {
+      const t = simctl('pbpaste', process.env.IPHONE).trim();
+      visto('En el portapapeles del iPhone', t);
+      ok(debe.test(t), que + ' llega al portapapeles del iPhone');
+    };
+    if (prueba('test4CopiarTarea', 'en una tarea se toca «Copiar el texto»')) copiado('la tarea', /^Regar las plantas/);
+    if (prueba('test4CopiarBloque', 'en una línea del Cuaderno se toca «Copiar»')) copiado('la línea', /^Dato 3$/);
+    // Como si se hubiera copiado en otra app. Otra web: con «localhost» sería una página de la propia WHIDER
+    execFileSync('xcrun', ['simctl', 'pbcopy', process.env.IPHONE], {
+      input: `[las entradas](${WEB.replace('localhost', '127.0.0.1')}/privacidad/)`
+    });
+    prueba('test4Enlace', '«Pegar debajo» pone lo copiado en otra app, y un enlace se abre al tocarlo');
   }
   const compra = prueba('test9Safari', 'en Safari, sin instalarla, ni su barra ni el teclado tapan las de WHIDER');
   if (prueba('test9Guardar', 'en Safari, la copia se descarga'))

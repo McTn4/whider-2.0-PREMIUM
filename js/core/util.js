@@ -350,6 +350,31 @@ window.Whider = window.Whider || {};
     debounce: function (fn, ms) {
       var t; return /** @this {any} */ function () { var a = arguments, s = this; clearTimeout(t); t = setTimeout(function () { fn.apply(s, a); }, ms); };
     },
+    /**
+     * Copia un texto al portapapeles → Promise: ¿se ha podido? Con el evento de copiar, que vale mientras dura el toque también
+     * donde navigator.clipboard se niega (la vista web de Android); Safari solo lo envía con algo seleccionado: entonces, con
+     * navigator.clipboard. more: otras formas de lo mismo ({ 'text/html': … }).
+     * @param {string} text
+     * @param {Object<string, string>} [more]
+     */
+    copy: function (text, more) {
+      var forms = Object.assign({ 'text/plain': text }, more), done = false, cb = navigator.clipboard;
+      var onCopy = function (e) {
+        if (!e.clipboardData) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        Object.keys(forms).forEach(function (type) { try { e.clipboardData.setData(type, forms[type]); } catch (x) { /* solo las que admita */ } });
+        done = true;
+      };
+      document.addEventListener('copy', onCopy, true);
+      try { document.execCommand('copy'); } catch (x) { /* sin execCommand */ }
+      document.removeEventListener('copy', onCopy, true);
+      if (done) return Promise.resolve(true);
+      var yes = function () { return true; };
+      var plain = function () { return cb && cb.writeText ? cb.writeText(text).then(yes, function () { return false; }) : Promise.resolve(false); };
+      if (!forms['text/html'] || !cb || !cb.write || !window.ClipboardItem) return plain();
+      var blob = function (type) { return new Blob([forms[type]], { type: type }); };
+      return cb.write([new window.ClipboardItem({ 'text/plain': blob('text/plain'), 'text/html': blob('text/html') })]).then(yes, plain);
+    },
     /** iPhone o iPad (el iPad se presenta como un Mac con pantalla táctil) */
     ios: function () {
       return /iPhone|iPad|iPod/.test(navigator.userAgent || '') || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);

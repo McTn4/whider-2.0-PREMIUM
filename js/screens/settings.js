@@ -835,24 +835,13 @@ window.Whider = window.Whider || {};
   }
 
   /* ---------- Claude ---------- */
-  /** Copia un texto y lo dice («Dirección copiada») */
-  /** Copia un texto al portapapeles y lo dice (y el botón que lo copió enseña ✓ un momento) */
+  /** Copia un texto y lo dice («Dirección copiada»); el botón que lo copió enseña ✓ un momento */
   function copyText(text, said, btn) {
-    var ok = function () {
-      W.Toast.show({ text: said, icon: 'copy' });
-      if (!btn) return;
+    W.UI.copyText(text, said, 'copy').then(function (ok) {
+      if (!ok || !btn) return;
       clearTimeout(btn._t); btn.classList.add('done'); U.clear(btn).appendChild(U.icon('check'));
       btn._t = setTimeout(function () { btn.classList.remove('done'); U.clear(btn).appendChild(U.icon('copy')); }, 1600);
-    };
-    var old = function () {
-      var t = U.el('textarea', { style: { position: 'fixed', left: '-9999px' } }), done = false;
-      t.value = text; document.body.appendChild(t); t.select();
-      try { done = document.execCommand('copy'); } catch (e) { /* sin portapapeles */ }
-      t.parentNode.removeChild(t);
-      if (done) ok(); else W.Toast.show({ text: W.t('No se ha podido copiar'), icon: 'alert' });
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, old);
-    else old();
+    });
   }
   /** Botón de copiar (solo el icono; el nombre, para los lectores de pantalla y al pasar el ratón) */
   function copyBtn(label, onCopy) {

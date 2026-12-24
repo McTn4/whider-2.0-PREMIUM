@@ -5,6 +5,7 @@
 //  - Las alarmas: solo las 200 más próximas, y no se vuelven a poner si nada ha cambiado. Al salir de la app se ponen ya.
 //  - Los permisos (notificaciones y hora exacta): se ofrecen cuando hacen falta y la app se entera al volver, se tarde
 //    lo que se tarde en contestar.
+//  - «Pegar debajo», en el Cuaderno: lo copiado en otra app lo lee la app nativa (la vista web no deja).
 //  - En una tableta no se ofrece imprimir (la vista web no puede).
 //  - En el navegador, exportar sigue descargando el archivo.
 const { chromium } = require('playwright');
@@ -181,7 +182,40 @@ const archivos = (p) => p.evaluate(() => { const a = window.__archivos; window._
     await ctx.close();
   }
 
-  /* 4. Tableta: sin «Imprimir»; en el navegador, sí, y exportar descarga */
+  /* 4. «Pegar debajo» pone lo último que se ha copiado: en otra app, con su forma, o en el Cuaderno */
+  {
+    const { ctx, p } = await abrir(b, movil, true);
+    await p.evaluate(() => {
+      const no = () => Promise.reject(new DOMException('Read permission denied.', 'NotAllowedError'));
+      ['read', 'readText'].forEach((k) => { Object.defineProperty(window.Clipboard.prototype, k, { value: no }); });
+      window.__copiado = {};
+      window.WhiderAndroid.clipboard = () => JSON.stringify(window.__copiado);
+      const P = window.Whider.Pages, m = P.create({ title: 'Compra', blocks: [P.block('p', 'Pan')] });
+      window.__pagina = m.id;
+      window.Whider.Notes.openPage(m.id);
+    });
+    await sleep(700);
+    const menu = async (que) => {
+      await p.locator('#screen-notes .bk-text').first().tap(); await sleep(500);
+      await p.locator('.kb-bar.show .kb-btn[aria-label^="Opciones del bloque"]').tap(); await sleep(300);
+      await p.locator('.menu .menu-item').filter({ hasText: que }).first().tap(); await sleep(500);
+    };
+    const pega = async (copiado) => {
+      if (copiado) await p.evaluate((c) => { window.__copiado = c; }, copiado);
+      await menu('Pegar debajo');
+      return p.evaluate(() => { const P = window.Whider.Pages; return P.content(window.__pagina).blocks.map((x) => x.t + ' ' + P.plain(x.x || '')); });
+    };
+    await menu('Copiar');   // en el Cuaderno, antes: no tiene que salir en lugar de lo que se copie después
+    const otra = await pega({ text: 'Leche entera' });
+    ok(otra.join('|') === 'p Pan|p Leche entera', '«Pegar debajo» pone lo copiado en otra app, no lo anterior del Cuaderno', otra);
+    const lista = await pega({ text: 'Huevos\nSal', html: '<ul><li>Huevos</li><li>Sal</li></ul>' });
+    ok(lista.join('|') === 'p Pan|ul Huevos|ul Sal|p Leche entera', 'y con su forma, si la trae', lista);
+    ok((await pega({})).length === lista.length + 1, 'si la app no puede leerlo, lo último copiado en el Cuaderno');
+    ok(!p.errs.length, 'sin errores', p.errs);
+    await ctx.close();
+  }
+
+  /* 5. Tableta: sin «Imprimir»; en el navegador, sí, y exportar descarga */
   for (const android of [true, false]) {
     const { ctx, p } = await abrir(b, { viewport: { width: 1280, height: 800 } }, android);
     await p.evaluate(() => { const m = Whider.Pages.create({ title: 'Página con ñ', blocks: [Whider.Pages.block('p', 'Texto con acentuación')] }); Whider.Notes.openPage(m.id); });

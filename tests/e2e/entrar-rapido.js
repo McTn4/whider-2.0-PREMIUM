@@ -12,6 +12,8 @@
 //  - Android con el dominio propio: Microsoft y Apple en una pestaña dentro de la app, preparada al abrir la pantalla
 //    de acceso; sin él, en el navegador como siempre. La página /entrar/ va directa al proveedor (sin pulsar nada) y
 //    vuelve a la app con la sesión; si se vuelve sin entrar, espera al botón (no vuelve a empezar sola).
+//  - Con mala conexión: a una cuenta nueva se le presenta la app nada más entrar, no segundos después encima de lo que
+//    esté escribiendo; y a quien ya la usaba no se le presenta otra vez porque la nube tarde.
 // La ventana y la redirección de cada proveedor se simulan (ver _cuentas.js); todo lo demás es lo de verdad.
 const { chromium, devices } = require('playwright');
 const { APP, BASE } = require('./_util');
@@ -292,7 +294,34 @@ const caducar = (p) =>
   ok(st.estable === 1 && st.go && st.back, '/entrar/: si se vuelve sin entrar, espera al botón (sin bucles)', st);
   ok(st.cancel, '/entrar/: en Android, que ya tiene la barra del navegador para cerrarla, no sale «Cancelar»', st);
 
-  const errs = [].concat(A.errs, N.errs, M.errs, O.errs, I.errs, And.errs, And2.errs, E.errs, E2.errs);
+  /* 6. Con mala conexión (cada petición a la nube tarda), la presentación sale a su hora o no sale */
+  const lenta = async (p) => {
+    await p.route(/:8085\//, async (r) => { await sleep(2500); await r.continue().catch(() => {}); });
+    await p.goto(APP);
+    await waitFor(p, () => Whider.AuthScreen.isOpen());
+    await entrar(p, 'nieves@example.com', 'Nieves');
+    await p.waitForFunction(() => !Whider.AuthScreen.isOpen(), null, { timeout: 15000 });
+  };
+  const movil = { viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true };
+  const L = await device(b, cfg, movil, null, 'cuenta nueva');
+  await lenta(L);
+  await sleep(400);
+  const pres = await L.evaluate(() => ({ abierta: Whider.Onboarding.isOpen(), nombre: (document.querySelector('.ob-input') || {}).value }));
+  ok(pres.abierta && pres.nombre === 'Nieves', 'con mala conexión, a una cuenta nueva se le presenta la app nada más entrar, con su nombre', pres);
+  await L.unroute(/:8085\//);
+  await L.evaluate(() => { const o = document.querySelector('#onboardingRoot .nav-btn'); if (o) o.click(); Whider.State.addTask({ text: 'De antes' }); });
+  ok(await waitFor(L, () => Whider.Sync.status === 'synced' && !Whider.Sync.pendingSince, null, 20000), 'y sus tareas llegan a la nube');
+  await sleep(3500);   // ya no es una cuenta recién creada
+  const L2 = await device(b, cfg, movil, null, 'cuenta de antes');
+  await lenta(L2);
+  await L2.locator('.screen.active input[aria-label="Nueva tarea para hoy"]').tap();
+  await L2.keyboard.type('Regar las plantas');
+  await sleep(5500);
+  const sigue = await L2.evaluate(() => ({ presentacion: Whider.Onboarding.isOpen(), escrito: document.activeElement.value }));
+  ok(!sigue.presentacion && sigue.escrito === 'Regar las plantas', 'a quien ya la usaba no se le presenta otra vez porque la nube tarde: sigue escribiendo', sigue);
+  ok(await waitFor(L2, () => Whider.State.tasks.some((t) => t.text === 'De antes') && Whider.State.meta.onboarded && !Whider.Onboarding.isOpen(), null, 20000), 'y al contestar la nube, están sus tareas');
+
+  const errs = [].concat(A.errs, N.errs, M.errs, O.errs, I.errs, And.errs, And2.errs, E.errs, E2.errs, L.errs, L2.errs);
   ok(errs.length === 0, 'sin errores', errs);
   await b.close();
   console.log(fails ? fails + ' FALLOS' : 'TODO OK');

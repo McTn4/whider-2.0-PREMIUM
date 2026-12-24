@@ -99,11 +99,7 @@ window.Whider = window.Whider || {};
         W.Toast.show({ text: W.t('No se pudo enviar. Inténtalo con conexión.'), type: 'danger' });
       });
     });
-    copy.addEventListener('click', function () {
-      var b = body();
-      if (!navigator.clipboard) return;
-      navigator.clipboard.writeText(b.full).then(function () { W.Toast.show({ text: W.t('Copiado'), icon: 'check' }); }).catch(function () { /* sin portapapeles */ });
-    });
+    copy.addEventListener('click', function () { W.UI.copyText(body().full, W.t('Copiado')); });
     U.focusLater(text, 300);
     return sheet;
   }
@@ -118,9 +114,7 @@ window.Whider = window.Whider || {};
           return W.UI.cell({ icon: 'alert', title: e.msg, sub: U.fmtRel(e.at - Date.now()) + ' · ' + e.v + (e.count > 1 ? ' · ' + W.t('{n} veces', { n: e.count }) : '') });
         }), footer: W.Errors.enabled() ? W.t('Se envían sin tu nombre ni tu cuenta (Ajustes → Privacidad).') : W.t('Solo están en este dispositivo. Puedes copiarlos para contarnos qué pasó.') }),
         U.el('div.cell-row', { style: { justifyContent: 'center', gap: '10px', padding: '8px 0' } }, [
-          U.el('button.btn.sm.soft', { text: W.t('Copiar'), attrs: { type: 'button' }, on: { click: function () {
-            if (navigator.clipboard) navigator.clipboard.writeText(W.Errors.report()).then(function () { W.Toast.show({ text: W.t('Copiado'), icon: 'check' }); }).catch(function () { /* sin portapapeles */ });
-          } } }),
+          U.el('button.btn.sm.soft', { text: W.t('Copiar'), attrs: { type: 'button' }, on: { click: function () { W.UI.copyText(W.Errors.report(), W.t('Copiado')); } } }),
           U.el('button.btn.sm.ghost', { text: W.t('Borrar'), attrs: { type: 'button' }, on: { click: function () { W.Errors.clear(); nav.refresh(); } } })
         ])
       ] : [U.el('p.hint', { text: W.t('No hay errores recientes.') })]

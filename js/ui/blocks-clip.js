@@ -56,36 +56,18 @@ window.Whider = window.Whider || {};
     // Dentro del HTML van los bloques de verdad (las tablas con sus fórmulas), no los que se muestran
     return { text: text, html: P().blocksHtml(shown, list), json: JSON.stringify(list), blocks: list };
   }
-  /**
-   * Escribe en el portapapeles. Desde un atajo o un botón (hay gesto del usuario): con el evento de copiar, que admite
-   * las tres formas; si no se puede, con la API del portapapeles.
-   */
+  /** Escribe en el portapapeles las tres formas (texto, HTML y los bloques) → Promise: ¿se ha podido? */
   function write(data) {
     last = { text: data.text, blocks: clone(data.blocks), at: Date.now() };
-    var done = false;
-    var onCopy = function (e) {
-      if (!e.clipboardData) return;
-      e.preventDefault(); e.stopImmediatePropagation();
-      e.clipboardData.setData('text/plain', data.text);
-      e.clipboardData.setData('text/html', data.html);
-      try { e.clipboardData.setData(MIME, data.json); } catch (x) { /* solo texto y HTML */ }
-      done = true;
-    };
-    document.addEventListener('copy', onCopy, true);
-    try { document.execCommand('copy'); } catch (x) { /* sin execCommand */ }
-    document.removeEventListener('copy', onCopy, true);
-    if (done) return Promise.resolve(true);
-    var cb = navigator.clipboard;
-    if (cb && cb.write && window.ClipboardItem) {
-      return cb.write([new window.ClipboardItem({ 'text/plain': new Blob([data.text], { type: 'text/plain' }), 'text/html': new Blob([data.html], { type: 'text/html' }) })])
-        .then(function () { return true; }, function () { return cb.writeText ? cb.writeText(data.text).then(function () { return true; }, function () { return false; }) : false; });
-    }
-    if (cb && cb.writeText) return cb.writeText(data.text).then(function () { return true; }, function () { return false; });
-    return Promise.resolve(false);
+    var more = { 'text/html': data.html };
+    more[MIME] = data.json;
+    return U.copy(data.text, more);
   }
   /** Lee el portapapeles (para «Pegar debajo»): { text, html } o null si el sistema no deja */
   function read() {
-    var cb = navigator.clipboard;
+    var cb = navigator.clipboard, A = /** @type {any} */ (window).WhiderAndroid;
+    // En la app de Android lo lee la app: la vista web no deja
+    if (A && A.clipboard) { try { return Promise.resolve(Object.assign({ text: '', html: '' }, JSON.parse(A.clipboard()))); } catch (e) { /* como en un navegador */ } }
     if (cb && cb.read) {
       return cb.read().then(function (items) {
         var out = { text: '', html: '' }, jobs = [];

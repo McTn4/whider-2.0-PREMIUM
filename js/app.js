@@ -207,11 +207,16 @@ window.Whider = window.Whider || {};
   }
 
   /* ---------- Cuentas ---------- */
-  var onboardingChecked = false;
+  var onboardingChecked = false, whenCloud = null;
   /** Tras entrar (o al abrir, si no hay cuentas configuradas): presentación solo si hace falta */
   function afterAuth() {
+    var user = W.Auth.user, fresh = !!user && W.Auth.isNew();
+    whenCloud = null;
     var go = function (synced) {
       if (onboardingChecked) { openShared(); return; }
+      // La nube tarda: a quien ya tenía cuenta no se le presenta la app por si acaso, encima de lo que esté haciendo.
+      // Se mira cuando conteste
+      if (synced === false && !fresh && !S.meta.onboarded) { whenCloud = go; return; }
       onboardingChecked = true;
       // Una vez por dispositivo, ya con lo de la nube: fuera las categorías de ejemplo de versiones anteriores
       // que nadie usa (si la nube no respondió, se intenta la próxima vez)
@@ -222,8 +227,9 @@ window.Whider = window.Whider || {};
       if (!S.meta.onboarded) W.Onboarding.start(); else openShared();
     };
     // Con cuenta, se espera a la primera sincronización: si ya hiciste la presentación en otro
-    // dispositivo, no se repite (ni se piden de nuevo nombre y color)
-    if (W.Auth.user) W.Sync.firstSync().then(go); else go();
+    // dispositivo, no se repite (ni se piden de nuevo nombre y color). Una cuenta nueva no tiene nada que esperar
+    if (fresh) { adoptGoogleProfile(user); go(); }
+    else if (user) W.Sync.firstSync().then(go); else go();
   }
 
   /** Datos de Google (nombre y foto) solo si el perfil no tiene ninguno; nunca pisan los tuyos */
@@ -434,9 +440,10 @@ window.Whider = window.Whider || {};
     });
 
     // Estado de la nube: tu foto dice si hay cambios sin subir y la barra superior se pone al día
-    W.Sync.onStatus(function () {
+    W.Sync.onStatus(function (s) {
       W.AccountMenu.refreshLabels();
       if (W.Topbar) W.Topbar.refresh();
+      if (s === 'synced' && whenCloud) { var late = whenCloud; whenCloud = null; late(true); }
     });
     // Android: el widget «Hoy» recibe las tareas de hoy cada vez que cambian
     pushWidget();

@@ -220,6 +220,13 @@ window.Whider = window.Whider || {};
   var UI = {
     navBtn: navBtn,
 
+    /** Copia un texto y lo dice (said: «Copiado», «Tabla copiada»…) o dice que no se ha podido → Promise: ¿se ha copiado? */
+    copyText: function (text, said, icon) {
+      return U.copy(text).then(function (ok) {
+        W.Toast.show(ok ? { text: said, icon: icon || 'check' } : { text: W.t('No se ha podido copiar'), icon: 'alert' });
+        return ok;
+      });
+    },
     /** afterPress(fn): fn() ya o, si se está pulsando el ratón, en cuanto se suelte (y después del clic) */
     afterPress: afterPress,
     /** shiftEnter(e): ¿es Mayús + Intro, de verdad? · lineBreak(): el salto de línea que pide */

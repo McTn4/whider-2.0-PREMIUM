@@ -36,7 +36,8 @@ final class Instalar: XCTestCase {
     var veces = 0
     repeat {
       let hay = e.allElementsBoundByIndex
-      if let x = hay.first(where: { $0.isHittable }) { return x }
+      // (sin marco, Xcode da por fallida la prueba al preguntarle si se puede tocar)
+      if let x = hay.first(where: { !$0.frame.isEmpty && $0.isHittable }) { return x }
       // De la ventana de Safari que se abre encima de una app, Xcode dice que nada se puede tocar, y sí: basta con que esté
       let pantalla = inicio.frame
       if let x = hay.first(where: { !$0.frame.isEmpty && pantalla.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }) {
@@ -620,6 +621,8 @@ final class Instalar: XCTestCase {
     pausa(1)
     for n in [apartado, fila] {
       for _ in 0..<4 where ve(app, n, 2, "BEGINSWITH") == nil { app.swipeUp() }
+      // Lo que queda detrás de la barra de Safari, Xcode dice que se puede tocar
+      if app === safari, let x = ve(app, n, 1, "BEGINSWITH"), x.frame.maxY > app.frame.height - 160 { app.swipeUp() }
       toca(n, "BEGINSWITH")
       pausa(1)
     }
@@ -646,6 +649,54 @@ final class Instalar: XCTestCase {
     }
     guarda("24-guardada", app)
     XCTAssertNotNil(ve(app, "Guardar una copia", 15, "BEGINSWITH"), "después de guardar la copia no se vuelve a la app")
+  }
+  /// Copiar el texto de una tarea y una línea del Cuaderno: lo que llega al portapapeles del iPhone lo mira iphone.js
+  func test4CopiarTarea() throws {
+    vuelve()
+    guard let tarea = escrito("Regar las plantas", 20) else { guarda("falta", app); return XCTFail("no está la tarea") }
+    tocaLinea(tarea)
+    toca("Más opciones de la tarea")
+    toca("Copiar el texto", "BEGINSWITH")
+    guarda("27-copiar-tarea", app)
+  }
+  func test4CopiarBloque() throws {
+    vuelve()
+    toca("Cuaderno")
+    toca("Compra", "BEGINSWITH")
+    guard let linea = escrito("Dato 3") else { guarda("falta", app); return XCTFail("no está la página") }
+    tocaLinea(linea)
+    toca("Opciones del bloque", "BEGINSWITH")
+    toca("Copiar", "BEGINSWITH")
+    guarda("28-copiar-bloque", app)
+  }
+  /// «Pegar debajo» pone lo copiado en otra app (iphone.js: un enlace a otra web), y ese enlace se abre al tocarlo
+  func test4Enlace() throws {
+    vuelve()
+    toca("Cuaderno")
+    toca("Compra", "BEGINSWITH")
+    guard let linea = escrito("Dato 3") else { guarda("falta", app); return XCTFail("no está la página") }
+    tocaLinea(linea)
+    toca("Opciones del bloque", "BEGINSWITH")
+    toca("Pegar debajo", "BEGINSWITH")
+    // iOS pregunta con un globo antes de dejar leer lo que viene de otra app
+    if let si = ve(app, "Pegar", 4) ?? ve(inicio, "Pegar", 2) { pulsa(si) } else { nota("iOS no pregunta antes de pegar") }
+    guard let enlace = ve(app, "las entradas", 10) else { guarda("falta", app); return XCTFail("«Pegar debajo» no pone lo copiado en otra app") }
+    guarda("29-pegado", app)
+    pulsa(enlace)
+    // Su página (la política de privacidad) sale en una ventana encima de la app
+    let abierta = ve(app, "En resumen", 20) != nil
+    guarda("29-enlace", app)
+    guard abierta else { return XCTFail("un enlace del Cuaderno no se abre al tocarlo") }
+    if let x = ve(app, "Cerrar", 3) ?? ve(app, "OK", 2) { pulsa(x) } else { XCTFail("la página del enlace no se puede cerrar") }
+    pausa(3)
+    guarda("29-de-vuelta", app)
+    XCTAssertNil(ve(app, "En resumen", 1), "la página del enlace sigue encima de la app")
+    guard let otra = ve(app, "las entradas", 10) else { return XCTFail("de la página del enlace no se vuelve a la app") }
+    // Para cambiar su texto, se mantiene pulsado: qué sale
+    otra.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+    pausa(2)
+    guarda("29-mantenido", app)
+    nota("manteniendo pulsado un enlace del Cuaderno: " + vista().texto + " · se ofrece " + piezas().filter { $0.tipo == "MenuItem" || $0.tipo == "Button" }.map { $0.nombre }.joined(separator: ", "))
   }
   /// La política de privacidad se abre encima de la app; en iOS 18, a pantalla completa y sin nada del iPhone para cerrarla
   func test4Paginas() throws {
@@ -962,7 +1013,8 @@ final class Instalar: XCTestCase {
   }
   /// Dentro ya con la cuenta: se escribe una tarea y, al volver a abrirla, siguen la sesión y la tarea
   func seQueda(_ icono: String) {
-    if ve(app, "Omitir", 2) != nil { omite() }
+    // Es una cuenta de antes que no ha hecho la presentación: sale cuando la nube lo dice
+    if ve(app, "Omitir", 12) != nil { omite() }
     let campo = app.textFields["Nueva tarea para hoy"].firstMatch
     guard campo.waitForExistence(timeout: 20 * lento) else { guarda("falta", app); return XCTFail("tras entrar no se ve Inicio") }
     // La cuenta es la misma en todas: cada icono, su tarea

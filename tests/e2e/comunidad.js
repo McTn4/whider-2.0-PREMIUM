@@ -129,6 +129,10 @@ async function register(p, name, email) {
   ok('B: con el móvil girado se ve lo que se escribe, también al responder', largo && await seVe(), { largo });
   ok('B: y el menú de un mensaje cabe en la pantalla', menu.arriba >= 0 && menu.abajo <= menu.alto, menu);
   await B.fill('#screen-chats .ct-input', ''); await B.click('#screen-chats .ct-replybar button');
+  await B.locator('#screen-chats .ct-bubble').last().dispatchEvent('contextmenu'); await sleep(500);
+  await B.locator('.menu').getByText('Copiar', { exact: true }).tap(); await sleep(400);
+  const copiado = await B.evaluate(() => Array.from(document.querySelectorAll('.toast')).map((t) => t.innerText.trim()).pop());
+  ok('B: al copiar un mensaje, la app dice «Copiado»', copiado === 'Copiado', copiado);
   // Y el código de un contacto, en un móvil más pequeño
   await B.setViewportSize({ width: 740, height: 360 });
   await B.evaluate(() => { Whider.State.ui.peopleTab = 'contacts'; Whider.Router.go('friends'); }); await sleep(900);

@@ -113,7 +113,7 @@ jobs:
     name: iPhone
     if: (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && (!inputs.solo || inputs.solo == 'iphone')
     runs-on: ${{ startsWith(inputs.ios, '18') && 'macos-15' || 'macos-26' }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -150,7 +150,7 @@ jobs:
     name: Entrar en el iPhone
     if: (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && (!inputs.solo || inputs.solo == 'entrar')
     runs-on: ${{ startsWith(inputs.ios, '18') && 'macos-15' || 'macos-26' }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -130,7 +130,7 @@ window.Whider = window.Whider || {};
       ] },
       { title: W.t('En el Cuaderno'), rows: [
         [W.t('Insertar un bloque'), ['/']], [W.t('Mencionar una página, persona o fecha'), ['@']], [W.t('Títulos, listas y casillas'), null, W.t('#, -, 1., [] y espacio')],
-        [W.t('Sangrar o quitar sangría'), ['Tab', W.t('Mayús Tab')]], [W.t('Negrita · cursiva · subrayado'), [K('B'), K('I'), K('U')]], [W.t('Código · enlace'), [K('E'), K('K')]],
+        [W.t('Sangrar o quitar sangría'), ['Tab', W.t('Mayús Tab')]], [W.t('Negrita · cursiva · subrayado'), [K('B'), K('I'), K('U')]], [W.t('Código · enlace'), [K('E'), K('K')]], [W.t('Abrir un enlace'), [K(W.t('clic'))]],
         [W.t('Deshacer · rehacer'), [K('Z'), K(W.t('Mayús Z'))]], [W.t('Duplicar el bloque'), [K('D')]], [W.t('Subir o bajar el bloque'), [K(W.t('Mayús ↑')), K(W.t('Mayús ↓'))]],
         [W.t('Marcar la casilla'), [K(W.t('Intro'))]], [W.t('Mover un bloque'), null, W.t('Arrastra su asa ⋮⋮')]
       ] },

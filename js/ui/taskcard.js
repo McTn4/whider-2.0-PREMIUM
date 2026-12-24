@@ -78,9 +78,7 @@ window.Whider = window.Whider || {};
     },
     copy: function (id) {
       var txt = Actions.asText(id);
-      if (!txt) return;
-      var done = function () { W.Toast.show({ text: W.t('Copiada'), icon: 'check' }); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function () { W.Toast.show({ text: W.t('No se ha podido copiar'), icon: 'alert' }); });
+      if (txt) W.UI.copyText(txt, W.t('Copiada'));
     },
     /** Compartir con otra app (o, si el dispositivo no puede, copiarla) */
     share: function (id) {

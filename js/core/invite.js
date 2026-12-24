@@ -206,12 +206,7 @@ window.Whider = window.Whider || {};
     draw();
     return W.Sheet.open({ title: opts.team ? W.t('Invitar al equipo') : W.t('Tu código QR'), className: 'qr-sheet', body: body });
   }
-  function copy(text) {
-    var done = function () { W.Toast.show({ text: W.t('Enlace copiado'), icon: 'copy' }); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text); done(); });
-    else { fallbackCopy(text); done(); }
-  }
-  function fallbackCopy(text) { var t = U.el('textarea', { style: { position: 'fixed', left: '-9999px' } }); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (e) { /* sin portapapeles */ } t.parentNode.removeChild(t); }
+  function copy(text) { return W.UI.copyText(text, W.t('Enlace copiado'), 'copy'); }
   function share(link, team) {
     var text = team ? W.t('Únete a nuestro equipo en WHIDER') : W.t('Conecta conmigo en WHIDER');
     if (window.WhiderAndroid && typeof window.WhiderAndroid.shareText === 'function') window.WhiderAndroid.shareText(text + ': ' + link);

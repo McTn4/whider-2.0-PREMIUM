@@ -415,7 +415,7 @@ window.Whider = window.Whider || {};
             var L = [W.t('Texto'), 'JavaScript', 'Python', 'HTML', 'CSS', 'JSON', 'SQL', 'Java', 'C', 'Bash'];
             W.Menu.open(ev.currentTarget, L.map(function (x) { return { value: x, label: x, on: (b.l || 'Texto') === x }; })).then(function (v) { if (!v) return; b.l = v === 'Texto' ? '' : v; lang.textContent = v; save(); });
           } } });
-          var copy = U.el('button.bk-copy', { attrs: { type: 'button', 'aria-label': W.t('Copiar el código'), title: W.t('Copiar') }, on: { click: function () { copyText(textEl(b).textContent); } } }, [U.icon('copy')]);
+          var copy = U.el('button.bk-copy', { attrs: { type: 'button', 'aria-label': W.t('Copiar el código'), title: W.t('Copiar') }, on: { click: function () { W.UI.copyText(textEl(b).textContent, W.t('Copiado')); } } }, [U.icon('copy')]);
           body.appendChild(U.el('div.bk-code-bar', [lang, copy]));
           body.appendChild(editable(b, 'bk-codetext'));
           break;
@@ -864,9 +864,6 @@ window.Whider = window.Whider || {};
         else if (v === 'del') deleteBlock(b, { toast: true });
       });
     }
-    function copyText(s) {
-      if (navigator.clipboard) navigator.clipboard.writeText(s).then(function () { W.Toast.show({ text: W.t('Copiado'), icon: 'check' }); }).catch(function () {});
-    }
 
     /* -- Arrastrar bloques -- */
     function showDrop(target, after) {
@@ -986,6 +983,22 @@ window.Whider = window.Whider || {};
         if (o.onBlur) o.onBlur();
       }, 150);
     });
+    // Un enlace en el texto: con el ratón, un clic pone el cursor y Ctrl clic lo abre (se dice al pasar por encima). En una
+    // pantalla táctil no hay Ctrl: se abre al tocarlo, sin que salga el teclado
+    var finger = false, picking = false, tapped = null;
+    var linkAt = function (ev) { return ev.target.closest ? ev.target.closest('a[href]') : null; };
+    var inText = function (a) { return !ro && !!a.closest('[contenteditable="true"]'); };
+    root.addEventListener('pointerdown', function (ev) { finger = ev.pointerType !== 'mouse'; });
+    root.addEventListener('mousedown', function (ev) {
+      // Ya ha servido para elegir un bloque, o una celda de una fórmula
+      picking = ev.defaultPrevented;
+      tapped = finger && !picking ? linkAt(ev) : null;
+      if (tapped) ev.preventDefault();
+    });
+    root.addEventListener('mouseover', function (ev) {
+      var a = finger ? null : linkAt(ev);
+      if (a && inText(a)) root.title = W.t('Para abrirlo: {key}', { key: W.Layout.keys(W.t('clic')) }); else root.removeAttribute('title');
+    });
     root.addEventListener('click', function (ev) {
       var m = ev.target.closest && ev.target.closest('.mention');
       if (m) {
@@ -996,8 +1009,11 @@ window.Whider = window.Whider || {};
         else if (d) { W.State.ui.calSelected = d; W.Router.go('calendar'); }
         return;
       }
-      var a = ev.target.closest && ev.target.closest('a[href]');
-      if (a && (ev.ctrlKey || ev.metaKey || ro || !a.closest('[contenteditable="true"]'))) { ev.preventDefault(); window.open(a.href, '_blank', 'noopener'); }
+      var a = picking ? null : linkAt(ev);
+      if (a && (ev.ctrlKey || ev.metaKey || a === tapped || !inText(a))) {
+        ev.preventDefault();
+        if (/^https?:/i.test(a.href)) U.openExternal(a.href); else window.open(a.href, '_blank', 'noopener');
+      }
       if (selBlock && ev.target === root) { els[selBlock.id] && els[selBlock.id].classList.remove('bk-selected'); selBlock = null; }
     });
     // Borrar un bloque seleccionado (imagen, separador…) con Retroceso o Supr

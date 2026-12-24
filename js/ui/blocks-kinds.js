@@ -455,7 +455,7 @@ window.Whider = window.Whider || {};
       }
       function copyTable() {
         var txt = b.rows.map(function (row, r) { return row.map(function (raw, c) { var v = (grid[r] || [])[c] || {}; return v.formula ? shown(v) : T.text(raw); }).join('\t'); }).join('\n');
-        if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function () { W.Toast.show({ text: W.t('Tabla copiada'), icon: 'check' }); }).catch(function () {});
+        W.UI.copyText(txt, W.t('Tabla copiada'));
       }
       var full = function (what) { W.Toast.show({ text: what === 'r' ? W.t('Una tabla tiene como mucho {n} filas', { n: MAXR }) : W.t('Una tabla tiene como mucho {n} columnas', { n: MAXC }), icon: 'alert' }); };
       /**

@@ -525,6 +525,11 @@ window.Whider = window.Whider || {};
       if (!u) return false;
       return u.emailVerified || u.providerData.some(function (p) { return !!PROVIDERS[p.providerId]; });
     },
+    /** ¿Cuenta recién creada? Entonces no hay nada suyo en la nube que esperar */
+    isNew: function () {
+      var m = Auth.user && Auth.user.metadata;
+      return !!m && Math.abs(Date.parse(m.lastSignInTime) - Date.parse(m.creationTime)) < 3000;
+    },
     /** 'google', 'microsoft', 'apple' o 'password' (las cuentas con correo de antes) */
     provider: function () {
       var u = Auth.user;

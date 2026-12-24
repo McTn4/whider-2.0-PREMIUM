@@ -2091,6 +2091,8 @@ window.Whider.I18n.add('en', {
   'Primera fila como encabezado': 'First row as header',
   'Fila de totales': 'Totals row',
   'Copiar la tabla': 'Copy the table',
+  'Abrir un enlace': 'Open a link',
+  'Para abrirlo: {key}': 'To open it: {key}',
   'Para pegarla en una hoja de cálculo': 'To paste it into a spreadsheet',
   'Cómo hacer cuentas': 'How to calculate',
   'Cuentas en las tablas': 'Calculations in tables',

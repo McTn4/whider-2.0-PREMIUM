@@ -222,8 +222,8 @@ const cumple = (f, ms, ...datos) => hasta(() => E(f, ...datos), ms || 10000);
 /** Cierra lo que haya abierto en la app */
 const cierra = () => E(() => document.querySelectorAll('.sheet-layer.open .circle-btn').forEach((b) => b.click()));
 
-/** Toca algo de la app con el dedo: se busca su sitio, se comprueba que nada lo tapa y se toca ahí la pantalla */
-async function toca(sel, texto, ms) {
+/** Toca algo de la app con el dedo: se busca su sitio, se comprueba que nada lo tapa y se toca ahí la pantalla (o se mantiene pulsado) */
+async function toca(sel, texto, ms, pulsado) {
   let motivo = '', antes = '';
   const p = await hasta(async () => {
     const r = await E((sel, texto) => {
@@ -248,7 +248,8 @@ async function toca(sel, texto, ms) {
   }, ms || 8000, 120);
   if (!p) throw new Error('no se puede tocar «' + (texto || sel) + '»: ' + motivo);
   const v = JSON.parse((await paginas()).find((x) => /appassets/.test(x.url)).description || '{}');
-  sh(`input tap ${Math.round((v.screenX || 0) + p.x)} ${Math.round((v.screenY || 0) + p.y)}`);
+  const sitio = `${Math.round((v.screenX || 0) + p.x)} ${Math.round((v.screenY || 0) + p.y)}`;
+  sh(pulsado ? `input swipe ${sitio} ${sitio} ${pulsado}` : 'input tap ' + sitio);
   await sleep(450);
 }
 const teclado = () => {
@@ -688,7 +689,9 @@ const partes = {
     // Salir nada más crear una tarea, y que Android cierre la app en ese momento
     const proceso = pid();
     const prisa = await E(() => window.Whider.State.addTask({ text: 'Con prisa', date: window.Whider.U.today(), time: '23:57', warn: true }).id);
-    sh('input keyevent ' + INICIO + '; sleep 0.2; kill -9 ' + proceso);
+    // (el teléfono emulado puede tardar en dejar la app: lo que se mide es lo que pasa desde que la deja)
+    const vueltas = sh('input keyevent ' + INICIO + '; n=0; while [ $n -lt 50 ] && dumpsys activity activities | grep -m1 ResumedActivity | grep -q ' + PKG + '; do n=$((n+1)); sleep 0.05; done; echo $n; sleep 0.2; kill -9 ' + proceso);
+    dato('la app se deja tras mirarlo ' + vueltas.trim() + ' veces');
     await sleep(800);
     ok(/hora exacta/.test(String(margen(prisa))), 'al salir nada más crear una tarea, su aviso queda puesto aunque Android cierre la app', String(margen(prisa)));
   },
@@ -937,17 +940,21 @@ const partes = {
     await E(() => {
       const W = window.Whider, B = W.Pages.block;
       W.State.addTask({ text: 'Comprar pan de pueblo', notes: 'En la plaza' });
-      window.__pagina = W.Pages.create({ title: 'Para copiar', blocks: [B('p', 'Una linea suelta'), B('code', 'let total = 1'), B('table', '', { rows: [['Leche', '2'], ['Huevos', '12']] }), B('p', 'La ultima')] }).id;
+      window.__pagina = W.Pages.create({ title: 'Para copiar', blocks: [B('p', 'Una linea suelta'), B('code', 'let total = 1'), B('table', '', { rows: [['Leche', '2'], ['Huevos', '12']] }), B('p', 'Ver <a href="https://example.com/entradas">las entradas</a> antes'), B('p', 'La ultima')] }).id;
       window.__avisos = [];
       new MutationObserver((l) => l.forEach((x) => x.addedNodes.forEach((n) => window.__avisos.push(n.textContent.trim())))).observe(document.getElementById('toastRoot'), { childList: true });
       document.addEventListener('click', () => {
-        const c = navigator.clipboard;
+        const c = navigator.clipboard, dice = (p) => p.then(() => 'deja', (e) => e.name + ': ' + e.message);
         if (!c) { window.__deja = 'no existe'; return; }
-        c.writeText('control').then(() => 'deja', (e) => e.name + ': ' + e.message).then((r) => { window.__deja = r; });
+        dice(c.writeText('control')).then((w) => {
+          window.__deja = 'copiar, ' + w + '; leer, no contesta';
+          dice(c.readText()).then((r) => { window.__deja = 'copiar, ' + w + '; leer, ' + r; });
+        });
       }, { once: true, capture: true });
     });
     await toca('.dock [data-go]', 'Tareas');
-    dato('navigator.clipboard, tras tocar la pantalla: ' + (await cumple(() => window.__deja, 6000)));
+    await cumple(() => window.__deja && !/no contesta/.test(window.__deja), 5000);
+    dato('navigator.clipboard, tras tocar la pantalla: ' + (await E(() => window.__deja)));
 
     // Desde Android 13, el sistema enseña unos segundos lo copiado abajo a la izquierda: se espera a que se quite para no tocarlo
     const sinTarjeta = () => hasta(() => !/ClipboardOverlay/.test(quiza(() => sh('dumpsys window windows'), '')), 12000, 700);
@@ -1032,6 +1039,41 @@ const partes = {
       await toca('#screen-notes .pg-acts [aria-label="Más opciones"]');
       await toca('.menu .menu-item', 'Copiar el contenido');
     });
+
+    // «Pegar debajo» de un bloque pone lo último que se ha copiado, sea en el Cuaderno o en otro sitio
+    await pegado(async () => {
+      escribe('De otro sitio');
+      await sleep(400);
+      ['113 29', '113 31'].forEach((k) => quiza(() => sh('input keycombination ' + k)));
+      await sleep(400);
+      tecla('KEYCODE_DEL');
+      await sleep(400);
+      await sinTarjeta();
+    });
+    await pagina();
+    await toca('#screen-notes .bk-text', 'La ultima');
+    await abierto();
+    await toca('.kb-bar.show .kb-btn[aria-label^="Opciones del bloque"]');
+    await toca('.menu .menu-item', 'Pegar debajo');
+    await sleep(1200);
+    captura('copiar-pegar-debajo');
+    const hay = await E(() => window.Whider.Pages.content(window.__pagina).blocks.map((b) => window.Whider.Pages.plain(b.x || '').trim()).filter(Boolean));
+    ok(hay[hay.length - 1] === 'De otro sitio', '«Pegar debajo» pone lo último copiado, aunque no sea del Cuaderno', { hay, avisos: await E(() => window.__avisos) });
+
+    // Un enlace de la página se abre en el navegador al tocarlo
+    const navegador = quiza(() => sh('cmd package resolve-activity --brief -a android.intent.action.VIEW -d https://example.com/entradas | tail -n 1'), '');
+    dato('los enlaces los abre ' + navegador);
+    await pagina();
+    await toca('#screen-notes .bk-text a', 'las entradas', 8000, 900);
+    await sleep(800);
+    const elegido = await E(() => ({ texto: String(getSelection()), enCurso: document.activeElement.isContentEditable }));
+    captura('copiar-enlace-mantenido');
+    ok(delante() && /entradas/.test(elegido.texto) && elegido.enCurso, 'manteniendo pulsado un enlace se elige su texto, para poder cambiarlo', elegido);
+    await pagina();
+    await toca('#screen-notes .bk-text a', 'las entradas');
+    const seAbre = await hasta(() => !delante() && /act=android\.intent\.action\.VIEW [^}]*dat=https:\/\/example\.com/.test(sh('dumpsys activity activities')), 10000, 500);
+    if (/\//.test(navegador)) ok(seAbre, 'un enlace del Cuaderno se abre en el navegador al tocarlo', sh('dumpsys window | grep mCurrentFocus').trim());
+    captura('copiar-enlace');
   },
 
   async pantalla() {
