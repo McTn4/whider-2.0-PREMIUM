@@ -5,6 +5,8 @@
  * (localhost y 127.0.0.1): para el navegador son dos webs distintas, como WHIDER y Firebase. También cuenta qué se lleva el
  * icono de lo que Safari tenía guardado al instalarla, y si una página aparte de la propia web puede entrar ella con Google
  * y pasarle la sesión a la app.
+ * Lo medido: en iOS 26.5, la ventana de otra web encuentra a la app pero no ve ninguno de sus marcos; en iOS 18.6, sí. Una
+ * página de la propia web la encuentra en los dos, y la ventana que abre esa página sí ve los suyos.
  */
 /* global di, oye, guardado, marcos */
 'use strict';

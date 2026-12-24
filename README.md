@@ -315,7 +315,7 @@ npm start
 ├── icons/                  # Logotipo (SVG) e iconos PNG 192/512/maskable
 ├── fonts/                  # Inter (variable, 100–900 y tamaño óptico), local, con su licencia OFL
 ├── desktop/                # App de escritorio (Electron): ventana, bandeja, acceso por el navegador (lib/acceso.js)
-├── entrar/                 # Página web para entrar con Microsoft o Apple desde la app de Android
+├── entrar/                 # Página web para entrar desde la app de Android (Microsoft y Apple) y desde el icono del iPhone
 ├── conectar/               # Página para dar permiso a Claude con tu cuenta de WHIDER (el conector de Claude)
 ├── api/                    # Funciones de Vercel: calendario.js (calendarios suscritos), mcp.js y oauth.js (Claude)
 ├── servidor/               # El conector de Claude: herramientas, inicio de sesión (OAuth) y la lógica de la app en el servidor

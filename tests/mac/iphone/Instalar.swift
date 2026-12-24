@@ -675,6 +675,31 @@ final class Instalar: XCTestCase {
 
   /// ¿Dónde ha quedado la ventana para entrar: encima de la app o en Safari?
   func ventana() -> XCUIApplication { safari.state == .runningForeground && app.state != .runningForeground ? safari : app }
+  /// Desde el icono se entra en dos pasos: el botón de la app abre encima la página para entrar de WHIDER y el de esa página,
+  /// que se llama igual, la ventana de Google. Lo que hay debajo también sale en la lista: el de la página va tras su texto
+  func abreGoogle(_ foto: String) -> Bool {
+    toca(botonGoogle)
+    let texto = "Pulsa el botón para continuar"
+    guard ve(app, texto, 30, "BEGINSWITH") != nil else {
+      guarda("falta-pagina", ventana())
+      XCTFail("desde el icono no se abre la página para entrar")
+      return false
+    }
+    pausa(2)
+    guarda(foto, app)
+    let hay = piezas()
+    let botones = hay.filter { $0.tipo == "Button" && $0.nombre == botonGoogle }
+    nota("«\(botonGoogle)»: " + botones.map { "\($0.marco)" }.joined(separator: " · "))
+    guard let abajo = hay.last(where: { $0.nombre.hasPrefix(texto) })?.marco.maxY,
+      let boton = botones.min(by: { abs($0.marco.minY - abajo) < abs($1.marco.minY - abajo) })
+    else {
+      XCTFail("en la página para entrar no está el botón de Google")
+      return false
+    }
+    apunta("TOCA el botón de la página en \(Int(boton.marco.midX)),\(Int(boton.marco.midY))")
+    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: boton.marco.midX, dy: boton.marco.midY)).tap()
+    return true
+  }
 
   /// Una página de control, abierta desde su icono: qué ventanas encuentran a la app que las abre (tests/mac/_ventanas.js).
   /// De eso depende que se vuelva de entrar con Google. Lo que pasa lo cuenta el registro
@@ -760,30 +785,31 @@ final class Instalar: XCTestCase {
     abre("Cuentas")
     guard ve(app, botonGoogle, 60) != nil else { guarda("falta", app); return XCTFail("desde el icono no se ve «\(botonGoogle)»") }
     guarda("33-icono", app)
-    toca(botonGoogle)
-    pausa(8)
-    nota("al pulsar «\(botonGoogle)»: la app \(app.state.rawValue), Safari \(safari.state.rawValue) (4 es delante)")
-    guarda("34-icono-ventana", ventana())
-    XCTAssertNotNil(ve(ventana(), cuenta, 40, "CONTAINS"), "desde el icono no se abre la ventana para entrar")
+    guard abreGoogle("33-icono-pagina") else { return }
+    XCTAssertNotNil(ve(app, cuenta, 40, "CONTAINS"), "desde el icono no se abre la ventana para entrar")
+    guarda("34-icono-ventana", app)
 
-    // Se cierra sin haber entrado
-    let cierra = NSPredicate(format: "label IN %@", ["Cerrar", "Listo", "OK", "Hecho", "Aceptar", "Close", "Done"])
-    if let x = ventana().buttons.matching(cierra).allElementsBoundByIndex.first(where: { $0.isHittable }) {
-      nota("la ventana se cierra con «\(x.label)»")
-      x.tap()
-      pausa(12)
-      guarda("35-icono-cerrada", app)
-      toca(botonGoogle)
-      if ve(ventana(), cuenta, 40, "CONTAINS") == nil { guarda("falta-otra-vez", ventana()); XCTFail("tras cerrar la ventana sin entrar, el botón ya no responde") }
-    } else {
-      nota("no se ve con qué cerrar la ventana")
-      vuelve("Cuentas")
-      toca(botonGoogle)
+    // Se cierran sin haber entrado, la de Google y la de WHIDER: el botón de la app vuelve a servir
+    var cerradas = 0
+    while cerradas < 3, let x = ve(app, "Cerrar", 3) {
+      pulsa(x)
+      cerradas += 1
+      pausa(3)
     }
-    guard let fila = ve(ventana(), cuenta, 40, "CONTAINS") else { guarda("falta", ventana()); return XCTFail("no se ve la cuenta en la ventana") }
+    nota("ventanas cerradas con «Cerrar»: \(cerradas)")
+    guarda("35-icono-cerrada", app)
+    if cerradas == 0 { vuelve("Cuentas") }
+    guard abreGoogle("35-icono-otra-vez") else { return XCTFail("tras cerrar la ventana sin entrar, el botón ya no responde") }
+    guard let fila = ve(app, cuenta, 40, "CONTAINS") else { guarda("falta", app); return XCTFail("no se ve la cuenta en la ventana") }
     pulsa(fila)
-    let dentro = ve(app, "Omitir", 40)
-    guarda("36-icono-dentro", ventana())
+    var dentro = ve(app, "Omitir", 20)
+    if dentro == nil, let otra = ve(app, cuenta, 2, "CONTAINS") {
+      nota("tras tocar la cuenta, la lista sigue abierta: se toca otra vez")
+      guarda("36-icono-lista", app)
+      pulsa(otra)
+      dentro = ve(app, "Omitir", 40)
+    }
+    guarda("36-icono-dentro", app)
     guard dentro != nil else { return XCTFail("desde el icono no se vuelve a WHIDER con la sesión puesta") }
     seQueda("Cuentas")
   }
@@ -822,7 +848,7 @@ final class Instalar: XCTestCase {
     guard instala(direccion("PUBLICADA"), seVe: botonGoogle, icono: "WHIDER") else { return }
     abre(conCarga: false)
     guard ve(app, botonGoogle, 60) != nil else { guarda("falta", app); return XCTFail("desde el icono no se ve «\(botonGoogle)»") }
-    toca(botonGoogle)
+    guard abreGoogle("38-pagina") else { return }
     let entrar = "correo electrónico o teléfono|email or phone|elige una cuenta|choose an account"
     let hasta = Date().addingTimeInterval(60 * lento)
     var pagina = ""

@@ -5,8 +5,8 @@
 //  - Si aun así Firebase rechaza un método, el error lo dice claro.
 //  - Con el dominio propio (ownAuthDomain), en el móvil se entra en la misma pestaña: ida y vuelta al proveedor, sin
 //    ventanas. Volver sin entrar no da error. En el ordenador, la ventana de siempre (la app no se recarga).
-//  - En el iPhone, desde su icono, la ventana encuentra a WHIDER y la sesión vuelve (Firebase, sola, la abre de forma que
-//    no la encuentra); y cerrarla sin entrar no deja el botón dando vueltas para siempre.
+//  - En el iPhone, desde su icono, se entra en la página /entrar/, encima de la app: es ella la que abre la ventana de Google
+//    y le pasa la sesión (la ventana de Firebase no puede). Cerrarla sin entrar deja el botón listo otra vez.
 //  - Android con el dominio propio: Microsoft y Apple en una pestaña dentro de la app, preparada al abrir la pantalla
 //    de acceso; sin él, en el navegador como siempre. La página /entrar/ va directa al proveedor (sin pulsar nada) y
 //    vuelve a la app con la sesión; si se vuelve sin entrar, espera al botón (no vuelve a empezar sola).
@@ -179,25 +179,34 @@ const caducar = (p) =>
   const I = await iphone.newPage();
   I.errs = [];
   I.setDefaultTimeout(10000);
-  I.on('pageerror', (e) => I.errs.push('iPhone: ' + e.message));
+  iphone.on('weberror', (e) => I.errs.push('iPhone: ' + e.error().message));
   await I.goto(APP);
   await waitFor(I, () => Whider.AuthScreen.isOpen() && !!window.WFB);
-  const abre = async () => {
+  const nueva = async (p, boton) => {
     const w = iphone.waitForEvent('page', { timeout: 8000 }).catch(() => null);
-    await I.click('#authRoot .provider-btn.google');
+    await p.click(boton);
     return w;
   };
-  let v = await abre();
-  ok(v && (await v.textContent('p')) === 'encuentra a la app', 'iPhone, desde su icono: la ventana de Google encuentra a WHIDER');
-  ok(await I.evaluate(() => navigator.standalone === true), 'y WHIDER sigue sabiendo que está abierta desde su icono');
+  let v = await nueva(I, '#authRoot .provider-btn.microsoft');
+  ok(v && /\/entrar\/\?p=microsoft\.com&s=[0-9a-f]{48}&to=icono$/.test(v.url()), 'iPhone, desde su icono: se entra en una página de WHIDER, encima de la app', v && v.url());
   // Cerrarla sin entrar
   if (v) await v.close();
-  const libre = await waitFor(I, () => !document.querySelector('#authRoot .provider-btn.loading, #authRoot .provider-btn:disabled'), null, 14000);
+  const libre = await waitFor(I, () => !document.querySelector('#authRoot .provider-btn.loading, #authRoot .provider-btn:disabled'), null, 5000);
   ok(libre && !(await I.evaluate(() => document.querySelector('#authRoot .auth-error.show'))), 'si se cierra sin entrar, el botón vuelve a servir, sin dar error');
-  v = await abre();
-  if (v) await v.click('button').catch(() => {});
-  ok(await waitFor(I, () => !!Whider.Auth.user && !Whider.AuthScreen.isOpen(), null, 12000), 'y al entrar, la sesión vuelve a WHIDER');
-  ok(await waitFor(I, () => true) && iphone.pages().length === 1, 'y la ventana se cierra sola', iphone.pages().length);
+  v = await nueva(I, '#authRoot .provider-btn.google');
+  await v.waitForSelector('#go:not([hidden])');
+  ok(/se cierra sola/.test(await v.textContent('#msg')), 'la página dice que se cierra sola al terminar', await v.textContent('#msg'));
+  // Un mensaje sin su código no vale como sesión
+  await I.evaluate(() => window.postMessage({ s: 'a'.repeat(48), u: 'e30' }, '*'));
+  const google = await nueva(v, '#go');
+  ok(google && (await google.textContent('p')) === 'encuentra a la app', 'la ventana de Google encuentra a la página que la abre');
+  ok((await v.evaluate(() => navigator.standalone === true)) && (await I.evaluate(() => navigator.standalone === true && !Whider.Auth.user)), 'y WHIDER sigue esperando, y sabe que está abierta desde su icono');
+  if (google) await google.click('button').catch(() => {});
+  ok(await waitFor(I, () => !!Whider.Auth.user && !Whider.AuthScreen.isOpen(), null, 12000), 'al entrar, la sesión vuelve a WHIDER');
+  await sleep(1200);
+  ok(iphone.pages().length === 1, 'y las ventanas se cierran solas', iphone.pages().map((x) => x.url()));
+  const copias = await I.evaluate(() => Object.keys(localStorage).filter((k) => /firebase.*whider-entrar/.test(k)));
+  ok(!copias.length, 'y la página no deja guardada otra copia de la sesión', copias);
   await iphone.close();
 
   /* 4. Android con el dominio propio: pestaña dentro de la app, preparada de antemano */

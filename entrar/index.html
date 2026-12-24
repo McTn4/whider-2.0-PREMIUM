@@ -10,13 +10,16 @@
   <meta name="referrer" content="no-referrer">
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg">
   <!--
-    WHIDER · Entrar con Microsoft o Apple desde la app de Android.
-    Ninguno de los dos deja iniciar sesión dentro de la app (y Microsoft no deja pasar su credencial a otra app), así que
-    la app abre esta página en el navegador del móvil: /entrar/?p=PROVEEDOR&s=CÓDIGO&to=android[&lang=en].
+    WHIDER · Entrar en una página aparte: con Microsoft o Apple desde la app de Android, y con los tres desde el icono de la web
+    en el iPhone.
+    En Android, ninguno de los dos deja iniciar sesión dentro de la app (y Microsoft no deja pasar su credencial a otra app),
+    así que la app abre esta página en el navegador del móvil: /entrar/?p=PROVEEDOR&s=CÓDIGO&to=android[&lang=en].
     Con el dominio propio (WHIDER_CONFIG.ownAuthDomain) la página se abre en una pestaña dentro de la app y va directa
     al proveedor en esa misma pestaña, sin pulsar nada; sin él, un botón abre la ventana del proveedor.
     Al entrar, la página vuelve a la app con la sesión de Firebase (whider://auth?s=CÓDIGO&u=SESIÓN, ver
     js/core/auth.js → onBrowserLink) y cierra la suya. La app solo la acepta si trae el código que ella misma generó.
+    En el iPhone, desde su icono (to=icono), iOS no deja que la ventana de Firebase le devuelva la sesión a la app, pero sí a
+    esta página, que se la pasa con un mensaje (js/core/auth.js → pageSignIn) y se cierra.
     Usa el paquete de Firebase solo para entrar (js/vendor/firebase-auth.js), mucho más ligero que el de la app.
   -->
   <style>
@@ -73,11 +76,13 @@
   var T = EN ? {
     title: 'Sign in to WHIDER',
     intro: 'Press the button to continue with your {name} account. Then go back to the app.',
+    introIcon: 'Press the button to continue with your {name} account. Then this window closes by itself.',
     button: 'Continue with {name}',
     choose: 'Choose your account in the {name} window…',
     opening: 'Opening {name}…',
     blocked: 'Your browser blocked the {name} window. Press the button again.',
     done: 'Done. Go back to WHIDER to finish signing in.',
+    doneIcon: 'Done. Going back to WHIDER…',
     back: 'Back to WHIDER',
     closed: 'You closed the {name} window. Press the button to try again.',
     exists: 'You already have a WHIDER account with that email. Sign in with the method you used the first time (for example, Google).',
@@ -91,11 +96,13 @@
   } : {
     title: 'Entrar en WHIDER',
     intro: 'Pulsa el botón para continuar con tu cuenta de {name}. Después vuelve a la app.',
+    introIcon: 'Pulsa el botón para continuar con tu cuenta de {name}. Después, esta ventana se cierra sola.',
     button: 'Continuar con {name}',
     choose: 'Elige tu cuenta en la ventana de {name}…',
     opening: 'Abriendo {name}…',
     blocked: 'Tu navegador ha bloqueado la ventana de {name}. Pulsa otra vez el botón.',
     done: 'Listo. Vuelve a WHIDER para terminar de entrar.',
+    doneIcon: 'Listo. Volviendo a WHIDER…',
     back: 'Volver a WHIDER',
     closed: 'Has cerrado la ventana de {name}. Pulsa el botón para intentarlo otra vez.',
     exists: 'Ya tienes una cuenta de WHIDER con ese correo. Entra con el método que usaste la primera vez (por ejemplo, Google).',
@@ -117,7 +124,9 @@
   web.textContent = t('web');
 
   // Solo desde la app (con su código): si no, a la app web
-  if (!NAMES[ID] || !/^[0-9a-f]{16,64}$/.test(S) || TO !== 'android') {
+  var ICON = TO === 'icono' && !!window.opener;
+  if (ICON) { T.intro = T.introIcon; T.done = T.doneIcon; }
+  if (!NAMES[ID] || !/^[0-9a-f]{16,64}$/.test(S) || !(TO === 'android' || ICON)) {
     msg.textContent = t('direct');
     web.hidden = false;
     return;
@@ -134,6 +143,16 @@
   var auth = F.initializeAuth(app, { persistence: F.browserLocalPersistence, popupRedirectResolver: F.browserPopupRedirectResolver });
   if (cfg.emulator) F.connectAuthEmulator(auth, cfg.emulator.auth, { disableWarnings: true });
   auth.languageCode = EN ? 'en' : 'es';
+  // Desde un icono, Firebase abre su ventana con un enlace, y una ventana así no sabe quién la ha abierto: aquí, como en un
+  // navegador. Solo mira navigator.standalone, que se le tapa mientras la abre
+  if (ICON && navigator.standalone) {
+    var R = F.browserPopupRedirectResolver.prototype, open = R._openPopup;
+    R._openPopup = function () {
+      Object.defineProperty(navigator, 'standalone', { value: false, configurable: true });
+      var back = function () { delete navigator.standalone; };
+      return open.apply(this, arguments).then(function (w) { back(); return w; }, function (e) { back(); throw e; });
+    };
+  }
 
   function provider() {
     var p = ID === 'google.com' ? new F.GoogleAuthProvider() : new F.OAuthProvider(ID);
@@ -156,6 +175,17 @@
   }
   /** Vuelta a la app (solo la de WHIDER: el paquete va en el enlace) con la sesión; aquí se cierra */
   function finish(user) {
+    if (ICON) {
+      // La app cierra esta página en cuanto recibe la sesión: antes, fuera la copia de aquí
+      var u = pack(user), give = function () {
+        window.opener.postMessage({ s: S, u: u }, location.origin);
+        setTimeout(function () { window.close(); }, 600);
+      };
+      go.hidden = true;
+      msg.textContent = t('done');
+      F.signOut(auth).then(give, give);
+      return;
+    }
     var url = 'intent://auth?s=' + S + '&u=' + pack(user) + '#Intent;scheme=whider;package=com.whider.app;end';
     F.signOut(auth).catch(function () {});
     history.replaceState(null, '', location.pathname);

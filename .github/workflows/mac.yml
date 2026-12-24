@@ -164,9 +164,9 @@ jobs:
         run: node tests/mac/iphone.js compila
       - name: Entrar con la cuenta, en Safari y desde el icono
         run: npx firebase emulators:exec --only auth,firestore --project demo-whider "node tests/mac/iphone.js entra"
-      - name: Foto de la ventana en Safari
+      - name: Foto de la página para entrar, desde el icono
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/31-safari-ventana.png
+        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/33-icono-pagina.png
       - name: Foto de la ventana desde el icono
         if: ${{ !cancelled() && inputs.ver }}
         run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/34-icono-ventana.png

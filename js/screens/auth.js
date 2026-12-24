@@ -107,8 +107,6 @@ window.Whider = window.Whider || {};
             else if (pv.id === 'google.com') D.cancelGoogle(); else if (D.cancelBrowserSignIn) D.cancelBrowserSignIn();
           } } });
         (pv.id === 'google.com' ? A().google() : A().oauth(pv.id)).then(function () { setBusy(b, false); }, function (err) { fail(b, err); });
-        // En el iPhone, desde su icono, Firebase no se entera de que se ha cerrado la ventana sin entrar: el botón vuelve a servir igual
-        if (/** @type {any} */ (navigator).standalone) setTimeout(function () { setBusy(b, false); }, 10000);
       });
       return b;
     });

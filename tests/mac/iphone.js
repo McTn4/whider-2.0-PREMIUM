@@ -315,11 +315,13 @@ async function entra() {
     VENTANAS: CUENTAS + '/ventanas.html',
     PUBLICADA: 'https://whider-red.vercel.app/app'
   });
-  prueba(
-    'test6Ventanas',
-    'qué ventanas encuentran a la app que las abre desde su icono',
-    (registro) => !/la app (no )?tiene la ventana/.test(registro)
-  );
+  // Un experimento, solo si se pide: con otro iOS puede cambiar lo que una ventana ve de la app que la abre
+  if (/test6Ventanas/.test(process.env.PRUEBAS || ''))
+    prueba(
+      'test6Ventanas',
+      'qué ventanas encuentran a la app que las abre desde su icono',
+      (registro) => !/la app (no )?tiene la ventana/.test(registro)
+    );
   // Primero desde el icono: la sesión de Safari se queda abierta, y para instalarla hace falta ver la pantalla de entrar
   prueba(
     'test7EntrarIcono',
@@ -331,7 +333,7 @@ async function entra() {
   webs.forEach((w) => w.kill());
   apunta.kill();
   cuenta([
-    '31-safari-ventana.txt',
+    '33-icono-pagina.txt',
     '34-icono-ventana.txt',
     '35-icono-cerrada.txt',
     '36-icono-dentro.txt',

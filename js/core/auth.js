@@ -2,7 +2,7 @@
  * WHIDER · Cuentas de usuario (Firebase Authentication)
  *  - Desde la 2.1 se entra solo con Google, Microsoft o Apple:
  *    · Web: la ventana de cada uno. Con el dominio propio (WHIDER_CONFIG.ownAuthDomain), en el móvil se entra en la
- *      misma pestaña (redirección), sin abrir otra.
+ *      misma pestaña (redirección), sin abrir otra. Sin él, desde su icono en el iPhone, en la página entrar/ (pageSignIn).
  *    · Android: Google con el selector nativo de cuentas; Microsoft y Apple, en una pestaña del navegador dentro de la
  *      app (página entrar/ de la web), que vuelve a la app con la sesión (onBrowserLink → adopt).
  *    · Ordenador: los tres en el navegador del sistema (desktop/lib/acceso.js); Google devuelve su credencial y
@@ -86,6 +86,11 @@ window.Whider = window.Whider || {};
     if (!CFG.ownAuthDomain || !CFG.links || !CFG.links.base) return false;
     try { return new URL(CFG.links.base).origin === location.origin; } catch (e) { return false; }
   }
+  /**
+   * ¿Se ha abierto desde su icono en el iPhone o el iPad? Ahí iOS separa la app de lo que abre en otra web, y la ventana de
+   * Firebase no puede devolverle la sesión: se entra en una página aparte de la propia web (pageSignIn), que sí la encuentra.
+   */
+  function fromIcon() { return /** @type {any} */ (navigator).standalone === true && !ownDomain(); }
   /** Móvil o tableta (táctil y sin ratón): allí una ventana para entrar se abre como otra pestaña */
   function touchDevice() {
     try { return window.matchMedia('(hover: none) and (pointer: coarse)').matches; } catch (e) { return false; }
@@ -180,26 +185,10 @@ window.Whider = window.Whider || {};
     return F.signInWithRedirect(auth, provider).then(function () { return new Promise(function () { /* la página se va al proveedor */ }); });
   }
 
-  /**
-   * iPhone, desde su icono: Firebase abre ahí su ventana con un enlace, y una ventana abierta así no sabe qué app la ha
-   * abierto: se entra con Google y no se vuelve nunca con la sesión. Abierta como en cualquier navegador (window.open) sí la
-   * encuentra, y además se nota si se cierra. Firebase solo mira navigator.standalone, así que se le tapa mientras la abre.
-   */
-  function openLikeBrowser(resolver) {
-    var open = resolver && resolver.prototype && resolver.prototype._openPopup;
-    if (!open || !(/** @type {any} */ (navigator).standalone)) return;
-    resolver.prototype._openPopup = function () {
-      var back = function () { delete (/** @type {any} */ (navigator).standalone); };
-      Object.defineProperty(navigator, 'standalone', { value: false, configurable: true });
-      return open.apply(this, arguments).then(function (w) { back(); return w; }, function (e) { back(); throw e; });
-    };
-  }
-
   function setup() {
     if (initialized) return;
     initialized = true;
     F = window.WFB;
-    openLikeBrowser(F.browserPopupRedirectResolver);
     app = F.initializeApp(firebaseConfig());
     var opts = { persistence: [F.indexedDBLocalPersistence, F.browserLocalPersistence] };
     // En Android el acceso con Google es nativo: no hace falta el sistema de ventanas web
@@ -357,6 +346,7 @@ window.Whider = window.Whider || {};
           return F.signInWithCredential(auth, F.GoogleAuthProvider.credential(res.idToken || null, res.accessToken || null));
         }).then(function (c) { return c.user; });
       }
+      if (fromIcon()) return Auth.pageSignIn('google.com');
       return whenReady().then(function () { return webSignIn(oauthProvider('google.com'), 'google.com'); });
     },
     /**
@@ -376,6 +366,7 @@ window.Whider = window.Whider || {};
       }
       // Android: la pestaña se abre al momento (adoptar la sesión a la vuelta no necesita el SDK ya cargado)
       if (window.WhiderAndroid) return Auth.browserSignIn(id);
+      if (fromIcon()) return Auth.pageSignIn(id);
       return whenReady().then(function () { return webSignIn(oauthProvider(id), id); });
     },
     microsoft: function () { return Auth.oauth('microsoft.com'); },
@@ -402,6 +393,27 @@ window.Whider = window.Whider || {};
           setTimeout(function () { if (browserWait === wait) { browserWait = null; reject(err('whider/browser-cancelled')); } }, 2500);
         };
         document.addEventListener('visibilitychange', onVis);
+      });
+    },
+    /**
+     * iPhone, desde su icono (fromIcon): se entra en la página entrar/ de esta misma web, encima de la app, que espera a que le
+     * pase la sesión. Se abre ya, durante el toque: si no, Safari la bloquearía. El código «s» es para no aceptar otra sesión.
+     */
+    pageSignIn: function (id) {
+      var state = randomState();
+      var w = window.open('entrar/?p=' + encodeURIComponent(id) + '&s=' + state + '&to=icono' + (W.I18n && W.I18n.lang === 'en' ? '&lang=en' : ''), 'whider-entrar');
+      if (!w) return Promise.reject(err('auth/popup-blocked'));
+      return new Promise(function (resolve, reject) {
+        var end = function () { clearInterval(look); window.removeEventListener('message', got); };
+        var got = function (e) {
+          if (e.origin !== location.origin || !e.data || e.data.s !== state) return;
+          end();
+          w.close();
+          Auth.adopt(decodeSession(String(e.data.u))).then(resolve, reject);
+        };
+        // Cerrada sin haber entrado (con un momento de margen, por si la sesión viene de camino)
+        var look = setInterval(function () { if (w.closed) { clearInterval(look); setTimeout(function () { end(); reject(err('whider/browser-cancelled')); }, 800); } }, 400);
+        window.addEventListener('message', got);
       });
     },
     /** La página de acceso de la web publicada (la que abre Android para Microsoft y Apple) */

@@ -94,17 +94,19 @@ En **Authentication → Configuración → Dominios autorizados** tienen que est
 
 - `localhost`: viene por defecto. Lo usa la **app de ordenador**, que abre el acceso en el navegador del sistema
   (`http://localhost:PUERTO/entrar`).
-- El dominio de la web, para WHIDER `whider-red.vercel.app`: la app web y la página **`/entrar/`**, que usa la **app de
-  Android** para Microsoft y Apple (se abre en el navegador del móvil y vuelve a la app ya con la sesión).
+- El dominio de la web, para WHIDER `whider-red.vercel.app`: la app web y la página **`/entrar/`**, que usan la **app de
+  Android** para Microsoft y Apple (se abre en el navegador del móvil y vuelve a la app ya con la sesión) y la **web añadida
+  a la pantalla de inicio del iPhone** para los tres (se abre encima de la app y le pasa la sesión).
 - `<tu-proyecto>.firebaseapp.com`: viene por defecto.
 
 ### Entrar en la misma pestaña (opcional)
 
 Sin más, Google, Microsoft y Apple se abren en una ventana aparte (en Android, Microsoft y Apple en el navegador del
-móvil). Con el dominio de la web como dominio de acceso se entra en la misma pestaña (web en el móvil) y, en Android,
-en una pestaña dentro de la app que vuelve sola. [`vercel.json`](../vercel.json) ya lleva `/__/auth/` y `/__/firebase/`
-de la web a Firebase; falta autorizar la nueva dirección de vuelta, `https://whider-red.vercel.app/__/auth/handler`,
-en cada proveedor:
+móvil; en el iPhone, desde el icono de la pantalla de inicio, en dos pasos: la página `/entrar/` y la ventana de cada
+uno, porque iOS no deja que esa ventana le devuelva la sesión a la app). Con el dominio de la web como dominio de acceso se
+entra en la misma pestaña (web en el móvil, también desde el icono del iPhone) y, en Android, en una pestaña dentro de la
+app que vuelve sola. [`vercel.json`](../vercel.json) ya lleva `/__/auth/` y `/__/firebase/` de la web a Firebase; falta
+autorizar la nueva dirección de vuelta, `https://whider-red.vercel.app/__/auth/handler`, en cada proveedor:
 
 1. **Google**: en <https://console.cloud.google.com/apis/credentials> (con el proyecto de Firebase), abre el ID de
    cliente OAuth 2.0 de tipo **Aplicación web** (el «Web client (auto created by Google Service)») y añade la dirección
