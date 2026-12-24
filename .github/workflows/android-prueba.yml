@@ -26,8 +26,9 @@ on:
 permissions:
   contents: read
 
+# Un cambio nuevo deja sin sentido la prueba del anterior; las pedidas a mano ni cortan a otras ni se cortan
 concurrency:
-  group: android-prueba
+  group: android-prueba-${{ github.event_name == 'push' && 'cambios' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -112,7 +113,8 @@ jobs:
             2[0-3] | 0[0-2]) ZONA=America/Mexico_City ;;
             *) ZONA=Asia/Tokyo ;;
           esac
-          nohup "$ANDROID_HOME/emulator/emulator" -avd movil -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -timezone "$ZONA" -change-locale es-ES > emulador.log 2>&1 &
+          # El antiguo se queda en inglés: al cambiar de idioma se reinicia por dentro, a veces con la prueba ya empezada
+          nohup "$ANDROID_HOME/emulator/emulator" -avd movil -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -timezone "$ZONA" ${{ matrix.partes != 'antiguo' && '-change-locale es-ES' || '' }} > emulador.log 2>&1 &
           timeout 420 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
 
       - name: Probar la app
@@ -123,6 +125,17 @@ jobs:
       - name: Si el teléfono no se enciende, por qué
         if: failure()
         run: tail -c 3000 emulador.log | python3 -c "import sys; print('::warning title=Emulador::' + sys.stdin.read().replace('%', '%25').replace('\r', '').replace('\n', '%0A'))"
+
+      # Del Android antiguo, qué se ve: aquí no hay quien lo mire
+      - name: Fotos de entrar y de las secciones
+        if: ${{ !cancelled() && matrix.partes == 'antiguo' }}
+        run: node tests/android/fotos.js antiguo-${{ matrix.api }}-secciones capturas/antiguo-1-entrar.png capturas/antiguo-2-presentacion.png capturas/antiguo-3-home.png capturas/antiguo-3-calendar.png
+      - name: Fotos de escribir, la copia y el aviso
+        if: ${{ !cancelled() && matrix.partes == 'antiguo' }}
+        run: node tests/android/fotos.js antiguo-${{ matrix.api }}-uso capturas/antiguo-4-tarea.png capturas/antiguo-5-cuaderno.png capturas/antiguo-6-copia.png capturas/antiguo-7-aviso.png
+      - name: Fotos de lo que ha fallado
+        if: ${{ failure() && matrix.partes == 'antiguo' }}
+        run: node tests/android/fotos.js antiguo-${{ matrix.api }}-fallos $(ls capturas/fallo-antiguo-*.png capturas/sin-pagina.png 2>/dev/null | head -4)
 
       - name: Guardar las capturas
         if: always()

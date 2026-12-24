@@ -216,20 +216,31 @@ async function conecta() {
   errores[n] = suya.errores;
 }
 const lista = () => hasta(() => E(() => !!(window.Whider && window.Whider.State && document.documentElement.classList.contains('ready') && document.querySelector('.screen.active'))), 30000);
+/** Si no termina de abrirse: cómo está la página, qué hay delante y lo último que Android ha apuntado de la app */
+async function comoEsta() {
+  const pagina = await (async () => E(() => [document.documentElement.className, document.readyState, document.hidden ? 'oculta' : 'a la vista', window.Whider ? 'con WHIDER' : 'sin WHIDER', document.querySelector('.screen.active') ? 'con pantalla' : 'sin pantalla'].join(' · ')))().catch((e) => e.message);
+  dato('la página: ' + pagina);
+  dato('delante: ' + quiza(() => sh('dumpsys activity activities | grep -E "mResumedActivity|mFocusedActivity|topResumedActivity" | head -2'), '').replace(/\s+/g, ' '));
+  dato('sucesos: ' + quiza(() => sh('logcat -d -b events -v time | grep ' + PKG + ' | tail -14'), '').slice(-2400));
+  dato('registro: ' + quiza(() => sh('logcat -d -v time | grep -iE "whider|chromium|WebView|AndroidRuntime|lowmemory" | tail -22'), '').slice(-2800));
+}
 /** Abre la app como al tocar su icono. Devuelve los milisegundos hasta que se puede usar */
 async function abre(extra) {
   const t0 = Date.now();
   sh('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ' + PKG + '/.MainActivity ' + (extra || ''));
   try {
     await conecta();
+    if (!(await lista())) throw new Error('la app no termina de abrirse');
   } catch (e) {
     // Recién encendido, el teléfono se puede reiniciar por dentro y llevarse la app por delante: no es cosa suya
-    if (quiza(() => sh('pidof system_server'), '') === sistema) throw e;
+    if (quiza(() => sh('pidof system_server'), '') === sistema) {
+      await comoEsta();
+      throw e;
+    }
     dato('el teléfono se ha reiniciado por dentro (' + e.message.slice(0, 120) + '): se vuelve a abrir la app');
     await firme();
     return abre(extra);
   }
-  if (!(await lista())) throw new Error('la app no termina de abrirse');
   const ms = Date.now() - t0;
   await quitaPanel();
   return ms;
@@ -616,6 +627,18 @@ const partes = {
     await enEspanol();
     const vista = await E(() => Number((/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1]));
     dato('API ' + api + ', con la vista web de Chromium ' + vista);
+    // Una vista web que mida mal las letras las separa: los nombres de las pestañas taparían el «+»
+    const letras = await E(() => [10, 15, 30].map((n) => {
+      const s = document.createElement('span');
+      s.style.cssText = 'position:absolute;white-space:nowrap;font-weight:500;letter-spacing:0;font-size:' + n + 'px';
+      s.textContent = 'Calendario';
+      document.body.appendChild(s);
+      const ancho = s.getBoundingClientRect().width;
+      s.remove();
+      return Math.round(ancho);
+    }));
+    dato('«Calendario» ocupa ' + letras.join(', ') + ' px con letra de 10, 15 y 30');
+    ok(letras[2] > letras[0] * 2.4 && letras[0] < 70, 'las letras ocupan lo que les toca por su tamaño', letras);
     const cargada = await cumple(() => !!window.WFB, 8000);
     const entrar = await E(() => ({
       botones: Array.from(document.querySelectorAll('.provider-btn')).filter((b) => !b.hidden).map((b) => { const c = b.getBoundingClientRect(); return b.innerText.trim() + (c.left >= 0 && c.right <= innerWidth && c.top >= 0 && c.bottom <= innerHeight && c.height > 30 ? '' : ' (no se ve entero)'); }),
@@ -630,8 +653,10 @@ const partes = {
     }
     ok(cargada && !entrar.dice, 'y el sistema de cuentas carga', entrar);
 
-    // La misma, sin cuentas, para usarla entera
+    // La misma, sin cuentas, para usarla entera. Los permisos de los avisos se piden desde Android 13 y 14, y ya se prueban aparte
     instala('web', true);
+    if (api >= 33) sh('pm grant ' + PKG + ' android.permission.POST_NOTIFICATIONS');
+    if (api >= 31) sh('appops set ' + PKG + ' SCHEDULE_EXACT_ALARM allow');
     await abre();
     await enEspanol();
     captura('antiguo-2-presentacion');
@@ -664,8 +689,14 @@ const partes = {
     await escribeEn('.qa-input', 'Llamar al taller hoy a las 23:40 !!');
     captura('antiguo-4-tarea');
     ok(await E(() => ['.qa-input', '.sheet-layer.open .btn.primary'].map((s) => document.querySelector(s).getBoundingClientRect()).every((r) => r.top >= 0 && r.bottom <= innerHeight + 1)), 'el campo y «Añadir» quedan por encima del teclado');
+    await registra();
     await toca('.sheet-layer.open .btn.primary', 'Añadir');
-    ok(await cumple(() => { const t = window.Whider.State.tasks.find((x) => x.text === 'Llamar al taller'); return t && t.date === window.Whider.U.today() && t.time === '23:40'; }), 'y la tarea se guarda con su día y su hora', (await foto()).tareas);
+    const guardada = await cumple(() => { const t = window.Whider.State.tasks.find((x) => x.text === 'Llamar al taller'); return t && t.date === window.Whider.U.today() && t.time === '23:40'; });
+    if (!guardada) {
+      dato('le ha llegado: ' + (await registro()));
+      dato('la vista: ' + ((await paginas()).find((x) => /appassets/.test(x.url)).description || '') + ' · los botones: ' + JSON.stringify(await E(() => Array.from(document.querySelectorAll('.sheet-layer.open .btn')).map((b) => { const c = b.getBoundingClientRect(); return [b.innerText, Math.round(c.left), Math.round(c.top), Math.round(c.right), Math.round(c.bottom), b.disabled]; }).concat([[innerWidth, innerHeight, devicePixelRatio]]))) + ' · ' + quiza(() => sh('dumpsys window windows | grep -E "Window #|mFrame|mVisibleFrame|touchable" | grep -iE -A3 "whider|InputMethod" | head -12'), '').replace(/\s+/g, ' '));
+    }
+    ok(guardada, 'y la tarea se guarda con su día y su hora', (await foto()).tareas);
     await cierra();
     await hasta(() => !teclado(), 4000);
 
