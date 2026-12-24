@@ -119,6 +119,15 @@ async function pulsa(regla, ms, largo) {
 
 /** ¿Está WHIDER delante? */
 const delante = () => /com\.whider\.app/.test(sh('dumpsys window | grep mCurrentFocus'));
+/** El panel de avisos y ajustes rápidos del teléfono, si se ha quedado abierto encima: los toques irían a él, no a la app */
+async function quitaPanel() {
+  if (!/NotificationShade/.test(quiza(() => sh('dumpsys window | grep mCurrentFocus'), ''))) return;
+  dato('el panel de avisos del teléfono está abierto por encima de la app: se cierra');
+  for (let i = 0; i < 4 && !delante(); i++) {
+    if (i % 2) tecla(ATRAS); else quiza(() => sh('cmd statusbar collapse'));
+    await sleep(1200);
+  }
+}
 /** El teléfono dormido, como de noche en la mesilla: sin cargador, con la pantalla apagada y en reposo profundo */
 function duerme() {
   sh('svc power stayon false; dumpsys battery unplug');
@@ -197,7 +206,9 @@ async function abre(extra) {
     return abre(extra);
   }
   if (!(await lista())) throw new Error('la app no termina de abrirse');
-  return Date.now() - t0;
+  const ms = Date.now() - t0;
+  await quitaPanel();
+  return ms;
 }
 const E = (f, ...datos) => contesta(web.evalua(f, ...datos));
 const cumple = (f, ms, ...datos) => hasta(() => E(f, ...datos), ms || 10000);
@@ -261,6 +272,28 @@ const abierto = (ms) => {
 const conexiones = (desde) =>
   [...quiza(() => sh('dumpsys input_method'), '').matchAll(/time=\S+ (\S+) \(timestamp=\d+\) reason=(\S+) restarting=(\w+)/g)]
     .filter((m) => m[1] >= desde).map((m) => m[1] + ' ' + m[2] + (m[3] === 'true' ? ' (otra vez)' : '')).join(' · ') || 'ninguna';
+
+/**
+ * Pone a cero el registro de lo que le llega a la página (toques, foco, letras y cambios de tamaño), con la hora del teléfono,
+ * la misma de conexiones(): así se ve si lo que falta no le ha llegado o lo ha quitado ella. Con «marco», también el de dentro.
+ */
+const registra = (marco) => E((marco) => {
+  const dos = (n, l) => String(n).padStart(l || 2, '0');
+  window.__apunta = window.__apunta || ((x) => { const d = new Date(); window.__registro.push(dos(d.getMinutes()) + ':' + dos(d.getSeconds()) + '.' + dos(d.getMilliseconds(), 3) + ' ' + x); });
+  const oye = (d) => {
+    if (d.__oye) return;
+    d.__oye = true;
+    ['pointerdown', 'click', 'focusin', 'focusout', 'compositionstart', 'compositionupdate', 'compositionend', 'beforeinput', 'input'].forEach((t) => d.addEventListener(t, (e) => {
+      window.__apunta(t + (typeof e.data === 'string' ? ' «' + e.data + '»' : e.inputType ? ' ' + e.inputType : ' ' + (e.target.className || e.target.tagName)));
+    }, true));
+    ['resize', 'focus', 'blur'].forEach((t) => d.defaultView.addEventListener(t, (e) => { if (e.target === d.defaultView) window.__apunta('ventana: ' + t + ' ' + d.defaultView.innerHeight); }));
+  };
+  window.__registro = [];
+  oye(document);
+  const f = marco && document.getElementById(marco);
+  if (f) oye(f.contentDocument);
+}, marco || '');
+const registro = () => E(() => (window.__registro || []).slice(0, 60).join(' | ')).then((l) => l.slice(0, 2200));
 
 /** ¿Se ve entera la línea en la que se está escribiendo? (nada encima ni fuera de la pantalla) */
 const linea = () => E(() => {
@@ -1177,44 +1210,42 @@ const partes = {
 
   /**
    * Escribir nada más salir el teclado: ¿se pierden letras? Lo mismo con «Nueva tarea» y con un campo sin nada de WHIDER (en un
-   * marco, con su propio documento), para saber de quién es; con el teléfono tranquilo y muy cargado
+   * marco, con su propio documento), para saber de quién es: con el teléfono tranquilo, muy cargado, con el teclado recién
+   * arrancado, al cambiar un ajuste justo antes y al despertar el teléfono
    */
   async letras() {
     await asegura();
-    await E(() => {
-      const oye = (d) => ['focusin', 'focusout', 'compositionstart', 'compositionupdate', 'compositionend', 'beforeinput', 'input'].forEach((t) => d.addEventListener(t, (e) => {
-        window.__letras.push(Math.round(performance.now() - window.__desde) + ' ' + t + (typeof e.data === 'string' ? ' «' + e.data + '»' : e.inputType ? ' ' + e.inputType : ' ' + (e.target.className || e.target.tagName)));
-      }, true));
-      window.__letras = [];
-      window.__desde = performance.now();
-      window.addEventListener('resize', () => window.__letras.push(Math.round(performance.now() - window.__desde) + ' alto ' + innerHeight));
-      oye(document);
-      const f = document.createElement('iframe');
-      f.id = 'control';
-      f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:99999;background:#fff;display:none';
-      f.srcdoc = '<button style="position:fixed;left:20px;top:80px;width:200px;height:60px">Abrir</button><textarea style="position:fixed;left:20px;top:160px;width:300px;height:80px;font-size:16px"></textarea>';
-      f.onload = () => {
-        const d = f.contentDocument;
-        oye(d);
-        d.querySelector('button').onclick = () => setTimeout(() => d.querySelector('textarea').focus(), 380);
-      };
-      document.body.appendChild(f);
-    });
+    const prepara = async () => {
+      await E(() => {
+        if (document.getElementById('control')) return;
+        const f = document.createElement('iframe');
+        f.id = 'control';
+        f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:99999;background:#fff;display:none';
+        f.srcdoc = '<button style="position:fixed;left:20px;top:80px;width:200px;height:60px">Abrir</button><textarea style="position:fixed;left:20px;top:160px;width:300px;height:80px;font-size:16px"></textarea>';
+        f.onload = () => {
+          const d = f.contentDocument;
+          d.querySelector('button').onclick = () => setTimeout(() => d.querySelector('textarea').focus(), 380);
+        };
+        document.body.appendChild(f);
+      });
+      await cumple(() => !!document.getElementById('control').contentDocument.querySelector('textarea'));
+    };
     const frase = 'Sacar la basura hoy a las 23:28';
     const valor = () => E(() => {
       const f = document.getElementById('control'), i = f.style.display ? document.querySelector('.qa-input') : f.contentDocument.querySelector('textarea');
       return i ? i.value : null;
     });
-    /** Abre el campo, escribe y devuelve lo que ha quedado escrito */
-    const una = async (control) => {
+    /** Abre el campo, escribe y devuelve si ha quedado escrito todo */
+    const una = async (control, antes) => {
+      await prepara();
       await E((control) => {
         const f = document.getElementById('control');
         f.style.display = control ? '' : 'none';
         if (control) { f.contentDocument.activeElement.blur(); f.contentDocument.querySelector('textarea').value = ''; }
-        window.__letras = [];
-        window.__desde = performance.now();
       }, control);
+      await registra('control');
       await sleep(700);
+      if (antes) await antes();
       const desde = sh('date +%T');
       if (control) {
         const v = JSON.parse((await paginas()).find((x) => /appassets/.test(x.url)).description || '{}'), dpr = await E(() => devicePixelRatio);
@@ -1222,12 +1253,12 @@ const partes = {
         await sleep(450);
       } else await toca('#fab');
       const listo = await abierto();
-      await E(() => { window.__letras.push(Math.round(performance.now() - window.__desde) + ' SE ESCRIBE'); });
+      await E(() => window.__apunta('SE ESCRIBE'));
       escribe(frase);
       await hasta(async () => (await valor()) === frase, 6000);
       const queda = await valor();
       if (queda !== frase) {
-        dato((control ? 'campo sin nada' : 'WHIDER') + (listo ? '' : ' (sin teclado)') + ': «' + queda + '» · ' + conexiones(desde) + ' · ' + (await E(() => window.__letras.slice(0, 45).join(' | '))).slice(0, 1500));
+        dato((control ? 'campo sin nada' : 'WHIDER') + (listo ? '' : ' (sin teclado)') + ': «' + queda + '» · ' + conexiones(desde) + ' · ' + (await registro()));
       }
       if (control) await E(() => { document.getElementById('control').contentDocument.activeElement.blur(); });
       else if (await E(() => !!document.querySelector('.sheet-layer.open .btn.primary'))) await toca('.sheet-layer.open .btn.primary', 'Añadir');
@@ -1235,13 +1266,39 @@ const partes = {
       await sleep(600);
       return queda === frase;
     };
-    for (const cargado of [false, true]) {
-      if (cargado) sh('for i in 1 2 3; do (timeout 420 sh -c "while :; do :; done" >/dev/null 2>&1 &); done');
+    /** El teclado de Google, cerrado del todo: el siguiente toque lo encuentra arrancando */
+    const suyo = sh('settings get secure default_input_method').split('/')[0];
+    const reciente = async () => { quiza(() => sh('kill -9 $(pidof ' + suyo + ')')); await sleep(150); };
+    let previo = 0;
+    const ajuste = () => E((n) => { window.Whider.State.setSetting('remindBefore', n); }, (previo = previo ? 0 : 1));
+    const situaciones = [
+      ['con el teléfono tranquilo', 10, null],
+      ['con el teclado recién arrancado', 10, reciente],
+      ['al cambiar un ajuste justo antes', 10, ajuste],
+      ['con el teléfono muy cargado', 10, null]
+    ];
+    for (const [como, veces, antes] of situaciones) {
+      if (/cargado/.test(como)) sh('for i in 1 2 3; do (timeout 400 yes >/dev/null 2>&1 &); done');
       for (const control of [false, true]) {
         let bien = 0;
-        for (let i = 0; i < 15; i++) if (await una(control)) bien++;
-        dato('con el teléfono ' + (cargado ? 'muy cargado' : 'tranquilo') + ', ' + (control ? 'un campo sin nada de WHIDER' : '«Nueva tarea»') + ' recibe la frase entera ' + bien + ' de 15 veces');
+        for (let i = 0; i < veces; i++) if (await una(control, antes)) bien++;
+        dato(como + ', ' + (control ? 'un campo sin nada de WHIDER' : '«Nueva tarea»') + ' recibe la frase entera ' + bien + ' de ' + veces + ' veces');
       }
+    }
+    quiza(() => sh('pkill -x yes'));
+    // Al despertar el teléfono después de un rato en reposo, con la app cerrada
+    for (const control of [false, true]) {
+      let bien = 0;
+      for (let i = 0; i < 3; i++) {
+        await cerrada();
+        duerme();
+        await sleep(45000);
+        despierta();
+        await sleep(1500);
+        await abre();
+        if (await una(control)) bien++;
+      }
+      dato('al despertar el teléfono, ' + (control ? 'un campo sin nada de WHIDER' : '«Nueva tarea»') + ' recibe la frase entera ' + bien + ' de 3 veces');
     }
   },
 
@@ -1251,7 +1308,8 @@ const partes = {
     const s = quiza(() => sh('monkey -p ' + PKG + ' -s 7 --throttle 60 --pct-syskeys 0 --pct-appswitch 3 --pct-anyevent 0 --kill-process-after-error 4000 2>&1 | tail -20', 600000), 'el mono no ha terminado');
     ok(/Events injected: 4000/.test(s) && !/CRASH|NOT RESPONDING/.test(s), 'aguanta 4.000 toques al azar', s.slice(-400));
     tecla(INICIO);
-    sh('settings put system user_rotation 0');
+    // Los toques al azar llegan también a los ajustes rápidos del teléfono (ahorro de batería, modo avión…): como estaba
+    sh('cmd statusbar collapse; cmd connectivity airplane-mode disable; cmd power set-mode 0; cmd notification set_dnd off; svc wifi enable; svc data enable; settings put system user_rotation 0');
     await cortes.forzar();
     await abre();
     const e = await E(() => (window.Whider.Errors ? window.Whider.Errors.list() : []).map((x) => x.m || x.message || String(x)));
@@ -1292,7 +1350,7 @@ const partes = {
     await cortes.forzar();
     dato('abrir sin conexión: ' + (await abre()) + ' ms');
     await toca('.provider-btn', 'Google');
-    ok(await cumple(() => /conexi/i.test((document.querySelector('.auth-error.show') || {}).innerText || ''), 8000), 'sin conexión, la app se abre y explica que hace falta para entrar', await E(() => (document.querySelector('.auth-error') || {}).innerText));
+    ok(await cumple(() => /conexi/i.test((document.querySelector('.auth-error.show') || {}).innerText || ''), 8000), 'sin conexión, la app se abre y explica que hace falta para entrar', { dice: await E(() => (document.querySelector('.auth-error') || {}).innerText), enLinea: await E(() => navigator.onLine), delante: sh('dumpsys window | grep mCurrentFocus') });
     captura('33-sin-conexion');
     sh('cmd connectivity airplane-mode disable');
     await sleep(1500);
@@ -1315,11 +1373,13 @@ async function tareaConHora(texto, minutos, antes) {
   }, minutos);
   if (!h.hoy) throw new Error('a estas horas la tarea caería en mañana');
   await E((antes) => { window.Whider.State.setSetting('remindBefore', antes); }, antes);
+  await registra();
   const desde = sh('date +%T');
   await toca('#fab');
   await abierto();
+  await E(() => window.__apunta('SE ESCRIBE'));
   escribe(texto + ' hoy a las ' + h.hora);
-  if (!(await cumple((t) => document.querySelector('.qa-input').value === t, 6000, texto + ' hoy a las ' + h.hora))) throw new Error('el teclado no ha escrito la tarea: ' + (await E(() => document.querySelector('.qa-input').value)) + ' · el teclado, conectado: ' + conexiones(desde));
+  if (!(await cumple((t) => document.querySelector('.qa-input').value === t, 6000, texto + ' hoy a las ' + h.hora))) throw new Error('el teclado no ha escrito la tarea: ' + (await E(() => document.querySelector('.qa-input').value)) + ' · el teclado, conectado: ' + conexiones(desde) + ' · la página: ' + (await registro()));
   await toca('.sheet-layer.open .btn.primary', 'Añadir');
   const t = await cumple((texto, antes) => {
     const S = window.Whider.State, x = S.tasks.find((y) => y.text === texto);
