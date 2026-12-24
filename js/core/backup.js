@@ -216,7 +216,7 @@ window.Whider = window.Whider || {};
       var o = get(); o.snooze = Date.now(); put(o);
       W.Router.refresh();
     } } }, [U.icon('close', 'xs')]);
-    var save = U.el('button.btn.sm.soft', { text: W.t('Guardar una copia'), attrs: { type: 'button' }, on: { click: function () { download(); W.Router.refresh(); } } });
+    var save = U.el('button.btn.sm.soft', { text: W.t('Guardar una copia'), attrs: { type: 'button' }, on: { click: function () { download().then(function () { W.Router.refresh(); }); } } });
     return U.el('div.wn-card.bk-card', { attrs: { role: 'status' } }, [
       U.el('span.wn-badge', { attrs: { 'aria-hidden': 'true' } }, [U.icon('shield', 'xs')]),
       U.el('div.wn-text', [
@@ -228,8 +228,11 @@ window.Whider = window.Whider || {};
   }
   /** Descargar la copia (lo que hacía «Guardar una copia») */
   function download() {
-    markManual();
-    return U.saveFile('whider-copia-' + U.today(), JSON.stringify(data(), null, 1), 'json');
+    return U.saveFile('whider-copia-' + U.today(), JSON.stringify(data(), null, 1), 'json').then(function (r) {
+      // Si se cancela (en el ordenador y en el iPhone se puede), no hay copia que contar
+      if (r && r.ok) markManual();
+      return r;
+    });
   }
   /** Estado para Ajustes */
   function status() {

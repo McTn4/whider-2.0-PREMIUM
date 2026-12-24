@@ -5,11 +5,13 @@
  *   node tests/mac/iphone.js instala    la instala con los pasos de la guía, la usa desde su icono, la abre sin conexión y la usa
  *                                       en Safari sin instalar
  *   node tests/mac/iphone.js entra      entra con la cuenta, en Safari y desde el icono (con los emuladores de Firebase)
+ *   node tests/mac/iphone.js ensena 1   la primera foto (FOTOS="22-compartir 25-privacidad", esas; si no, las de siempre)
  * Con PRUEBAS="test1Instalar test2Usar", solo esas.
  */
 'use strict';
 const { spawn } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { preparar, orden, sleep, acaba } = require('./_mac');
 const toques = require('./_toques');
@@ -23,7 +25,7 @@ const RAIZ = path.join(__dirname, '../..'),
   PROPIA = 'http://localhost:8654';
 // En un Mac con Intel, el iPhone simulado va mucho más despacio
 const LENTO = process.arch === 'x64' ? 4 : 1;
-const { ok, visto, fin, roto } = preparar(
+const { ok, visto, foto, fin, roto } = preparar(
   process.argv[2] === 'entra' ? 'Entrar con la cuenta en un iPhone' : 'WHIDER instalada en un iPhone'
 );
 const simctl = (...a) => {
@@ -194,10 +196,10 @@ function prueba(cual, que, aMedias = (_registro) => false) {
     r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
   }
   if (!ok(r.bien, que, r.por)) ultimas.push(arboles().pop());
-  // Caben diez avisos por paso: si todo ha ido bien, basta el final
-  if (!r.bien || /^test([2349]|6V)/.test(cual))
+  // Caben diez avisos de cada tipo por paso: si todo ha ido bien, basta el final, y de las que escriben
+  if (!r.bien || /^test([236]|4Gir|9Saf)/.test(cual))
     resumen(toques.lee(TOQUES).slice(antes))
-      .slice(r.bien && cual !== 'test6Ventanas' ? -1 : -3)
+      .slice(r.bien && !/^test6/.test(cual) ? -1 : -3)
       .forEach((t, i, a) => visto('Registro de ' + cual + (a.length > 1 ? ' ' + (i + 1) : ''), t));
   return r.bien;
 }
@@ -208,10 +210,25 @@ function cuenta(pantallas) {
   const hay = arboles();
   for (const f of hay) console.log('     ' + f + ': ' + elementos(path.join(CARPETA, f)).replace(/\n/g, ' | '));
   for (const f of new Set([...pantallas.filter((x) => hay.includes(x)), ...ultimas]))
-    if (f) visto(f.replace('.txt', ''), elementos(path.join(CARPETA, f)));
+    if (f) visto(f.replace('.txt', ''), elementos(path.join(CARPETA, f)), 'warning');
   // La última pantalla, para la foto del final
   if (hay.length)
     fs.copyFileSync(path.join(CARPETA, hay.pop().replace('.txt', '.png')), path.join(CARPETA, 'ultima.png'));
+}
+/**
+ * Una de las fotos: de las pedidas (o las de siempre), las cinco primeras que se hayan hecho, y al final la última pantalla.
+ * Cada una va en su paso: son seis avisos de los diez que caben en él, y en todo el trabajo caben cincuenta
+ */
+async function ensena() {
+  const deSiempre =
+    '12-nueva 15-pagina 21-girado-teclado 22-compartir 25-privacidad 33-icono-pagina 34-icono-ventana 36-icono-dentro 38-google';
+  const f = (process.env.FOTOS || deSiempre)
+    .split(/[\s,]+/)
+    .filter((x) => fs.existsSync(path.join(CARPETA, x + '.png')))
+    .slice(0, 5)
+    .concat(fs.existsSync(path.join(CARPETA, 'ultima.png')) ? 'ultima' : [])[Number(process.argv[3]) - 1];
+  if (f) foto(f + '.png', path.join(CARPETA, f + '.png'));
+  acaba(0);
 }
 /** Lo que necesita la prueba de Xcode, que solo ve las variables que empiezan así */
 const variables = (v) => {
@@ -219,12 +236,48 @@ const variables = (v) => {
   for (const k of Object.keys(todas)) process.env['TEST_RUNNER_' + k] = todas[k];
 };
 
+/** La copia que ha quedado en el disco del iPhone, en Archivos o en las descargas de Safari: tiene que estar entera */
+function copiaGuardada(donde, tarea) {
+  const r = orden('find', [
+    path.join(os.homedir(), 'Library/Developer/CoreSimulator/Devices', process.env.IPHONE, 'data/Containers'),
+    ...['-name', 'whider-copia-*', '-newer', path.join(CARPETA, 'dd'), '-not', '-path', '*/tmp/*']
+  ]);
+  const hay = r.texto.split('\n').filter((f) => /whider-copia-.*\.json$/.test(f)),
+    tareas = hay.map((f) => {
+      try {
+        return JSON.parse(fs.readFileSync(f, 'utf8')).tasks.map((t) => t.text);
+      } catch (e) {
+        return [e.message];
+      }
+    });
+  visto(
+    'En el disco del iPhone',
+    hay.map((f, i) => f.replace(/^.*Containers/, '') + ': ' + tareas[i].join(', ')).join('\n') || 'nada'
+  );
+  ok(
+    tareas.some((t) => t.includes(tarea)),
+    'la copia ' + donde + ' tiene las tareas'
+  );
+}
+
 async function instala() {
-  fs.writeFileSync(path.join(RAIZ, 'dist/js/config.js'), 'window.WHIDER_CONFIG = { firebase: null };' + toques.codigo);
+  fs.writeFileSync(
+    path.join(RAIZ, 'dist/js/config.js'),
+    `window.WHIDER_CONFIG = { firebase: null, links: { base: '${WEB}' } };` + toques.codigo
+  );
   const apunta = toques.escucha(TOQUES);
   fs.writeFileSync(path.join(RAIZ, 'dist/teclado.html'), toques.teclado);
+  fs.writeFileSync(path.join(RAIZ, 'dist/ficheros.html'), toques.archivos);
   const web = await sirve('.', WEB);
-  variables({ WEB: WEB + '/app', PORTADA: WEB + '/', CONTROL: WEB + '/teclado.html' });
+  variables({
+    WEB: WEB + '/app',
+    PORTADA: WEB + '/',
+    CONTROL: WEB + '/teclado.html',
+    ARCHIVOS: WEB + '/ficheros.html'
+  });
+  // Un experimento, solo si se pide: con otro iOS puede cambiar lo que pasa con la app al descargar
+  if (/test6Archivos/.test(process.env.PRUEBAS || ''))
+    prueba('test6Archivos', 'qué hace iOS con una descarga y con otra página, desde el icono');
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');
   const foco = toques.lee(TOQUES).match(/^.* foco .*$/gm);
   if (foco) visto('Un campo de abajo, con el teclado saliendo', foco.join('\n'));
@@ -239,14 +292,31 @@ async function instala() {
     );
     prueba('test3Bloques', 'en una página se ponen casillas y tablas sin que se cierre el teclado');
     prueba('test4Girado', 'con el iPhone girado, la muesca no tapa nada, y se ve lo que se escribe');
+    if (prueba('test4Guardar', '«Guardar una copia» la deja en Archivos y se vuelve a la app'))
+      copiaGuardada('de Archivos', 'Regar las plantas');
+    prueba('test4Paginas', 'de la política de privacidad se vuelve a la app');
   }
   prueba('test9Safari', 'en Safari, sin instalarla, ni su barra ni el teclado tapan las de WHIDER');
+  if (prueba('test9Guardar', 'en Safari, la copia se descarga')) copiaGuardada('descargada en Safari', 'Comprar pan');
   web.kill();
   for (let i = 0; i < 40 && (await responde(WEB)); i++) await sleep(250);
   if (hayIcono) prueba('test5SinConexion', 'sin conexión se abre igual, con la tarea y la página');
 
   apunta.kill();
-  cuenta([]);
+  // Entera caben justo sus avisos: lo que había en cada pantalla, solo si se piden unas pruebas
+  cuenta(
+    process.env.PRUEBAS
+      ? [0, 1, 2, 3, 4]
+          .map((i) => `60-ficheros-${i}.txt`)
+          .concat(
+            '22-compartir.txt',
+            '23-archivos.txt',
+            '24-guardada.txt',
+            '25-privacidad.txt',
+            '45-safari-pregunta.txt'
+          )
+      : []
+  );
   fin(
     process.env.IPHONE_ES +
       ': se instala con los pasos de la guía, se abre desde su icono, guarda lo que se escribe, nada queda tapado (tampoco en Safari) y funciona sin conexión'
@@ -335,6 +405,7 @@ async function entra() {
   cuenta([
     '33-icono-pagina.txt',
     '34-icono-ventana.txt',
+    '35-icono-sin-google.txt',
     '35-icono-cerrada.txt',
     '36-icono-dentro.txt',
     '38-google.txt'
@@ -342,4 +413,4 @@ async function entra() {
   fin(process.env.IPHONE_ES + ': se entra con la cuenta en Safari y desde el icono, y la sesión se queda');
 }
 
-({ prepara, compila, instala, entra })[process.argv[2]]().catch(roto);
+({ prepara, compila, instala, entra, ensena })[process.argv[2]]().catch(roto);

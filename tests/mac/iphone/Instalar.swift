@@ -283,6 +283,12 @@ final class Instalar: XCTestCase {
   /// Al iPhone simulado, recién encendido, a veces se le queda a medio cargar la ventana de añadirla: entonces se empieza otra vez
   func instala(_ direccion: String, seVe: String, icono: String, otraVez: Bool = true) -> Bool {
     func falta(_ que: String) -> Bool { guarda("falta", safari); XCTFail(que); return false }
+    func otra(_ que: String) -> Bool {
+      nota(que + ": se empieza otra vez")
+      safari.terminate()
+      pausa(3)
+      return instala(direccion, seVe: seVe, icono: icono, otraVez: false)
+    }
     safari.launch()
     safari.open(URL(string: direccion)!)
     guard safari.webViews.firstMatch.waitForExistence(timeout: 90 * lento) else { return falta("Safari no abre la página") }
@@ -321,20 +327,14 @@ final class Instalar: XCTestCase {
     }
     for _ in 0..<4 where ve(safari, nombre, 2) == nil { safari.swipeUp() }
     guarda("5-lista", safari)
-    guard let anadir = ve(safari, nombre) else { return falta("no se ve «\(nombre)»") }
+    guard let anadir = ve(safari, nombre) else { return otraVez ? otra("no sale «\(nombre)»") : falta("no se ve «\(nombre)»") }
     pulsa(anadir)
     // El botón se puede pulsar cuando Safari ya tiene el nombre y el icono de la app
     let si = safari.buttons["Añadir"].firstMatch
     let hasta = Date().addingTimeInterval(40 * lento)
     while !(si.exists && si.isEnabled) && Date() < hasta { usleep(500_000) }
     guarda("6-anadir", safari)
-    guard si.exists && si.isEnabled else {
-      if !otraVez { return falta("no se puede pulsar «Añadir»") }
-      nota("la ventana de añadirla no acaba de cargar: se empieza otra vez")
-      safari.terminate()
-      pausa(3)
-      return instala(direccion, seVe: seVe, icono: icono, otraVez: false)
-    }
+    guard si.exists && si.isEnabled else { return otraVez ? otra("la ventana de añadirla no acaba de cargar") : falta("no se puede pulsar «Añadir»") }
     si.tap()
 
     // «Abre WHIDER desde su icono»
@@ -611,6 +611,105 @@ final class Instalar: XCTestCase {
   }
   override func tearDown() { XCUIDevice.shared.orientation = .portrait }
 
+  // MARK: - Guardar un archivo y volver
+
+  /// De Inicio a una fila de un apartado de los ajustes
+  func ajustes(_ apartado: String, _ fila: String) {
+    toca("Tu cuenta y tus ajustes")
+    pausa(1)
+    for n in [apartado, fila] {
+      for _ in 0..<4 where ve(app, n, 2, "BEGINSWITH") == nil { app.swipeUp() }
+      toca(n, "BEGINSWITH")
+      pausa(1)
+    }
+  }
+  /// Desde el icono, una descarga taparía la app sin nada con que volver (test6Archivos): «Guardar una copia» abre el menú de
+  /// compartir del iPhone y, con él, se guarda en Archivos. Lo que ha quedado en el disco lo mira iphone.js
+  func test4Guardar() throws {
+    vuelve()
+    ajustes("Datos y copias", "Guardar una copia")
+    pausa(3)
+    guarda("22-compartir", app)
+    let nombre = "Guardar en Archivos"
+    if ve(app, nombre, 8) == nil, let mas = ve(app, "Ver más", 2) { pulsa(mas); pausa(2) }
+    for _ in 0..<3 where ve(app, nombre, 2) == nil { app.swipeUp() }
+    if let x = ve(app, nombre) {
+      pulsa(x)
+      pausa(5)
+      guarda("23-archivos", app)
+      if let si = ve(app, "Guardar", 10) ?? ve(app, "Mover", 1) ?? ve(app, "OK", 1) { pulsa(si) } else { XCTFail("en Archivos no se ve «Guardar»") }
+      pausa(5)
+    } else {
+      guarda("falta-inicio", inicio)
+      XCTFail("«Guardar una copia» no abre el menú de compartir, o no tiene «\(nombre)»")
+    }
+    guarda("24-guardada", app)
+    XCTAssertNotNil(ve(app, "Guardar una copia", 15, "BEGINSWITH"), "después de guardar la copia no se vuelve a la app")
+  }
+  /// La política de privacidad se abre encima de la app; en iOS 18, a pantalla completa y sin nada del iPhone para cerrarla
+  func test4Paginas() throws {
+    vuelve()
+    let fila = "Política de privacidad completa"
+    ajustes("Privacidad", fila)
+    pausa(5)
+    guarda("25-privacidad", app)
+    nota("la política de privacidad, desde el icono: " + piezas().filter { $0.tipo == "Button" && !$0.nombre.isEmpty }.map { $0.nombre }.joined(separator: ", "))
+    toca("Volver a WHIDER")
+    pausa(3)
+    guarda("26-de-vuelta", app)
+    XCTAssertNotNil(ve(app, fila, 15, "BEGINSWITH"), "desde la política de privacidad no se vuelve a la app")
+  }
+  /// Una página de control, abierta desde su icono (tests/mac/_toques.js): qué hace iOS con una descarga corriente y con otra
+  /// página de la misma web, y con qué se vuelve
+  func test6Archivos() throws {
+    guard instala(direccion("ARCHIVOS"), seVe: "Bajar", icono: "Ficheros") else { return }
+    for (i, b) in ["Bajar", "Bajar un PDF", "Otra página", "Mandar", "En papel"].enumerated() {
+      vuelve("Ficheros", conCarga: false)
+      guard ve(app, b, 40) != nil else { guarda("falta", app); XCTFail("no se abre la página de control"); continue }
+      toca(b)
+      pausa(6)
+      let pregunta = app.alerts.firstMatch
+      if pregunta.exists {
+        guarda("61-pregunta-\(i)", app)
+        nota("«\(b)», desde el icono, pregunta antes: " + pregunta.label + " (" + pregunta.buttons.allElementsBoundByIndex.map { $0.label }.joined(separator: ", ") + ")")
+        let si = pregunta.buttons["Descargar"].firstMatch
+        if si.exists { pulsa(si) }
+        pausa(6)
+      }
+      guarda("60-ficheros-\(i)", app)
+      nota("«\(b)», desde el icono: " + comoSeVuelve(b))
+    }
+  }
+  func comoSeVuelve(_ boton: String) -> String {
+    let hay = piezas().filter { $0.tipo == "Button" && !$0.nombre.isEmpty }.map { $0.nombre }.joined(separator: ", ")
+    if ve(app, boton, 2) != nil { return "la página sigue a la vista (\(hay))" }
+    for n in ["Cerrar", "OK", "Listo", "Cancelar"] {
+      guard let x = ve(app, n, 1) else { continue }
+      pulsa(x)
+      pausa(3)
+      if ve(app, boton, 3) != nil { return "se vuelve con «\(n)» (\(hay))" }
+    }
+    let borde = app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))
+    borde.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+    pausa(3)
+    return (ve(app, boton, 3) != nil ? "solo se vuelve deslizando desde el borde" : "NO SE PUEDE VOLVER") + " (\(hay))"
+  }
+  /// En Safari sí se descarga. Pregunta antes, y se tarda un poco en contestar
+  func test9Guardar() throws {
+    app = safari
+    safari.launch()
+    safari.open(URL(string: direccion("WEB"))!)
+    sinConsejo(5)
+    if ve(safari, "Tu cuenta y tus ajustes", 30) == nil { omite() }
+    ajustes("Datos y copias", "Guardar una copia")
+    pausa(4)
+    guarda("45-safari-pregunta", safari)
+    if let si = ve(safari, "Descargar", 5) ?? ve(inicio, "Descargar", 1) { pulsa(si) } else { nota("Safari no pregunta antes de descargar") }
+    pausa(6)
+    guarda("46-safari-descargada", safari)
+    XCTAssertNotNil(ve(app, "Guardar una copia", 10, "BEGINSWITH"), "en Safari, después de descargar la copia no se ve la app")
+  }
+
   // MARK: - En Safari, sin instalar
 
   /// La barra de abajo de Safari no tapa la de WHIDER, y la del Cuaderno queda encima del teclado
@@ -629,8 +728,10 @@ final class Instalar: XCTestCase {
     let antes = vista()
     nota("Safari, sin teclado: " + antes.texto)
     let hay = piezas()
-    if let suya = hay.last(where: { $0.nombre == "Más" && $0.tipo == "Button" }), let nuestra = hay.last(where: { $0.nombre == "Cuaderno" && $0.tipo == "Button" }) {
-      XCTAssertLessThanOrEqual(nuestra.marco.maxY, suya.marco.minY + 1, "la barra de Safari tapa la de WHIDER")
+    // La de Safari empieza en el botón de junto a la dirección o, desde iOS 26, en «Más»
+    let suya = hay.filter { ($0.nombre == "Más" || $0.nombre == "Menú de página") && $0.tipo == "Button" }.map { $0.marco.minY }.min()
+    if let suya = suya, let nuestra = hay.last(where: { $0.nombre == "Cuaderno" && $0.tipo == "Button" }) {
+      XCTAssertLessThanOrEqual(nuestra.marco.maxY, suya + 1, "la barra de Safari tapa la de WHIDER")
     } else {
       XCTFail("no se ven la barra de Safari y la de WHIDER")
     }
@@ -763,6 +864,15 @@ final class Instalar: XCTestCase {
     }
   }
 
+  /// ¿Dentro ya de WHIDER? La primera vez con la cuenta, en la presentación; si otra prueba ya la ha pasado, en Inicio
+  func dentro(_ a: XCUIApplication, _ segundos: Double) -> Bool {
+    let hasta = Date().addingTimeInterval(segundos * lento)
+    repeat {
+      if ve(a, "Omitir", 1) != nil || ve(a, "Nueva tarea para hoy", 1) != nil { return true }
+    } while Date() < hasta
+    return false
+  }
+
   /// En Safari: la ventana de Google es otra pestaña, y al terminar se vuelve a WHIDER con la sesión puesta
   func test7EntrarSafari() throws {
     safari.launch()
@@ -774,9 +884,9 @@ final class Instalar: XCTestCase {
     guard let fila = ve(safari, cuenta, 40, "CONTAINS") else { guarda("falta-safari", safari); return XCTFail("en Safari no se abre la ventana para entrar") }
     guarda("31-safari-ventana", safari)
     pulsa(fila)
-    let dentro = ve(safari, "Omitir", 40) != nil
+    let bien = dentro(safari, 40)
     guarda("32-safari-dentro", safari)
-    XCTAssertTrue(dentro, "en Safari no se vuelve a WHIDER con la sesión puesta")
+    XCTAssertTrue(bien, "en Safari no se vuelve a WHIDER con la sesión puesta")
   }
 
   /// Desde el icono: cerrar la ventana sin entrar deja volver a intentarlo, y al entrar se vuelve con la sesión puesta
@@ -789,41 +899,41 @@ final class Instalar: XCTestCase {
     XCTAssertNotNil(ve(app, cuenta, 40, "CONTAINS"), "desde el icono no se abre la ventana para entrar")
     guarda("34-icono-ventana", app)
 
-    // Se cierran sin haber entrado, la de Google y la de WHIDER: el botón de la app vuelve a servir
-    var cerradas = 0
-    while cerradas < 3, let x = ve(app, "Cerrar", 3) {
-      pulsa(x)
-      cerradas += 1
-      pausa(3)
-    }
-    nota("ventanas cerradas con «Cerrar»: \(cerradas)")
+    // Se cierran sin haber entrado, la de Google con el botón del iPhone («OK» hasta iOS 18) y la de WHIDER con el suyo, que en
+    // iOS 18 es el único que hay: el botón de la app vuelve a servir
+    if let x = ve(app, "Cerrar", 3) ?? ve(app, "OK", 2) { pulsa(x) } else { XCTFail("la ventana de Google no se puede cerrar") }
+    pausa(3)
+    guarda("35-icono-sin-google", app)
+    toca("Cancelar")
+    pausa(3)
     guarda("35-icono-cerrada", app)
-    if cerradas == 0 { vuelve("Cuentas") }
     guard abreGoogle("35-icono-otra-vez") else { return XCTFail("tras cerrar la ventana sin entrar, el botón ya no responde") }
     guard let fila = ve(app, cuenta, 40, "CONTAINS") else { guarda("falta", app); return XCTFail("no se ve la cuenta en la ventana") }
     pulsa(fila)
-    var dentro = ve(app, "Omitir", 20)
-    if dentro == nil, let otra = ve(app, cuenta, 2, "CONTAINS") {
+    var bien = dentro(app, 20)
+    if !bien, let otra = ve(app, cuenta, 2, "CONTAINS") {
       nota("tras tocar la cuenta, la lista sigue abierta: se toca otra vez")
       guarda("36-icono-lista", app)
       pulsa(otra)
-      dentro = ve(app, "Omitir", 40)
+      bien = dentro(app, 40)
     }
     guarda("36-icono-dentro", app)
-    guard dentro != nil else { return XCTFail("desde el icono no se vuelve a WHIDER con la sesión puesta") }
+    guard bien else { return XCTFail("desde el icono no se vuelve a WHIDER con la sesión puesta") }
     seQueda("Cuentas")
   }
   /// Dentro ya con la cuenta: se escribe una tarea y, al volver a abrirla, siguen la sesión y la tarea
   func seQueda(_ icono: String) {
-    omite()
+    if ve(app, "Omitir", 2) != nil { omite() }
     let campo = app.textFields["Nueva tarea para hoy"].firstMatch
     guard campo.waitForExistence(timeout: 20 * lento) else { guarda("falta", app); return XCTFail("tras entrar no se ve Inicio") }
+    // La cuenta es la misma en todas: cada icono, su tarea
+    let tarea = "Regar las plantas de " + icono
     campo.tap()
-    app.typeText("Regar las plantas\n")
-    XCTAssertNotNil(ve(app, "Regar las plantas", 10), "la tarea no sale en la lista")
+    app.typeText(tarea + "\n")
+    XCTAssertNotNil(ve(app, tarea, 10), "la tarea no sale en la lista")
     pausa(4)
     vuelve(icono)
-    let sigue = ve(app, "Regar las plantas", 40) != nil
+    let sigue = ve(app, tarea, 40) != nil
     guarda("37-otra-vez-" + icono, app)
     XCTAssertTrue(sigue, "al volver a abrirla ya no está la sesión, o falta la tarea")
   }
@@ -837,9 +947,9 @@ final class Instalar: XCTestCase {
     guard let fila = ve(app, cuenta, 40, "CONTAINS") else { guarda("falta", app); return XCTFail("no se abre la página para entrar") }
     guarda("39-misma-ventana", app)
     pulsa(fila)
-    let dentro = ve(app, "Omitir", 40)
+    let bien = dentro(app, 40)
     guarda("39-misma-dentro", app)
-    guard dentro != nil else { return XCTFail("no se vuelve a WHIDER con la sesión puesta") }
+    guard bien else { return XCTFail("no se vuelve a WHIDER con la sesión puesta") }
     seQueda("Propia")
   }
 

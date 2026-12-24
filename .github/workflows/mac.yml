@@ -26,6 +26,10 @@ on:
         description: 'La versión de iOS del iPhone (18; vacío: la más nueva)'
         type: string
         default: ''
+      fotos:
+        description: 'Del iPhone, qué fotos enseñar (22-compartir 25-privacidad…; cinco como mucho; vacío: las de siempre)'
+        type: string
+        default: ''
       ver:
         description: 'Contar en la página de la ejecución lo que se ve en cada paso, con fotos'
         type: boolean
@@ -38,6 +42,7 @@ env:
   VER: ${{ inputs.ver && '1' || '' }}
   PRUEBAS: ${{ inputs.pruebas }}
   IOS: ${{ inputs.ios }}
+  FOTOS: ${{ inputs.fotos }}
 
 jobs:
   descarga:
@@ -122,24 +127,24 @@ jobs:
         run: node tests/mac/iphone.js compila
       - name: Instalarla con los pasos de la guía y usarla, desde su icono y en Safari
         run: node tests/mac/iphone.js instala
-      - name: Foto de la tarea nueva
+      - name: Primera foto
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/12-nueva.png
-      - name: Foto de la página
+        run: node tests/mac/iphone.js ensena 1
+      - name: Segunda foto
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/15-pagina.png
-      - name: Foto con el iPhone girado
+        run: node tests/mac/iphone.js ensena 2
+      - name: Tercera foto
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/21-girado-teclado.png
-      - name: Foto de Inicio en Safari
+        run: node tests/mac/iphone.js ensena 3
+      - name: Cuarta foto
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/40-safari.png
-      - name: Foto de la página en Safari
+        run: node tests/mac/iphone.js ensena 4
+      - name: Quinta foto
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/42-safari-pagina.png
-      - name: Foto de la última pantalla
+        run: node tests/mac/iphone.js ensena 5
+      - name: Última foto
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/ultima.png
+        run: node tests/mac/iphone.js ensena 6
 
   entrar:
     name: Entrar en el iPhone
@@ -164,18 +169,21 @@ jobs:
         run: node tests/mac/iphone.js compila
       - name: Entrar con la cuenta, en Safari y desde el icono
         run: npx firebase emulators:exec --only auth,firestore --project demo-whider "node tests/mac/iphone.js entra"
-      - name: Foto de la página para entrar, desde el icono
+      - name: Primera foto
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/33-icono-pagina.png
-      - name: Foto de la ventana desde el icono
+        run: node tests/mac/iphone.js ensena 1
+      - name: Segunda foto
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/34-icono-ventana.png
-      - name: Foto al terminar de entrar
+        run: node tests/mac/iphone.js ensena 2
+      - name: Tercera foto
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/36-icono-dentro.png
-      - name: Foto de la página de Google
+        run: node tests/mac/iphone.js ensena 3
+      - name: Cuarta foto
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/38-google.png
-      - name: Foto de la última pantalla
+        run: node tests/mac/iphone.js ensena 4
+      - name: Quinta foto
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/ultima.png
+        run: node tests/mac/iphone.js ensena 5
+      - name: Última foto
+        if: ${{ !cancelled() && inputs.ver }}
+        run: node tests/mac/iphone.js ensena 6

@@ -7,7 +7,7 @@ const { APP } = require('./_util');
   const A = await mk();
   const snap = await A.evaluate(() => {
     const P = Whider.Pages; const pg = P.create({ title: 'Mi página', blocks: [P.block('h1', 'Hola'), P.block('todo', 'Una casilla')] }); P.newDb('Tabla', pg.id);
-    let out = null; const orig = Whider.U.saveFile; Whider.U.saveFile = (n, t) => { out = t; }; Whider.Settings.open('data'); 
+    let out = null; const orig = Whider.U.saveFile; Whider.U.saveFile = (n, t) => { out = t; return Promise.resolve({ ok: true }); }; Whider.Settings.open('data'); 
     return new Promise(r => setTimeout(() => { const cell = [...document.querySelectorAll('.sheet-layer.open .cell')].find(c => /Guardar una copia/.test(c.textContent)); cell.click(); Whider.U.saveFile = orig; r(out); }, 600));
   });
   const data = JSON.parse(snap);

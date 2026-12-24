@@ -684,8 +684,6 @@ window.Whider = window.Whider || {};
     });
     U.saveFile('whider-tareas-' + U.today(), csvText(rows), 'csv');
   }
-  /** Copia completa: también el Cuaderno (fichas y contenido de cada página, salvo las de equipo) */
-  function exportBackup() { W.Backup.download(); }
   function importBackup() {
     pickFile('.json,application/json').then(function (f) { if (f) restoreText(f.text); });
   }
@@ -771,7 +769,7 @@ window.Whider = window.Whider || {};
         W.UI.section({ header: W.t('Copia de seguridad'), items: [
           W.Backup.where() ? toggleCell({ icon: 'shield', title: W.t('Copia automática cada día'), sub: W.Backup.status(), value: W.Backup.enabled(), onChange: function (v) { W.Backup.setEnabled(v); setTimeout(function () { nav.refresh(); }, 400); } }) : null,
           W.Backup.where() === 'desktop' ? W.UI.cell({ icon: 'tray', title: W.t('Copias guardadas'), sub: W.t('Recuperar una o abrir la carpeta'), onTap: function () { nav.push(backupsPage); } }) : null,
-          W.UI.cell({ icon: 'download', title: W.t('Guardar una copia'), sub: W.Backup.where() ? W.t('Todo: tareas, Cuaderno y ajustes (JSON)') : W.Backup.status(), onTap: function () { exportBackup(); setTimeout(function () { nav.refresh(); }, 300); } }),
+          W.UI.cell({ icon: 'download', title: W.t('Guardar una copia'), sub: W.Backup.where() ? W.t('Todo: tareas, Cuaderno y ajustes (JSON)') : W.Backup.status(), onTap: function () { W.Backup.download().then(function () { nav.refresh(); }); } }),
           W.UI.cell({ icon: 'upload', title: W.t('Recuperar una copia'), sub: W.t('Se junta con lo que ya tienes'), onTap: importBackup })
         ].filter(Boolean), footer: W.Backup.where() === 'android' ? W.t('La copia automática va a Descargas › WHIDER › Copias (las 7 últimas) y sigue ahí aunque desinstales la app.')
           : W.Backup.where() === 'desktop' ? W.t('La copia automática va a la carpeta de datos de WHIDER (las 10 últimas).')

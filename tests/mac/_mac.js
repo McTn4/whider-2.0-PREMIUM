@@ -32,10 +32,10 @@ function preparar(titulo) {
     return !!c;
   };
   /** Lo que se ha visto, para poder leerlo después. Con VER=1, también en la página de la ejecución */
-  const visto = (que, t) =>
+  const visto = (que, t, tipo = 'notice') =>
     console.log(
       process.env.VER
-        ? '::notice title=' + que + '::' + limpio(t).slice(0, 4000)
+        ? '::' + tipo + ' title=' + que + '::' + limpio(t).slice(0, 4000)
         : '     ' + que + ': ' + String(t).replace(/\n/g, ' | ')
     );
   /** Una captura en trozos de texto (6 como mucho), que es lo que se puede leer desde fuera de GitHub. Solo con VER=1 */

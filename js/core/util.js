@@ -313,11 +313,30 @@ window.Whider = window.Whider || {};
           r.readAsDataURL(blob);
         });
       }
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = name + '.' + kind;
+      return U.download(name + '.' + kind, blob);
+    },
+    /**
+     * Descarga un archivo en el navegador. En el iPhone y el iPad, con WHIDER abierta desde su icono, una descarga deja la app
+     * tapada por el archivo y sin nada con que volver: ahí se abre el menú de compartir, que tiene «Guardar en Archivos».
+     * @param {string} name con su extensión
+     * @param {Blob} blob
+     * @returns {Promise<{ ok: boolean }>} ok: false si se cancela (en una descarga no se sabe)
+     */
+    download: function (name, blob) {
+      var nav = /** @type {any} */ (navigator), files = [new File([blob], name, { type: blob.type })];
+      if (nav.standalone === true && nav.canShare && nav.canShare({ files: files })) {
+        var share = function () { return nav.share({ files: files }).then(function () { return { ok: true }; }); };
+        return share().catch(function (e) {
+          // Lo que ha tardado en venir de la nube: el toque ya no vale para abrir el menú, y hace falta otro
+          if (e.name === 'NotAllowedError' && W.Toast) W.Toast.show({ text: tr('«{name}» ya se puede guardar', { name: name }), icon: 'download', duration: 15000,
+            action: { label: tr('Guardar'), fn: function () { share().catch(function () { /* cancelado */ }); } } });
+          return { ok: false };
+        });
+      }
+      var a = U.el('a', { attrs: { href: URL.createObjectURL(blob), download: name }, style: { display: 'none' } });
       document.body.appendChild(a); a.click();
-      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+      // Safari pregunta antes de descargar: la dirección tiene que seguir valiendo cuando se responda
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
       return Promise.resolve({ ok: true });
     },
 

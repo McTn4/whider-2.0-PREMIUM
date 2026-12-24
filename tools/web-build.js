@@ -139,7 +139,7 @@ function empaquetar() {
   const assets = [...lista[1].matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((u) => !juntados.has(u.replace(/^\.\//, '')));
   assets.push('./' + app.file, './' + cuaderno.file, './' + estilos.file);
   const huella = sha(assets.map((u) => {
-    const f = u === './app' ? 'app.html' : u.replace(/^\.\//, '');
+    const f = u === './app' ? 'app.html' : u.replace(/^\.\//, '').replace(/\/$/, '/index.html');
     return u + ':' + (fs.existsSync(path.join(OUT, f)) ? sha(fs.readFileSync(path.join(OUT, f))) : '');
   }).join('\n')).slice(0, 10);
   sw = sw.replace(lista[0], 'var ASSETS = [\n' + assets.map((u) => "  '" + u + "'").join(',\n') + '\n];')

@@ -39,7 +39,24 @@ const path = p => new URL(p.url()).pathname;
   const [pop] = await Promise.all([c.waitForEvent('page'), p.evaluate(() => { [...document.querySelectorAll('.sheet .cell')].find(e => /Descargar la app/.test(e.textContent)).click(); })]);
   await pop.waitForLoadState(); await sleep(700);
   ok(path(pop) === '/' && await pop.evaluate(() => location.hash) === '#descargar', 'abre la portada en la descarga');
+  ok(!(await pop.getByRole('button', { name: 'Volver a WHIDER' }).count()), 'sin el botón de volver, que es del iPhone');
   ok(errs.length === 0, 'sin errores ' + JSON.stringify(errs));
+  await c.close();
+
+  // En el iPhone, desde el icono, estas páginas se abren encima de la app y a pantalla completa: necesitan su botón para volver
+  ({ c, p, errs } = await fresh(devices['iPhone 15']));
+  await c.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true }));
+  await p.goto(BASE + '/app'); await sleep(1500);
+  for (const [url, nombre] of [['/#descargar', 'Volver a WHIDER'], ['/privacidad/', 'Volver a WHIDER'], ['/en/', 'Back to WHIDER'], ['/privacy/', 'Back to WHIDER']]) {
+    const [w] = await Promise.all([c.waitForEvent('page'), p.evaluate((u) => { window.open(u, '_blank', 'noopener'); }, BASE + url)]);
+    const boton = w.getByRole('button', { name: nombre });
+    const sale = await boton.waitFor({ timeout: 4000 }).then(() => true, () => false);
+    const cerrada = w.waitForEvent('close', { timeout: 3000 }).then(() => true, () => false);
+    if (sale) await boton.click().catch(() => {});
+    ok(sale && await cerrada, 'iPhone, desde el icono: ' + url + ' se cierra con «' + nombre + '»');
+    if (!w.isClosed()) await w.close();
+  }
+  ok(path(p) === '/app' && errs.length === 0, 'y la app sigue debajo, sin errores ' + JSON.stringify(errs));
   await c.close();
 
   // 4) Invitación (visita nueva): «Seguir en el navegador» → /app#i=…

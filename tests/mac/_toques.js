@@ -211,9 +211,71 @@ const teclado =
   PUERTO +
   ')</script>';
 
+/**
+ * La página de control de los archivos, abierta desde su icono: una descarga como las de cualquier web, otra página de la misma
+ * web, y el menú de compartir y el de imprimir. Con qué se vuelve de cada una lo mira la prueba (test6Archivos)
+ */
+const archivos =
+  '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Ficheros</title>' +
+  '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ficheros">' +
+  '<style>button{display:block;margin:10px;padding:12px;font-size:18px}</style><body><script>(' +
+  function (puerto) {
+    const di = (x) =>
+        fetch('http://localhost:' + puerto, { method: 'POST', mode: 'no-cors', body: x + '\n' }).catch(() => {}),
+      nav = /** @type {any} */ (navigator),
+      hecho = (que, p) =>
+        p.then(
+          () => di(que + ': hecho'),
+          (e) => di(que + ': ' + e.name + ' ' + e.message)
+        );
+    const baja = (nombre, tipo) => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['{"hola":1}'], { type: tipo }));
+      a.download = nombre;
+      document.body.appendChild(a).click();
+    };
+    const casos = {
+      Bajar: () => baja('prueba.json', 'application/json'),
+      'Bajar un PDF': () => baja('prueba.pdf', 'application/pdf'),
+      'Otra página': () => window.open('/teclado.html', '_blank', 'noopener'),
+      Mandar: () =>
+        hecho(
+          'compartir',
+          nav.share({ files: [new File(['{"hola":1}'], 'prueba.json', { type: 'application/json' })] })
+        ),
+      'En papel': () => window.print()
+    };
+    for (const k of Object.keys(casos)) {
+      const b = document.body.appendChild(document.createElement('button'));
+      b.textContent = k;
+      b.onclick = casos[k];
+    }
+    if (!nav.standalone) return;
+    const tipos = {
+      json: 'application/json',
+      csv: 'text/csv',
+      ics: 'text/calendar',
+      md: 'text/markdown',
+      pdf: 'application/pdf',
+      zip: 'application/zip'
+    };
+    di(
+      'se deja compartir: ' +
+        Object.keys(tipos)
+          .map((k) => k + ' ' + nav.canShare({ files: [new File(['x'], 'x.' + k, { type: tipos[k] })] }))
+          .join(', ')
+    );
+    addEventListener('pagehide', () => di('la página se va'));
+    document.addEventListener('visibilitychange', () => di('visible: ' + document.visibilityState));
+  } +
+  ')(' +
+  PUERTO +
+  ')</script>';
+
 module.exports = {
   puerto: PUERTO,
   teclado,
+  archivos,
   codigo: '\n(' + apunta + ')(' + PUERTO + ');\n',
   /** Empieza a apuntar en ese archivo, en otro proceso (el de la prueba se queda esperando a Xcode) */
   escucha: (archivo) => spawn(process.execPath, [__filename, String(PUERTO), archivo], { stdio: 'ignore' }),

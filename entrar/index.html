@@ -38,6 +38,7 @@
     .btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 50px; padding: 0 20px; border-radius: 999px; font: inherit; font-size: 16px; text-decoration: none; cursor: pointer; }
     .btn.provider { border: 1px solid #8E918F; background: #131314; color: #E3E3E3; font-weight: 500; }
     .btn.primary { border: 0; background: #FFFFFF; color: #121316; font-weight: 700; }
+    .btn.quiet { border: 0; background: none; color: var(--t2); font-weight: 500; }
     .btn:disabled { opacity: .5; cursor: default; }
     .btn svg { width: 20px; height: 20px; flex: none; }
     .btn:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 3px; }
@@ -53,12 +54,24 @@
     <p id="msg" role="status">Un momento…</p>
     <div class="btns">
       <button class="btn provider" id="go" type="button" hidden></button>
+      <button class="btn quiet" id="cancel" type="button" hidden>Cancelar</button>
       <a class="btn primary" id="back" href="#" hidden>Volver a WHIDER</a>
       <a class="btn provider" id="web" href="../app" hidden>Abrir WHIDER</a>
     </div>
   </div>
   <p class="note" id="note" hidden></p>
 </main>
+<script>
+// Desde el icono del iPhone, iOS puede abrir esta página a pantalla completa, sin nada con que cerrarla. El botón va antes que
+// el paquete de Firebase, que con mala conexión tarda en llegar
+(function () {
+  var q = new URLSearchParams(location.search), b = document.getElementById('cancel');
+  if (q.get('to') !== 'icono' || !window.opener) return;
+  if (q.get('lang') === 'en') b.textContent = 'Cancel';
+  b.hidden = false;
+  b.addEventListener('click', function () { window.close(); });
+})();
+</script>
 <script src="../js/config.js"></script>
 <script src="../js/vendor/firebase-auth.js"></script>
 <script>
@@ -132,7 +145,9 @@
     return;
   }
   var F = window.WFB, cfg = window.WHIDER_CONFIG || {};
-  if (!F || !cfg.firebase) { msg.textContent = t('noconfig'); return; }
+  if (!cfg.firebase) { msg.textContent = t('noconfig'); return; }
+  // Con mala conexión, el paquete de Firebase puede no haber llegado
+  if (!F) { msg.textContent = t('failed') + t('retry'); return; }
   // Con el dominio propio (ver js/core/auth.js → ownDomain) se entra en esta misma pestaña, sin ventanas
   var own = false;
   try { own = !!cfg.ownAuthDomain && new URL(cfg.links.base).origin === location.origin; } catch (e) { own = false; }
@@ -181,7 +196,7 @@
         window.opener.postMessage({ s: S, u: u }, location.origin);
         setTimeout(function () { window.close(); }, 600);
       };
-      go.hidden = true;
+      go.hidden = $('cancel').hidden = true;
       msg.textContent = t('done');
       F.signOut(auth).then(give, give);
       return;

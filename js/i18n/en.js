@@ -9,6 +9,7 @@ window.Whider.I18n.add('en', {
   'Ayer': 'Yesterday',
   'ahora mismo': 'just now',
   'en un momento': 'in a moment',
+  '«{name}» ya se puede guardar': '“{name}” is ready to save',
   // js/screens/home.js
   'Vencida': 'Overdue',
   'Guardar': 'Save',

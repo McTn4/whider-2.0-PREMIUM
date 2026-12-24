@@ -56,6 +56,19 @@ async function desktop(b) {
   const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('.bkf').first().locator('.bkf-btn').first().click()]);
   const dlPath = await dl.path();
   ok(dl.suggestedFilename() === 'Factura marzo.pdf' && fs.statSync(dlPath).size === fs.statSync(path.join(FX, 'Factura marzo.pdf')).size, 'se descarga entero y con su nombre (' + dl.suggestedFilename() + ')');
+  // Abrirlo: en el navegador, en otra pestaña. Desde el icono de un iPad no hay pestañas y taparía la app: el menú de compartir
+  const tarjeta = p.locator('.bkf').first().locator('.bkf-main');
+  const sale = new Promise((r) => ctx.once('page', (q) => {
+    // Este navegador, sin ventana, no enseña los PDF: los baja
+    q.on('download', (d) => r(d.url())); q.on('framenavigated', (m) => { if (/^blob:/.test(m.url())) r(m.url()); });
+  }));
+  await tarjeta.click();
+  ok(/^blob:/.test(await Promise.race([sale, sleep(5000).then(() => '')])), 'al abrirlo, sale en otra pestaña');
+  for (const q of ctx.pages()) if (q !== p) await q.close();
+  await p.evaluate(() => { Object.defineProperty(navigator, 'standalone', { value: true, configurable: true }); navigator.canShare = () => true; navigator.share = (d) => { window.__compartido = d.files[0].name; return Promise.resolve(); }; });
+  const pestanas = ctx.pages().length;
+  await tarjeta.click(); await sleep(600);
+  ok(await p.evaluate(() => window.__compartido) === 'Factura marzo.pdf' && ctx.pages().length === pestanas, 'y desde el icono de un iPad, con el menú de compartir');
 
   // Recargar: todo sigue ahí (IndexedDB)
   await openNotes(p, id);

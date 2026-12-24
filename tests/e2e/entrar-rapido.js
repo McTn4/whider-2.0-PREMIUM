@@ -189,10 +189,12 @@ const caducar = (p) =>
   };
   let v = await nueva(I, '#authRoot .provider-btn.microsoft');
   ok(v && /\/entrar\/\?p=microsoft\.com&s=[0-9a-f]{48}&to=icono$/.test(v.url()), 'iPhone, desde su icono: se entra en una página de WHIDER, encima de la app', v && v.url());
-  // Cerrarla sin entrar
-  if (v) await v.close();
+  // Sin entrar, con su botón: en el iPhone la página ocupa toda la pantalla y no hay otra forma de cerrarla
+  const cancelar = v && (await v.waitForSelector('#cancel:not([hidden])', { timeout: 5000 }).catch(() => null));
+  ok(cancelar && (await cancelar.textContent()) === 'Cancelar', 'la página tiene su botón para cerrarla');
+  if (cancelar) await cancelar.click().catch(() => {});
   const libre = await waitFor(I, () => !document.querySelector('#authRoot .provider-btn.loading, #authRoot .provider-btn:disabled'), null, 5000);
-  ok(libre && !(await I.evaluate(() => document.querySelector('#authRoot .auth-error.show'))), 'si se cierra sin entrar, el botón vuelve a servir, sin dar error');
+  ok(libre && iphone.pages().length === 1 && !(await I.evaluate(() => document.querySelector('#authRoot .auth-error.show'))), 'con «Cancelar» se cierra y el botón de la app vuelve a servir, sin dar error');
   v = await nueva(I, '#authRoot .provider-btn.google');
   await v.waitForSelector('#go:not([hidden])');
   ok(/se cierra sola/.test(await v.textContent('#msg')), 'la página dice que se cierra sola al terminar', await v.textContent('#msg'));
@@ -256,8 +258,9 @@ const caducar = (p) =>
     window.__estable = 1;
   });
   await sleep(1500);
-  const st = await E2.evaluate(() => ({ estable: window.__estable, go: !document.getElementById('go').disabled, back: document.getElementById('back').hidden }));
+  const st = await E2.evaluate(() => ({ estable: window.__estable, go: !document.getElementById('go').disabled, back: document.getElementById('back').hidden, cancel: document.getElementById('cancel').hidden }));
   ok(st.estable === 1 && st.go && st.back, '/entrar/: si se vuelve sin entrar, espera al botón (sin bucles)', st);
+  ok(st.cancel, '/entrar/: en Android, que ya tiene la barra del navegador para cerrarla, no sale «Cancelar»', st);
 
   const errs = [].concat(A.errs, M.errs, O.errs, I.errs, And.errs, And2.errs, E.errs, E2.errs);
   ok(errs.length === 0, 'sin errores', errs);

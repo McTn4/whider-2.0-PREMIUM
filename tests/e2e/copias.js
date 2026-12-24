@@ -2,6 +2,7 @@
 //  - Android (puente simulado): una copia al día, sola, con todo (tareas y Cuaderno), y se puede apagar.
 //  - Navegador sin cuenta: si pasa una semana sin copia, aviso en Hoy; «Guardar una copia» descarga el archivo
 //    y el aviso se va; con ✕ vuelve a la semana.
+//  - iPhone, abierta desde su icono: en vez de descargar (taparía la app sin nada con que volver), se comparte el archivo.
 const { chromium, devices } = require('playwright');
 const { APP } = require('./_util');
 
@@ -80,6 +81,45 @@ async function abrir(b, opts, android) {
     await sleep(700);
     ok(/Última copia guardada|te lo recordaremos cada semana/.test(await p.evaluate(() => document.querySelector('#sheetRoot').innerText)), 'Ajustes → Datos dice cuándo fue la última copia');
     ok(!p.errs.length, 'sin errores (navegador)', p.errs);
+    await ctx.close();
+  }
+
+  /* 3. iPhone, abierta desde su icono: el menú de compartir */
+  {
+    const { ctx, p } = await abrir(b, { ...devices['iPhone 15'] });
+    const bajadas = [];
+    p.on('download', (d) => bajadas.push(d.suggestedFilename()));
+    // Lo que se hace con el menú: guardar el archivo, o el error con el que se cierra
+    await p.evaluate(() => {
+      Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+      window.__guardados = [];
+      navigator.canShare = (d) => !!(d.files && d.files.length);
+      navigator.share = (d) => window.__menu !== 'guarda' ? Promise.reject(new DOMException('no', window.__menu)) : d.files[0].text().then((t) => { window.__guardados.push({ n: d.files[0].name, t }); });
+      Whider.State.addTask({ text: 'Pagar el alquiler', date: Whider.U.today() });
+      Whider.Router.refresh();
+    });
+    const menu = (x) => p.evaluate((m) => { window.__menu = m; }, x);
+    const guardados = () => p.evaluate(() => window.__guardados);
+    const copia = async () => { await p.click('#screen-home .bk-card button:has-text("Guardar una copia")'); await sleep(400); };
+    const aviso = () => p.evaluate(() => !!document.querySelector('#screen-home .bk-card'));
+    await menu('AbortError');
+    await copia();
+    ok(await aviso() && !(await guardados()).length, 'iPhone, desde el icono: si se cierra el menú sin guardar, la copia sigue pendiente');
+    await menu('guarda');
+    await copia();
+    const g = await guardados();
+    ok(g.length === 1 && /^whider-copia-\d{4}-\d{2}-\d{2}\.json$/.test(g[0].n) && JSON.parse(g[0].t).tasks.length === 1, '«Guardar una copia» abre el menú de compartir con la copia entera', g.map((x) => x.n));
+    ok(!(await aviso()) && !bajadas.length, 'y el aviso se va, sin una descarga que tape la app', bajadas);
+    // Un adjunto que ha tardado en venir de la nube: el toque ya no vale para abrir el menú
+    await menu('NotAllowedError');
+    await p.evaluate(() => Whider.U.download('Factura marzo.pdf', new Blob(['pdf'], { type: 'application/pdf' })));
+    const oferta = await p.waitForSelector('.toast-action', { timeout: 3000 }).catch(() => null);
+    ok(oferta && /Factura marzo\.pdf.*ya se puede guardar/.test(await p.innerText('.toast')), 'lo que ha tardado en llegar se ofrece con otro botón', oferta && (await p.innerText('.toast')));
+    await menu('guarda');
+    if (oferta) await oferta.click();
+    await sleep(300);
+    ok((await guardados()).some((x) => x.n === 'Factura marzo.pdf'), 'y con él se guarda');
+    ok(!p.errs.length, 'sin errores (iPhone)', p.errs);
     await ctx.close();
   }
 

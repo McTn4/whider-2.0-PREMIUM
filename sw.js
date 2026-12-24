@@ -10,6 +10,12 @@
 var CACHE_NAME = 'whider-v1.1-13';
 var ASSETS = [
   './app',
+  './entrar/',
+  './i/',
+  './privacidad/',
+  './privacy/',
+  './sitio/descargas.js',
+  './sitio/volver.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -141,6 +147,11 @@ function fromNetwork(req, url) {
   });
 }
 
+/** Sin red y sin esa página guardada: la app. Si es de otra carpeta, en su dirección: en la otra no encontraría sus archivos */
+function fallback(url) {
+  return stored('./app').then(function (app) { return app && /\/.*\//.test(url.pathname) ? Response.redirect('./app') : app; });
+}
+
 function answer(req, url, net) {
   return new Promise(function (resolve) {
     // A tiempo, lo de la red. Si tarda y hay algo guardado, eso; si no lo hay, se sigue esperando a la red
@@ -154,7 +165,7 @@ function answer(req, url, net) {
       stored(req).then(function (hit) { resolve(hit || res); });
     }, function () {
       clearTimeout(late);
-      stored(req).then(function (hit) { return hit || (req.mode === 'navigate' ? stored('./app') : null); })
+      stored(req).then(function (hit) { return hit || (req.mode === 'navigate' ? fallback(url) : null); })
         .then(function (hit) { resolve(hit || Response.error()); });
     });
   });

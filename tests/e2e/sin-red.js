@@ -4,6 +4,7 @@
 //  - No se guardan direcciones con datos («?title=…»: lo que se comparte con WHIDER).
 //  - Una pestaña abierta con la versión anterior puede seguir abriendo el Cuaderno después de publicar otra.
 //  - Si la versión nueva no se puede descargar entera, sigue la anterior, completa.
+//  - En el iPhone, desde el icono, la página para entrar con la cuenta se abre y se puede cerrar (ocupa toda la pantalla).
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -25,7 +26,7 @@ const srv = http.createServer((q, s) => {
   if (modo === 'colgada') return;
   if (modo === 'caida') { s.writeHead(503); s.end('Servidor caído'); return; }
   if (falta && ruta.includes(falta)) { s.writeHead(500); s.end(); return; }
-  let f = ruta === '/' ? '/index.html' : ruta === '/app' ? '/app.html' : ruta;
+  let f = ruta === '/app' ? '/app.html' : ruta.replace(/\/$/, '/index.html');
   if (version > 1) {
     // La versión nueva: otro paquete del Cuaderno; el de antes ya no está
     if (f === '/assets/' + CUADERNO) { s.writeHead(404); s.end(); return; }
@@ -84,12 +85,28 @@ async function abrir(p, url) {
   ok(t >= 0 && t < 6500, 'con la red colgada, se abre con lo guardado (' + t + ' ms)');
   t = await abrir(p);
   ok(t >= 0 && t < 2500, 'y la siguiente vez ya no la espera (' + t + ' ms)');
+  for (const red of ['colgada', 'caida']) {
+    cambiar(red);
+    const [v] = await Promise.all([ctx.waitForEvent('page'), p.evaluate(() => { window.open('entrar/?p=google.com&s=' + 'a'.repeat(48) + '&to=icono', 'whider-entrar'); })]);
+    const cierra = await v.waitForSelector('#cancel:not([hidden])', { timeout: 6500 }).catch(() => null);
+    const cerrada = v.waitForEvent('close', { timeout: 3000 }).then(() => true, () => false);
+    if (cierra) await cierra.click().catch(() => {});
+    ok(cierra && (await cerrada), 'con la red ' + red + ', la página para entrar desde el icono del iPhone se abre y se cierra con «Cancelar»', cierra ? '' : await Promise.race([v.evaluate(() => document.body.innerText.slice(0, 200)).catch((e) => e.message.slice(0, 80)), sleep(1500).then(() => 'no llega a cargarse')]));
+    if (!v.isClosed()) await v.close();
+  }
   cambiar('caida');
   t = await abrir(p);
   ok(t >= 0 && t < 3000, 'con el servidor caído, también (' + t + ' ms)');
   await ctx.setOffline(true);
   t = await abrir(p, WEB + '/app?title=Compartido');
   ok(t >= 0 && t < 3000, 'y sin conexión (' + t + ' ms)');
+  // Las demás páginas: están guardadas las que abre la app y la de las invitaciones; con el resto, se va a la app
+  for (const [u, suyo] of [['/privacidad/', /Política de privacidad/], ['/privacy/', /Privacy policy/], ['/i/?c=WH-ABC123&k=x&t=f&n=Ana', /Ana te invita/]]) {
+    const visto = await p.goto(WEB + u).then(() => p.evaluate(() => document.body.innerText), (e) => e.message);
+    ok(suyo.test(visto), 'sin conexión se abre ' + u, visto.slice(0, 120));
+  }
+  t = await abrir(p, WEB + '/conectar/');
+  ok(t >= 0 && new URL(p.url()).pathname === '/app', 'y lo que no está guardado lleva a la app', p.url());
   await ctx.setOffline(false);
   cambiar('bien');
 

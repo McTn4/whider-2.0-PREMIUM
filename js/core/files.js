@@ -612,14 +612,9 @@ window.Whider = window.Whider || {};
     };
     return null;
   }
-  function saveBlob(name, blob) {
-    var u = URL.createObjectURL(blob), a = U.el('a', { attrs: { href: u, download: cleanName(name) }, style: { display: 'none' } });
-    document.body.appendChild(a); a.click();
-    setTimeout(function () { URL.revokeObjectURL(u); if (a.parentNode) a.parentNode.removeChild(a); }, 5000);
-  }
   function download(ref, sk) {
     var nat = native();
-    return withBlob(ref, sk, function (blob) { if (nat) return nat.save(ref, blob); saveBlob(ref.n, blob); });
+    return withBlob(ref, sk, function (blob) { return nat ? nat.save(ref, blob) : U.download(cleanName(ref.n), blob); });
   }
   /** Lo que se ve dentro de la app: imágenes, vídeo, audio y texto. El SVG nunca (puede llevar código) */
   function viewable(ref) {
@@ -635,13 +630,14 @@ window.Whider = window.Whider || {};
     if (viewable(ref)) return preview(ref, sk, opts);
     var nat = native();
     if (nat) return withBlob(ref, sk, function (blob) { return nat.open(ref, blob); });
-    // Navegador de ordenador: el PDF en otra pestaña (se abre ya para que no la bloquee el navegador)
-    if (W.Layout.desktop && ref.m === 'application/pdf') {
+    // Navegador de ordenador: el PDF en otra pestaña (se abre ya para que no la bloquee el navegador). Desde el icono de un iPad
+    // no hay pestañas: taparía la app
+    if (W.Layout.desktop && ref.m === 'application/pdf' && !(/** @type {any} */ (navigator).standalone)) {
       var w = null;
       try { w = window.open('', '_blank'); } catch (e) { w = null; }
       return withBlob(ref, sk, function (blob) {
         var u = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
-        if (w && !w.closed) w.location.href = u; else saveBlob(ref.n, blob);
+        if (w && !w.closed) w.location.href = u; else U.download(cleanName(ref.n), blob);
         setTimeout(function () { URL.revokeObjectURL(u); }, 120000);
       }, function () { if (w) w.close(); });
     }
