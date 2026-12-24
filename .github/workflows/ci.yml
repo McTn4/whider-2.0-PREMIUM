@@ -64,7 +64,7 @@ jobs:
           python-version: '3.12'
       - name: Java para los emuladores de Firebase
         if: matrix.grupo == 'nube'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'

@@ -18,6 +18,10 @@ on:
         type: choice
         options: ['', descarga, safari, iphone, entrar]
         default: ''
+      pruebas:
+        description: 'Del iPhone, solo estas pruebas (test1Instalar test2Usar…; vacío: todas)'
+        type: string
+        default: ''
       ver:
         description: 'Contar en la página de la ejecución lo que se ve en cada paso, con fotos'
         type: boolean
@@ -28,6 +32,7 @@ permissions:
 
 env:
   VER: ${{ inputs.ver && '1' || '' }}
+  PRUEBAS: ${{ inputs.pruebas }}
 
 jobs:
   descarga:
@@ -72,7 +77,7 @@ jobs:
           cache: npm
       - run: npm ci --omit=dev && npm run build:web
       - name: Usarla como una persona
-        run: node tests/mac/safari.js mac
+        run: node tests/mac/safari.js
       - name: Foto de Inicio
         if: ${{ !cancelled() && inputs.ver }}
         run: node tests/mac/_mac.js "$RUNNER_TEMP/fotos/1-inicio.png"
@@ -110,14 +115,8 @@ jobs:
         run: node tests/mac/iphone.js prepara
       - name: Compilar la prueba
         run: node tests/mac/iphone.js compila
-      - name: Instalarla con los pasos de la guía y usarla desde su icono
+      - name: Instalarla con los pasos de la guía y usarla, desde su icono y en Safari
         run: node tests/mac/iphone.js instala
-      - name: Usarla en Safari como una persona
-        if: ${{ !cancelled() && env.IPHONE }}
-        run: node tests/mac/safari.js iphone "$IPHONE"
-      - name: Foto de Compartir
-        if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/3-compartir.png
       - name: Foto de la tarea nueva
         if: ${{ !cancelled() && inputs.ver }}
         run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/12-nueva.png
@@ -126,13 +125,16 @@ jobs:
         run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/15-pagina.png
       - name: Foto con el iPhone girado
         if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/16-girado-Compra.png
+        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/21-girado-teclado.png
+      - name: Foto de Inicio en Safari
+        if: ${{ !cancelled() && inputs.ver }}
+        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/40-safari.png
+      - name: Foto de la página en Safari
+        if: ${{ !cancelled() && inputs.ver }}
+        run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/42-safari-pagina.png
       - name: Foto de la última pantalla
         if: ${{ !cancelled() && inputs.ver }}
         run: node tests/mac/_mac.js "$RUNNER_TEMP"/iphone/ultima.png
-      - name: Foto del final en Safari
-        if: ${{ !cancelled() && inputs.ver }}
-        run: node tests/mac/_mac.js "$RUNNER_TEMP"/fotos-iphone/9-*.png
 
   entrar:
     name: Entrar en el iPhone
@@ -146,7 +148,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Java para los emuladores de Firebase
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'

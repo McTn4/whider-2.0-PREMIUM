@@ -151,6 +151,46 @@ const cierra = async (p) => {
   await sleep(800);
   const nombres = await p.evaluate(() => Whider.Pages.all().map((x) => x.title));
   ok(nombres.includes('Compra') && nombres.includes('Postres'), 'las dos páginas tienen su nombre', nombres);
+
+  /* En una línea vacía, o detrás de un punto, el teclado del iPhone va a poner la mayúscula: su Intro dice «con Mayús» */
+  const cdp = await ctx.newCDPSession(p);
+  const introMayus = async (de = cdp) => {
+    for (const type of ['keyDown', 'keyUp']) await de.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+    await sleep(120);
+  };
+  const pagina = async (q, bloques) => {
+    await q.evaluate((bl) => { const P = Whider.Pages; Whider.Notes.openPage(P.create({ title: 'Lista', blocks: bl.map((b) => P.block(b[0], b[1])) }).id); }, bloques);
+    await q.waitForSelector('.pg-sheet .bk-text');
+    await sleep(500);
+  };
+  const lineas = (q) => q.evaluate(() => [...document.querySelectorAll('.pg-sheet .bk')].map((e) => e.dataset.t + ':' + (e.querySelector('.bk-text') || e).textContent));
+  await pagina(p, [['p', 'Hola. ']]);
+  await p.locator('.pg-sheet .bk-text').first().tap();
+  await p.keyboard.press('End');
+  await introMayus();
+  await introMayus();
+  await p.keyboard.type('Adiós');
+  ok((await lineas(p)).join('|') === 'p:Hola. |p:|p:Adiós', 'tras un punto, Intro pasa a la línea siguiente, y otra vez deja una vacía', await lineas(p));
+  await pagina(p, [['todo', 'Pan']]);
+  await p.locator('.pg-sheet .bk-text').first().tap();
+  await p.keyboard.press('End');
+  await p.keyboard.press('Enter');
+  await introMayus();
+  await p.keyboard.type('Fin de la lista');
+  ok((await lineas(p)).join('|') === 'todo:Pan|p:Fin de la lista', 'con Intro en una casilla vacía se sale de la lista', await lineas(p));
+  await p.evaluate(() => { const P = Whider.Pages; Whider.Notes.openPage(P.create({ title: 'Tabla', blocks: [Object.assign(P.block('table'), { rows: [['', ''], ['', '']] })] }).id); });
+  await p.waitForSelector('.pg-sheet .bk-cell');
+  await sleep(500);
+  await p.locator('.pg-sheet .bk-cell').first().tap();
+  await introMayus();
+  ok(await p.evaluate(() => document.activeElement.matches('.bk-cell[data-r="1"][data-c="0"]')), 'en una celda vacía, Intro baja a la de debajo', (await estado(p)).en);
+  await cierra(p);
+  await p.tap('#fab');
+  await sleep(700);
+  await p.keyboard.type('Cambiar el agua. ');
+  await introMayus();
+  await sleep(500);
+  ok(await p.evaluate(() => Whider.State.tasks.some((t) => /^Cambiar el agua/.test(t.text))), 'en «Nueva tarea», Intro la crea aunque acabe en punto', await estado(p));
   ok(!errs.length, 'sin errores', errs);
   await ctx.close();
 
@@ -168,6 +208,16 @@ const cierra = async (p) => {
   await sleep(300);
   await i.p.locator('.pal-item', { hasText: 'Nueva categoría' }).first().tap();
   await escribe(i.p, 'y lo que se elige en él, también', '.sheet-layer.open input[aria-label="Nombre de la categoría"]', 'Casa');
+  await cierra(i.p);
+  // Con un teclado de verdad, Mayús + Intro sigue siendo un salto de línea dentro del bloque
+  await pagina(i.p, [['p', 'Uno']]);
+  await i.p.locator('.pg-sheet .bk-text').first().tap();
+  await i.p.keyboard.press('End');
+  await i.p.keyboard.press('Shift+Enter');
+  await i.p.keyboard.type('Dos');
+  await i.p.keyboard.press('Enter');
+  await i.p.keyboard.type('Tres');
+  ok((await lineas(i.p)).join('|') === 'p:Uno\nDos|p:Tres', 'en el iPad con teclado, Mayús + Intro hace un salto de línea', await lineas(i.p));
   await i.ctx.close();
 
   /* En Android el teclado no necesita ayuda */

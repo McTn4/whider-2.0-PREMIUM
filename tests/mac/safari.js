@@ -1,21 +1,17 @@
-// WHIDER en el Safari de verdad: el del Mac y el del iPhone (el simulador de Apple). Lo maneja con WebDriver, que es como
-// Safari se deja probar: pulsa y escribe como una persona. La web es la compilada (dist/), sin cuentas.
-//   node tests/mac/safari.js mac
-//   node tests/mac/safari.js iphone <UDID del simulador>
+// WHIDER en el Safari de verdad, el del Mac. Lo maneja con WebDriver, que es como Safari se deja probar: pulsa y escribe como
+// una persona. La web es la compilada (dist/), sin cuentas. El del iPhone, en tests/mac/iphone.js.
+//   node tests/mac/safari.js
 'use strict';
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { preparar, orden, pantalla, sleep, TMP } = require('./_mac');
 const recorrido = require('./_recorrido');
-const toques = require('./_toques');
 
-const MOVIL = process.argv[2] === 'iphone',
-  UDID = process.argv[3];
 const RAIZ = path.join(__dirname, '../..'),
   WEB = 'http://localhost:8650',
   DRIVER = 'http://127.0.0.1:4455';
-const { ok, visto, fin, roto } = preparar(MOVIL ? 'WHIDER en el iPhone (Safari)' : 'WHIDER en Safari (Mac)');
+const { ok, visto, fin, roto } = preparar('WHIDER en Safari (Mac)');
 const EL = 'element-6066-11e4-a52e-4f735466cecf';
 
 /* ---------- La web compilada, que se puede apagar ---------- */
@@ -95,22 +91,6 @@ async function busca(css, t) {
   }
   throw new Error('no se ve ' + css + (t ? ' «' + t + '»' : ''));
 }
-/* En el iPhone, ¿el toque ha sido un clic? Si el simulador lo ha hecho durar tanto que Safari lo toma por una pulsación
-   larga, no es cosa de WHIDER: se apunta y se pulsa de otra forma. Si ha sido un toque corto, sí: un clic perdido */
-const largos = [];
-const clics = () => js(() => (window.__toques ? window.__toques.clics : -1));
-async function llega(e, antes) {
-  if (antes < 0) return;
-  let t = null;
-  for (let i = 0; i < 16; i++) {
-    t = await js(() => window.__toques);
-    if (!t || t.clics !== antes) return;
-    await sleep(250);
-  }
-  if (t.dura !== null && t.dura < 400) return ok(false, 'cada toque es un clic', t);
-  largos.push(t.dura === null ? 'sin levantar' : t.dura + ' ms');
-  await js((x) => x.click(), { [EL]: e });
-}
 const n = {
   js,
   abre: (r) => s('POST', '/url', { url: WEB + r }),
@@ -119,11 +99,7 @@ const n = {
     for (let i = 0; ; i++) {
       try {
         const e = await busca(css, t);
-        // En un iPhone simulado el toque puede durar tanto que un enlace enseña su previsualización en vez de abrirse
-        if (MOVIL && (await js((x) => (x.matches('a[href]') ? (x.click(), true) : false), { [EL]: e }))) return;
-        const antes = MOVIL ? await clics() : 0;
         await s('POST', '/element/' + e + '/click', {});
-        if (MOVIL) await llega(e, antes);
         return;
       } catch (e) {
         // Se ha vuelto a dibujar o aún se está moviendo: como una persona, lo intenta otra vez
@@ -147,7 +123,7 @@ const n = {
  * página con un título y nada más (seVe): en ellos se mira la imagen que da el propio Safari y, si tampoco sale en
  * ella, solo se comprueba que todo funcione.
  */
-const FOTOS = path.join(process.env.RUNNER_TEMP || TMP, MOVIL ? 'fotos-iphone' : 'fotos');
+const FOTOS = path.join(process.env.RUNNER_TEMP || TMP, 'fotos');
 let ojos = null,
   /** @type {'pantalla' | 'imagen' | 'nada'} */
   seVe = 'pantalla';
@@ -156,8 +132,7 @@ async function captura(que, re) {
   if (seVe === 'nada') re = null;
   fs.mkdirSync(FOTOS, { recursive: true });
   for (let i = 0; ; i++) {
-    if (MOVIL) orden('xcrun', ['simctl', 'io', UDID, 'screenshot', f]);
-    else if (seVe === 'pantalla' || !re) orden('screencapture', ['-x', f]);
+    if (seVe === 'pantalla' || !re) orden('screencapture', ['-x', f]);
     else fs.writeFileSync(f, Buffer.from(await s('GET', '/screenshot'), 'base64'));
     if (!re) return true;
     const t = ojos.texto(ojos.lee(f));
@@ -205,30 +180,18 @@ async function aviso(re) {
 
 (async () => {
   // Sin cuentas: aquí no se puede entrar con la de nadie
-  fs.writeFileSync(
-    path.join(RAIZ, 'dist/js/config.js'),
-    'window.WHIDER_CONFIG = { firebase: null };' + (MOVIL ? toques.codigo : '\n')
-  );
-  const apuntes = path.join(TMP, 'toques.log'),
-    apunta = MOVIL ? toques.escucha(apuntes) : null;
+  fs.writeFileSync(path.join(RAIZ, 'dist/js/config.js'), 'window.WHIDER_CONFIG = { firebase: null };\n');
   await red(true);
   ojos = pantalla();
   orden('sudo', ['safaridriver', '--enable']);
   // En español: WHIDER empieza en el idioma del aparato
-  if (!MOVIL) {
-    orden('defaults', ['write', '-g', 'AppleLanguages', '-array', 'es-ES', 'en-US']);
-    orden('defaults', ['write', '-g', 'AppleLocale', '-string', 'es_ES']);
-    // La primera vez que se abre en un Mac recién encendido puede tardar más de lo que espera WebDriver
-    orden('open', ['-a', 'Safari']);
-    await sleep(25000);
-    orden('osascript', ['-e', 'quit app "Safari"']);
-    await sleep(3000);
-  } else {
-    // Lo mismo en el iPhone
-    orden('xcrun', ['simctl', 'openurl', UDID, WEB + '/app'], 300);
-    await sleep(60000);
-    captura('0-safari');
-  }
+  orden('defaults', ['write', '-g', 'AppleLanguages', '-array', 'es-ES', 'en-US']);
+  orden('defaults', ['write', '-g', 'AppleLocale', '-string', 'es_ES']);
+  // La primera vez que se abre en un Mac recién encendido puede tardar más de lo que espera WebDriver
+  orden('open', ['-a', 'Safari']);
+  await sleep(25000);
+  orden('osascript', ['-e', 'quit app "Safari"']);
+  await sleep(3000);
   const driver = spawn('safaridriver', ['-p', '4455'], { stdio: ['ignore', 'inherit', 'inherit'] });
   for (
     let i = 0;
@@ -240,25 +203,20 @@ async function aviso(re) {
     i++
   )
     await sleep(250);
-  const quiero = MOVIL
-    ? { browserName: 'Safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': UDID }
-    : { browserName: 'Safari' };
   let v = null;
   for (let i = 0; !v; i++) {
     try {
-      v = await pide('POST', '/session', { capabilities: { alwaysMatch: quiero } });
+      v = await pide('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'Safari' } } });
     } catch (e) {
       console.log('     sesión, intento ' + (i + 1) + ': ' + e.message.slice(0, 300));
       if (i === 4) throw e;
-      // En el iPhone, unas veces le cuesta abrirlo y otras encontrarlo ya abierto: se prueba de las dos formas
-      if (MOVIL) orden('xcrun', ['simctl', i % 2 ? 'launch' : 'terminate', UDID, 'com.apple.mobilesafari'], 120);
       await sleep(5000);
     }
   }
   sesion = v.sessionId;
   visto('Navegador', JSON.stringify(v.capabilities));
   await s('POST', '/timeouts', { script: 20000, pageLoad: 60000 });
-  if (!MOVIL) await s('POST', '/window/rect', { x: 0, y: 25, width: 1280, height: 800 }).catch(() => {});
+  await s('POST', '/window/rect', { x: 0, y: 25, width: 1280, height: 800 }).catch(() => {});
   visto(
     'La ventana',
     JSON.stringify(
@@ -288,16 +246,8 @@ async function aviso(re) {
   );
   let llega = true;
   try {
-    if (!MOVIL) await control();
-    // En el iPhone, Safari no da notificaciones a una web sin instalar
-    await recorrido(n, ok, {
-      movil: MOVIL,
-      red,
-      permiso: MOVIL ? undefined : permiso,
-      aviso: MOVIL ? undefined : aviso,
-      foto: captura,
-      visto
-    });
+    await control();
+    await recorrido(n, ok, { red, permiso, aviso, foto: captura, visto });
   } catch (e) {
     llega = false;
     ok(false, 'el recorrido llega al final', e.message.slice(0, 600));
@@ -307,19 +257,10 @@ async function aviso(re) {
   await s('DELETE', '').catch(() => {});
   driver.kill();
   web.kill();
-  if (apunta) {
-    apunta.kill();
-    visto(
-      'Toques',
-      (largos.length ? 'demasiado largos: ' + largos.join(', ') + '\n' : '') + toques.lee(apuntes).slice(0, 3600)
-    );
-  }
   fin(
-    (MOVIL ? 'iOS ' + (cap['safari:platformVersion'] || '') + ', ' : '') +
-      'Safari ' +
+    'Safari ' +
       cap.browserVersion +
       ': la portada, la presentación, tareas, calendario, Cuaderno y ajustes funcionan; al recargar sigue todo y se abre sin conexión' +
-      (seVe === 'nada' ? ' (este Mac no enseña lo que pinta Safari: el aspecto no se ha mirado)' : '') +
-      (largos.length ? ' (' + largos.length + ' toques le han salido demasiado largos al simulador)' : '')
+      (seVe === 'nada' ? ' (este Mac no enseña lo que pinta Safari: el aspecto no se ha mirado)' : '')
   );
 })().catch(roto);

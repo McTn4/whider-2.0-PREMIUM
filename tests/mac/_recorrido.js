@@ -1,13 +1,15 @@
-// El recorrido de una persona por WHIDER, para navegadores que Playwright no maneja: el Safari del Mac y el del iPhone.
+// El recorrido de una persona por WHIDER en el ordenador, para un navegador que Playwright no maneja: el Safari del Mac.
 // No sabe con qué se pulsa: recibe un navegador con lo justo (abre, recarga, js, clic, escribe, tecla).
 'use strict';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const INTRO = '\uE007';
+const INTRO = '\uE007',
+  MAYUS = '\uE008',
+  SUELTA = '\uE000';
 
 /**
  * @param {any} n        el navegador
  * @param {(c: any, m: string, x?: any) => boolean} ok
- * @param {{ movil: boolean, red?: (hay: boolean) => Promise<void>, permiso?: () => Promise<void>, aviso?: (re: RegExp) => Promise<void>, foto?: (que: string, re?: RegExp) => any, visto?: (que: string, t: string) => void }} o
+ * @param {{ red?: (hay: boolean) => Promise<void>, permiso?: () => Promise<void>, aviso?: (re: RegExp) => Promise<void>, foto?: (que: string, re?: RegExp) => any, visto?: (que: string, t: string) => void }} o
  *   red: quita o devuelve la conexión · permiso: pulsa «Permitir» en la ventana del navegador que pregunta por las notificaciones
  *   aviso: espera a ver ese aviso en la pantalla · foto: guarda lo que se ve y comprueba que se lee eso · visto: lo apunta
  */
@@ -30,7 +32,7 @@ module.exports = async function recorrido(n, ok, o) {
     // Desde aquí, la propia app guarda los errores que haya
     await n.js(() => window.Whider.Errors.setEnabled(true));
   };
-  const ve = (s) => n.clic(o.movil ? '.dock .tab[data-go="' + s + '"]' : '#topbar .tb-item[data-go="' + s + '"]');
+  const ve = (s) => n.clic('#topbar .tb-item[data-go="' + s + '"]');
   /** Nada se sale por los lados y, en el móvil, la barra de abajo se ve entera */
   const cabe = async (donde) => {
     const m = await n.js(() => {
@@ -170,7 +172,7 @@ module.exports = async function recorrido(n, ok, o) {
         (e) => apunta('no deja consultarlo:' + e.message)
       );
   });
-  await n.clic(o.movil ? '#fab' : '#topbar .tb-new');
+  await n.clic('#topbar .tb-new');
   ok(
     await cumple(() => {
       const e = document.activeElement;
@@ -304,30 +306,21 @@ module.exports = async function recorrido(n, ok, o) {
     'se escribe el título y una lista de casillas',
     pagina
   );
-  if (o.movil) {
-    const barra = await n.js(() => {
-      const k = document.querySelector('.kb-bar'),
-        v = window.visualViewport,
-        c = window.getSelection().rangeCount ? window.getSelection().getRangeAt(0).getBoundingClientRect() : null;
-      const r = k && k.classList.contains('show') ? k.getBoundingClientRect() : null;
-      return {
-        teclado: Math.round(innerHeight - v.height),
-        barra: r ? [Math.round(r.top), Math.round(r.bottom)] : null,
-        alto: Math.round(v.height + v.offsetTop),
-        linea: c ? [Math.round(c.top), Math.round(c.bottom)] : null
-      };
-    });
-    ok(
-      !!barra.barra && Math.abs(barra.alto - barra.barra[1]) <= 12,
-      'la barra del Cuaderno queda justo encima del teclado',
-      barra
-    );
-    ok(
-      !barra.linea || !barra.barra || barra.linea[1] <= barra.barra[0] + 1,
-      'y no tapa la línea que se escribe',
-      barra
-    );
+  // Intro en una casilla vacía sale de la lista; Mayús + Intro es un salto de línea sin salir del bloque
+  for (const t of [INTRO, INTRO, 'Pagar', MAYUS + INTRO + SUELTA, 'con tarjeta', INTRO, 'Fin']) {
+    await n.tecla(t);
+    await sleep(250);
   }
+  const bloques = await n.js(() =>
+    [...document.querySelectorAll('#screen-notes .bk')].map(
+      (b) => b.dataset.t + ':' + (b.querySelector('.bk-text') || b).textContent
+    )
+  );
+  ok(
+    bloques.slice(-3).join('|') === 'todo:Pan|p:Pagar\ncon tarjeta|p:Fin',
+    'Intro y Mayús + Intro hacen lo suyo en el Cuaderno',
+    bloques
+  );
   await cabe('Cuaderno, página');
   await foto('3-cuaderno', /Lista de la compra/i);
 
@@ -337,7 +330,7 @@ module.exports = async function recorrido(n, ok, o) {
   });
   await ve('home');
   await sleep(500);
-  await n.clic(o.movil ? '#screen-home .me-btn' : '#topbar .tb-me');
+  await n.clic('#topbar .tb-me');
   ok(await cumple(() => !!document.querySelector('.acct-sheet, .acct-pop')), 'tu foto abre tu cuenta y los ajustes');
   const tema = await n.js(() => window.Whider.State.settings.theme);
   await n.js(() => {
@@ -368,7 +361,7 @@ module.exports = async function recorrido(n, ok, o) {
     vuelve
   );
   await ve('notes');
-  await n.clic(o.movil ? '#screen-notes .pg-card' : '#screen-notes .pt-item', 'Lista de la compra');
+  await n.clic('#screen-notes .pt-item', 'Lista de la compra');
   ok(
     await cumple(() => /Leche[\s\S]*Huevos[\s\S]*Pan/.test(document.querySelector('#screen-notes').innerText)),
     'y la página, con todo lo escrito',

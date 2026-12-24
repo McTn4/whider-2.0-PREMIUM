@@ -211,8 +211,8 @@ window.Whider.Screens = window.Whider.Screens || {};
     // compone una letra (un acento, un idioma con IME), Intro es del teclado y no envía.
     var shiftEnter = false;
     ta.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') shiftEnter = e.shiftKey;
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submit(); }
+      if (e.key === 'Enter') shiftEnter = W.UI.shiftEnter(e);
+      if (e.key === 'Enter' && !shiftEnter && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submit(); }
       else if (e.key === 'Escape' && (replyTo || editing)) { e.preventDefault(); replyTo = null; editing = null; drawComposer(c); }
       e.stopPropagation();
     });

@@ -2,8 +2,10 @@
  * WHIDER en un iPhone (el simulador de Apple), con el sistema en español:
  *   node tests/mac/iphone.js prepara    crea y arranca un iPhone con el iOS más reciente; deja su nombre en $IPHONE
  *   node tests/mac/iphone.js compila    la prueba de Xcode (iphone/Instalar.swift)
- *   node tests/mac/iphone.js instala    la instala con los pasos de la guía, la usa desde su icono y la abre sin conexión
+ *   node tests/mac/iphone.js instala    la instala con los pasos de la guía, la usa desde su icono, la abre sin conexión y la usa
+ *                                       en Safari sin instalar
  *   node tests/mac/iphone.js entra      entra con la cuenta, en Safari y desde el icono (con los emuladores de Firebase)
+ * Con PRUEBAS="test1Instalar test2Usar", solo esas.
  */
 'use strict';
 const { spawn } = require('child_process');
@@ -145,14 +147,31 @@ const arboles = () =>
     .map((f) => f.x);
 const ultimas = [],
   TOQUES = path.join(CARPETA, 'toques.log');
-/** Una de las pruebas; si falla, se enseña lo último que había en pantalla y qué toques llegaron a la página */
+/** Lo que le ha llegado a la página, más corto: sin los dedos (queda el clic) y con lo que se repite en una sola línea */
+const resumen = (t) =>
+  t
+    .split('\n')
+    .filter((l) => !/^\d+ (touch|focusin)/.test(l))
+    .reduce((a, l) => {
+      const que = l.replace(/^\d+ /, ''),
+        u = a[a.length - 1];
+      if (u && u.que === que) u.veces++;
+      else a.push({ l, que, veces: 1 });
+      return a;
+    }, /** @type {{ l: string, que: string, veces: number }[]} */ ([]))
+    .map((x) => x.l + (x.veces > 1 ? ' ×' + x.veces : ''))
+    .join('\n')
+    .slice(-3900);
+/**
+ * Una de las pruebas. De las que usan el teclado se cuenta qué le ha llegado a la página; si falla, además, lo último que
+ * había en pantalla
+ */
 function prueba(cual, que) {
+  if (process.env.PRUEBAS && !process.env.PRUEBAS.split(/[\s,]+/).includes(cual)) return false;
   const antes = toques.lee(TOQUES).length;
   const r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
-  if (!ok(r.bien, que, r.por)) {
-    ultimas.push(arboles().pop());
-    visto('Toques de ' + cual, toques.lee(TOQUES).slice(antes).slice(-3900));
-  }
+  if (!ok(r.bien, que, r.por)) ultimas.push(arboles().pop());
+  if (!r.bien || /^test[2349]/.test(cual)) visto('Registro de ' + cual, resumen(toques.lee(TOQUES).slice(antes)));
   return r.bien;
 }
 /** Las notas de la prueba y lo que había en algunas pantallas (y siempre donde ha fallado) */
@@ -184,7 +203,7 @@ async function instala() {
       '<p><button onclick="c.blur()">Quitar</button><p><input id="c" aria-label="Campo">'
   );
   const web = await sirve('.', WEB);
-  variables({ WEB: WEB + '/app', CONTROL: WEB + '/teclado.html' });
+  variables({ WEB: WEB + '/app', PORTADA: WEB + '/', CONTROL: WEB + '/teclado.html' });
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');
   prueba('test0Toques', 'cada toque es un clic, también el primero');
   prueba('test1Instalar', 'se instala con los pasos de la guía, se abre desde su icono y guarda la tarea');
@@ -196,17 +215,18 @@ async function instala() {
       'se crea una tarea con el «+», sale en el Calendario y se escribe una página larga del Cuaderno'
     );
     prueba('test3Bloques', 'en una página se ponen casillas y tablas sin que se cierre el teclado');
-    prueba('test4Girado', 'con el iPhone girado, la muesca no tapa nada');
+    prueba('test4Girado', 'con el iPhone girado, la muesca no tapa nada, y se ve lo que se escribe');
   }
+  prueba('test9Safari', 'en Safari, sin instalarla, ni su barra ni el teclado tapan las de WHIDER');
   web.kill();
   for (let i = 0; i < 40 && (await responde(WEB)); i++) await sleep(250);
   if (hayIcono) prueba('test5SinConexion', 'sin conexión se abre igual, con la tarea y la página');
 
   apunta.kill();
-  cuenta(['2-menu.txt', '3-compartir.txt', '5-lista.txt']);
+  cuenta([]);
   fin(
     process.env.IPHONE_ES +
-      ': se instala con los pasos de la guía, se abre desde su icono, guarda lo que se escribe, la muesca no tapa nada y funciona sin conexión'
+      ': se instala con los pasos de la guía, se abre desde su icono, guarda lo que se escribe, nada queda tapado (tampoco en Safari) y funciona sin conexión'
   );
 }
 

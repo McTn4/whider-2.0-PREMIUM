@@ -576,10 +576,11 @@ window.Whider = window.Whider || {};
         focusBlock(b, off); return;
       }
       if (ev.key === 'Tab') { ev.preventDefault(); if (b.t === 'code') { document.execCommand('insertText', false, '  '); return; } indent(b, ev.shiftKey ? -1 : 1); return; }
-      if (ev.key === 'Enter' && !ev.shiftKey) {
-        if (b.t === 'code') { ev.preventDefault(); document.execCommand('insertText', false, '\n'); return; }
+      if (ev.key === 'Enter') {
         ev.preventDefault();
-        onEnter(b, t);
+        if (b.t === 'code') document.execCommand('insertText', false, '\n');
+        else if (W.UI.shiftEnter(ev)) W.UI.lineBreak();
+        else onEnter(b, t);
         return;
       }
       if (ev.key === 'Backspace' && atStart(t) && collapsed()) {

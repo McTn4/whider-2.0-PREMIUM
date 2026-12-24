@@ -636,8 +636,9 @@ window.Whider = window.Whider || {};
             if (k < 0) return;
             if (k >= R * Cn) { addRowAndGo(0); return; }
             go(Math.floor(k / Cn), k % Cn);
-          } else if (ev.key === 'Enter' && !ev.shiftKey && !mod) {
+          } else if (ev.key === 'Enter' && !mod) {
             ev.preventDefault();
+            if (W.UI.shiftEnter(ev)) { W.UI.lineBreak(); return; }
             if (p.r < R - 1) { go(p.r + 1, p.c); return; }
             // En la última fila: si tiene algo, otra fila; si está vacía, se sale de la tabla
             if (b.rows[p.r].some(function (x) { return T.text(x); })) addRowAndGo(p.c); else leave();

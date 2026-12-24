@@ -5,7 +5,8 @@ import XCTest
 final class Instalar: XCTestCase {
   let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
   let inicio = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-  let app = XCUIApplication(bundleIdentifier: "com.apple.webapp")
+  /// WHIDER: desde su icono o, en test9Safari, la pestaña de Safari
+  var app = XCUIApplication(bundleIdentifier: "com.apple.webapp")
   let carpeta = ProcessInfo.processInfo.environment["CARPETA"] ?? "/tmp"
   /// Cuántas veces más se espera a cada cosa: en un Mac con Intel, el iPhone simulado va mucho más despacio
   let lento = Double(ProcessInfo.processInfo.environment["LENTO"] ?? "") ?? 1
@@ -56,25 +57,65 @@ final class Instalar: XCTestCase {
     guard let x = ve(app, nombre, 15, como) else { guarda("falta-\(nombre)", app); return XCTFail("no se ve «\(nombre)»") }
     pulsa(x)
   }
-  /// Todo lo que hay en la app, de una vez
-  func todo() -> [XCUIElementSnapshot] {
-    guard let raiz = try? app.snapshot() else { return [] }
-    var lista: [XCUIElementSnapshot] = []
-    var cola: [XCUIElementSnapshot] = [raiz]
-    while let x = cola.popLast() {
-      lista.append(x)
-      cola.append(contentsOf: x.children)
+  /// Un elemento de la pantalla: qué es, dónde está, su nombre y, en el resto, también lo que tiene escrito
+  struct Pieza {
+    let tipo: String
+    let marco: CGRect
+    let nombre: String
+    let resto: String
+  }
+  static let linea = try! NSRegularExpression(
+    pattern: "^\\s*(?:→)?\\s*(\\w+), 0x[0-9a-f]+, \\{\\{([-\\d.]+), ([-\\d.]+)\\}, \\{([-\\d.]+), ([-\\d.]+)\\}\\}(.*)$")
+  static let etiqueta = try! NSRegularExpression(pattern: "label: '(.*?)'(?:, |$)")
+  /// Todo lo que hay en la app, de una vez. Se saca del texto que da Xcode: app.snapshot() no enseña nada de una web instalada
+  func piezas() -> [Pieza] {
+    func trozo(_ l: String, _ m: NSTextCheckingResult, _ i: Int) -> String {
+      guard let r = Range(m.range(at: i), in: l) else { return "" }
+      return String(l[r])
     }
-    return lista
+    return app.debugDescription.components(separatedBy: "\n").compactMap { l -> Pieza? in
+      guard let m = Instalar.linea.firstMatch(in: l, range: NSRange(l.startIndex..., in: l)) else { return nil }
+      let n = (2...5).map { Double(trozo(l, m, $0)) ?? 0 }
+      let resto = trozo(l, m, 6)
+      let e = Instalar.etiqueta.firstMatch(in: resto, range: NSRange(resto.startIndex..., in: resto))
+      let nombre = e.map { trozo(resto, $0, 1) } ?? ""
+      return Pieza(tipo: trozo(l, m, 1), marco: CGRect(x: n[0], y: n[1], width: n[2], height: n[3]), nombre: nombre, resto: resto)
+    }
   }
   /// Un texto de la app, también si es lo que hay escrito en un campo
-  func escrito(_ t: String, _ segundos: Double = 10) -> XCUIElementSnapshot? {
+  func escrito(_ t: String, _ segundos: Double = 10) -> Pieza? {
     let hasta = Date().addingTimeInterval(segundos * lento)
     repeat {
-      if let x = todo().first(where: { $0.children.isEmpty && ($0.label.contains(t) || (($0.value as? String) ?? "").contains(t)) }) { return x }
+      if let x = piezas().last(where: { $0.resto.contains(t) && $0.marco.height > 0 }) { return x }
       usleep(500_000)
     } while Date() < hasta
     return nil
+  }
+  /// Lo último que ha medido la propia página (tests/mac/_toques.js), en puntos: si está el teclado, qué parte de ella se ve,
+  /// y dónde quedan la barra del Cuaderno y la de abajo. Xcode no siempre ve el teclado de una web instalada
+  struct Vista {
+    var teclado = false
+    var alto = 0
+    var desde = 0
+    var barra: [Int] = []
+    var abajo: [Int] = []
+    var texto = "no se sabe"
+  }
+  func vista() -> Vista {
+    let log = (try? String(contentsOfFile: carpeta + "/toques.log", encoding: .utf8)) ?? ""
+    guard let l = log.components(separatedBy: "\n").last(where: { $0.contains(" vista ") }) else { return Vista() }
+    func numeros(_ patron: String) -> [Int] {
+      guard let re = try? NSRegularExpression(pattern: patron), let m = re.firstMatch(in: l, range: NSRange(l.startIndex..., in: l)) else { return [] }
+      return (1..<m.numberOfRanges).compactMap { i in Range(m.range(at: i), in: l).flatMap { Int(l[$0]) } }
+    }
+    let ve = numeros("se ve (\\d+) desde (-?\\d+)")
+    var v = Vista()
+    v.teclado = l.contains("teclado sí")
+    if ve.count == 2 { v.alto = ve[0]; v.desde = ve[1] }
+    v.barra = numeros("barra (-?\\d+)-(-?\\d+)")
+    v.abajo = numeros("abajo (-?\\d+)-(-?\\d+)")
+    v.texto = l.components(separatedBy: " · ").dropFirst().joined(separator: " · ")
+    return v
   }
   /// La primera vez, Safari tapa la página con un consejo suyo (dice dónde está ahora «Compartir»): se cierra, como haría cualquiera
   func sinConsejo(_ segundos: Double) {
@@ -87,8 +128,35 @@ final class Instalar: XCTestCase {
   }
   /// ¿Está el teclado en la pantalla? Se le da un momento, para que termine de salir o de irse
   func hayTeclado(_ segundos: Double = 4) -> Bool {
-    pausa(1)
-    return app.keyboards.firstMatch.waitForExistence(timeout: segundos * lento)
+    let hasta = Date().addingTimeInterval(segundos * lento)
+    repeat {
+      pausa(1)
+      if vista().teclado { return true }
+    } while Date() < hasta
+    return false
+  }
+  /// Al irse el teclado, la página vuelve a su sitio (a Safari se le puede quedar desplazada, o más corta)
+  func enSuSitio(_ antes: Vista, _ cuando: String) {
+    pausa(2)
+    let ahora = vista()
+    nota(cuando + ": " + ahora.texto)
+    XCTAssertFalse(ahora.teclado, cuando + ", sigue el teclado")
+    XCTAssertEqual(ahora.desde, 0, cuando + ", la página se queda desplazada")
+    XCTAssertEqual(ahora.abajo, antes.abajo, cuando + ", la barra de abajo no vuelve a su sitio")
+  }
+  /// Con el teclado abierto en una página del Cuaderno: su barra, justo encima del teclado, y la línea que se escribe, a la vista
+  func barraEnSuSitio(_ linea: Pieza, _ donde: String) {
+    let v = vista()
+    nota(donde + ", con el teclado: " + v.texto + " · última línea \(linea.marco)")
+    guard v.barra.count == 2, let boton = escrito("Ocultar el teclado", 3) else { return XCTFail(donde + ": no se ve la barra del Cuaderno sobre el teclado") }
+    XCTAssertEqual(Double(v.barra[1]), Double(v.desde + v.alto), accuracy: 2, donde + ": la barra del Cuaderno no queda justo encima del teclado")
+    XCTAssertLessThanOrEqual(linea.marco.maxY, boton.marco.minY, donde + ": la barra del Cuaderno tapa la línea que se escribe")
+    XCTAssertGreaterThan(linea.marco.minY, 0, donde + ": la línea que se escribe queda fuera de la pantalla")
+  }
+  /// El Intro del teclado de la pantalla, con el dedo
+  func intro() {
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.865, dy: 0.886)).tap()
+    usleep(600_000)
   }
   /// Lo que la app deja en un campo tiene que poder escribirse sin tocarlo otra vez. Safari solo saca el teclado si el cursor
   /// entra durante el propio toque; si no ha salido, se toca el campo para seguir con la prueba
@@ -99,7 +167,7 @@ final class Instalar: XCTestCase {
       let x = q.matching(NSPredicate(format: "label == %@", nombre)).allElementsBoundByIndex.first(where: { $0.isHittable })
       if let x = x {
         x.tap()
-        if app.keyboards.firstMatch.waitForExistence(timeout: 8 * lento) { return }
+        if hayTeclado(8) { return }
       }
     }
     guarda("falta", app)
@@ -265,10 +333,17 @@ final class Instalar: XCTestCase {
   /// El «+», el Calendario y una página del Cuaderno más larga que la pantalla, con el teclado del iPhone
   func test2Usar() throws {
     vuelve()
+    _ = ve(app, "Nueva tarea", 30)
+    pausa(2)
+    let antes = vista()
+    nota("sin teclado: " + antes.texto)
     toca("Nueva tarea")
     entra("Nueva tarea", "«+»")
     app.typeText("Llamar al dentista hoy a las 23:50")
+    _ = escrito("23:50")
+    pausa(1)
     guarda("12-nueva", app)
+    nota("«Nueva tarea», con el teclado: " + vista().texto)
     toca("Añadir")
     // Al crear una tarea con aviso, el iPhone pregunta por las notificaciones
     let pregunta = inicio.alerts.firstMatch
@@ -281,6 +356,7 @@ final class Instalar: XCTestCase {
       nota("no pregunta por las notificaciones")
     }
     XCTAssertNotNil(escrito("Llamar al dentista"), "la tarea no sale en Inicio")
+    enSuSitio(antes, "tras crear la tarea")
     if permitido {
       let hasta = Date().addingTimeInterval(8 * lento)
       while ve(app, "Activar notificaciones", 0) != nil && Date() < hasta { usleep(500_000) }
@@ -296,23 +372,38 @@ final class Instalar: XCTestCase {
     toca("Página en blanco", "BEGINSWITH")
     pausa(1)
     entra("Título de la página", "«Página en blanco»")
-    app.typeText("Compra\n")
-    for i in 1...14 { app.typeText("Dato \(i)" + (i < 14 ? "\n" : "")) }
-    pausa(1)
-    guarda("15-pagina", app)
-    guard let linea = escrito("Dato 14") else { return XCTFail("no está lo escrito en la página") }
-    let teclado = app.keyboards.firstMatch.frame
-    guard let barra = ve(app, "Ocultar el teclado") else { return XCTFail("no se ve la barra del Cuaderno sobre el teclado") }
-    nota("última línea \(linea.frame) · barra \(barra.frame) · teclado \(teclado)")
-    XCTAssertLessThanOrEqual(barra.frame.maxY, teclado.minY + 2, "el teclado tapa la barra del Cuaderno")
-    XCTAssertLessThanOrEqual(linea.frame.maxY, barra.frame.minY + 2, "la barra del Cuaderno tapa la línea que se escribe")
-    XCTAssertGreaterThan(linea.frame.minY, 40, "la línea que se escribe queda fuera de la pantalla")
-    barra.tap()
-    pausa(2)
+    escribePagina("Compra", "15-pagina")
+    // En una línea vacía, el teclado va a poner una mayúscula y su Intro dice «con Mayús»: no por eso deja de ser Intro
+    intro()
+    intro()
+    app.typeText("Fin")
+    let fin = escrito("Fin")
+    guarda("15-pagina-intro", app)
+    let ahora = piezas()
+    let d = ahora.last(where: { $0.nombre == "Dato 14" })
+    if let d = d, let f = ahora.last(where: { $0.nombre == "Fin" }) {
+      XCTAssertGreaterThan(f.marco.minY - d.marco.minY, d.marco.height * 1.5, "con Intro dos veces no queda una línea vacía")
+    } else {
+      XCTFail("Intro no pasa a la línea siguiente: " + (fin?.nombre ?? "no está lo escrito"))
+    }
+    toca("Ocultar el teclado")
+    enSuSitio(antes, "tras escribir la página")
+    guarda("15-pagina-sin-teclado", app)
     vuelve()
     toca("Cuaderno")
     toca("Compra", "BEGINSWITH")
     XCTAssertNotNil(escrito("Dato 14"), "al volver a abrirla, la página no tiene lo escrito")
+  }
+
+  /// Título y catorce líneas: más de lo que cabe con el teclado. Cada Intro es una línea nueva
+  func escribePagina(_ titulo: String, _ foto: String) {
+    app.typeText(titulo + "\n")
+    for i in 1...14 { app.typeText("Dato \(i)" + (i < 14 ? "\n" : "")) }
+    guard let linea = escrito("Dato 14") else { guarda("falta-pagina", app); return XCTFail("no está lo escrito en la página") }
+    pausa(2)
+    guarda(foto, app)
+    XCTAssertEqual(linea.nombre, "Dato 14", "Intro no pasa a la línea siguiente")
+    barraEnSuSitio(escrito("Dato 14", 1) ?? linea, titulo)
   }
 
   /// Un aviso de verdad con WHIDER abierta: una tarea que vence en este mismo minuto
@@ -345,19 +436,29 @@ final class Instalar: XCTestCase {
     vuelve()
     toca("Cuaderno")
     toca("Compra", "BEGINSWITH")
-    guard let linea = escrito("Dato 14") else { return XCTFail("no está la página") }
-    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: linea.frame.midX, dy: linea.frame.midY)).tap()
+    guard let linea = escrito("Dato 3") else { return XCTFail("no está la página") }
+    tocaLinea(linea)
     if !hayTeclado() { guarda("falta", app); return XCTFail("al tocar una línea no sale el teclado") }
     app.typeText("\n")
     toca("Casilla")
     if hayTeclado() { app.typeText("Pan\n") } else { XCTFail("al poner una casilla se cierra el teclado") }
-    XCTAssertNotNil(escrito("Pan", 5), "la casilla no tiene lo escrito")
+    guard let casilla = escrito("Pan", 5) else { guarda("falta", app); return XCTFail("la casilla no tiene lo escrito") }
+    // Intro en una casilla vacía: se sale de la lista
+    intro()
+    app.typeText("Suelto\n")
+    let suelto = escrito("Suelto", 5)
+    XCTAssertLessThan(suelto?.marco.minX ?? 999, casilla.marco.minX, "con Intro en una casilla vacía no se sale de la lista")
     if hayTeclado() { app.typeText("/") }
     guarda("18-menu", app)
     toca("Tabla", "BEGINSWITH")
     if hayTeclado() { app.typeText("Leche") } else { XCTFail("al poner una tabla se cierra el teclado") }
     XCTAssertNotNil(escrito("Leche", 5), "la tabla no tiene lo escrito")
     guarda("19-tabla", app)
+  }
+  /// Un toque detrás de la última letra: ahí se queda el cursor
+  func tocaLinea(_ x: Pieza) {
+    let final = min(x.marco.maxX + 20, app.frame.width - 60)
+    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: final, dy: x.marco.midY)).tap()
   }
 
   /// Girado, la muesca queda a un lado: nada puede quedar debajo
@@ -369,21 +470,74 @@ final class Instalar: XCTestCase {
     let ancho = app.frame.width
     let alto = app.frame.height
     nota("girado: \(ancho)×\(alto)")
-    let clases: [XCUIElement.ElementType] = [.staticText, .button, .textField, .textView]
+    let clases = ["StaticText", "Button", "TextField", "TextView"]
     for s in ["Inicio", "Tareas", "Calendario", "Cuaderno", "Compra"] {
       toca(s, s == "Compra" ? "BEGINSWITH" : "==")
       pausa(2)
       guarda("16-girado-" + s, app)
-      let tapado = todo().filter { x in
-        clases.contains(x.elementType) && !x.label.isEmpty && x.frame.width > 0 && x.frame.maxY > 0 && x.frame.minY < alto
-          && x.frame.maxX > 0 && x.frame.minX < ancho && (x.frame.minX < 44 || x.frame.maxX > ancho - 44)
-      }.map { $0.label + " \($0.frame)" }
-      nota("girado, " + s + ": " + (tapado.isEmpty ? "nada junto a los lados" : tapado.joined(separator: " · ")))
+      let hay = piezas().filter { x in
+        clases.contains(x.tipo) && !x.nombre.isEmpty && x.marco.width > 0 && x.marco.maxY > 0 && x.marco.minY < alto
+          && x.marco.maxX > 0 && x.marco.minX < ancho
+      }
+      let tapado = hay.filter { $0.marco.minX < 44 || $0.marco.maxX > ancho - 44 }.map { $0.nombre + " \($0.marco)" }
+      nota("girado, " + s + ": \(hay.count) a la vista, " + (tapado.isEmpty ? "ninguno junto a los lados" : "junto a los lados " + tapado.joined(separator: " · ")))
+      XCTAssertGreaterThan(hay.count, 3, s + ", girado: no se ve nada")
       // En las demás hay filas que se deslizan de lado, y es normal que lleguen al borde
       if s == "Inicio" || s == "Compra" { XCTAssertEqual(tapado, [], s + ": debajo de la muesca") }
     }
+    // Y con el teclado, que girado ocupa más de la mitad: tiene que verse lo que se escribe
+    guard let linea = piezas().first(where: { $0.nombre == "Dato 1" }) else { return XCTFail("girado, no se ve la página") }
+    tocaLinea(linea)
+    if !hayTeclado() { guarda("falta", app); return XCTFail("girado, al tocar una línea no sale el teclado") }
+    app.typeText(" girado")
+    guard let escrita = escrito("Dato 1 girado") else { guarda("falta", app); return XCTFail("girado, no sale lo que se escribe") }
+    pausa(1)
+    guarda("21-girado-teclado", app)
+    barraEnSuSitio(escrita, "girado")
   }
   override func tearDown() { XCUIDevice.shared.orientation = .portrait }
+
+  // MARK: - En Safari, sin instalar
+
+  /// La barra de abajo de Safari no tapa la de WHIDER, y la del Cuaderno queda encima del teclado
+  func test9Safari() throws {
+    app = safari
+    safari.launch()
+    safari.open(URL(string: direccion("PORTADA"))!)
+    sinConsejo(20)
+    guard let abrir = ve(safari, "Abrir", 60, "BEGINSWITH") else { guarda("falta", safari); return XCTFail("en la portada no se ve «Abrir»") }
+    guarda("39-portada", safari)
+    pulsa(abrir)
+    guard ve(safari, "Omitir", 60) != nil else { guarda("falta", safari); return XCTFail("«Abrir» no lleva a la presentación") }
+    omite()
+    pausa(2)
+    guarda("40-safari", safari)
+    let antes = vista()
+    nota("Safari, sin teclado: " + antes.texto)
+    let hay = piezas()
+    if let suya = hay.last(where: { $0.nombre == "Más" && $0.tipo == "Button" }), let nuestra = hay.last(where: { $0.nombre == "Cuaderno" && $0.tipo == "Button" }) {
+      XCTAssertLessThanOrEqual(nuestra.marco.maxY, suya.marco.minY + 1, "la barra de Safari tapa la de WHIDER")
+    } else {
+      XCTFail("no se ven la barra de Safari y la de WHIDER")
+    }
+    toca("Nueva tarea")
+    entra("Nueva tarea", "«+»")
+    app.typeText("Comprar pan hoy")
+    _ = escrito("Comprar pan hoy")
+    pausa(1)
+    guarda("41-safari-nueva", safari)
+    nota("Safari, «Nueva tarea»: " + vista().texto)
+    toca("Añadir")
+    XCTAssertNotNil(escrito("Comprar pan"), "en Safari, la tarea no sale en Inicio")
+    toca("Cuaderno")
+    toca("Página en blanco", "BEGINSWITH")
+    pausa(1)
+    entra("Título de la página", "«Página en blanco»")
+    escribePagina("Viaje", "42-safari-pagina")
+    toca("Ocultar el teclado")
+    enSuSitio(antes, "Safari, tras escribir la página")
+    guarda("43-safari-sin-teclado", safari)
+  }
 
   // MARK: - Entrar con la cuenta
 

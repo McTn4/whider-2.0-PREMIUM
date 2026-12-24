@@ -179,7 +179,7 @@ window.Whider = window.Whider || {};
       };
 
       input.addEventListener('input', function () { autosize(); reparse(); });
-      input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(false); } });
+      input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !W.UI.shiftEnter(e)) { e.preventDefault(); submit(false); } });
 
       var more = U.el('button.btn.ghost', { text: W.t('Más detalles'), on: { click: function () {
         var raw = input.value.trim(), p = raw ? W.Parse.task(raw, { lists: st.lists, ignore: ignore }) : { text: '' };

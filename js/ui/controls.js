@@ -34,6 +34,19 @@ window.Whider = window.Whider || {};
   ['mouseup', 'dragend', 'drop', 'contextmenu'].forEach(function (type) { window.addEventListener(type, function () { setTimeout(released, 0); }, true); });
   window.addEventListener('blur', released);
 
+  /* ---------- Intro y Mayús + Intro ---------- */
+
+  /**
+   * En el iPhone y el iPad, el teclado de la pantalla dice que Mayús está puesta cuando es él quien va a escribir la mayúscula
+   * siguiente (en una línea vacía, detrás de un punto). Eso no es Mayús + Intro: solo cuenta la tecla de un teclado de verdad.
+   */
+  var shiftDown = false;
+  window.addEventListener('keydown', function (e) { shiftDown = e.key === 'Shift' || (shiftDown && e.shiftKey); }, true);
+  window.addEventListener('keyup', function (e) { if (e.key === 'Shift') shiftDown = false; }, true);
+  function shiftEnter(e) { return e.key === 'Enter' && e.shiftKey && (!U.ios() || shiftDown); }
+  /** Un salto de línea donde está el cursor. Se hace aquí porque Safari, con Mayús + Intro, pide un párrafo nuevo */
+  function lineBreak() { if (!document.execCommand('insertLineBreak')) document.execCommand('insertText', false, '\n'); }
+
   function placeThumb(wrap) {
     var thumb = wrap.querySelector('.seg-thumb'), act = wrap.querySelector('button.active');
     if (!thumb || !act || !act.offsetWidth) return;
@@ -207,6 +220,9 @@ window.Whider = window.Whider || {};
 
     /** afterPress(fn): fn() ya o, si se está pulsando el ratón, en cuanto se suelte (y después del clic) */
     afterPress: afterPress,
+    /** shiftEnter(e): ¿es Mayús + Intro, de verdad? · lineBreak(): el salto de línea que pide */
+    shiftEnter: shiftEnter,
+    lineBreak: lineBreak,
     keepCaret: keepCaret,
     trail: trail,
     cover: cover,
