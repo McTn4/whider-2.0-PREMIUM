@@ -298,6 +298,7 @@ final class Instalar: XCTestCase {
 
     // «Pulsa Compartir. Si no lo ves, está en el menú que hay junto a la dirección»
     if ve(safari, "Compartir", 3) == nil {
+      sinConsejo(2) // a veces sale tarde, y tapa los botones
       let alto = safari.frame.height
       let menus = safari.buttons.allElementsBoundByIndex.filter { b in
         b.isHittable && (b.frame.midY > alto * 0.85 || b.frame.midY < alto * 0.15)
@@ -917,10 +918,21 @@ final class Instalar: XCTestCase {
     pulsa(boton)
     guard let fila = ve(safari, cuenta, 40, "CONTAINS") else { guarda("falta-safari", safari); return XCTFail("en Safari no se abre la ventana para entrar") }
     guarda("31-safari-ventana", safari)
-    pulsa(fila)
-    let bien = dentro(safari, 40)
+    let bien = entraCon(fila, safari)
     guarda("32-safari-dentro", safari)
     XCTAssertTrue(bien, "en Safari no se vuelve a WHIDER con la sesión puesta")
+  }
+
+  /// Elige la cuenta en la página del emulador y espera a estar dentro. Esa página no atiende hasta que ha cargado entera: si la
+  /// lista sigue ahí, se toca otra vez
+  func entraCon(_ fila: XCUIElement, _ a: XCUIApplication) -> Bool {
+    pulsa(fila)
+    if dentro(a, 20) { return true }
+    guard let otra = ve(a, cuenta, 2, "CONTAINS") else { return dentro(a, 20) }
+    nota("tras tocar la cuenta, la lista sigue abierta: se toca otra vez")
+    guarda("36-lista", a)
+    pulsa(otra)
+    return dentro(a, 40)
   }
 
   /// Desde el icono: cerrar la ventana sin entrar deja volver a intentarlo, y al entrar se vuelve con la sesión puesta
@@ -943,14 +955,7 @@ final class Instalar: XCTestCase {
     guarda("35-icono-cerrada", app)
     guard abreGoogle("35-icono-otra-vez") else { return XCTFail("tras cerrar la ventana sin entrar, el botón ya no responde") }
     guard let fila = ve(app, cuenta, 40, "CONTAINS") else { guarda("falta", app); return XCTFail("no se ve la cuenta en la ventana") }
-    pulsa(fila)
-    var bien = dentro(app, 20)
-    if !bien, let otra = ve(app, cuenta, 2, "CONTAINS") {
-      nota("tras tocar la cuenta, la lista sigue abierta: se toca otra vez")
-      guarda("36-icono-lista", app)
-      pulsa(otra)
-      bien = dentro(app, 40)
-    }
+    let bien = entraCon(fila, app)
     guarda("36-icono-dentro", app)
     guard bien else { return XCTFail("desde el icono no se vuelve a WHIDER con la sesión puesta") }
     seQueda("Cuentas")
@@ -980,8 +985,7 @@ final class Instalar: XCTestCase {
     toca(botonGoogle)
     guard let fila = ve(app, cuenta, 40, "CONTAINS") else { guarda("falta", app); return XCTFail("no se abre la página para entrar") }
     guarda("39-misma-ventana", app)
-    pulsa(fila)
-    let bien = dentro(app, 40)
+    let bien = entraCon(fila, app)
     guarda("39-misma-dentro", app)
     guard bien else { return XCTFail("no se vuelve a WHIDER con la sesión puesta") }
     seQueda("Propia")
