@@ -239,8 +239,9 @@ final class Instalar: XCTestCase {
 
   // MARK: - Instalarla
 
-  /// Los pasos de la guía, desde una dirección en Safari hasta su icono en la pantalla de inicio. seVe: algo de su primera pantalla
-  func instala(_ direccion: String, seVe: String, icono: String) -> Bool {
+  /// Los pasos de la guía, desde una dirección en Safari hasta su icono en la pantalla de inicio. seVe: algo de su primera pantalla.
+  /// Al iPhone simulado, recién encendido, a veces se le queda a medio cargar la ventana de añadirla: entonces se empieza otra vez
+  func instala(_ direccion: String, seVe: String, icono: String, otraVez: Bool = true) -> Bool {
     func falta(_ que: String) -> Bool { guarda("falta", safari); XCTFail(que); return false }
     safari.launch()
     safari.open(URL(string: direccion)!)
@@ -287,7 +288,13 @@ final class Instalar: XCTestCase {
     let hasta = Date().addingTimeInterval(40 * lento)
     while !(si.exists && si.isEnabled) && Date() < hasta { usleep(500_000) }
     guarda("6-anadir", safari)
-    guard si.exists && si.isEnabled else { return falta("no se puede pulsar «Añadir»") }
+    guard si.exists && si.isEnabled else {
+      if !otraVez { return falta("no se puede pulsar «Añadir»") }
+      nota("la ventana de añadirla no acaba de cargar: se empieza otra vez")
+      safari.terminate()
+      pausa(3)
+      return instala(direccion, seVe: seVe, icono: icono, otraVez: false)
+    }
     si.tap()
 
     // «Abre WHIDER desde su icono»

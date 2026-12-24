@@ -168,8 +168,13 @@ const resumen = (t) =>
       return a;
     }, /** @type {{ l: string, que: string, veces: number }[]} */ ([]))
     .map((x) => x.l + (x.veces > 1 ? ' ×' + x.veces : ''))
-    .join('\n')
-    .slice(-3900);
+    .reduce((a, l) => {
+      // En trozos que caben en un aviso de GitHub
+      const u = a[a.length - 1];
+      if (u && u.length + l.length < 3500) a[a.length - 1] = u + '\n' + l;
+      else a.push(l);
+      return a;
+    }, /** @type {string[]} */ ([]));
 /**
  * Una de las pruebas. De las que usan el teclado se cuenta qué le ha llegado a la página; si falla, además, lo último que
  * había en pantalla
@@ -179,7 +184,11 @@ function prueba(cual, que) {
   const antes = toques.lee(TOQUES).length;
   const r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
   if (!ok(r.bien, que, r.por)) ultimas.push(arboles().pop());
-  if (!r.bien || /^test([2349]|6V)/.test(cual)) visto('Registro de ' + cual, resumen(toques.lee(TOQUES).slice(antes)));
+  // Caben diez avisos por paso: si todo ha ido bien, basta el final
+  if (!r.bien || /^test([2349]|6V)/.test(cual))
+    resumen(toques.lee(TOQUES).slice(antes))
+      .slice(r.bien && cual !== 'test6Ventanas' ? -1 : -3)
+      .forEach((t, i, a) => visto('Registro de ' + cual + (a.length > 1 ? ' ' + (i + 1) : ''), t));
   return r.bien;
 }
 /** Las notas de la prueba y lo que había en algunas pantallas (y siempre donde ha fallado) */
