@@ -213,6 +213,24 @@ async function seLee(p) {
     await ctx.close();
   };
 
+  /* ---------- Qué está elegido, para quien no lo ve ---------- */
+  const elegido = async () => {
+    const { ctx, p } = await abrir(b, PC);
+    const estado = (caja) => p.evaluate((c) => [...document.querySelectorAll(c)].map((e) => [e.getAttribute('role'), e.getAttribute('aria-checked')].join(' ')), caja);
+    await p.evaluate(() => { Whider.Menu.choose(document.querySelector('.tb-item'), { value: 'b', options: [{ value: 'a', label: 'Una' }, { value: 'b', label: 'Otra' }] }); });
+    await sleep(300);
+    ok((await estado('.menu-item')).join() === 'menuitemradio false,menuitemradio true', 'en un menú se sabe qué opción está puesta', await estado('.menu-item'));
+    await p.evaluate(() => { Whider.Menu.close(); Whider.Menu.open(document.querySelector('.tb-item'), [{ value: 'a', label: 'Copiar' }]); });
+    await sleep(300);
+    ok((await estado('.menu-layer.open .menu-item')).join() === 'menuitem ', 'y las acciones no llevan marca', await estado('.menu-layer.open .menu-item'));
+    await p.evaluate(() => { Whider.Menu.close(); Whider.Sheet.choose({ title: 'Lista', value: 'a', options: [{ value: 'a', label: 'Una' }, { value: 'b', label: 'Otra' }] }); });
+    await sleep(400);
+    ok((await estado('.sheet-layer.open .options .cell')).join() === 'radio true,radio false', 'en una lista larga, también', await estado('.sheet-layer.open .options .cell'));
+    await p.evaluate(() => { Whider.Sheet.closeTop(); });
+    ok(!p.errs.length, 'qué está elegido: sin errores', p.errs);
+    await ctx.close();
+  };
+
   /* ---------- Con el dedo ---------- */
   const dedo = async () => {
     const { ctx, p } = await abrir(b, MOVIL);
@@ -235,7 +253,7 @@ async function seLee(p) {
     await ctx.close();
   };
 
-  await Promise.all([dialogos(), entrar(), redibujado(), dedo()]);
+  await Promise.all([dialogos(), entrar(), redibujado(), elegido(), dedo()]);
   await b.close();
   console.log(fails ? '\n' + fails + ' fallo(s)' : '\nTODO OK');
   process.exit(fails ? 1 : 0);

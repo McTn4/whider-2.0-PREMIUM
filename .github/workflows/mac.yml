@@ -92,15 +92,13 @@ jobs:
         if: ${{ !cancelled() && inputs.ver }}
         run: node tests/mac/_mac.js "$RUNNER_TEMP"/fotos/9-*.png
 
+  # El iPhone, siempre en un Mac con chip de Apple: en los de Intel el simulador va tan despacio que ni Safari llega a cargar
+  # su página de «Añadir a pantalla de inicio»
   iphone:
-    name: iPhone (${{ matrix.equipo }})
+    name: iPhone
     if: (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && (!inputs.solo || inputs.solo == 'iphone')
-    strategy:
-      fail-fast: false
-      matrix:
-        equipo: [macos-26, macos-26-intel]
-    runs-on: ${{ matrix.equipo }}
-    timeout-minutes: 75
+    runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -114,9 +112,8 @@ jobs:
         run: node tests/mac/iphone.js compila
       - name: Instalarla con los pasos de la guía y usarla desde su icono
         run: node tests/mac/iphone.js instala
-      # En los Mac con Intel, los toques que manda Safari llegan tan despacio que el iPhone los toma por pulsaciones largas
       - name: Usarla en Safari como una persona
-        if: ${{ !cancelled() && env.IPHONE && runner.arch == 'ARM64' }}
+        if: ${{ !cancelled() && env.IPHONE }}
         run: node tests/mac/safari.js iphone "$IPHONE"
       - name: Foto de Compartir
         if: ${{ !cancelled() && inputs.ver }}
@@ -138,14 +135,10 @@ jobs:
         run: node tests/mac/_mac.js "$RUNNER_TEMP"/fotos-iphone/9-*.png
 
   entrar:
-    name: Entrar en el iPhone (${{ matrix.equipo }})
+    name: Entrar en el iPhone
     if: (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && (!inputs.solo || inputs.solo == 'entrar')
-    strategy:
-      fail-fast: false
-      matrix:
-        equipo: [macos-26, macos-26-intel]
-    runs-on: ${{ matrix.equipo }}
-    timeout-minutes: 90
+    runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

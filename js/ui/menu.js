@@ -49,7 +49,8 @@ window.Whider = window.Whider || {};
     /**
      * open(anchor, items, { title }) → Promise con el valor elegido (o undefined).
      * anchor: el botón que lo abre o un punto { x, y } de la pantalla.
-     * items: [{ value, label, desc, icon, prio, on, destructive, gap, disabled }]  (prio: barras de prioridad)
+     * items: [{ value, label, desc, icon, prio, on, destructive, gap, disabled }]  (prio: barras de prioridad; on: la que
+     * está puesta, con su marca). opts.multi: se pueden marcar varias
      */
     open: function (anchor, items, opts) {
       opts = opts || {};
@@ -63,11 +64,12 @@ window.Whider = window.Whider || {};
           if (it.gap) menu.appendChild(U.el('div.menu-gap'));
           var lead = U.icon('check', 'mi-check');
           var trail = it.prio ? W.UI.prio(it.prio) : it.icon ? U.icon(it.icon, 'mi-ic') : null;
-          var b = U.el('button.menu-item' + (it.on ? '.on' : '') + (it.destructive ? '.destructive' : ''), { attrs: { role: 'menuitem' } }, [
+          var b = U.el('button.menu-item' + (it.on ? '.on' : '') + (it.destructive ? '.destructive' : ''), { attrs: { role: it.on == null ? 'menuitem' : opts.multi ? 'menuitemcheckbox' : 'menuitemradio' } }, [
             lead,
             U.el('span.mi-label', [it.label, it.desc ? U.el('span.mi-desc', { text: it.desc }) : null]),
             trail
           ]);
+          if (it.on != null) b.setAttribute('aria-checked', it.on ? 'true' : 'false');
           if (it.disabled) b.disabled = true;
           b.addEventListener('click', function (e) { e.stopPropagation(); chosen = it.value; api.close(); });
           menu.appendChild(b);
@@ -142,7 +144,7 @@ window.Whider = window.Whider || {};
     /** Selección simple: choose(anchor, { value, options:[{value,label,desc,icon,color}] }) */
     choose: function (anchor, o) {
       return Menu.open(anchor, o.options.map(function (op) {
-        return Object.assign({}, op, { on: o.value !== undefined && op.value === o.value });
+        return Object.assign({}, op, { on: o.value === undefined ? undefined : op.value === o.value });
       }), { title: o.title && o.showTitle ? o.title : null });
     },
 

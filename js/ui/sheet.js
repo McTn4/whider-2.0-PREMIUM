@@ -169,10 +169,11 @@ window.Whider = window.Whider || {};
     choose: function (o) {
       if (o.anchor && W.Menu && o.options.length <= 9) return W.Menu.choose(o.anchor, o);
       return new Promise(function (resolve) {
-        var chosen;
+        // Con un valor puesto se elige una entre varias; sin él, son acciones
+        var chosen, uno = o.value !== undefined;
         var cells = o.options.map(function (op) {
           var lead = op.icon ? W.UI.cellIcon(op.icon) : null;
-          return U.el('button.cell' + (op.value === o.value ? '.active' : '') + (op.icon ? '.has-icon' : ''), { on: { click: function () {
+          return U.el('button.cell' + (op.value === o.value ? '.active' : '') + (op.icon ? '.has-icon' : ''), { attrs: uno ? { role: 'radio', 'aria-checked': op.value === o.value ? 'true' : 'false' } : {}, on: { click: function () {
             chosen = op.value; s.close();
           } } }, [
             lead,
@@ -180,7 +181,7 @@ window.Whider = window.Whider || {};
             U.icon('check', 'tick')
           ]);
         });
-        var s = Sheet.open({ title: o.title, body: [U.el('div.group.options', cells)].concat(o.extra || []), onClose: function () { resolve(chosen); } });
+        var s = Sheet.open({ title: o.title, body: [U.el('div.group.options', { attrs: uno ? { role: 'radiogroup', 'aria-label': o.title || W.t('Opciones') } : {} }, cells)].concat(o.extra || []), onClose: function () { resolve(chosen); } });
       });
     },
 

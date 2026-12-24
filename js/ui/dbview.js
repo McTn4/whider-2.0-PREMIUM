@@ -57,7 +57,7 @@ window.Whider = window.Whider || {};
       var items = (p.opts || []).map(function (o) { return { value: o.id, label: o.name, on: p.type === 'multi' ? (Array.isArray(v) && v.indexOf(o.id) >= 0) : v === o.id }; });
       if (v && p.type !== 'multi') items.push({ value: '__clear', label: W.t('Quitar'), icon: 'close', gap: true });
       items.push({ value: '__new', label: W.t('Nueva opción…'), icon: 'plus', gap: !v || p.type === 'multi' });
-      W.Menu.open(anchor, items, { title: p.name }).then(function (x) {
+      W.Menu.open(anchor, items, { title: p.name, multi: p.type === 'multi' }).then(function (x) {
         if (!x) return;
         if (x === '__clear') { P().setProp(rowId, p.id, null); finish(); return; }
         var apply = function (oid) {
