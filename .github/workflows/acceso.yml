@@ -1,0 +1,31 @@
+# ¿Se puede entrar en la misma pestaña, sin ventanas (ownAuthDomain en js/config.js)? Mira en la web publicada si Google,
+# Microsoft y Apple aceptan ya su dirección de vuelta (docs/CONFIGURAR-CUENTAS.md). No entra con ninguna cuenta.
+name: Comprobar el acceso
+
+on:
+  workflow_dispatch:
+    inputs:
+      web:
+        description: 'La web publicada'
+        default: 'https://whider-red.vercel.app'
+
+permissions:
+  contents: read
+
+jobs:
+  acceso:
+    name: Google, Microsoft y Apple
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Pulsar cada botón y mirar qué contesta el proveedor
+        run: node tools/comprobar-acceso.js "$WEB"
+        env:
+          WEB: ${{ inputs.web }}

@@ -116,9 +116,10 @@ en cada proveedor:
 4. En [`js/config.js`](../js/config.js), pon `ownAuthDomain: true` y publica una versión (la app de Android la recibe
    con la actualización).
 
-Para comprobar el puente, abre `https://whider-red.vercel.app/__/auth/handler` en el navegador: tiene que cargar una
-página de Firebase, no un error 404. Si un proveedor no tiene la dirección autorizada, al entrar enseña un error de
-`redirect_uri`: añádela y vuelve a probar.
+Antes del paso 4, comprueba los otros tres en GitHub: **Actions → Comprobar el acceso → Run workflow**. Pulsa cada botón en
+la web publicada, sin entrar con ninguna cuenta, y dice qué proveedor acepta ya la dirección y cuál no
+([`tools/comprobar-acceso.js`](../tools/comprobar-acceso.js)). A mano: `https://whider-red.vercel.app/__/auth/handler` tiene
+que cargar una página de Firebase, no un error 404, y un proveedor sin la dirección enseña un error de `redirect_uri`.
 
 ## 4. Crear la base de datos y sus reglas
 
