@@ -36,11 +36,11 @@ final class Instalar: XCTestCase {
     var veces = 0
     repeat {
       let hay = e.allElementsBoundByIndex
-      // (sin marco, Xcode da por fallida la prueba al preguntarle si se puede tocar)
-      if let x = hay.first(where: { !$0.frame.isEmpty && $0.isHittable }) { return x }
+      // (a lo que ya no está, o no tiene marco, no se le puede preguntar: Xcode da la prueba por fallida)
+      if let x = hay.first(where: { $0.exists && !$0.frame.isEmpty && $0.isHittable }) { return x }
       // De la ventana de Safari que se abre encima de una app, Xcode dice que nada se puede tocar, y sí: basta con que esté
       let pantalla = inicio.frame
-      if let x = hay.first(where: { !$0.frame.isEmpty && pantalla.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }) {
+      if let x = hay.first(where: { $0.exists && !$0.frame.isEmpty && pantalla.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }) {
         veces += 1
         if veces > 3 { return x }
       } else {
@@ -81,12 +81,12 @@ final class Instalar: XCTestCase {
     pattern: "^\\s*(?:→)?\\s*(\\w+), 0x[0-9a-f]+, \\{\\{([-\\d.]+), ([-\\d.]+)\\}, \\{([-\\d.]+), ([-\\d.]+)\\}\\}(.*)$")
   static let etiqueta = try! NSRegularExpression(pattern: "label: '(.*?)'(?:, |$)")
   /// Todo lo que hay en la app, de una vez. Se saca del texto que da Xcode: app.snapshot() no enseña nada de una web instalada
-  func piezas() -> [Pieza] {
+  func piezas(_ a: XCUIApplication? = nil) -> [Pieza] {
     func trozo(_ l: String, _ m: NSTextCheckingResult, _ i: Int) -> String {
       guard let r = Range(m.range(at: i), in: l) else { return "" }
       return String(l[r])
     }
-    return app.debugDescription.components(separatedBy: "\n").compactMap { l -> Pieza? in
+    return (a ?? app).debugDescription.components(separatedBy: "\n").compactMap { l -> Pieza? in
       guard let m = Instalar.linea.firstMatch(in: l, range: NSRange(l.startIndex..., in: l)) else { return nil }
       let n = (2...5).map { Double(trozo(l, m, $0)) ?? 0 }
       let resto = trozo(l, m, 6)
@@ -898,7 +898,7 @@ final class Instalar: XCTestCase {
     toca("En una página aparte")
     if let entra = ve(app, "Entrar aquí", 20) {
       pulsa(entra)
-      if let fila = ve(app, cuenta, 30, "CONTAINS") { pulsa(fila) } else { nota("aparte: no sale la ventana de Google") }
+      if let fila = laCuenta(app, 30) { pulsa(fila, app) } else { nota("aparte: no sale la ventana de Google") }
       pausa(10)
     } else {
       nota("aparte: no se abre la página")
@@ -950,11 +950,32 @@ final class Instalar: XCTestCase {
     }
   }
 
+  /// La cuenta, en la página del emulador. Esa página se recoloca mientras carga, y si algo se va justo cuando Xcode lo mira, da
+  /// la prueba por fallida: se lee la pantalla entera de una vez, hasta que está quieta
+  func laCuenta(_ a: XCUIApplication, _ segundos: Double = 40) -> Pieza? {
+    let hasta = Date().addingTimeInterval(segundos * lento)
+    var antes = CGRect.zero
+    repeat {
+      if let x = piezas(a).last(where: { $0.resto.contains(cuenta) && !$0.marco.isEmpty }) {
+        if x.marco == antes { return x }
+        antes = x.marco
+      }
+      usleep(500_000)
+    } while Date() < hasta
+    return nil
+  }
+  func pulsa(_ x: Pieza, _ a: XCUIApplication) {
+    apunta("TOCA «\(x.nombre)» en \(Int(x.marco.midX)),\(Int(x.marco.midY))")
+    a.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x.marco.midX, dy: x.marco.midY)).tap()
+    apunta("tocado")
+  }
+
   /// ¿Dentro ya de WHIDER? La primera vez con la cuenta, en la presentación; si otra prueba ya la ha pasado, en Inicio
   func dentro(_ a: XCUIApplication, _ segundos: Double) -> Bool {
     let hasta = Date().addingTimeInterval(segundos * lento)
     repeat {
-      if ve(a, "Omitir", 1) != nil || ve(a, "Nueva tarea para hoy", 1) != nil { return true }
+      if piezas(a).contains(where: { $0.nombre == "Omitir" || $0.resto.contains("Nueva tarea para hoy") }) { return true }
+      usleep(500_000)
     } while Date() < hasta
     return false
   }
@@ -967,7 +988,7 @@ final class Instalar: XCTestCase {
     guard let boton = ve(safari, botonGoogle, 60) else { guarda("falta-safari", safari); return XCTFail("no se ve «\(botonGoogle)»") }
     guarda("30-safari", safari)
     pulsa(boton)
-    guard let fila = ve(safari, cuenta, 40, "CONTAINS") else { guarda("falta-safari", safari); return XCTFail("en Safari no se abre la ventana para entrar") }
+    guard let fila = laCuenta(safari) else { guarda("falta-safari", safari); return XCTFail("en Safari no se abre la ventana para entrar") }
     guarda("31-safari-ventana", safari)
     let bien = entraCon(fila, safari)
     guarda("32-safari-dentro", safari)
@@ -976,13 +997,13 @@ final class Instalar: XCTestCase {
 
   /// Elige la cuenta en la página del emulador y espera a estar dentro. Esa página no atiende hasta que ha cargado entera: si la
   /// lista sigue ahí, se toca otra vez
-  func entraCon(_ fila: XCUIElement, _ a: XCUIApplication) -> Bool {
-    pulsa(fila)
+  func entraCon(_ fila: Pieza, _ a: XCUIApplication) -> Bool {
+    pulsa(fila, a)
     if dentro(a, 20) { return true }
-    guard let otra = ve(a, cuenta, 2, "CONTAINS") else { return dentro(a, 20) }
+    guard let otra = laCuenta(a, 3) else { return dentro(a, 20) }
     nota("tras tocar la cuenta, la lista sigue abierta: se toca otra vez")
     guarda("36-lista", a)
-    pulsa(otra)
+    pulsa(otra, a)
     return dentro(a, 40)
   }
 
@@ -993,7 +1014,7 @@ final class Instalar: XCTestCase {
     guard ve(app, botonGoogle, 60) != nil else { guarda("falta", app); return XCTFail("desde el icono no se ve «\(botonGoogle)»") }
     guarda("33-icono", app)
     guard abreGoogle("33-icono-pagina") else { return }
-    XCTAssertNotNil(ve(app, cuenta, 40, "CONTAINS"), "desde el icono no se abre la ventana para entrar")
+    XCTAssertNotNil(laCuenta(app), "desde el icono no se abre la ventana para entrar")
     guarda("34-icono-ventana", app)
 
     // Se cierran sin haber entrado, la de Google con el botón del iPhone («OK» hasta iOS 18) y la de WHIDER con el suyo, que en
@@ -1005,7 +1026,7 @@ final class Instalar: XCTestCase {
     pausa(3)
     guarda("35-icono-cerrada", app)
     guard abreGoogle("35-icono-otra-vez") else { return XCTFail("tras cerrar la ventana sin entrar, el botón ya no responde") }
-    guard let fila = ve(app, cuenta, 40, "CONTAINS") else { guarda("falta", app); return XCTFail("no se ve la cuenta en la ventana") }
+    guard let fila = laCuenta(app) else { guarda("falta", app); return XCTFail("no se ve la cuenta en la ventana") }
     let bien = entraCon(fila, app)
     guarda("36-icono-dentro", app)
     guard bien else { return XCTFail("desde el icono no se vuelve a WHIDER con la sesión puesta") }
@@ -1035,7 +1056,7 @@ final class Instalar: XCTestCase {
     abre("Propia")
     guard ve(app, botonGoogle, 60) != nil else { guarda("falta", app); return XCTFail("desde el icono no se ve «\(botonGoogle)»") }
     toca(botonGoogle)
-    guard let fila = ve(app, cuenta, 40, "CONTAINS") else { guarda("falta", app); return XCTFail("no se abre la página para entrar") }
+    guard let fila = laCuenta(app) else { guarda("falta", app); return XCTFail("no se abre la página para entrar") }
     guarda("39-misma-ventana", app)
     let bien = entraCon(fila, app)
     guarda("39-misma-dentro", app)

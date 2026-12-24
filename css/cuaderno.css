@@ -150,7 +150,7 @@ html[data-layout="mobile"] .pg-tool { height: 34px; padding: 0 12px; color: var(
 .pg-home-lt { align-items: center; }
 .pg-home-sec { margin-top: 30px; }
 .pg-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 2px; }
-.pg-card { display: flex; flex-direction: column; text-align: left; border-radius: var(--r-cell); background: var(--s1); border: 1px solid var(--line); overflow: hidden; transition: border-color .15s, background-color .15s; min-width: 0; }
+.pg-card { display: flex; flex-direction: column; align-items: stretch; text-align: left; border-radius: var(--r-cell); background: var(--s1); border: 1px solid var(--line); overflow: hidden; transition: border-color .15s, background-color .15s; min-width: 0; }
 .pg-card:hover { border-color: rgba(var(--ink-rgb), .2); background: var(--cell-hl); }
 .pg-card-cover { height: 64px; display: flex; align-items: flex-end; padding: 0 12px; }
 .pg-card-cover .ic { width: 30px; height: 30px; padding: 6px; margin-bottom: -14px; border-radius: 10px; background: var(--s2); box-shadow: 0 0 0 1px var(--line-2); color: var(--t1); box-sizing: content-box; }
@@ -641,8 +641,8 @@ html[data-layout="mobile"] .bk-find { left: max(12px, var(--safe-l)); right: max
 /* Pantallas táctiles: más sitio para el dedo en lo pequeño, sin cambiar cómo se ve */
 @media (pointer: coarse) {
   .bk-check, .bk-callout-ic, .bk-lang, .bk-copy { position: relative; }
-  .bk-check::before { content: ''; position: absolute; inset: -5px -6px -5px -12px; }
-  .bk-callout-ic::before { content: ''; position: absolute; inset: -9px; }
-  .bk-lang::before { content: ''; position: absolute; inset: -6px -4px -8px; }
-  .bk-copy::before { content: ''; position: absolute; inset: -6px -8px -8px; }
+  .bk-check::before { content: ''; position: absolute; top: -5px; right: -6px; bottom: -5px; left: -12px; }
+  .bk-callout-ic::before { content: ''; position: absolute; top: -9px; right: -9px; bottom: -9px; left: -9px; }
+  .bk-lang::before { content: ''; position: absolute; top: -6px; right: -4px; bottom: -8px; left: -4px; }
+  .bk-copy::before { content: ''; position: absolute; top: -6px; right: -8px; bottom: -8px; left: -8px; }
 }

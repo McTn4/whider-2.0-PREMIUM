@@ -1,5 +1,5 @@
 /**
- * Prueba la app en un Android de verdad (el emulador de .github/workflows/android-prueba.yml), como la usa una persona:
+ * Prueba la app en un Android de verdad (los emuladores de .github/workflows/android-prueba.yml), como la usa una persona:
  * toques en la pantalla, el teclado de Google, los permisos y los selectores del sistema, avisos con la app cerrada y el
  * teléfono dormido, el widget, cortes a la fuerza, una actualización, un reinicio y el cambio a otro teléfono.
  *
@@ -75,6 +75,23 @@ const tecla = (k) => sh('input keyevent ' + k);
 const ATRAS = 'KEYCODE_BACK', INICIO = 'KEYCODE_HOME', INTRO = 'KEYCODE_ENTER';
 /** Escribe con el teclado (letras sin tilde, números y signos corrientes) */
 const escribe = (t) => sh("input text '" + t.replace(/ /g, '%s') + "'");
+/**
+ * Escribe en un campo de la app y mira que haya llegado entero. El teclado del teléfono emulado se come letras a veces, recién
+ * arrancado (la parte «letras» mide que en un campo sin nada de WHIDER le pasa lo mismo): entonces se borra y se escribe otra
+ * vez, como haría cualquiera. false si no hay manera.
+ */
+async function escribeEn(campo, texto) {
+  for (let i = 0; i < 4; i++) {
+    escribe(texto);
+    if (await cumple((c, t) => document.querySelector(c).value === t, 6000, campo, texto)) return true;
+    dato('el teclado del teléfono ha escrito «' + (await E((c) => document.querySelector(c).value, campo)) + '» en vez de «' + texto + '»: se borra y se escribe otra vez');
+    await E((c) => { const e = document.querySelector(c); e.focus(); e.select(); }, campo);
+    tecla('KEYCODE_DEL');
+    await cumple((c) => !document.querySelector(c).value, 4000, campo);
+    await sleep(800);
+  }
+  return false;
+}
 function captura(nombre) {
   quiza(() => fs.writeFileSync(path.join(CAPTURAS, nombre + '.png'), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28, timeout: 30000 })));
 }
@@ -458,8 +475,7 @@ const partes = {
     sh('pm grant ' + PKG + ' android.permission.POST_NOTIFICATIONS');   // si no, lo pide al crear la primera con hora
     await toca('#fab');
     ok(await abierto(), 'el «+» abre la tarea nueva con el teclado puesto');
-    escribe('Llamar al taller hoy a las 23:40 !!');
-    await sleep(500);
+    await escribeEn('.qa-input', 'Llamar al taller hoy a las 23:40 !!');
     captura('05-tarea-nueva');
     const cabe = await E(() => ['.qa-input', '.sheet-layer.open .btn.primary'].map((s) => document.querySelector(s).getBoundingClientRect()).every((r) => r.top >= 0 && r.bottom <= innerHeight + 1));
     ok(cabe, 'el campo y «Añadir» quedan por encima del teclado');
@@ -578,6 +594,158 @@ const partes = {
     ok(await cumple(() => !document.querySelector('.sheet-layer.open')), 'el gesto de deslizar desde el borde también cierra la ventana');
     ok(delante(), 'sin salir de la app');
     captura('08-gestos');
+  },
+
+  /**
+   * Un móvil de hace años, con la vista web con la que salió: en estos Android no se actualiza (en un teléfono lo hace Google
+   * Play). La app tiene que verse en su sitio y poder usarse entera; y si la vista web es tan vieja que no se puede entrar con
+   * la cuenta, tiene que decirlo. Con los APK de la web: el paquete de Google Play de estas pruebas se prepara para otro móvil.
+   */
+  async antiguo() {
+    const api = Number(sh('getprop ro.build.version.sdk'));
+    const enEspanol = async () => {
+      if (await E(() => window.Whider.I18n.lang === 'es')) return;
+      dato('el teléfono no está en español: se pone WHIDER en español');
+      await E(() => { localStorage.setItem('whider.lang', 'es'); location.reload(); });
+      await sleep(1500);
+      await lista();
+    };
+    // La que se descarga la gente: la pantalla para entrar
+    instala('real', true);
+    dato('abrir por primera vez la app que se descarga: ' + (await abre()) + ' ms');
+    await enEspanol();
+    const vista = await E(() => Number((/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1]));
+    dato('API ' + api + ', con la vista web de Chromium ' + vista);
+    const cargada = await cumple(() => !!window.WFB, 8000);
+    const entrar = await E(() => ({
+      botones: Array.from(document.querySelectorAll('.provider-btn')).filter((b) => !b.hidden).map((b) => { const c = b.getBoundingClientRect(); return b.innerText.trim() + (c.left >= 0 && c.right <= innerWidth && c.top >= 0 && c.bottom <= innerHeight && c.height > 30 ? '' : ' (no se ve entero)'); }),
+      dice: ((document.querySelector('.auth-error.show') || {}).innerText || '').replace(/\s+/g, ' ')
+    }));
+    captura('antiguo-1-entrar');
+    ok(entrar.botones.length >= 2 && !entrar.botones.some((b) => /no se ve/.test(b)), 'la pantalla para entrar se ve entera, con sus botones', entrar);
+    // Antes de Chromium 61, el sistema de cuentas (Firebase) no funciona, y sin cuenta no se puede usar la app
+    if (vista < 61) {
+      ok(/Android System WebView/.test(entrar.dice), 'y dice que para entrar hay que actualizar la vista web del teléfono, y dónde', entrar);
+      return;
+    }
+    ok(cargada && !entrar.dice, 'y el sistema de cuentas carga', entrar);
+
+    // La misma, sin cuentas, para usarla entera
+    instala('web', true);
+    await abre();
+    await enEspanol();
+    captura('antiguo-2-presentacion');
+    await toca('#onboardingRoot .nav-btn', 'Omitir');
+    ok(await cumple(() => !window.Whider.Onboarding.isOpen(), 4000), '«Omitir» cierra la presentación');
+    await E(() => { window.Whider.State.setMeta('firstSteps', { hidden: true }); localStorage.setItem('whider.seenVersion', '999.0.0'); });
+    /** null si la app llena la pantalla, la barra de abajo está en su sitio y nada se sale por los lados; si no, lo que pasa */
+    const descolocado = () => E(() => {
+      const r = (s) => { const e = document.querySelector(s), c = e && e.getBoundingClientRect(); return c ? [c.left, c.top, c.right, c.bottom].map(Math.round) : []; };
+      const desliza = (e) => { for (let q = e.parentElement; q; q = q.parentElement) if (/auto|scroll/.test(getComputedStyle(q).overflowX) && q.scrollWidth > q.clientWidth + 2) return true; return false; };
+      const app = r('.app'), barra = r('.dock'), pantalla = r('.screen.active');
+      const fuera = Array.from(document.querySelectorAll('.screen.active *')).filter((e) => { const c = e.getBoundingClientRect(); return c.width > 1 && c.height > 1 && (c.right > innerWidth + 2 || c.left < -2) && !desliza(e); });
+      const bien = [app, pantalla].every((c) => c[0] === 0 && Math.abs(c[2] - innerWidth) < 2 && Math.abs(c[3] - innerHeight) < 2) && barra[1] > innerHeight * 0.6 && barra[3] <= innerHeight + 1;
+      return bien && !fuera.length ? null : { ventana: [innerWidth, innerHeight], app, pantalla, barra, fuera: fuera.slice(0, 4).map((e) => e.tagName + '.' + e.className) };
+    });
+    const mal = [];
+    for (const [id, nombre] of [['tasks', 'Tareas'], ['calendar', 'Calendario'], ['notes', 'Cuaderno'], ['home', 'Inicio']]) {
+      await toca('.dock [data-go]', nombre);
+      ok(await cumple((id) => document.querySelector('.screen.active').id === 'screen-' + id, 6000, id), 'la barra de abajo abre ' + nombre);
+      await sleep(600);
+      captura('antiguo-3-' + id);
+      const d = await descolocado();
+      if (d) mal.push([nombre, d]);
+    }
+    ok(!mal.length, 'y las cuatro secciones llenan la pantalla, sin nada fuera de su sitio', mal);
+
+    // Una tarea con el teclado
+    await toca('#fab');
+    ok(await abierto(), 'el «+» abre la tarea nueva con el teclado puesto');
+    await escribeEn('.qa-input', 'Llamar al taller hoy a las 23:40 !!');
+    captura('antiguo-4-tarea');
+    ok(await E(() => ['.qa-input', '.sheet-layer.open .btn.primary'].map((s) => document.querySelector(s).getBoundingClientRect()).every((r) => r.top >= 0 && r.bottom <= innerHeight + 1)), 'el campo y «Añadir» quedan por encima del teclado');
+    await toca('.sheet-layer.open .btn.primary', 'Añadir');
+    ok(await cumple(() => { const t = window.Whider.State.tasks.find((x) => x.text === 'Llamar al taller'); return t && t.date === window.Whider.U.today() && t.time === '23:40'; }), 'y la tarea se guarda con su día y su hora', (await foto()).tareas);
+    await cierra();
+    await hasta(() => !teclado(), 4000);
+
+    // Una página del Cuaderno
+    await toca('.dock [data-go]', 'Cuaderno');
+    await toca('#screen-notes [aria-label="Nueva página"]');
+    await toca('.sheet-layer.open .cell', 'Página en blanco');
+    await toca('#screen-notes h1.pg-title');
+    await abierto();
+    escribe('Viaje');
+    tecla(INTRO);
+    await sleep(500);
+    const tapadas = [];
+    for (let i = 1; i <= 8; i++) {
+      escribe('Linea ' + i);
+      if (!(await hasta(async () => (await linea()).ve, 2500))) tapadas.push(await linea());
+      if (i < 8) tecla(INTRO);
+      await sleep(250);
+    }
+    await sleep(900);
+    captura('antiguo-5-cuaderno');
+    ok(!tapadas.length, 'en una página del Cuaderno, lo que se escribe queda siempre a la vista', tapadas.slice(0, 3));
+    const pagina = await E(() => { const W = window.Whider, m = W.Pages.all()[0]; return [m.title].concat(W.Pages.content(m.id).blocks.map((b) => String(b.x || '').trim())).join('|'); });
+    ok(pagina === 'Viaje|' + [1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'Linea ' + i).join('|'), 'y se guarda tal cual', pagina);
+    tecla(ATRAS);
+    await hasta(() => !teclado(), 4000);
+    tecla(ATRAS);
+    ok(await cumple(() => !document.querySelector('#screen-notes h1.pg-title')), 'Atrás cierra el teclado y vuelve a la lista');
+
+    // La copia: desde Android 10 va a Descargas; antes, Android pregunta dónde
+    await E(() => window.Whider.Settings.open('data'));
+    await sleep(700);
+    const datos = await E(() => document.querySelector('.sheet-layer.open').innerText);
+    ok(/Copia automática cada día/.test(datos) === api >= 29, 'la copia automática se ofrece solo desde Android 10, que es donde se puede hacer', datos.slice(0, 900));
+    await toca('.sheet-layer.open .cell', 'Guardar una copia');
+    if (api < 29) ok(await pulsa((n) => /^(guardar|save)$/i.test(n.texto), 12000), 'al guardar una copia, Android pregunta dónde', seVe());
+    const archivo = await hasta(() => sh('ls /sdcard/Download/WHIDER/*.json /sdcard/Download/*.json 2>/dev/null; true').split('\n').filter(Boolean).pop(), 10000, 700);
+    const copia = archivo && quiza(() => JSON.parse(adb(['shell', 'cat "' + archivo + '"'])), null);
+    captura('antiguo-6-copia');
+    ok(copia && copia.tasks.some((t) => t.text === 'Llamar al taller'), 'la copia queda en el teléfono, con todo', archivo || seVe());
+    if (api < 29) ok(await cumple(() => /Última copia guardada/.test((document.querySelector('.sheet-layer.open') || document.body).innerText), 6000), 'y WHIDER lo sabe');
+    if (!delante()) await abre();
+    await cierra();
+
+    // Un corte y un aviso con la app cerrada
+    const antes = await foto();
+    await sleep(1500);
+    await cortes.forzar();
+    await sleep(900);
+    dato('volver a abrirla: ' + (await abre()) + ' ms');
+    ok(igual(antes, await foto()), 'tras «Forzar detención» está todo', { antes, ahora: await foto() });
+    const t = await tareaConHora('Regar las plantas', 2, 0);
+    await cerrada();
+    const tarde = await sale(t, 'due', 150000);
+    ok(tarde !== null, 'el aviso sale con la app cerrada', diagnostico(t.id));
+    if (tarde !== null) dato('el aviso sale ' + tarde + ' s después de su hora');
+    sh('cmd statusbar expand-notifications');
+    await sleep(1500);
+    captura('antiguo-7-aviso');
+    ok(await pulsa(/Regar las plantas/, 8000), 'el aviso se ve en el teléfono', seVe());
+    ok(await hasta(delante, 10000), 'y al tocarlo se abre WHIDER');
+    await conecta();
+    await lista();
+
+    // Girado y Atrás
+    await quitaPanel();
+    await cierra();
+    sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1');
+    await cumple(() => innerWidth > innerHeight, 10000);
+    await sleep(1200);
+    captura('antiguo-8-girado');
+    const girado = await E(() => ({ ancho: innerWidth, alto: innerHeight, sobra: document.documentElement.scrollWidth - innerWidth, app: Math.round(document.querySelector('.app').getBoundingClientRect().width) }));
+    ok(girado.ancho > girado.alto && girado.sobra <= 0 && Math.abs(girado.app - girado.ancho) < 2, 'girado, la app ocupa toda la pantalla', girado);
+    sh('settings put system user_rotation 0');
+    await sleep(2000);
+    await toca('.dock [data-go]', 'Tareas');
+    tecla(ATRAS);
+    ok(await cumple(() => document.querySelector('.screen.active').id === 'screen-home'), 'Atrás vuelve a Inicio', await E(() => document.querySelector('.screen.active').id));
+    tecla(ATRAS);
+    ok(await hasta(() => !delante(), 6000), 'y desde Inicio sale de la app');
   },
 
   async cortes() {
@@ -1533,8 +1701,7 @@ async function tareaConHora(texto, minutos, antes) {
   await toca('#fab');
   await abierto();
   await E(() => window.__apunta('SE ESCRIBE'));
-  escribe(texto + ' hoy a las ' + h.hora);
-  if (!(await cumple((t) => document.querySelector('.qa-input').value === t, 6000, texto + ' hoy a las ' + h.hora))) throw new Error('el teclado no ha escrito la tarea: ' + (await E(() => document.querySelector('.qa-input').value)) + ' · el teclado, conectado: ' + conexiones(desde) + ' · la página: ' + (await registro()));
+  if (!(await escribeEn('.qa-input', texto + ' hoy a las ' + h.hora))) throw new Error('el teclado no ha escrito la tarea: ' + (await E(() => document.querySelector('.qa-input').value)) + ' · el teclado, conectado: ' + conexiones(desde) + ' · la página: ' + (await registro()));
   await toca('.sheet-layer.open .btn.primary', 'Añadir');
   const t = await cumple((texto, antes) => {
     const S = window.Whider.State, x = S.tasks.find((y) => y.text === texto);
@@ -1651,7 +1818,7 @@ async function arranca() {
   await arranca();
   dato('Android ' + sh('getprop ro.build.version.release') + ' (API ' + sh('getprop ro.build.version.sdk') + ') · ' + sh('getprop ro.product.model') + ' · ' + sh('getprop persist.sys.locale') + ' · ' + sh('wm size').replace(/.*: /, '') + ' · WebView ' + (quiza(() => sh('dumpsys webviewupdate | grep "Current WebView"').match(/[\d.]{8,}/)[0], '?')));
   for (const nombre of Object.keys(partes)) {
-    if (SOLO.length && !SOLO.includes(nombre)) continue;
+    if (SOLO.length ? !SOLO.includes(nombre) : nombre === 'antiguo') continue;
     parteActual = nombre;
     const t0 = Date.now();
     apunta('== ' + nombre);

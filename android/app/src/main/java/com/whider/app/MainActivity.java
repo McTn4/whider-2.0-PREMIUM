@@ -192,15 +192,19 @@ public class MainActivity extends AppCompatActivity {
         }, uri -> {
             final byte[] data = pendingSave;
             pendingSave = null;
-            if (uri == null || data == null) return;
+            if (uri == null) { fileSaved(false); return; }
             io.execute(() -> {
+                boolean done = false;
                 try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                    if (out == null) throw new IllegalStateException("sin destino");
+                    // Sin datos: Android cerró la app mientras se elegía el sitio
+                    if (out == null || data == null) throw new IllegalStateException("sin destino o sin datos");
                     out.write(data);
-                    runOnUiThread(() -> toast(Lang.str(MainActivity.this, R.string.file_saved)));
+                    done = true;
                 } catch (Exception e) {
-                    runOnUiThread(() -> toast(Lang.str(MainActivity.this, R.string.file_save_failed)));
+                    done = false;
                 }
+                final boolean ok = done;
+                runOnUiThread(() -> { toast(Lang.str(MainActivity.this, ok ? R.string.file_saved : R.string.file_save_failed)); fileSaved(ok); });
             });
         });
 
@@ -588,6 +592,11 @@ public class MainActivity extends AppCompatActivity {
                 "window.Whider&&Whider.Notify&&Whider.Notify.onNativePermissionResult(" + granted + ");", null);
     }
 
+    /** Antes de Android 10 se elige dónde guardar un archivo: la página tiene que saber si al final se guardó */
+    private void fileSaved(boolean ok) {
+        if (webView != null) webView.evaluateJavascript("window.Whider&&Whider.U&&Whider.U.onSaved&&Whider.U.onSaved(" + ok + ");", null);
+    }
+
     private void vibratePattern(long[] pattern) {
         Vibrator v;
         if (Build.VERSION.SDK_INT >= 31) {
@@ -864,13 +873,19 @@ public class MainActivity extends AppCompatActivity {
             return o.toString();
         }
 
+        /** ¿Se puede guardar en Descargas sin preguntar ni pedir permisos? Desde Android 10 */
+        @JavascriptInterface
+        public boolean canBackup() {
+            return Build.VERSION.SDK_INT >= 29;
+        }
+
         /**
          * Copia automática del día (Android 10 o posterior): Descargas › WHIDER › Copias, sin preguntar y sin
          * permisos. Se guardan las 7 últimas y siguen ahí aunque se desinstale la app.
          */
         @JavascriptInterface
         public boolean backupWrite(String name, String json) {
-            if (Build.VERSION.SDK_INT < 29 || name == null || json == null) return false;
+            if (!canBackup() || name == null || json == null) return false;
             if (!name.matches("whider-copia-auto-\\d{4}-\\d{2}-\\d{2}\\.json")) return false;
             ContentResolver cr = getContentResolver();
             Uri base = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
@@ -953,11 +968,11 @@ public class MainActivity extends AppCompatActivity {
             if (Build.VERSION.SDK_INT < 29) {
                 io.execute(() -> {
                     byte[] data;
-                    try { data = Base64.decode(base64, Base64.DEFAULT); } catch (Exception e) { runOnUiThread(() -> toast(Lang.str(MainActivity.this, R.string.file_save_failed))); return; }
+                    try { data = Base64.decode(base64, Base64.DEFAULT); } catch (Exception e) { runOnUiThread(() -> { toast(Lang.str(MainActivity.this, R.string.file_save_failed)); fileSaved(false); }); return; }
                     runOnUiThread(() -> {
                         pendingSave = data;
                         pendingSaveMime = type;
-                        try { saveDocument.launch(fileName); } catch (Exception e) { pendingSave = null; toast(Lang.str(MainActivity.this, R.string.file_save_failed)); }
+                        try { saveDocument.launch(fileName); } catch (Exception e) { pendingSave = null; toast(Lang.str(MainActivity.this, R.string.file_save_failed)); fileSaved(false); }
                     });
                 });
                 return;

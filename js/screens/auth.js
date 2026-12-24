@@ -125,6 +125,8 @@ window.Whider = window.Whider || {};
         if (b && !b.classList.contains('loading')) b.hidden = off(pv.id, ok);
       });
     });
+    // Con un navegador tan antiguo que no se puede entrar, se dice ya, sin esperar a que se pulse un botón
+    A().preload().then(function (e) { if (e && e.code === 'whider/old') errorBox.show(A().message(e)); });
     // Vuelta de un acceso en la misma pestaña (web): su botón espera al resultado (o enseña el error)
     var back = A().redirecting();
     if (back && byId[back]) {

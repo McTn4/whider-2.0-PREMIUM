@@ -5,7 +5,7 @@
  *  - Ordenador: una copia al día en la carpeta de datos de la app (se guardan las 10 últimas), con la lista
  *    para recuperarlas y «Abrir la carpeta».
  *  - Android (10 o posterior): una copia al día en Descargas › WHIDER › Copias (se guardan las 7 últimas).
- *    Sigue ahí aunque se desinstale la app.
+ *    Sigue ahí aunque se desinstale la app. Antes de Android 10 no se puede guardar sin preguntar: ni se ofrece.
  *  - Navegador: no puede guardar archivos sin preguntar, así que si pasa una semana sin copia, un aviso en Hoy.
  * Con cuenta, la nube ya guarda todo: la copia automática viene apagada (se puede encender en Ajustes → Datos).
  * La copia es la misma que «Guardar una copia» (tareas, también las archivadas, Cuaderno, hábitos, sistemas y ajustes).
@@ -25,7 +25,7 @@ window.Whider = window.Whider || {};
   function get() { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } }
   function put(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* sin almacenamiento */ } }
   function desktop() { var D = /** @type {any} */ (window).WhiderDesktop; return D && D.backup ? D.backup : null; }
-  function android() { var A = /** @type {any} */ (window).WhiderAndroid; return A && typeof A.backupWrite === 'function' ? A : null; }
+  function android() { var A = /** @type {any} */ (window).WhiderAndroid; return A && A.backupWrite && !(A.canBackup && !A.canBackup()) ? A : null; }
   function signed() { return !!(W.Auth && W.Auth.user); }
   /** ¿Dónde se puede guardar sola? 'desktop', 'android' o '' (navegador: solo aviso) */
   function where() { return desktop() ? 'desktop' : android() ? 'android' : ''; }

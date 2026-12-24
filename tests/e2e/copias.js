@@ -1,5 +1,7 @@
 // 1.1 · Copias de seguridad sin cuenta
 //  - Android (puente simulado): una copia al día, sola, con todo (tareas y Cuaderno), y se puede apagar.
+//  - Android 9 o anterior: no se puede guardar en Descargas sin preguntar, así que ni la ofrece ni la promete; y «Guardar
+//    una copia», que allí pregunta dónde, cuenta como hecha solo si al final se guarda.
 //  - Navegador sin cuenta: si pasa una semana sin copia, aviso en Hoy; «Guardar una copia» descarga el archivo
 //    y el aviso se va; con ✕ vuelve a la semana.
 //  - iPhone, abierta desde su icono: en vez de descargar (taparía la app sin nada con que volver), se comparte el archivo.
@@ -20,9 +22,9 @@ async function abrir(b, opts, android) {
     if (!localStorage.getItem('whider.meta.v1')) localStorage.setItem('whider.meta.v1', JSON.stringify({ onboarded: true, createdAt: Date.now() - 10 * 86400000, firstSteps: { hidden: true } }));
     if (a) {
       window.__copias = [];
-      window.WhiderAndroid = { fontScale: () => 1, installer: () => 'com.android.vending', backupWrite: (n, j) => { const d = JSON.parse(j); window.__copias.push({ n, tareas: d.tasks.length, paginas: (d.pages || []).length }); return true; } };
+      window.WhiderAndroid = { fontScale: () => 1, installer: () => 'com.android.vending', canBackup: () => a !== 'Android 9', saveFile: (n) => { window.__pregunta = n; }, backupWrite: (n, j) => { const d = JSON.parse(j); window.__copias.push({ n, tareas: d.tasks.length, paginas: (d.pages || []).length }); return true; } };
     }
-  }, !!android);
+  }, android || '');
   const p = await ctx.newPage();
   p.errs = [];
   p.on('pageerror', (e) => p.errs.push(e.message));
@@ -37,7 +39,7 @@ async function abrir(b, opts, android) {
 
   /* 1. Android: copia del día, sola */
   {
-    const { ctx, p } = await abrir(b, { ...devices['Pixel 7'] }, true);
+    const { ctx, p } = await abrir(b, { ...devices['Pixel 7'] }, 'Android 10');
     await p.evaluate(() => { Whider.State.addTask({ text: 'Pagar el alquiler', date: Whider.U.today() }); Whider.Pages.create({ title: 'Ideas' }); });
     const r = await p.evaluate(() => Whider.Backup.run(false));
     const copias = await p.evaluate(() => window.__copias);
@@ -51,6 +53,32 @@ async function abrir(b, opts, android) {
     await p.evaluate(() => { for (let i = 0; i < 6 && Whider.Sheet.closeTop(); i++); Whider.Backup.setEnabled(false); localStorage.setItem('whider.backup.v1', JSON.stringify({ on: false })); });
     ok((await p.evaluate(() => Whider.Backup.run(false))).reason === 'not-due', 'apagada, no hace copias');
     ok(!p.errs.length, 'sin errores (Android)', p.errs);
+    await ctx.close();
+  }
+
+  /* 1 bis. Android 9 o anterior: no promete la copia automática, y la hecha a mano cuenta si se guarda */
+  {
+    const { ctx, p } = await abrir(b, { ...devices['Pixel 7'] }, 'Android 9');
+    await p.evaluate(() => { Whider.State.addTask({ text: 'Pagar el alquiler', date: Whider.U.today() }); });
+    ok((await p.evaluate(() => Whider.Backup.where())) === '' && (await p.evaluate(() => Whider.Backup.run(true))).ok === false, 'Android 9: la copia automática no se puede hacer');
+    await p.evaluate(() => Whider.Settings.open('data'));
+    await sleep(700);
+    const lee = () => p.evaluate(() => document.querySelector('#sheetRoot').innerText);
+    const t = await lee();
+    ok(!/automática|Descargas/.test(t) && /Todavía no has guardado ninguna copia/.test(t), 'y Ajustes → Datos ni la ofrece ni dice que esté en Descargas', t.slice(0, 700));
+    const guarda = async (seGuarda) => {
+      await p.evaluate(() => { window.__pregunta = ''; });
+      await p.click('.sheet-layer.open .cell:has-text("Guardar una copia")');
+      await p.waitForFunction(() => window.__pregunta);
+      await sleep(200);
+      const mientras = await lee();
+      await p.evaluate((v) => Whider.U.onSaved(v), seGuarda);
+      await sleep(400);
+      return [mientras, await lee()].map((x) => /Última copia guardada/.test(x));
+    };
+    ok((await guarda(false)).every((x) => !x), 'al elegir dónde guardarla y cancelar, no cuenta como hecha');
+    ok((await guarda(true)).join() === 'false,true', 'y si se guarda, sí');
+    ok(!p.errs.length, 'sin errores (Android 9)', p.errs);
     await ctx.close();
   }
 

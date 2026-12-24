@@ -995,6 +995,8 @@ window.Whider.I18n.add('en', {
   'Este dominio no está autorizado en Firebase (Authentication → Configuración).': 'This domain isn\'t authorized in Firebase (Authentication → Settings).',
   'Error del servidor de cuentas. Inténtalo de nuevo.': 'Account server error. Try again.',
   'No se pudo cargar el sistema de cuentas. Comprueba tu conexión.': 'Couldn\'t load the account system. Check your connection.',
+  'Para entrar, actualiza Chrome y «Android System WebView» en Google Play y vuelve a abrir WHIDER.': 'To sign in, update Chrome and “Android System WebView” on Google Play, then open WHIDER again.',
+  'Este navegador es demasiado antiguo para entrar en WHIDER. Actualízalo o usa otro.': 'This browser is too old to sign in to WHIDER. Update it or use another one.',
   'Inicio de sesión con Google cancelado.': 'Google sign-in cancelled.',
   'No se completó el acceso con Google en el navegador. Inténtalo de nuevo.': 'Google sign-in wasn\'t completed in the browser. Try again.',
   'Google no reconoce esta app. En Firebase → Configuración del proyecto → Tus apps → Android, comprueba el paquete com.whider.app y la huella SHA-1 de la firma.': 'Google doesn\'t recognize this app. In Firebase → Project settings → Your apps → Android, check the com.whider.app package and the SHA-1 fingerprint of the signature.',
@@ -1999,7 +2001,7 @@ window.Whider.I18n.add('en', {
   'En tu cuenta, en la nube, y en tu dispositivo, para que WHIDER funcione sin conexión. Solo tú puedes leerlos.': 'In your account, in the cloud, and on your device, so WHIDER works offline. Only you can read them.',
   '¿Dónde están los ajustes?': 'Where are the settings?',
   'Entra con la misma cuenta en los dos (Google, Microsoft o Apple). Todo se sincroniza solo: tareas, Cuaderno y ajustes.': 'Sign in with the same account on both (Google, Microsoft or Apple). Everything syncs on its own: tasks, Notebook and settings.',
-  'Tus datos ya están en tu cuenta. Si además quieres un archivo: Ajustes → Datos → Guardar una copia. En el ordenador y en Android también puedes activar una copia automática cada día.': 'Your data is already in your account. If you also want a file: Settings → Data → Save a backup. On the computer and on Android you can also turn on an automatic backup every day.',
+  'Tus datos ya están en tu cuenta. Si además quieres un archivo: Ajustes → Datos → Guardar una copia. En el ordenador y desde Android 10 también puedes activar una copia automática cada día.': 'Your data is already in your account. If you also want a file: Settings → Data → Save a backup. On the computer, and on Android 10 or later, you can also turn on an automatic backup every day.',
   'Toca tu foto y después tu nombre: «Eliminar la cuenta», al final. Se borran tus datos de la nube. También puedes hacerlo desde la web, en /app#cuenta.': 'Tap your photo and then your name: “Delete account”, at the end. Your data in the cloud is deleted. You can also do it from the web, at /app#cuenta.',
   // js/screens/settings.js
   '<p><b>Dónde.</b> En tu cuenta de WHIDER, alojada en Google Firebase, y en tu dispositivo, para que funcione sin conexión. Entras con Google, Microsoft o Apple: comprueban quién eres y nos dan tu nombre y tu correo.</p>': '<p><b>Where.</b> In your WHIDER account, hosted on Google Firebase, and on your device, so it works offline. You sign in with Google, Microsoft or Apple: they confirm who you are and give us your name and email.</p>',

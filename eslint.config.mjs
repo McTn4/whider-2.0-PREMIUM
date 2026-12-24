@@ -32,7 +32,8 @@ export default [
   {
     files: ['js/**/*.js', 'sitio/**/*.js'],
     languageOptions: {
-      ecmaVersion: 'latest',
+      // La vista web de un móvil Android sin actualizar no entiende nada posterior (ver tests/unit/navegadores.test.js)
+      ecmaVersion: 2018,
       sourceType: 'script',
       globals: { ...globals.browser, Whider: 'readonly' }
     },

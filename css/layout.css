@@ -1,6 +1,6 @@
 /* ==========================================================================
    WHIDER · Estructura: base, pantalla de carga, pantallas, cabecera y la barra flotante del móvil (con el «+»)
-   La app ocupa exactamente la pantalla (position: fixed; inset: 0) y solo hace scroll el contenido de cada
+   La app ocupa exactamente la pantalla (position: fixed, de borde a borde) y solo hace scroll el contenido de cada
    pantalla. La cabecera se vuelve translúcida al bajar; la barra de abajo flota, redondeada, sobre el contenido.
    ========================================================================== */
 *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -48,7 +48,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 /* ---------- Pantalla de carga: la W, quieta, y fuera en cuanto la app está lista ---------- */
 .splash {
-  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 100; display: grid; place-items: center;
   background: var(--bg);
   transition: opacity .2s var(--ease), visibility .2s;
   animation: splash-safety .2s 5s forwards;   /* si el arranque falla, nunca se queda delante */
@@ -60,15 +60,15 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 /* ---------- Contenedor ---------- */
 .app {
-  position: fixed; inset: 0; z-index: 1;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1;
   background: var(--bg);
 }
 /* A los lados, hasta la muesca del iPhone girado: nada queda debajo */
-.stage { position: absolute; inset: 0 var(--safe-r) 0 var(--safe-l); }
+.stage { position: absolute; top: 0; right: var(--safe-r); bottom: 0; left: var(--safe-l); }
 
 /* ---------- Pantallas ---------- */
 .screen {
-  position: absolute; inset: 0;
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0;
   display: none;
   overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch; scrollbar-width: none;

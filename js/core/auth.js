@@ -60,6 +60,9 @@ window.Whider = window.Whider || {};
     'auth/unauthorized-domain': W.t('Este dominio no está autorizado en Firebase (Authentication → Configuración).'),
     'auth/internal-error': W.t('Error del servidor de cuentas. Inténtalo de nuevo.'),
     'whider/load': W.t('No se pudo cargar el sistema de cuentas. Comprueba tu conexión.'),
+    'whider/old': isAndroid()
+      ? W.t('Para entrar, actualiza Chrome y «Android System WebView» en Google Play y vuelve a abrir WHIDER.')
+      : W.t('Este navegador es demasiado antiguo para entrar en WHIDER. Actualízalo o usa otro.'),
     'whider/google-cancelled': W.t('Inicio de sesión con Google cancelado.'),
     'whider/google-timeout': W.t('No se completó el acceso con Google en el navegador. Inténtalo de nuevo.'),
     'whider/google-config': W.t('Google no reconoce esta app. En Firebase → Configuración del proyecto → Tus apps → Android, comprueba el paquete com.whider.app y la huella SHA-1 de la firma.'),
@@ -160,7 +163,8 @@ window.Whider = window.Whider || {};
       var s = document.createElement('script');
       s.src = 'js/vendor/firebase.js';
       s.async = true;
-      s.onload = function () { window.WFB ? resolve(window.WFB) : reject(err('whider/load')); };
+      // Descargada pero sin arrancar: un navegador (o la vista web de un móvil sin actualizar) que no la entiende
+      s.onload = function () { window.WFB ? resolve(window.WFB) : reject(err(window.AbortController ? 'whider/load' : 'whider/old')); };
       s.onerror = function () { loadPromise = null; reject(err('whider/load')); };
       document.head.appendChild(s);
     });
@@ -262,10 +266,11 @@ window.Whider = window.Whider || {};
     },
     /**
      * Pantalla de acceso: descarga ya el SDK (sin arrancarlo, para no adelantarse a quien escucha la sesión), así la
-     * ventana del proveedor se abre en cuanto se pulsa el botón.
+     * ventana del proveedor se abre en cuanto se pulsa el botón. Promesa con el error, si no se puede cargar (sin conexión
+     * se reintenta al pulsar), o null.
      */
     preload: function () {
-      if (Auth.configured()) load().catch(function () { /* se reintenta al pulsar */ });
+      return Auth.configured() ? load().then(function () { return null; }, function (e) { return e; }) : Promise.resolve(null);
     },
     /** Web: el proveedor de un acceso por redirección que está volviendo ('' si no hay ninguno) */
     redirecting: function () { return redirectPending; },

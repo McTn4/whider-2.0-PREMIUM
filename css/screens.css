@@ -129,7 +129,7 @@ button.cl-copy:active { transform: scale(.92); }
 /* Cinco listas: la última («Todas») ocupa la fila entera */
 .smart-grid > .smart:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .smart {
-  position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: var(--r-cell); overflow: hidden;
+  position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 14px; border-radius: var(--r-cell); overflow: hidden;
   background: var(--s1); text-align: left; transition: transform .12s var(--ease), background-color .15s;
 }
 .smart:active { transform: scale(.97); }
@@ -272,7 +272,7 @@ html[data-layout="mobile"] .day-progress { width: 100%; }
 .dc-tick { position: absolute; left: -30px; top: -.6em; width: 24px; text-align: right; font-size: 11px; color: var(--t3); font-variant-numeric: tabular-nums; }
 .dc-goal { position: absolute; left: 0; right: 0; height: 0; border-top: 1.5px dashed var(--t3); z-index: 2; pointer-events: none; }
 .dc-goal span { position: absolute; left: 2px; bottom: 3px; padding: 0 4px; border-radius: 4px; background: var(--cell); font-size: 11px; color: var(--t2); }
-.dc-cols { position: absolute; inset: 0; display: flex; align-items: stretch; z-index: 1; }
+.dc-cols { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: stretch; z-index: 1; }
 .dc-col { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding: 0 1px; border-radius: 6px; }
 .dc-col:hover, .dc-col:focus-visible, .dc-col.hl { background: rgba(var(--ink-rgb), .05); }
 .dc-bar { display: block; width: 60%; max-width: 24px; min-width: 3px; border-radius: 4px 4px 0 0; background: var(--chart-bar); transition: height .25s var(--ease-out); }
@@ -399,7 +399,7 @@ html[data-layout="mobile"] .day-progress { width: 100%; }
 
 /* ---------- Presentación inicial y acceso ---------- */
 .onboarding-root {
-  position: fixed; inset: 0; z-index: 50; display: none; justify-content: center; overflow-y: auto;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; display: none; justify-content: center; overflow-y: auto;
   padding: calc(var(--safe-t) + 8px) 24px calc(var(--safe-b) + 20px);
   background: var(--bg);
   opacity: 0; transition: opacity .3s var(--ease);

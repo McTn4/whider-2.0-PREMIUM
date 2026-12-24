@@ -49,8 +49,9 @@ async function conectar(url) {
     /** Ejecuta una función en la página y devuelve su resultado */
     evalua: async function (f, ...datos) {
       const args = datos.map((x) => (x === undefined ? 'undefined' : JSON.stringify(x))).join(',');
+      // Envuelta en una promesa: antes de Chromium 62, awaitPromise da un error con lo que no lo es
       const r = await pide('Runtime.evaluate', {
-        expression: '(' + f + ')(' + args + ')',
+        expression: 'Promise.resolve((' + f + ')(' + args + '))',
         awaitPromise: true,
         returnByValue: true
       });

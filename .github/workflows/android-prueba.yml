@@ -2,6 +2,7 @@
 # (el APK), toca la pantalla, usa el teclado, los permisos y los selectores del sistema, espera avisos con el teléfono
 # dormido, corta la app a la fuerza, la actualiza desde la versión anterior, reinicia el teléfono y la pasa a otro
 # (tests/android/probar-app.js). Las partes se reparten entre varios teléfonos a la vez: una media hora en total.
+# En dos Android antiguos (10 y 8), con la vista web con la que salieron, se prueba lo principal (la parte «antiguo»).
 # No bloquea la publicación de versiones. Las capturas y el registro quedan en los artefactos «whider-android-prueba-N».
 name: Probar en Android
 
@@ -17,6 +18,9 @@ on:
     inputs:
       partes:
         description: 'Solo estas partes, separadas por comas (vacío: todas)'
+        default: ''
+      api:
+        description: 'En estas versiones de Android, por su número de API y separadas por comas (vacío: 36, Android 16)'
         default: ''
 
 permissions:
@@ -62,16 +66,18 @@ jobs:
           retention-days: 3
 
   probar:
-    name: Android 16 · ${{ matrix.partes }}
+    name: ${{ matrix.api == 36 && 'Android 16' || format('Android con API {0}', matrix.api) }} · ${{ matrix.partes }}
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
+        api: ${{ fromJSON(format('[{0}]', inputs.api || '36')) }}
         partes: ${{ fromJSON(inputs.partes && format('["{0}"]', inputs.partes) || '["anterior,estreno,tareas,cuaderno,atras", "cortes,copias,fotos,compartir,pantalla", "avisos", "negados,widget,reinicio,traslado", "memoria,mono,real", "letras,copiar"]') }}
+        include: ${{ fromJSON((inputs.partes || inputs.api) && '[]' || '[{"api":29,"partes":"antiguo"},{"api":26,"partes":"antiguo"}]') }}
     env:
-      IMAGEN: system-images;android-36;google_apis;x86_64
+      IMAGEN: system-images;android-${{ matrix.api }};google_apis;x86_64
       ANDROID_AVD_HOME: /home/runner/avd
     steps:
       - uses: actions/checkout@v4

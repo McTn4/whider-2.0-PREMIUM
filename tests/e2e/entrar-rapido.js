@@ -14,6 +14,8 @@
 //    vuelve a la app con la sesión; si se vuelve sin entrar, espera al botón (no vuelve a empezar sola).
 //  - Con mala conexión: a una cuenta nueva se le presenta la app nada más entrar, no segundos después encima de lo que
 //    esté escribiendo; y a quien ya la usaba no se le presenta otra vez porque la nube tarde.
+//  - Si el navegador es tan antiguo que no entiende el sistema de cuentas (en Android, la vista web sin actualizar), dice qué
+//    hay que actualizar, y no «Comprueba tu conexión».
 // La ventana y la redirección de cada proveedor se simulan (ver _cuentas.js); todo lo demás es lo de verdad.
 const { chromium, devices } = require('playwright');
 const { APP, BASE } = require('./_util');
@@ -320,6 +322,32 @@ const caducar = (p) =>
   const sigue = await L2.evaluate(() => ({ presentacion: Whider.Onboarding.isOpen(), escrito: document.activeElement.value }));
   ok(!sigue.presentacion && sigue.escrito === 'Regar las plantas', 'a quien ya la usaba no se le presenta otra vez porque la nube tarde: sigue escribiendo', sigue);
   ok(await waitFor(L2, () => Whider.State.tasks.some((t) => t.text === 'De antes') && Whider.State.meta.onboarded && !Whider.Onboarding.isOpen(), null, 20000), 'y al contestar la nube, están sus tareas');
+
+  /* 7. Un navegador tan antiguo que no entiende la biblioteca de Firebase */
+  const antiguo = () => { delete window.AbortController; };
+  const movilAndroid = () => { window.WhiderAndroid = { googleSignIn() {} }; };
+  const mensaje = async (init, roto, que) => {
+    // Sin el service worker, que la tendría guardada: aquí tiene que faltar
+    const p = await device(b, Object.assign({ googleWebClientId: 'x' }, cfg), { ...movil, serviceWorkers: 'block' }, init, que);
+    await p.route('**/js/vendor/firebase.js', (r) => (roto ? r.fulfill({ contentType: 'text/javascript', body: 'var WFB = ;' }) : r.abort('internetdisconnected')));
+    await p.goto(APP);
+    await waitFor(p, () => Whider.AuthScreen.isOpen());
+    const dice = () => p.evaluate(() => document.querySelector('#authRoot').innerText);
+    if (roto) await waitFor(p, () => /actualiza/i.test(document.querySelector('#authRoot').innerText), null, 5000);
+    else await sleep(1500);
+    const antes = await dice();
+    await p.click('#authRoot .provider-btn.google');
+    await waitFor(p, () => /actualiza|conexión/i.test(document.querySelector('#authRoot').innerText));
+    return [antes, await dice()];
+  };
+  const [enWeb, enAndroid, sinRed] = await Promise.all([
+    mensaje(antiguo, true, 'navegador antiguo'),
+    mensaje(`(${antiguo})(); (${movilAndroid})();`, true, 'vista web antigua'),
+    mensaje(null, false, 'sin conexión')
+  ]);
+  ok(enWeb.every((t) => /Este navegador es demasiado antiguo/.test(t) && !/Comprueba tu conexión/.test(t)), 'en un navegador demasiado antiguo dice que hay que actualizarlo, sin tener que pulsar nada', enWeb);
+  ok(enAndroid.every((t) => /actualiza Chrome y «Android System WebView» en Google Play/.test(t)), 'y en la app de Android, qué hay que actualizar y dónde', enAndroid);
+  ok(!/conexión|antiguo|actualiza/i.test(sinRed[0]) && /Comprueba tu conexión/.test(sinRed[1]) && !/antiguo|actualiza/i.test(sinRed[1]), 'sin conexión, al pulsar, sigue diciendo que compruebes la conexión', sinRed);
 
   const errs = [].concat(A.errs, N.errs, M.errs, O.errs, I.errs, And.errs, And2.errs, E.errs, E2.errs, L.errs, L2.errs);
   ok(errs.length === 0, 'sin errores', errs);

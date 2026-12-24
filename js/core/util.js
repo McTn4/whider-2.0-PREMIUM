@@ -31,6 +31,8 @@ window.Whider = window.Whider || {};
   // Idioma de la app (js/core/i18n.js): en inglés, nombres de meses y días y formatos de fecha propios
   var EN = !!(W.I18n && W.I18n.lang === 'en');
   var tr = function (/** @type {string} */ s, /** @type {any} */ v) { return W.t ? W.t(s, v) : s; };
+  /** Quien espera a saber si se guardó un archivo (ver saveFile y onSaved). @type {((r: { ok: boolean }) => void) | null} */
+  var saving = null;
   var MONTHS = EN ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
     : ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   var MONTHS_SHORT = EN ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] : ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -308,13 +310,21 @@ window.Whider = window.Whider || {};
       if (A && typeof A.saveFile === 'function') {
         return new Promise(function (resolve) {
           var r = new FileReader();
-          r.onload = function () { A.saveFile(name + '.' + kind, mime, String(r.result).split(',')[1] || ''); resolve({ ok: true }); };
+          r.onload = function () {
+            // Antes de Android 10 se elige dónde, y se puede cancelar: lo que haya pasado llega con onSaved
+            var asks = A.canBackup && !A.canBackup();
+            if (asks) saving = resolve;
+            A.saveFile(name + '.' + kind, mime, String(r.result).split(',')[1] || '');
+            if (!asks) resolve({ ok: true });
+          };
           r.onerror = function () { resolve({ ok: false }); };
           r.readAsDataURL(blob);
         });
       }
       return U.download(name + '.' + kind, blob);
     },
+    /** Android 9 o anterior: si al final se guardó el archivo (la llama MainActivity al cerrarse la ventana de elegir dónde) */
+    onSaved: function (ok) { if (saving) saving({ ok: ok }); saving = null; },
     /**
      * Descarga un archivo en el navegador. En el iPhone y el iPad, con WHIDER abierta desde su icono, una descarga deja la app
      * tapada por el archivo y sin nada con que volver: ahí se abre el menú de compartir, que tiene «Guardar en Archivos».
