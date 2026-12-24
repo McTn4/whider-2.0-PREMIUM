@@ -18,9 +18,9 @@ const ventanas = require('./_ventanas');
 const RAIZ = path.join(__dirname, '../..'),
   WEB = 'http://localhost:8651',
   CUENTAS = 'http://localhost:8652',
-  // Con otro nombre que el emulador de Firebase, «Cuentas» es para el navegador otra web, como en la publicada; con el mismo,
-  // «Propia» es como la publicada con el dominio propio para entrar (docs/CONFIGURAR-CUENTAS.md)
-  PROPIA = 'http://127.0.0.1:8654';
+  // Con otro nombre que el emulador de Firebase, «Cuentas» es para el navegador otra web, como en la publicada. En «Propia» el
+  // emulador sale en su misma dirección, como en la publicada con el dominio propio para entrar (docs/CONFIGURAR-CUENTAS.md)
+  PROPIA = 'http://localhost:8654';
 // En un Mac con Intel, el iPhone simulado va mucho más despacio
 const LENTO = process.arch === 'x64' ? 4 : 1;
 const { ok, visto, fin, roto } = preparar(
@@ -127,11 +127,15 @@ async function compila() {
 }
 
 /** Sirve una web compilada (la de esa carpeta) y espera a que conteste */
-async function sirve(carpeta, url) {
-  const web = spawn('python3', ['-I', 'tools/servir-web.py', carpeta, new URL(url).port], {
-    cwd: RAIZ,
-    stdio: 'ignore'
-  });
+async function sirve(carpeta, url, cuentas) {
+  const web = spawn(
+    'python3',
+    ['-I', 'tools/servir-web.py', carpeta, new URL(url).port, ...(cuentas ? [cuentas] : [])],
+    {
+      cwd: RAIZ,
+      stdio: 'ignore'
+    }
+  );
   for (let i = 0; i < 60 && !(await responde(url)); i++) await sleep(250);
   return web;
 }
@@ -251,7 +255,7 @@ function conCuentas(nombre, url, mas) {
     },
     requireAccount: true,
     links: { base: url },
-    emulator: { auth: EMULADOR, firestoreHost: '127.0.0.1', firestorePort: 8085 },
+    emulator: { auth: mas ? url : EMULADOR, firestoreHost: '127.0.0.1', firestorePort: 8085 },
     ...mas
   };
   cambia('js/config.js', () => 'window.WHIDER_CONFIG = ' + JSON.stringify(config) + ';' + toques.codigo);
@@ -262,6 +266,8 @@ function conCuentas(nombre, url, mas) {
     )
   );
   cambia('manifest.json', (t) => t.replace(/"(name|short_name)": "WHIDER"/g, `"$1": "${nombre}"`));
+  // Lo del emulador va siempre directo a él, como /__/auth/ en la publicada
+  cambia('sw.js', (t) => t.replace('(__|api)', '(__|api|emulator)'));
   return copia;
 }
 
@@ -286,7 +292,7 @@ async function entra() {
     })
   });
   if (!r.ok) throw new Error('el emulador no crea la cuenta: ' + (await r.text()).slice(0, 300));
-  const webs = [await sirve(cuentas, CUENTAS), await sirve(propia, PROPIA)],
+  const webs = [await sirve(cuentas, CUENTAS), await sirve(propia, PROPIA, EMULADOR)],
     apunta = toques.escucha(TOQUES);
   variables({
     CUENTAS: CUENTAS + '/app',

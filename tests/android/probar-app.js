@@ -143,7 +143,10 @@ function cuelgues() {
     const resto = log.slice(i + 1, i + 45).map(plano).filter((x) => /^(Reason|Load|CPU usage|[\d.]+% )/.test(x)).slice(0, 14);
     dato('la app no respondía a las ' + l.slice(6, 14) + ': ' + resto.join(' · ').slice(0, 1300));
     const pila = quiza(() => sh('f=$(grep -l "Cmd line: com.whider.app" $(ls -t /data/anr/* | head -5) | head -1); head -4 $f; sed -n \'/^"main" prio/,/^$/p\' $f'), '');
-    dato('su hilo principal: ' + pila.split('\n').map((x) => x.trim()).filter((x) => /^(at |native: #|- |"main"|\| state)/.test(x)).map((x) => x.replace(/^at /, '').replace(/^native: (#\d+) +pc \S+ +(\S*\/)?/, '$1 ')).join(' < ').slice(0, 2200));
+    const claro = (t) => t.split('\n').map((x) => x.trim()).filter((x) => /^(at |native: #|- |"(main|RenderThread)"|\| state)/.test(x)).map((x) => x.replace(/^at /, '').replace(/^native: (#\d+) +pc \S+ +(\S*\/)?/, '$1 ').replace(/ \(BuildId: \w+\)/, '')).join(' < ');
+    dato('su hilo principal: ' + claro(pila).slice(0, 2200));
+    // Si esperaba a que se dibujara la pantalla, qué estaba haciendo quien la dibuja: ¿la app o el teléfono emulado?
+    if (/DrawFrameTask/.test(pila)) dato('y el que dibuja: ' + claro(quiza(() => sh('f=$(grep -l "Cmd line: com.whider.app" $(ls -t /data/anr/* | head -5) | head -1); sed -n \'/^"RenderThread"/,/^$/p\' $f'), '')).slice(0, 1200));
   });
 }
 
@@ -947,12 +950,19 @@ const partes = {
     // Las barras del sistema, a juego con el tema de la app
     for (const tema of ['light', 'dark']) {
       await E((t) => window.Whider.State.setSetting('theme', t), tema);
+      const t0 = Date.now();
       await sleep(1200);
       const [an, al] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
-      const arriba = color(Math.round(an * 0.45), 6), abajo = color(Math.round(an * 0.12), al - 8);
       const clara = (c) => c[0] + c[1] + c[2] > 600;
+      // El teléfono emulado dibuja sin tarjeta gráfica y a veces va con retraso: se espera a que lo pinte, y se dice cuánto
+      let barras = {};
+      const bien = await hasta(() => {
+        barras = { arriba: color(Math.round(an * 0.45), 6), abajo: color(Math.round(an * 0.12), al - 8) };
+        return Object.values(barras).every((c) => clara(c) === (tema === 'light'));
+      }, 10000, 400);
+      if (Date.now() - t0 > 4000) dato('tema ' + tema + ': la pantalla ha tardado ' + (Date.now() - t0) + ' ms en cambiar');
       captura('22-tema-' + tema);
-      ok(clara(arriba) === (tema === 'light') && clara(abajo) === (tema === 'light'), 'tema ' + tema + ': la barra de arriba y la de abajo, del mismo color que la app', { arriba, abajo });
+      ok(!!bien, 'tema ' + tema + ': la barra de arriba y la de abajo, del mismo color que la app', barras);
       const v = JSON.parse((await paginas()).find((x) => /appassets/.test(x.url)).description);
       ok(v.screenY > 0 && v.screenY + v.height < al, 'tema ' + tema + ': nada queda debajo de las barras del sistema', v);
     }

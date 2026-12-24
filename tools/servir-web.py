@@ -3,15 +3,22 @@ origen exacto), para probar en local lo mismo que se publica.
 
     node tools/web-build.js
     python3 -I tools/servir-web.py [carpeta del repositorio] [puerto]     (por defecto: . 8650)
+
+Con una tercera dirección (la del emulador de cuentas de Firebase), lo que es del acceso se le pide a ella y sale en la
+misma web que la app, como hace vercel.json con /__/auth/ cuando se entra por el dominio propio.
 """
 import http.server
 import json
 import os
 import socketserver
 import sys
+import urllib.error
+import urllib.request
 
 REPO = sys.argv[1] if len(sys.argv) > 1 else '.'
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8650
+CUENTAS = sys.argv[3].rstrip('/') if len(sys.argv) > 3 else ''
+DE_CUENTAS = ('/emulator/', '/identitytoolkit.googleapis.com/', '/securetoken.googleapis.com/')
 CONF = json.load(open(os.path.join(REPO, 'vercel.json'), encoding='utf-8'))
 DIST = os.path.join(REPO, CONF.get('outputDirectory', 'dist'))
 REDIRECTS = {r['source']: r['destination'] for r in CONF.get('redirects', [])}
@@ -49,13 +56,39 @@ class H(http.server.SimpleHTTPRequestHandler):
             self.path = REWRITES[path] + sep + query
         return True
 
+    def cuentas(self):
+        if not CUENTAS or not self.path.startswith(DE_CUENTAS):
+            return False
+        cuerpo = self.rfile.read(int(self.headers.get('Content-Length') or 0)) or None
+        cabeceras = {k: v for k, v in self.headers.items() if k.lower() not in ('host', 'connection', 'accept-encoding')}
+        pide = urllib.request.Request(CUENTAS + self.path, cuerpo, cabeceras, method=self.command)
+        try:
+            r = urllib.request.build_opener(urllib.request.ProxyHandler({})).open(pide)
+        except urllib.error.HTTPError as e:
+            r = e
+        datos = r.read()
+        self.send_response(r.status)
+        for k, v in r.headers.items():
+            if k.lower() not in ('connection', 'keep-alive', 'transfer-encoding', 'content-length', 'cache-control'):
+                self.send_header(k, v)
+        self.send_header('Content-Length', str(len(datos)))
+        self.end_headers()
+        self.wfile.write(datos)
+        return True
+
     def do_GET(self):
-        if self.route():
+        if not self.cuentas() and self.route():
             super().do_GET()
 
     def do_HEAD(self):
         if self.route():
             super().do_HEAD()
+
+    def do_POST(self):
+        if not self.cuentas():
+            self.send_error(405)
+
+    do_OPTIONS = do_POST
 
 
 class S(socketserver.ThreadingMixIn, http.server.HTTPServer):
