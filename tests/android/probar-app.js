@@ -156,16 +156,25 @@ const paginas = async () => (await fetch('http://127.0.0.1:' + PUERTO + '/json/l
 async function conecta() {
   if (web) quiza(() => web.cierra());
   web = null;
+  let falta = '';
   const bien = await hasta(async () => {
     const p = pid();
+    falta = 'la app no está en marcha';
     if (!p) return false;
     adb(['forward', 'tcp:' + PUERTO, 'localabstract:webview_devtools_remote_' + p]);
-    const pagina = (await paginas()).find((x) => x.type === 'page' && /appassets\.androidplatform\.net/.test(x.url));
+    falta = 'la vista web no contesta';
+    const todas = await paginas();
+    falta = 'páginas: ' + (todas.map((x) => x.type + ' ' + x.url).join(', ') || 'ninguna');
+    const pagina = todas.find((x) => x.type === 'page' && /appassets\.androidplatform\.net/.test(x.url));
     if (!pagina) return false;
     web = await contesta(conectar(pagina.webSocketDebuggerUrl));
     return true;
   }, 60000);
-  if (!bien) throw new Error('la app no enseña su página · en pantalla: ' + seVe());
+  if (!bien) {
+    captura('sin-pagina');
+    const foco = quiza(() => sh('dumpsys window | grep mCurrentFocus'), '');
+    throw new Error('la app no enseña su página · ' + falta + ' · delante: ' + foco + ' · en pantalla: ' + seVe());
+  }
   const suya = web;
   const n = errores.push([]) - 1;
   errores[n] = suya.errores;
@@ -175,7 +184,15 @@ const lista = () => hasta(() => E(() => !!(window.Whider && window.Whider.State 
 async function abre(extra) {
   const t0 = Date.now();
   sh('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ' + PKG + '/.MainActivity ' + (extra || ''));
-  await conecta();
+  try {
+    await conecta();
+  } catch (e) {
+    // Recién encendido, el teléfono se puede reiniciar por dentro y llevarse la app por delante: no es cosa suya
+    if (quiza(() => sh('pidof system_server'), '') === sistema) throw e;
+    dato('el teléfono se ha reiniciado por dentro (' + e.message.slice(0, 120) + '): se vuelve a abrir la app');
+    await firme();
+    return abre(extra);
+  }
   if (!(await lista())) throw new Error('la app no termina de abrirse');
   return Date.now() - t0;
 }
@@ -1302,19 +1319,23 @@ async function teclas(campo) {
   };
 }
 /** Espera a que el teléfono esté encendido y lo deja sin animaciones ni bloqueo */
+let sistema = '';
+/** Al ponerse en su idioma, el sistema se reinicia por dentro: se espera a que lleve un rato seguido funcionando */
+async function firme() {
+  let desde = Date.now();
+  const bien = await hasta(() => {
+    const p = quiza(() => sh('pidof system_server'), '');
+    const dice = p && quiza(() => sh('getprop sys.boot_completed; pm path android; dumpsys window | grep mCurrentFocus', 20000), '');
+    if (p !== sistema || !/^1\npackage:[^]*mCurrentFocus=Window/.test(dice || '')) { sistema = p; desde = Date.now(); return false; }
+    return Date.now() - desde > 20000;
+  }, 300000, 2000);
+  if (!bien) throw new Error('el teléfono no termina de encenderse');
+}
 async function arranca() {
   adb(['wait-for-device'], 300000);
   await hasta(() => sh('getprop sys.boot_completed') === '1', 300000, 1000);
   quiza(() => adb(['root']));
-  // Al ponerse en su idioma, el sistema se reinicia por dentro: se espera a que lleve un rato seguido funcionando
-  let sistema = '', desde = 0;
-  const firme = await hasta(() => {
-    const p = quiza(() => sh('pidof system_server'), '');
-    const bien = p && quiza(() => sh('getprop sys.boot_completed; pm path android; dumpsys window | grep mCurrentFocus', 20000), '');
-    if (p !== sistema || !/^1\npackage:[^]*mCurrentFocus=Window/.test(bien || '')) { sistema = p; desde = Date.now(); return false; }
-    return Date.now() - desde > 20000;
-  }, 300000, 2000);
-  if (!firme) throw new Error('el teléfono no termina de encenderse');
+  await firme();
   ['window_animation_scale', 'transition_animation_scale'].forEach((k) => sh('settings put global ' + k + ' 0'));
   sh('settings put global hide_error_dialogs 1');
   sh('settings put secure show_ime_with_hard_keyboard 1');
