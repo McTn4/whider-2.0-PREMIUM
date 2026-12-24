@@ -222,16 +222,12 @@ const variables = (v) => {
 async function instala() {
   fs.writeFileSync(path.join(RAIZ, 'dist/js/config.js'), 'window.WHIDER_CONFIG = { firebase: null };' + toques.codigo);
   const apunta = toques.escucha(TOQUES);
-  // Dos botones que ponen el cursor en un campo: uno durante el toque y otro justo después
-  fs.writeFileSync(
-    path.join(RAIZ, 'dist/teclado.html'),
-    '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Teclado</title>' +
-      '<p><button onclick="c.focus()">En el toque</button><p><button onclick="setTimeout(()=>c.focus(),60)">Después</button>' +
-      '<p><button onclick="c.blur()">Quitar</button><p><input id="c" aria-label="Campo">'
-  );
+  fs.writeFileSync(path.join(RAIZ, 'dist/teclado.html'), toques.teclado);
   const web = await sirve('.', WEB);
   variables({ WEB: WEB + '/app', PORTADA: WEB + '/', CONTROL: WEB + '/teclado.html' });
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');
+  const foco = toques.lee(TOQUES).match(/^.* foco .*$/gm);
+  if (foco) visto('Un campo de abajo, con el teclado saliendo', foco.join('\n'));
   prueba('test0Toques', 'cada toque es un clic, también el primero');
   prueba('test1Instalar', 'se instala con los pasos de la guía, se abre desde su icono y guarda la tarea');
   // Con la app puesta, lo demás se prueba igual aunque algo de la instalación haya fallado

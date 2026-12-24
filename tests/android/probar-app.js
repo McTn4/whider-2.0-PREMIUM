@@ -119,9 +119,16 @@ async function pulsa(regla, ms, largo) {
 
 /** ¿Está WHIDER delante? */
 const delante = () => /com\.whider\.app/.test(sh('dumpsys window | grep mCurrentFocus'));
-/** El panel de avisos y ajustes rápidos del teléfono, si se ha quedado abierto encima: los toques irían a él, no a la app */
+/**
+ * Que nada del teléfono se quede encima de la app: los toques irían allí. Recién encendido tarda en ponerla delante, y el panel
+ * de avisos y ajustes rápidos se puede haber quedado abierto
+ */
 async function quitaPanel() {
-  if (!/NotificationShade/.test(quiza(() => sh('dumpsys window | grep mCurrentFocus'), ''))) return;
+  const foco = () => quiza(() => sh('dumpsys window | grep mCurrentFocus'), '').replace(/.*u0 |\}.*/g, '').trim();
+  const t0 = Date.now(), otra = foco();
+  if (/NotificationShade/.test(otra)) await sleep(1000);
+  else if (!delante() && (await hasta(delante, 15000, 300))) dato('la app se queda delante a los ' + (Date.now() - t0) + ' ms (antes, «' + otra + '»)');
+  if (!/NotificationShade/.test(foco())) return;
   dato('el panel de avisos del teléfono está abierto por encima de la app: se cierra');
   for (let i = 0; i < 4 && !delante(); i++) {
     if (i % 2) tecla(ATRAS); else quiza(() => sh('cmd statusbar collapse'));

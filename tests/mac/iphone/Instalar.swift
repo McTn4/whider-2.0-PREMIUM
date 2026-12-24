@@ -226,6 +226,12 @@ final class Instalar: XCTestCase {
     }
     nota("teclado al poner el cursor durante el toque: \(sale["En el toque"]!) · un momento después: \(sale["Después"]!)")
     XCTAssertTrue(sale["En el toque"]!, "ni durante el toque sale el teclado")
+    // Con el teclado ya saliendo, el cursor pasa a un campo de abajo: ¿sube iOS la página para que se vea? Lo cuenta el registro
+    for b in safari.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "A los ")).allElementsBoundByIndex.map({ $0.label }) {
+      safari.buttons[b].firstMatch.tap()
+      pausa(8)
+    }
+    guarda("0-foco", safari)
   }
 
   /// Un toque, un clic. El primero es el que más hace (deja sonar a la app y prepara «Atrás») y no se puede perder. Si se
@@ -350,7 +356,8 @@ final class Instalar: XCTestCase {
       pausa(2)
     }
   }
-  func abre(_ nombre: String = "WHIDER") {
+  /// Desde su icono, hasta que se puede tocar algo. Con conCarga: false, una página que no cuenta cuándo está lista
+  func abre(_ nombre: String = "WHIDER", conCarga: Bool = true) {
     XCUIDevice.shared.press(.home)
     pausa(1)
     let icono = inicio.icons[nombre].firstMatch
@@ -365,15 +372,26 @@ final class Instalar: XCTestCase {
     icono.tap()
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30 * lento), "no se abre como una app")
     apunta(String(format: "abierta, tras %.1f s", Date().timeIntervalSince(desde)))
+    // La pantalla de carga tapa la app, y Xcode ya ve lo que hay debajo: un toque antes de que se vaya no le llega a nadie
+    guard conCarga else { return }
+    let hasta = Date().addingTimeInterval(30 * lento)
+    while !lista() && Date() < hasta { usleep(300_000) }
+    if !lista() { nota("\(nombre) no ha dicho cuándo se va su pantalla de carga") }
+    pausa(1)
+  }
+  /// ¿Se ha ido ya la pantalla de carga, desde la última vez que se ha tocado el icono? (tests/mac/_toques.js)
+  func lista() -> Bool {
+    let log = (try? String(contentsOfFile: carpeta + "/toques.log", encoding: .utf8)) ?? ""
+    return log.components(separatedBy: "TOCA el icono de").last?.contains("se va la pantalla de carga") ?? false
   }
   func enPantalla(_ x: XCUIElement) -> Bool {
     let f = x.frame
     return !f.isEmpty && inicio.frame.contains(CGPoint(x: f.midX, y: f.midY))
   }
-  func vuelve(_ nombre: String = "WHIDER") {
+  func vuelve(_ nombre: String = "WHIDER", conCarga: Bool = true) {
     app.terminate()
     pausa(1)
-    abre(nombre)
+    abre(nombre, conCarga: conCarga)
   }
 
   // MARK: - Usarla
@@ -615,7 +633,7 @@ final class Instalar: XCTestCase {
   /// De eso depende que se vuelva de entrar con Google. Lo que pasa lo cuenta el registro
   func test6Ventanas() throws {
     guard instala(direccion("VENTANAS"), seVe: "Con window.open", icono: "Ventanas") else { return }
-    abre("Ventanas")
+    abre("Ventanas", conCarga: false)
     guard ve(app, "Con window.open", 60) != nil else { guarda("falta", app); return XCTFail("no se abre la página de control") }
     // Una página aparte de la propia web, que entra ella con Google
     toca("En una página aparte")
@@ -668,7 +686,7 @@ final class Instalar: XCTestCase {
       pausa(2)
     }
     if ve(app, "Con window.open", 4) == nil {
-      vuelve("Ventanas")
+      vuelve("Ventanas", conCarga: false)
       _ = ve(app, "Con window.open", 30)
     }
   }
@@ -755,7 +773,7 @@ final class Instalar: XCTestCase {
   /// La web publicada: Google tiene que enseñar su página para entrar (rechaza las ventanas que no son de un navegador)
   func test8Google() throws {
     guard instala(direccion("PUBLICADA"), seVe: botonGoogle, icono: "WHIDER") else { return }
-    abre()
+    abre(conCarga: false)
     guard ve(app, botonGoogle, 60) != nil else { guarda("falta", app); return XCTFail("desde el icono no se ve «\(botonGoogle)»") }
     toca(botonGoogle)
     let entrar = "correo electrónico o teléfono|email or phone|elige una cuenta|choose an account"

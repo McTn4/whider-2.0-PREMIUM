@@ -120,8 +120,82 @@ function apunta(puerto) {
   }, 100);
 }
 
+/**
+ * La página de control del teclado. Dos botones ponen el cursor en un campo: uno durante el toque y otro justo después. Los de
+ * «A los…» hacen lo que U.focusLater (js/core/util.js): durante el toque lo guarda un campo que no se ve y, al cabo de esos
+ * milisegundos, pasa a uno de abajo del todo, detrás del teclado. Apuntan si iOS sube la página para que se vea y, si no, qué
+ * lo consigue
+ */
+const teclado =
+  '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Teclado</title>' +
+  '<style>body{margin:0}main{position:fixed;inset:0;padding:8px}#abajo{position:absolute;left:10px;bottom:16px}' +
+  'button{margin:4px}input{font-size:16px}</style><main>' +
+  '<p><button onclick="c.focus()">En el toque</button><p><button onclick="setTimeout(()=>c.focus(),60)">Después</button>' +
+  '<p><button onclick="c.blur()">Quitar</button><p><input id="c" aria-label="Campo"><p id="lista"></p>' +
+  '<input id="abajo" aria-label="Abajo"></main><script>(' +
+  function (puerto) {
+    const v = visualViewport,
+      campo = /** @type {any} */ (document.getElementById('abajo')),
+      espera = (ms) => new Promise((r) => setTimeout(r, ms));
+    const guarda = (sitio) => {
+      const h = document.createElement('input');
+      h.style.cssText =
+        'position:fixed;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none;' + sitio;
+      document.body.appendChild(h);
+      h.focus({ preventScroll: true });
+      return h;
+    };
+    const ve = () => {
+      const r = campo.getBoundingClientRect();
+      return (
+        (r.top >= 0 && r.bottom <= v.height + 1 ? 'se ve' : 'TAPADO') +
+        ` (${Math.round(r.top)}-${Math.round(r.bottom)} de ${Math.round(v.height)}, página ${Math.round(v.offsetTop)})`
+      );
+    };
+    const prueba = async (ms, abajo) => {
+      let avisa = 0;
+      const t0 = performance.now(),
+        oye = () => (avisa = avisa || Math.round(performance.now() - t0)),
+        h = guarda(abajo ? 'bottom:16px' : 'top:0');
+      v.addEventListener('resize', oye);
+      await espera(ms);
+      campo.focus();
+      h.remove();
+      await espera(2500);
+      v.removeEventListener('resize', oye);
+      let t = `a los ${ms}${abajo ? ', guardado abajo' : ''}: ${ve()} · Safari avisa a los ${avisa}`;
+      if (/TAPADO/.test(ve())) {
+        scrollTo(0, campo.getBoundingClientRect().bottom + v.offsetTop - v.height + 16);
+        await espera(800);
+        t += ' · con scrollTo, ' + ve();
+      }
+      if (/TAPADO/.test(ve())) {
+        const h2 = guarda('top:0');
+        campo.focus();
+        h2.remove();
+        await espera(800);
+        t += ' · con el foco otra vez, ' + ve();
+      }
+      campo.blur();
+      const hora = new Date().toISOString().slice(14, 23);
+      fetch('http://localhost:' + puerto, { method: 'POST', mode: 'no-cors', body: `${hora} foco ${t}\n` }).catch(
+        () => {}
+      );
+    };
+    for (const [ms, abajo] of [[30], [60], [200], [380], [500], [800], [30, 1], [380, 1]]) {
+      const b = document.createElement('button');
+      b.textContent = `A los ${ms}${abajo ? ' abajo' : ''}`;
+      b.onclick = () => prueba(ms, abajo);
+      document.getElementById('lista').appendChild(b);
+    }
+  } +
+  ')(' +
+  PUERTO +
+  ')</script>';
+
 module.exports = {
   puerto: PUERTO,
+  teclado,
   codigo: '\n(' + apunta + ')(' + PUERTO + ');\n',
   /** Empieza a apuntar en ese archivo, en otro proceso (el de la prueba se queda esperando a Xcode) */
   escucha: (archivo) => spawn(process.execPath, [__filename, String(PUERTO), archivo], { stdio: 'ignore' }),
