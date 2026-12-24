@@ -170,6 +170,28 @@ final class Instalar: XCTestCase {
     XCTAssertLessThanOrEqual(linea.marco.maxY, boton.marco.minY, donde + ": la barra del Cuaderno tapa la línea que se escribe")
     XCTAssertGreaterThan(linea.marco.minY, 0, donde + ": la línea que se escribe queda fuera de la pantalla")
   }
+  /// Con el teclado abierto, una ventana queda entera por encima de él: su título, el campo y el botón (girado, basta el campo).
+  /// iOS no siempre sube la página para que se vea el campo, así que la coloca WHIDER (js/ui/layout.js)
+  func ventanaEnSuSitio(_ nombre: String, _ boton: String, _ donde: String, soloCampo: Bool = false) {
+    let v = vista()
+    let hay = piezas()
+    let fin = arriba + CGFloat(v.alto)
+    let campo = hay.last(where: { ($0.tipo == "TextField" || $0.tipo == "TextView") && $0.nombre == nombre && $0.marco.height > 0 })
+    let titulo = hay.last(where: { $0.tipo == "StaticText" && $0.nombre == nombre && $0.marco.height > 0 })
+    let abajo = hay.last(where: { $0.tipo == "Button" && $0.nombre == boton && $0.marco.height > 0 })
+    let partes: [(String, Pieza?)] = [("el campo", campo), ("el título", titulo), ("el botón", abajo)]
+    let cual: String = donde + ", «" + nombre + "»"
+    var sitios: [String] = []
+    for (que, pieza) in partes {
+      if let x = pieza { sitios.append(que + " \(x.marco)") } else { sitios.append(que + " no está") }
+    }
+    nota(cual + " con el teclado: " + v.texto + " · se ve de \(arriba) a \(fin) · " + sitios.joined(separator: " · "))
+    for (que, pieza) in partes.prefix(soloCampo ? 1 : 3) {
+      guard let x = pieza else { XCTFail(cual + ": no se ve " + que); continue }
+      XCTAssertLessThanOrEqual(x.marco.maxY, fin + 1, cual + ": el teclado tapa " + que)
+      XCTAssertGreaterThanOrEqual(x.marco.minY, arriba - 1, cual + ": " + que + " se sale por arriba")
+    }
+  }
   /// Dónde empieza la página en la pantalla: con el iPhone de pie, bajo la hora y la batería (el iPhone 16 las tiene más arriba)
   var arriba: CGFloat { app.frame.width > app.frame.height ? 0 : app.frame.height < 860 ? 59 : 62 }
   /// Las cuatro secciones de la barra de abajo, para quien usa VoiceOver: cada una en su sitio y ninguna encima de otra
@@ -410,7 +432,7 @@ final class Instalar: XCTestCase {
     _ = escrito("23:50")
     pausa(1)
     guarda("12-nueva", app)
-    nota("«Nueva tarea», con el teclado: " + vista().texto)
+    ventanaEnSuSitio("Nueva tarea", "Añadir", "desde el icono")
     toca("Añadir")
     // Al crear una tarea con aviso, el iPhone pregunta por las notificaciones
     let pregunta = inicio.alerts.firstMatch
@@ -567,6 +589,17 @@ final class Instalar: XCTestCase {
       if s == "Inicio" || s == "Compra" { XCTAssertEqual(tapado, [], s + ": debajo de la muesca") }
     }
     // Y con el teclado, que girado ocupa más de la mitad: tiene que verse lo que se escribe
+    toca("Nueva tarea")
+    if hayTeclado() {
+      pausa(1)
+      guarda("20-girado-nueva", app)
+      ventanaEnSuSitio("Nueva tarea", "Añadir", "girado", soloCampo: true)
+    } else {
+      XCTFail("girado, al pulsar «+» no sale el teclado")
+    }
+    // Al tocar fuera de ella se cierra
+    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 70, dy: 60)).tap()
+    pausa(3)
     guard let linea = piezas().first(where: { $0.nombre == "Dato 1" }) else { return XCTFail("girado, no se ve la página") }
     tocaLinea(linea)
     if !hayTeclado() { guarda("falta", app); return XCTFail("girado, al tocar una línea no sale el teclado") }
@@ -607,7 +640,7 @@ final class Instalar: XCTestCase {
     _ = escrito("Comprar pan hoy")
     pausa(1)
     guarda("41-safari-nueva", safari)
-    nota("Safari, «Nueva tarea»: " + vista().texto)
+    ventanaEnSuSitio("Nueva tarea", "Añadir", "en Safari")
     toca("Añadir")
     XCTAssertNotNil(escrito("Comprar pan"), "en Safari, la tarea no sale en Inicio")
     toca("Cuaderno")
@@ -618,6 +651,20 @@ final class Instalar: XCTestCase {
     toca("Ocultar el teclado")
     enSuSitio(antes, "Safari, tras escribir la página")
     guarda("43-safari-sin-teclado", safari)
+    // Fuera de las ventanas, un campo al final de la pantalla que recibe el cursor al tocar otra cosa, como al responder en un
+    // chat (tests/mac/_toques.js lo pone): también tiene que verse
+    safari.open(URL(string: direccion("WEB") + "?como=chat")!)
+    guard ve(safari, "Responder", 60) != nil else { guarda("falta", safari); return XCTFail("no sale el campo de abajo") }
+    pausa(2)
+    toca("Responder")
+    if !hayTeclado() { XCTFail("al responder no sale el teclado") }
+    pausa(2)
+    guarda("44-safari-campo-de-abajo", safari)
+    let v = vista()
+    guard let campo = piezas().last(where: { $0.nombre == "Mensaje" && $0.marco.height > 0 }) else { return XCTFail("no se ve el campo de abajo") }
+    nota("Safari, un campo de abajo del todo: \(campo.marco) · " + v.texto)
+    XCTAssertLessThanOrEqual(campo.marco.maxY, arriba + CGFloat(v.alto) + 1, "el teclado tapa el campo en el que se responde")
+    XCTAssertGreaterThanOrEqual(campo.marco.minY, arriba - 1, "el campo en el que se responde se sale por arriba")
   }
 
   // MARK: - Entrar con la cuenta

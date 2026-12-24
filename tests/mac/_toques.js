@@ -12,9 +12,13 @@ const { spawn } = require('child_process');
 
 const PUERTO = 8653;
 
-/** Va dentro de la página. Con ?sin=sonido o ?sin=historial se le quita a la app lo que hace en el primer toque */
+/**
+ * Va dentro de la página. Con ?sin=sonido o ?sin=historial se le quita a la app lo que hace en el primer toque; con ?como=chat
+ * se le pone un campo al final de la pantalla y un botón que lleva a él, como al responder en un chat (que necesita una cuenta)
+ */
 function apunta(puerto) {
-  const sin = new URLSearchParams(location.search).get('sin');
+  const con = new URLSearchParams(location.search),
+    sin = con.get('sin');
   if (sin === 'sonido') window.AudioContext = window.webkitAudioContext = undefined;
   if (sin === 'historial') History.prototype.pushState = () => {};
   // La hora (minutos y segundos), que la prueba de Xcode pone también a sus toques
@@ -104,6 +108,19 @@ function apunta(puerto) {
   };
   v.addEventListener('resize', () => mide('resize'));
   v.addEventListener('scroll', () => mide('scroll'));
+  const chat = () => {
+    const pon = (cual, css) => {
+      const n = document.getElementById('app').appendChild(document.createElement(cual));
+      n.style.cssText =
+        'position:absolute;z-index:99;left:16px;height:44px;padding:0 16px;background:#fff;color:#000;' + css;
+      return n;
+    };
+    const campo = pon('textarea', 'right:16px;bottom:40px'),
+      b = pon('button', 'top:120px');
+    campo.setAttribute('aria-label', 'Mensaje');
+    b.textContent = 'Responder';
+    b.onclick = () => /** @type {any} */ (window).Whider.U.focusLater(campo, 30);
+  };
   // La página, parada: nada de lo que se toque llega hasta que sigue (si no se ve, es normal)
   let antes = performance.now();
   setInterval(() => {
@@ -115,6 +132,7 @@ function apunta(puerto) {
     if (cargando && document.readyState !== 'loading' && (!carga || carga.classList.contains('hide'))) {
       cargando = false;
       di('se va la pantalla de carga');
+      if (con.get('como') === 'chat') chat();
     }
     if (document.body) mide('sin avisar');
   }, 100);

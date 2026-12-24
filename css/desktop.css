@@ -197,6 +197,10 @@ html[data-layout="desktop"] .sheet.editor .sheet-foot { border-radius: 0; }
 /* Paleta de búsqueda en el ordenador */
 html[data-layout="desktop"] .sheet.palette { max-width: 640px; max-height: min(70vh, 620px); }
 
+/* iPad con el teclado abierto: las ventanas caben en lo que queda a la vista (js/ui/layout.js) */
+html[data-layout="desktop"] .over-kb .sheet-layer:not(.for-editor) { padding-top: calc(var(--safe-t) + 12px); padding-bottom: 12px; }
+html[data-layout="desktop"] .over-kb .sheet { max-height: 100%; }
+
 /* ---------- Avisos breves ---------- */
 html[data-layout="desktop"] .toast-root { left: 0; right: 0; bottom: 24px; }
 html[data-layout="desktop"] body.sheet-open .toast-root { top: auto; bottom: 24px; }

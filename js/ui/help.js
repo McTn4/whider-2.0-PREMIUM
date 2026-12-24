@@ -62,8 +62,8 @@ window.Whider = window.Whider || {};
       });
     };
     drawKinds();
-    var send = U.el('button.btn.primary.block', { text: signedIn() ? W.t('Enviar') : W.t('Escribirlo en GitHub'), attrs: { type: 'button' } });
-    var copy = U.el('button.btn.ghost.block', { text: W.t('Copiar el texto'), attrs: { type: 'button' } });
+    var send = U.el('button.btn.primary', { text: signedIn() ? W.t('Enviar') : W.t('Escribirlo en GitHub'), attrs: { type: 'button' } });
+    var copy = U.el('button.btn.ghost', { text: W.t('Copiar el texto'), attrs: { type: 'button' } });
     var body = function () {
       var t = /** @type {HTMLTextAreaElement} */ (text).value.trim();
       var info = /** @type {HTMLInputElement} */ (tech).checked ? tecnico(k === 'fallo') : null;

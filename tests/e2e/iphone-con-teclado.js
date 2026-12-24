@@ -89,9 +89,68 @@ async function cuaderno(p, donde, n, girado) {
   ok(!p.errs.length, donde + ': sin errores', p.errs);
 }
 
+/**
+ * Las ventanas en las que se escribe. Al abrirlas, el iPhone no siempre sube la página: sin más, quedarían enteras detrás del
+ * teclado. De cada una se tienen que ver el campo, el título y los botones (girado, con 126 puntos, basta el campo)
+ */
+const VENTANAS = [
+  ['«Nueva tarea»', () => Whider.QuickAdd.open()],
+  ['la tarea con todas sus opciones', () => Whider.Editor.open(null, {})],
+  ['una categoría nueva', () => Whider.Lists.edit(null, () => {})],
+  ['un filtro nuevo', () => Whider.Filters.edit(null)],
+  ['pedir un nombre', () => { Whider.Sheet.prompt({ title: 'Nombre' }); }],
+  ['un calendario al que suscribirse', () => Whider.CalSubs.addSheet()],
+  ['enviar un comentario', () => Whider.Help.feedback()],
+  ['el buscador', () => Whider.Palette.open()]
+];
+/** Lo que se ve de la ventana de delante: el campo con el cursor, el título y los botones */
+const hoja = (p) => p.evaluate(() => {
+  const caja = (n) => { const r = n && n.getBoundingClientRect(); return r && r.height ? [Math.round(r.top), Math.round(r.bottom)] : null; };
+  const h = document.querySelector('.sheet-layer.open .sheet'), a = document.activeElement, r = a.getBoundingClientRect(), d = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 16));
+  return { teclado: window.teclado, fin: Math.round(window.visualViewport.height), sube: window.iPhone.sube, entera: document.documentElement.clientHeight - window.iPhone.sube,
+    en: !!h && h.contains(a), campo: caja(a), delante: !!d && (d === a || a.contains(d)), titulo: caja(h && h.querySelector('.sheet-head')), botones: caja(h && h.querySelector('.sheet-foot')), hoja: caja(h) };
+});
+async function ventanas(p, donde, ordenador) {
+  await p.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<button id="abre" style="position:fixed;top:60px;left:100px;z-index:9999;padding:20px">abre</button>'); });
+  for (const quieta of [true, false]) {
+    const mal = [], abajo = [];
+    for (const [que, abre] of VENTANAS) {
+      await p.evaluate(({ f, quieta }) => { const g = eval('(' + f + ')'); window.iPhone.quieta = quieta; document.getElementById('abre').onclick = () => { document.getElementById('abre').hidden = true; g(); }; }, { f: abre.toString(), quieta });
+      await p.tap('#abre');
+      await sleep(1100);
+      const m = await hoja(p), cabe = (x) => !x || (x[0] >= 0 && x[1] <= m.fin + 1);
+      // Girado, un campo de varias líneas no cabe entero: se tienen que ver las primeras
+      if (!m.teclado || !m.en || !m.campo || !cabe([m.campo[0], Math.min(m.campo[1], m.campo[0] + 60)]) || !m.delante || !cabe(m.titulo) || !cabe(m.botones)) mal.push([que, m]);
+      // Con el teclado cerrado, la ventana vuelve a su sitio de siempre
+      await p.evaluate(() => { /** @type {any} */ (document.activeElement).blur(); });
+      await sleep(700);
+      const s = await hoja(p);
+      if (s.fin !== s.entera || !s.hoja || s.hoja[1] > s.fin || (!ordenador && s.hoja[1] !== s.fin)) abajo.push([que, s]);
+      await p.evaluate(() => { Whider.Sheet.closeTop(); document.getElementById('abre').hidden = false; });
+      await sleep(500);
+    }
+    const como = donde + (quieta ? ', aunque el iPhone no suba la página' : '');
+    ok(!mal.length, como + ': en cada ventana se ve lo que se escribe, con su título y sus botones', mal);
+    ok(!abajo.length, como + ': sin el teclado, las ventanas vuelven a su sitio', abajo);
+  }
+  // Fuera de las ventanas, un campo al final de la pantalla que recibe el cursor nada más tocar otra cosa, como al responder en un chat
+  await p.evaluate(() => {
+    document.getElementById('app').insertAdjacentHTML('beforeend', '<textarea id="chat" style="position:absolute;bottom:40px;left:20px;height:40px;z-index:99"></textarea>');
+    window.iPhone.quieta = true;
+    document.getElementById('abre').onclick = () => Whider.U.focusLater(document.getElementById('chat'), 30);
+  });
+  await p.tap('#abre');
+  await sleep(1100);
+  const c = await p.evaluate(() => { const r = document.getElementById('chat').getBoundingClientRect(); return { teclado: window.teclado, en: document.activeElement.id, de: Math.round(r.top), a: Math.round(r.bottom), fin: Math.round(window.visualViewport.height) }; });
+  ok(c.teclado && c.en === 'chat' && c.de >= 0 && c.a <= c.fin, donde + ', al responder en un chat, el campo se ve aunque el iPhone no suba la página', c);
+  await p.evaluate(() => { document.getElementById('chat').remove(); document.getElementById('abre').remove(); window.iPhone.quieta = false; });
+  await sleep(500);
+}
+
 (async () => {
   const b = await chromium.launch();
   const { ctx, p } = await abrir(b, 402, 812, 403);
+  await ventanas(p, 'De pie');
 
   /* Inicio: el campo está arriba y la página no sube */
   const avisa = () => p.evaluate(() => { Whider.Toast.show({ text: 'No se ha podido guardar', type: 'danger' }); });
@@ -105,18 +164,20 @@ async function cuaderno(p, donde, n, girado) {
   await p.evaluate(() => { document.querySelectorAll('.toast').forEach((n) => n.remove()); /** @type {any} */ (document.activeElement).blur(); });
   await quieta();
 
-  /* Nueva tarea: el campo está abajo y la página sube del todo */
+  /* Nueva tarea: al abrir el menú el teclado se va, y la ventana lo espera donde está */
   await p.tap('#fab');
   await sleep(700);
   await p.keyboard.type('Regar las plantas');
   await quieta();
-  const arriba = (await mide(p)).sube;
   const chip = p.locator('.sheet-layer.open .chip', { hasText: 'Prioridad' }).first();
   await chip.tap();
   await quieta();
   const im = await mide(p, '.menu-layer.open .menu'), ch = await chip.boundingBox();
-  ok(arriba > 0 && im.es && im.es.de >= 0 && im.es.a <= im.fin && (Math.abs(im.es.a - ch.y) < 16 || Math.abs(im.es.de - ch.y - ch.height) < 16), 'en «Nueva tarea», el menú de la prioridad sale junto a su botón', { im, boton: [Math.round(ch.y), Math.round(ch.y + ch.height)] });
+  ok(im.es && im.es.de >= 0 && im.es.a <= im.fin && (Math.abs(im.es.a - ch.y) < 16 || Math.abs(im.es.de - ch.y - ch.height) < 16), 'en «Nueva tarea», el menú de la prioridad sale junto a su botón', { im, boton: [Math.round(ch.y), Math.round(ch.y + ch.height)] });
   await p.evaluate(() => Whider.Menu.close());
+  await sleep(500);
+  const hn = await hoja(p);
+  ok(!hn.teclado && hn.hoja[1] === 812, 'y al cerrarlo, sin teclado, la ventana baja a su sitio', hn);
   await p.tap('.sheet-layer.open .qa-input');
   await quieta();
   await avisa();
@@ -186,8 +247,19 @@ async function cuaderno(p, donde, n, girado) {
   ok(!p.errs.length, 'sin errores', p.errs);
   await ctx.close();
 
+  /* En Safari, con sus barras, queda algo menos */
+  const f2 = await abrir(b, 402, 714, 337);
+  await ventanas(f2.p, 'En Safari');
+  await f2.ctx.close();
+
+  /* Un iPad tumbado, con el diseño de ordenador */
+  const i = await abrir(b, 1180, 820, 430);
+  await ventanas(i.p, 'En un iPad', true);
+  await i.ctx.close();
+
   /* Girado, el teclado deja 126 puntos */
   const g = await abrir(b, 874, 402, 276);
+  await ventanas(g.p, 'Girado');
   await g.p.evaluate(() => Whider.Router.go('notes'));
   await sleep(900);
   await cuaderno(g.p, 'Girado', 8, true);

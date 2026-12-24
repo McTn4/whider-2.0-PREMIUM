@@ -338,14 +338,15 @@ html[data-theme="light"] input[type="date"], html[data-theme="light"] input[type
 
 /* ---------- Hojas (sheets) ---------- */
 .sheet-root { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
-.sheet-layer { position: absolute; inset: 0; pointer-events: auto; display: flex; align-items: flex-end; justify-content: center; }
-.sheet-scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; transition: opacity .3s var(--ease); }
+/* --kb-top y --kb-below: con el teclado del iPhone, lo que no se ve de la página por arriba y por abajo (js/ui/layout.js) */
+.sheet-layer { position: absolute; inset: var(--kb-top, 0px) 0 var(--kb-below, 0px); pointer-events: auto; display: flex; align-items: flex-end; justify-content: center; }
+.sheet-scrim { position: fixed; inset: 0; background: var(--scrim); opacity: 0; transition: opacity .3s var(--ease); }
 .sheet {
   --cell: var(--sheet-cell); --cell-hl: var(--sheet-cell-hl); --s3: var(--sheet-s3);
   position: relative; display: flex; flex-direction: column;
   width: 100%; max-width: 640px; max-height: calc(100% - var(--safe-t) - 12px);
   border-radius: var(--r-sheet) var(--r-sheet) 0 0; background: var(--s2);
-  transform: translate3d(0, 100%, 0); transition: transform .4s var(--ease-out); will-change: transform;
+  transform: translate3d(0, calc(100% + var(--kb-below, 0px)), 0); transition: transform .4s var(--ease-out); will-change: transform;
 }
 .sheet.full { height: calc(100% - var(--safe-t) - 12px); }
 .sheet-layer.open .sheet-scrim { opacity: 1; }
@@ -369,6 +370,15 @@ html[data-theme="light"] input[type="date"], html[data-theme="light"] input[type
 }
 .sheet-body > * { flex-shrink: 0; }
 .sheet-body > .sec { margin-top: 0; }
+/* iPhone con el teclado abierto: la hoja se queda encima de él, sin el margen de la barra de gestos, y sigue por detrás para que no asome la página al abrirlo o cerrarlo */
+.ios .sheet-layer, .ios .alert-layer { transition: bottom .25s var(--ease-out); }
+.ios[data-layout="mobile"] .sheet::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 100vh; background: inherit; }
+.over-kb .sheet-layer { --safe-b: 0px; }
+/* Girado quedan unos 126 px: mientras se escribe, son para el contenido */
+.kb-low .sheet-head, .kb-low .sheet-foot, .kb-low .sheet-grip { display: none; }
+.kb-low .sheet { max-height: 100%; }
+.kb-low .sheet.full { height: 100%; }
+.kb-low .sheet-body { padding-top: 12px; padding-bottom: 14px; scroll-padding: 12px 0; }
 .leave-actions { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
 .sheet-body.paging { animation: push-in .28s var(--ease-out) both; }
 .sheet-body.paging-back { animation: pop-in .28s var(--ease-out) both; }
@@ -383,8 +393,8 @@ html[data-theme="light"] input[type="date"], html[data-theme="light"] input[type
 .options .cell.active .cell-title { font-weight: 600; }
 
 /* ---------- Diálogos de confirmación (como las alertas de Apple) ---------- */
-.alert-layer { position: absolute; inset: 0; pointer-events: auto; display: grid; place-items: center; padding: 24px; }
-.alert-scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; transition: opacity .2s; }
+.alert-layer { position: absolute; inset: var(--kb-top, 0px) 0 var(--kb-below, 0px); pointer-events: auto; display: grid; place-items: center; padding: 24px; }
+.alert-scrim { position: fixed; inset: 0; background: var(--scrim); opacity: 0; transition: opacity .2s; }
 .alert {
   position: relative; width: min(20rem, 100%); padding: 22px 18px 16px; border-radius: 16px; text-align: center;
   background: var(--s2); box-shadow: var(--sh-pop);

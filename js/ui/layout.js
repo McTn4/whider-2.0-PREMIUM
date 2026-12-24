@@ -113,6 +113,45 @@ window.Whider = window.Whider || {};
     }, 120);
   });
 
+  /**
+   * En el iPhone y el iPad, las ventanas van en lo que deja libre el teclado. Los demás móviles encogen la página; el iPhone solo
+   * la sube para que se vea el campo, y ni eso si el cursor llega a él con el teclado todavía saliendo: «Nueva tarea» se
+   * quedaba entera detrás.
+   */
+  var room = 0, waiting = 0;
+  function aboveKeyboard() {
+    clearTimeout(waiting);
+    // Al abrir un menú el teclado se va: mientras se elige, ni el menú ni su ventana se mueven
+    if (W.Menu && W.Menu.isOpen()) { waiting = setTimeout(aboveKeyboard, 60); return; }
+    var root = document.getElementById('sheetRoot'), v = Layout.viewport(), free = v.keyboard ? v.height : 0;
+    root.style.setProperty('--kb-top', (free ? v.top : 0) + 'px');
+    root.style.setProperty('--kb-below', (free ? v.below : 0) + 'px');
+    root.classList.toggle('over-kb', free > 0);
+    root.classList.toggle('kb-low', free > 0 && free < 200);
+    if (free === room) return;
+    room = free;
+    if (free) setTimeout(showField, 300);
+  }
+  /** Con el teclado ya fuera (y su ventana, en su sitio), que se vea el campo en el que se escribe */
+  function showField() {
+    var a = /** @type {any} */ (document.activeElement), v = Layout.viewport();
+    if (!v.keyboard || !a) return;
+    if (document.getElementById('sheetRoot').contains(a)) {
+      if (a.matches('input, textarea, [contenteditable="true"]')) a.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    // Fuera de las ventanas (al responder en un chat), se sube la página si no lo ha hecho el iPhone
+    var hidden = a.getBoundingClientRect().bottom + 16 - v.height;
+    if (hidden > 0 && a.matches('input:not(.kb-hold), textarea')) window.scrollTo(0, v.top + hidden);
+  }
+  if (window.visualViewport && W.U.ios()) {
+    document.documentElement.classList.add('ios');
+    ['resize', 'scroll'].forEach(function (type) { window.visualViewport.addEventListener(type, aboveKeyboard); });
+    // Y un momento después, por si no lo ha contado (al volver a la app, por ejemplo)
+    var again = W.U.debounce(aboveKeyboard, 600);
+    ['focusin', 'focusout', 'visibilitychange'].forEach(function (type) { document.addEventListener(type, again); });
+  }
+
   Layout.apply();
   if (Layout.app) document.documentElement.classList.add('desktop-app', 'os-' + Layout.platform);
   if (mq) {
