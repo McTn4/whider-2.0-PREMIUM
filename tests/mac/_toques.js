@@ -96,6 +96,7 @@ function apunta(puerto) {
 }
 
 module.exports = {
+  puerto: PUERTO,
   codigo: '\n(' + apunta + ')(' + PUERTO + ');\n',
   /** Empieza a apuntar en ese archivo, en otro proceso (el de la prueba se queda esperando a Xcode) */
   escucha: (archivo) => spawn(process.execPath, [__filename, String(PUERTO), archivo], { stdio: 'ignore' }),

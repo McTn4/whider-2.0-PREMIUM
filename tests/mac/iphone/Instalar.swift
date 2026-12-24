@@ -548,8 +548,31 @@ final class Instalar: XCTestCase {
   /// ¿Dónde ha quedado la ventana para entrar: encima de la app o en Safari?
   func ventana() -> XCUIApplication { safari.state == .runningForeground && app.state != .runningForeground ? safari : app }
 
+  /// Una página de control, abierta desde su icono: qué ventanas encuentran a la app que las abre (tests/mac/_ventanas.js).
+  /// De eso depende que se vuelva de entrar con Google. Lo que pasa lo cuenta el registro
+  func test6Ventanas() throws {
+    guard instala(direccion("VENTANAS"), seVe: "Con un enlace", icono: "Ventanas") else { return }
+    for (i, b) in ["Con un enlace", "Con window.open", "Primero la ventana", "De la propia web", "En la misma ventana"].enumerated() {
+      vuelve("Ventanas")
+      toca(b)
+      pausa(5)
+      guarda("50-ventana-\(i)", app)
+      // Otra más desde esa
+      if i < 4, let otra = ve(app, "Otra ventana", 3) {
+        pulsa(otra)
+        pausa(4)
+        guarda("51-otra-\(i)", app)
+      }
+      if let x = ve(app, i < 4 ? "Terminar" : "Volver a la app", 3) {
+        pulsa(x)
+        pausa(4)
+      }
+      guarda("52-despues-\(i)", app)
+    }
+  }
+
   /// En Safari: la ventana de Google es otra pestaña, y al terminar se vuelve a WHIDER con la sesión puesta
-  func test6EntrarSafari() throws {
+  func test7EntrarSafari() throws {
     safari.launch()
     safari.open(URL(string: direccion("CUENTAS"))!)
     sinConsejo(20)
@@ -595,6 +618,10 @@ final class Instalar: XCTestCase {
     let dentro = ve(app, "Omitir", 40)
     guarda("36-icono-dentro", ventana())
     guard dentro != nil else { return XCTFail("desde el icono no se vuelve a WHIDER con la sesión puesta") }
+    seQueda("Cuentas")
+  }
+  /// Dentro ya con la cuenta: se escribe una tarea y, al volver a abrirla, siguen la sesión y la tarea
+  func seQueda(_ icono: String) {
     omite()
     let campo = app.textFields["Nueva tarea para hoy"].firstMatch
     guard campo.waitForExistence(timeout: 20 * lento) else { guarda("falta", app); return XCTFail("tras entrar no se ve Inicio") }
@@ -602,10 +629,25 @@ final class Instalar: XCTestCase {
     app.typeText("Regar las plantas\n")
     XCTAssertNotNil(ve(app, "Regar las plantas", 10), "la tarea no sale en la lista")
     pausa(4)
-    vuelve("Cuentas")
+    vuelve(icono)
     let sigue = ve(app, "Regar las plantas", 40) != nil
-    guarda("37-icono-otra-vez", app)
+    guarda("37-otra-vez-" + icono, app)
     XCTAssertTrue(sigue, "al volver a abrirla ya no está la sesión, o falta la tarea")
+  }
+
+  /// Con el dominio propio para entrar (docs/CONFIGURAR-CUENTAS.md) no se abre otra ventana: se va a Google y se vuelve en la misma
+  func test7EntrarMisma() throws {
+    guard instala(direccion("PROPIA"), seVe: botonGoogle, icono: "Propia") else { return }
+    abre("Propia")
+    guard ve(app, botonGoogle, 60) != nil else { guarda("falta", app); return XCTFail("desde el icono no se ve «\(botonGoogle)»") }
+    toca(botonGoogle)
+    guard let fila = ve(app, cuenta, 40, "CONTAINS") else { guarda("falta", app); return XCTFail("no se abre la página para entrar") }
+    guarda("39-misma-ventana", app)
+    pulsa(fila)
+    let dentro = ve(app, "Omitir", 40)
+    guarda("39-misma-dentro", app)
+    guard dentro != nil else { return XCTFail("no se vuelve a WHIDER con la sesión puesta") }
+    seQueda("Propia")
   }
 
   /// La web publicada: Google tiene que enseñar su página para entrar (rechaza las ventanas que no son de un navegador)

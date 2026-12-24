@@ -13,10 +13,14 @@ const fs = require('fs');
 const path = require('path');
 const { preparar, orden, sleep, acaba } = require('./_mac');
 const toques = require('./_toques');
+const ventanas = require('./_ventanas');
 
 const RAIZ = path.join(__dirname, '../..'),
   WEB = 'http://localhost:8651',
-  CUENTAS = 'http://localhost:8652';
+  CUENTAS = 'http://localhost:8652',
+  // Con otro nombre que el emulador de Firebase, «Cuentas» es para el navegador otra web, como en la publicada; con el mismo,
+  // «Propia» es como la publicada con el dominio propio para entrar (docs/CONFIGURAR-CUENTAS.md)
+  PROPIA = 'http://127.0.0.1:8654';
 // En un Mac con Intel, el iPhone simulado va mucho más despacio
 const LENTO = process.arch === 'x64' ? 4 : 1;
 const { ok, visto, fin, roto } = preparar(
@@ -171,7 +175,7 @@ function prueba(cual, que) {
   const antes = toques.lee(TOQUES).length;
   const r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
   if (!ok(r.bien, que, r.por)) ultimas.push(arboles().pop());
-  if (!r.bien || /^test[2349]/.test(cual)) visto('Registro de ' + cual, resumen(toques.lee(TOQUES).slice(antes)));
+  if (!r.bien || /^test([2349]|6V)/.test(cual)) visto('Registro de ' + cual, resumen(toques.lee(TOQUES).slice(antes)));
   return r.bien;
 }
 /** Las notas de la prueba y lo que había en algunas pantallas (y siempre donde ha fallado) */
@@ -230,44 +234,53 @@ async function instala() {
   );
 }
 
-/**
- * Entrar con la cuenta: la ventana de Google es la de los emuladores de Firebase (y, en la web publicada, solo se mira que
- * Google enseñe su página). La web de esta prueba es una copia con otra configuración y otro nombre, para que su icono no
- * se confunda.
- */
-async function entra() {
-  const copia = path.join(process.env.RUNNER_TEMP, 'cuentas'),
-    auth = 'http://127.0.0.1:9099';
+/** Una copia de la web con las cuentas de los emuladores de Firebase y otro nombre, para que su icono no se confunda */
+const EMULADOR = 'http://127.0.0.1:9099';
+function conCuentas(nombre, url, mas) {
+  const copia = path.join(process.env.RUNNER_TEMP, nombre);
   fs.cpSync(path.join(RAIZ, 'dist'), path.join(copia, 'dist'), { recursive: true });
   fs.copyFileSync(path.join(RAIZ, 'vercel.json'), path.join(copia, 'vercel.json'));
   const cambia = (f, fn) =>
     fs.writeFileSync(path.join(copia, 'dist', f), fn(fs.readFileSync(path.join(copia, 'dist', f), 'utf8')));
-  cambia(
-    'js/config.js',
-    () =>
-      'window.WHIDER_CONFIG = ' +
-      JSON.stringify({
-        firebase: {
-          apiKey: 'demo-key',
-          authDomain: 'demo-whider.firebaseapp.com',
-          projectId: 'demo-whider',
-          appId: '1:1:web:1'
-        },
-        requireAccount: true,
-        emulator: { auth, firestoreHost: '127.0.0.1', firestorePort: 8085 }
-      }) +
-      ';' +
-      toques.codigo
-  );
+  const config = {
+    firebase: {
+      apiKey: 'demo-key',
+      authDomain: 'demo-whider.firebaseapp.com',
+      projectId: 'demo-whider',
+      appId: '1:1:web:1'
+    },
+    requireAccount: true,
+    links: { base: url },
+    emulator: { auth: EMULADOR, firestoreHost: '127.0.0.1', firestorePort: 8085 },
+    ...mas
+  };
+  cambia('js/config.js', () => 'window.WHIDER_CONFIG = ' + JSON.stringify(config) + ';' + toques.codigo);
   cambia('app.html', (t) =>
     t.replace(
       'name="apple-mobile-web-app-title" content="WHIDER"',
-      'name="apple-mobile-web-app-title" content="Cuentas"'
+      `name="apple-mobile-web-app-title" content="${nombre}"`
     )
   );
-  cambia('manifest.json', (t) => t.replace(/"(name|short_name)": "WHIDER"/g, '"$1": "Cuentas"'));
+  cambia('manifest.json', (t) => t.replace(/"(name|short_name)": "WHIDER"/g, `"$1": "${nombre}"`));
+  // Lo que se quiere saber ahora: ¿vuelve la sesión si Firebase abre la ventana con window.open también desde el icono?
+  cambia('js/vendor/firebase.js', (t) => {
+    const n = t.replace(/if\(\w+\(\w+\)&&(\w+)!=="_self"\)return \w+\(\w+\|\|"",\1\),new \w+\(null\);/, '');
+    if (n === t) throw new Error('el SDK de Firebase ha cambiado');
+    return n;
+  });
+  return copia;
+}
+
+/**
+ * Entrar con la cuenta: la ventana de Google es la de los emuladores de Firebase (y, en la web publicada, solo se mira que
+ * Google enseñe su página)
+ */
+async function entra() {
+  const cuentas = conCuentas('Cuentas', CUENTAS),
+    propia = conCuentas('Propia', PROPIA, { ownAuthDomain: true });
+  ventanas(path.join(cuentas, 'dist'), new URL(CUENTAS).port, toques.puerto);
   // Una cuenta que ya existe: la ventana la ofrece y se entra con un toque
-  const r = await fetch(auth + '/identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=demo-key', {
+  const r = await fetch(EMULADOR + '/identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=demo-key', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
@@ -279,17 +292,24 @@ async function entra() {
     })
   });
   if (!r.ok) throw new Error('el emulador no crea la cuenta: ' + (await r.text()).slice(0, 300));
-  const web = await sirve(copia, CUENTAS),
+  const webs = [await sirve(cuentas, CUENTAS), await sirve(propia, PROPIA)],
     apunta = toques.escucha(TOQUES);
-  variables({ CUENTAS: CUENTAS + '/app', PUBLICADA: 'https://whider-red.vercel.app/app' });
+  variables({
+    CUENTAS: CUENTAS + '/app',
+    PROPIA: PROPIA + '/app',
+    VENTANAS: CUENTAS + '/ventanas.html',
+    PUBLICADA: 'https://whider-red.vercel.app/app'
+  });
+  prueba('test6Ventanas', 'qué ventanas encuentran a la app que las abre desde su icono');
   // Primero desde el icono: la sesión de Safari se queda abierta, y para instalarla hace falta ver la pantalla de entrar
   prueba(
     'test7EntrarIcono',
     'desde el icono se entra con Google, se vuelve y la sesión se queda; cerrar la ventana sin entrar no lo bloquea'
   );
-  prueba('test6EntrarSafari', 'en Safari se entra con Google y se vuelve a WHIDER');
+  prueba('test7EntrarMisma', 'con el dominio propio para entrar, desde el icono se entra en la misma ventana');
+  prueba('test7EntrarSafari', 'en Safari se entra con Google y se vuelve a WHIDER');
   prueba('test8Google', 'en la web publicada, Google enseña su página para entrar');
-  web.kill();
+  webs.forEach((w) => w.kill());
   apunta.kill();
   cuenta([
     '31-safari-ventana.txt',
