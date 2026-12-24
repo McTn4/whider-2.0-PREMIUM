@@ -216,7 +216,14 @@ async function aviso(re) {
   sesion = v.sessionId;
   visto('Navegador', JSON.stringify(v.capabilities));
   await s('POST', '/timeouts', { script: 20000, pageLoad: 60000 });
-  await s('POST', '/window/rect', { x: 0, y: 25, width: 1280, height: 800 }).catch(() => {});
+  // Toda dentro de la pantalla, que no siempre mide lo mismo: lo que se queda fuera no se puede pulsar
+  const [ancho, alto] = await js(() => [screen.availWidth, screen.availHeight]).catch(() => [1280, 800]);
+  await s('POST', '/window/rect', {
+    x: 0,
+    y: 25,
+    width: Math.min(1280, ancho),
+    height: Math.min(800, alto)
+  }).catch(() => {});
   visto(
     'La ventana',
     JSON.stringify(
@@ -236,7 +243,8 @@ async function aviso(re) {
                   visible: document.visibilityState,
                   foco: document.hasFocus(),
                   fotogramas: n,
-                  tam: innerWidth + '×' + innerHeight
+                  tam: innerWidth + '×' + innerHeight,
+                  pantalla: screen.width + '×' + screen.height
                 }),
               1000
             );
