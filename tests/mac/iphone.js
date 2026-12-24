@@ -262,11 +262,12 @@ async function entra() {
   const web = await sirve(copia, CUENTAS),
     apunta = toques.escucha(TOQUES);
   variables({ CUENTAS: CUENTAS + '/app', PUBLICADA: 'https://whider-red.vercel.app/app' });
-  prueba('test6EntrarSafari', 'en Safari se entra con Google y se vuelve a WHIDER');
+  // Primero desde el icono: la sesión de Safari se queda abierta, y para instalarla hace falta ver la pantalla de entrar
   prueba(
     'test7EntrarIcono',
     'desde el icono se entra con Google, se vuelve y la sesión se queda; cerrar la ventana sin entrar no lo bloquea'
   );
+  prueba('test6EntrarSafari', 'en Safari se entra con Google y se vuelve a WHIDER');
   prueba('test8Google', 'en la web publicada, Google enseña su página para entrar');
   web.kill();
   apunta.kill();
