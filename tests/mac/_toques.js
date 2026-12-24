@@ -17,10 +17,13 @@ function apunta(puerto) {
   const sin = new URLSearchParams(location.search).get('sin');
   if (sin === 'sonido') window.AudioContext = window.webkitAudioContext = undefined;
   if (sin === 'historial') History.prototype.pushState = () => {};
+  // La hora (minutos y segundos), que la prueba de Xcode pone también a sus toques
   const T = (window.__toques = { clics: 0, baja: 0, dura: null }),
-    ahora = () => Math.round(performance.now());
+    hora = (ms) => new Date(ms).toISOString().slice(14, 23),
+    ahora = () => hora(Date.now());
   let lineas = [],
-    espera = 0;
+    espera = 0,
+    cargando = true;
   const di = (x) => {
     lineas.push(ahora() + ' ' + x);
     if (espera) return;
@@ -31,7 +34,14 @@ function apunta(puerto) {
       fetch('http://localhost:' + puerto, { method: 'POST', mode: 'no-cors', body, keepalive: true }).catch(() => {});
     }, 200);
   };
-  di('--- ' + (navigator.standalone ? 'icono ' : 'Safari ') + location.pathname + location.search);
+  di(
+    '--- ' +
+      (navigator.standalone ? 'icono ' : 'Safari ') +
+      location.pathname +
+      location.search +
+      ' · empieza a cargar a las ' +
+      hora(performance.timeOrigin)
+  );
   const cual = (n) => {
     const b = n && n.closest && (n.closest('button, a, input, textarea, [contenteditable]') || n);
     return b ? ' ' + (b.getAttribute('aria-label') || b.textContent || b.tagName).trim().slice(0, 24) : '';
@@ -100,6 +110,12 @@ function apunta(puerto) {
     const x = performance.now();
     if (x - antes > 600 && !document.hidden) di('parada ' + Math.round(x - antes) + ' ms');
     antes = x;
+    // Hasta entonces la pantalla de carga tapa la app: una persona no ve qué tocar, pero Xcode sí
+    const carga = document.getElementById('splash');
+    if (cargando && document.readyState !== 'loading' && (!carga || carga.classList.contains('hide'))) {
+      cargando = false;
+      di('se va la pantalla de carga');
+    }
     if (document.body) mide('sin avisar');
   }, 100);
 }

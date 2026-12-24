@@ -1,6 +1,6 @@
 /**
  * WHIDER en un iPhone (el simulador de Apple), con el sistema en español:
- *   node tests/mac/iphone.js prepara    crea y arranca un iPhone con el iOS más reciente; deja su nombre en $IPHONE
+ *   node tests/mac/iphone.js prepara    crea y arranca un iPhone con el iOS más reciente (o el de $IOS); deja su nombre en $IPHONE
  *   node tests/mac/iphone.js compila    la prueba de Xcode (iphone/Instalar.swift)
  *   node tests/mac/iphone.js instala    la instala con los pasos de la guía, la usa desde su icono, la abre sin conexión y la usa
  *                                       en Safari sin instalar
@@ -38,7 +38,10 @@ async function prepara() {
   );
   visto('Sistemas', sistemas.map((r) => r.name + ' ' + r.buildversion).join(', '));
   const num = (v) => v.split('.').reduce((n, x, i) => n + Number(x) / 100 ** i, 0);
-  const ios = sistemas.sort((a, b) => num(b.version) - num(a.version))[0];
+  const ios = sistemas
+    .filter((r) => !process.env.IOS || (r.version + '.').startsWith(process.env.IOS + '.'))
+    .sort((a, b) => num(b.version) - num(a.version))[0];
+  if (!ios) throw new Error('no hay ningún iOS ' + process.env.IOS);
   // Un iPhone corriente: el normal del último año que admite ese sistema
   const tipo = ios.supportedDeviceTypes
     .filter((t) => /^iPhone \d+$/.test(t.name))
@@ -155,13 +158,16 @@ const arboles = () =>
     .map((f) => f.x);
 const ultimas = [],
   TOQUES = path.join(CARPETA, 'toques.log');
-/** Lo que le ha llegado a la página, más corto: sin los dedos (queda el clic) y con lo que se repite en una sola línea */
+/** Lo que le ha llegado a la página, más corto: sin los dedos que acaban en clic y con lo que se repite en una sola línea */
 const resumen = (t) =>
   t
     .split('\n')
-    .filter((l) => !/^\d+ (touch|focusin)/.test(l))
+    .filter(
+      (l, i, a) =>
+        !/ focusin/.test(l) && !(/ touch(start|end)/.test(l) && a.slice(i, i + 9).some((x) => / click/.test(x)))
+    )
     .reduce((a, l) => {
-      const que = l.replace(/^\d+ /, ''),
+      const que = l.replace(/^[\d:.]+ /, ''),
         u = a[a.length - 1];
       if (u && u.que === que) u.veces++;
       else a.push({ l, que, veces: 1 });
@@ -177,12 +183,16 @@ const resumen = (t) =>
     }, /** @type {string[]} */ ([]));
 /**
  * Una de las pruebas. De las que usan el teclado se cuenta qué le ha llegado a la página; si falla, además, lo último que
- * había en pantalla
+ * había en pantalla. aMedias(registro) dice si se ha quedado sin hacer por el simulador: entonces se repite una vez
  */
-function prueba(cual, que) {
+function prueba(cual, que, aMedias = (_registro) => false) {
   if (process.env.PRUEBAS && !process.env.PRUEBAS.split(/[\s,]+/).includes(cual)) return false;
   const antes = toques.lee(TOQUES).length;
-  const r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
+  let r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
+  if (!r.bien && aMedias(toques.lee(TOQUES).slice(antes))) {
+    visto('Se repite ' + cual, r.por);
+    r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
+  }
   if (!ok(r.bien, que, r.por)) ultimas.push(arboles().pop());
   // Caben diez avisos por paso: si todo ha ido bien, basta el final
   if (!r.bien || /^test([2349]|6V)/.test(cual))
@@ -309,7 +319,11 @@ async function entra() {
     VENTANAS: CUENTAS + '/ventanas.html',
     PUBLICADA: 'https://whider-red.vercel.app/app'
   });
-  prueba('test6Ventanas', 'qué ventanas encuentran a la app que las abre desde su icono');
+  prueba(
+    'test6Ventanas',
+    'qué ventanas encuentran a la app que las abre desde su icono',
+    (registro) => !/la app (no )?tiene la ventana/.test(registro)
+  );
   // Primero desde el icono: la sesión de Safari se queda abierta, y para instalarla hace falta ver la pantalla de entrar
   prueba(
     'test7EntrarIcono',

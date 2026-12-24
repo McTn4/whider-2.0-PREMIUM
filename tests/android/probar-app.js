@@ -257,6 +257,11 @@ const abierto = (ms) => {
   );
 };
 
+/** Cada vez que Android ha conectado el teclado con un campo desde esa hora, y por qué: si lo hace a media palabra, se pierde lo escrito */
+const conexiones = (desde) =>
+  [...quiza(() => sh('dumpsys input_method'), '').matchAll(/time=\S+ (\S+) \(timestamp=\d+\) reason=(\S+) restarting=(\w+)/g)]
+    .filter((m) => m[1] >= desde).map((m) => m[1] + ' ' + m[2] + (m[3] === 'true' ? ' (otra vez)' : '')).join(' · ') || 'ninguna';
+
 /** ¿Se ve entera la línea en la que se está escribiendo? (nada encima ni fuera de la pantalla) */
 const linea = () => E(() => {
   const a = document.activeElement;
@@ -1170,6 +1175,76 @@ const partes = {
     ok(!(await estan('Ya en el nuevo', 'Del teléfono de antes')).length, 'y lo que se añade después se guarda como siempre');
   },
 
+  /**
+   * Escribir nada más salir el teclado: ¿se pierden letras? Lo mismo con «Nueva tarea» y con un campo sin nada de WHIDER (en un
+   * marco, con su propio documento), para saber de quién es; con el teléfono tranquilo y muy cargado
+   */
+  async letras() {
+    await asegura();
+    await E(() => {
+      const oye = (d) => ['focusin', 'focusout', 'compositionstart', 'compositionupdate', 'compositionend', 'beforeinput', 'input'].forEach((t) => d.addEventListener(t, (e) => {
+        window.__letras.push(Math.round(performance.now() - window.__desde) + ' ' + t + (typeof e.data === 'string' ? ' «' + e.data + '»' : e.inputType ? ' ' + e.inputType : ' ' + (e.target.className || e.target.tagName)));
+      }, true));
+      window.__letras = [];
+      window.__desde = performance.now();
+      window.addEventListener('resize', () => window.__letras.push(Math.round(performance.now() - window.__desde) + ' alto ' + innerHeight));
+      oye(document);
+      const f = document.createElement('iframe');
+      f.id = 'control';
+      f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:99999;background:#fff;display:none';
+      f.srcdoc = '<button style="position:fixed;left:20px;top:80px;width:200px;height:60px">Abrir</button><textarea style="position:fixed;left:20px;top:160px;width:300px;height:80px;font-size:16px"></textarea>';
+      f.onload = () => {
+        const d = f.contentDocument;
+        oye(d);
+        d.querySelector('button').onclick = () => setTimeout(() => d.querySelector('textarea').focus(), 380);
+      };
+      document.body.appendChild(f);
+    });
+    const frase = 'Sacar la basura hoy a las 23:28';
+    const valor = () => E(() => {
+      const f = document.getElementById('control'), i = f.style.display ? document.querySelector('.qa-input') : f.contentDocument.querySelector('textarea');
+      return i ? i.value : null;
+    });
+    /** Abre el campo, escribe y devuelve lo que ha quedado escrito */
+    const una = async (control) => {
+      await E((control) => {
+        const f = document.getElementById('control');
+        f.style.display = control ? '' : 'none';
+        if (control) { f.contentDocument.activeElement.blur(); f.contentDocument.querySelector('textarea').value = ''; }
+        window.__letras = [];
+        window.__desde = performance.now();
+      }, control);
+      await sleep(700);
+      const desde = sh('date +%T');
+      if (control) {
+        const v = JSON.parse((await paginas()).find((x) => /appassets/.test(x.url)).description || '{}'), dpr = await E(() => devicePixelRatio);
+        sh(`input tap ${Math.round((v.screenX || 0) + 120 * dpr)} ${Math.round((v.screenY || 0) + 110 * dpr)}`);
+        await sleep(450);
+      } else await toca('#fab');
+      const listo = await abierto();
+      await E(() => { window.__letras.push(Math.round(performance.now() - window.__desde) + ' SE ESCRIBE'); });
+      escribe(frase);
+      await hasta(async () => (await valor()) === frase, 6000);
+      const queda = await valor();
+      if (queda !== frase) {
+        dato((control ? 'campo sin nada' : 'WHIDER') + (listo ? '' : ' (sin teclado)') + ': «' + queda + '» · ' + conexiones(desde) + ' · ' + (await E(() => window.__letras.slice(0, 45).join(' | '))).slice(0, 1500));
+      }
+      if (control) await E(() => { document.getElementById('control').contentDocument.activeElement.blur(); });
+      else if (await E(() => !!document.querySelector('.sheet-layer.open .btn.primary'))) await toca('.sheet-layer.open .btn.primary', 'Añadir');
+      await hasta(() => !teclado(), 5000);
+      await sleep(600);
+      return queda === frase;
+    };
+    for (const cargado of [false, true]) {
+      if (cargado) sh('for i in 1 2 3; do (timeout 420 sh -c "while :; do :; done" >/dev/null 2>&1 &); done');
+      for (const control of [false, true]) {
+        let bien = 0;
+        for (let i = 0; i < 15; i++) if (await una(control)) bien++;
+        dato('con el teléfono ' + (cargado ? 'muy cargado' : 'tranquilo') + ', ' + (control ? 'un campo sin nada de WHIDER' : '«Nueva tarea»') + ' recibe la frase entera ' + bien + ' de 15 veces');
+      }
+    }
+  },
+
   async mono() {
     // 4.000 toques al azar: que no se cierre ni se quede colgada
     await asegura();
@@ -1240,10 +1315,11 @@ async function tareaConHora(texto, minutos, antes) {
   }, minutos);
   if (!h.hoy) throw new Error('a estas horas la tarea caería en mañana');
   await E((antes) => { window.Whider.State.setSetting('remindBefore', antes); }, antes);
+  const desde = sh('date +%T');
   await toca('#fab');
   await abierto();
   escribe(texto + ' hoy a las ' + h.hora);
-  if (!(await cumple((t) => document.querySelector('.qa-input').value === t, 6000, texto + ' hoy a las ' + h.hora))) throw new Error('el teclado no ha escrito la tarea: ' + (await E(() => document.querySelector('.qa-input').value)));
+  if (!(await cumple((t) => document.querySelector('.qa-input').value === t, 6000, texto + ' hoy a las ' + h.hora))) throw new Error('el teclado no ha escrito la tarea: ' + (await E(() => document.querySelector('.qa-input').value)) + ' · el teclado, conectado: ' + conexiones(desde));
   await toca('.sheet-layer.open .btn.primary', 'Añadir');
   const t = await cumple((texto, antes) => {
     const S = window.Whider.State, x = S.tasks.find((y) => y.text === texto);

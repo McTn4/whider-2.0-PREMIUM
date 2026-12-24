@@ -51,7 +51,19 @@ final class Instalar: XCTestCase {
   }
   /// Un toque en su centro
   func pulsa(_ x: XCUIElement) {
+    let f = x.frame
+    apunta("TOCA «\(x.label)» en \(Int(f.midX)),\(Int(f.midY))")
     if x.isHittable { x.tap() } else { x.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+    apunta("tocado")
+  }
+  /// En el mismo registro que lo que le llega a la página (tests/mac/_toques.js) y con la misma hora: si no le llega, se ve
+  func apunta(_ t: String) {
+    guard let h = FileHandle(forWritingAtPath: carpeta + "/toques.log") else { return }
+    let f = DateFormatter()
+    f.dateFormat = "mm:ss.SSS"
+    h.seekToEndOfFile()
+    h.write((f.string(from: Date()) + " " + t + "\n").data(using: .utf8)!)
+    h.closeFile()
   }
   func toca(_ nombre: String, _ como: String = "==") {
     guard let x = ve(app, nombre, 15, como) else { guarda("falta-\(nombre)", app); return XCTFail("no se ve «\(nombre)»") }
@@ -158,8 +170,8 @@ final class Instalar: XCTestCase {
     XCTAssertLessThanOrEqual(linea.marco.maxY, boton.marco.minY, donde + ": la barra del Cuaderno tapa la línea que se escribe")
     XCTAssertGreaterThan(linea.marco.minY, 0, donde + ": la línea que se escribe queda fuera de la pantalla")
   }
-  /// Dónde empieza la página en la pantalla: con el iPhone de pie, bajo la hora y la batería
-  var arriba: CGFloat { app.frame.width > app.frame.height ? 0 : 62 }
+  /// Dónde empieza la página en la pantalla: con el iPhone de pie, bajo la hora y la batería (el iPhone 16 las tiene más arriba)
+  var arriba: CGFloat { app.frame.width > app.frame.height ? 0 : app.frame.height < 860 ? 59 : 62 }
   /// Las cuatro secciones de la barra de abajo, para quien usa VoiceOver: cada una en su sitio y ninguna encima de otra
   func seccionesEnSuSitio(_ donde: String) {
     let hay = piezas()
@@ -348,8 +360,11 @@ final class Instalar: XCTestCase {
       inicio.swipeLeft()
       pausa(1)
     }
+    let desde = Date()
+    apunta("TOCA el icono de \(nombre)")
     icono.tap()
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30 * lento), "no se abre como una app")
+    apunta(String(format: "abierta, tras %.1f s", Date().timeIntervalSince(desde)))
   }
   func enPantalla(_ x: XCUIElement) -> Bool {
     let f = x.frame

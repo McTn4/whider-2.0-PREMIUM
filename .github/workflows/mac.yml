@@ -22,6 +22,10 @@ on:
         description: 'Del iPhone, solo estas pruebas (test1Instalar test2Usar…; vacío: todas)'
         type: string
         default: ''
+      ios:
+        description: 'La versión de iOS del iPhone (18; vacío: la más nueva)'
+        type: string
+        default: ''
       ver:
         description: 'Contar en la página de la ejecución lo que se ve en cada paso, con fotos'
         type: boolean
@@ -33,6 +37,7 @@ permissions:
 env:
   VER: ${{ inputs.ver && '1' || '' }}
   PRUEBAS: ${{ inputs.pruebas }}
+  IOS: ${{ inputs.ios }}
 
 jobs:
   descarga:
@@ -98,11 +103,11 @@ jobs:
         run: node tests/mac/_mac.js "$RUNNER_TEMP"/fotos/9-*.png
 
   # El iPhone, siempre en un Mac con chip de Apple: en los de Intel el simulador va tan despacio que ni Safari llega a cargar
-  # su página de «Añadir a pantalla de inicio»
+  # su página de «Añadir a pantalla de inicio». El iOS de antes del 26 está en los Mac con macOS 15
   iphone:
     name: iPhone
     if: (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && (!inputs.solo || inputs.solo == 'iphone')
-    runs-on: macos-26
+    runs-on: ${{ startsWith(inputs.ios, '18') && 'macos-15' || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -139,7 +144,7 @@ jobs:
   entrar:
     name: Entrar en el iPhone
     if: (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && (!inputs.solo || inputs.solo == 'entrar')
-    runs-on: macos-26
+    runs-on: ${{ startsWith(inputs.ios, '18') && 'macos-15' || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

@@ -63,7 +63,8 @@ const PROVEEDORES = [
         for (let i = 0; i < 20 && !dice; i++) {
           await pagina.waitForTimeout(1000);
           const texto = await pagina.innerText('body').catch(() => '');
-          if (p.no.test(texto)) dice = 'NO acepta la dirección: ' + (texto.match(p.no) || [''])[0];
+          const queja = texto.split('\n').find((l) => p.no.test(l));
+          if (queja) dice = 'NO acepta la dirección: «' + queja.trim().slice(0, 160) + '»';
           else if (p.si.test(texto)) dice = 'la acepta' + (p.despues || '');
         }
         if (!dice)
