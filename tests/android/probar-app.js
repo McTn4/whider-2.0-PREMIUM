@@ -798,7 +798,7 @@ const partes = {
     const t = await tareaConHora('Radio', 2, 0, ' ');
     await cerrada();
     const tarde = await sale(t, 'due', 150000);
-    ok(tarde !== null, 'el aviso sale con la app cerrada', diagnostico(t.id));
+    ok(tarde !== null, 'el aviso sale con la app cerrada', diagnostico(t.id, tarde));
     if (tarde !== null) dato('el aviso sale ' + tarde + ' s después de su hora');
     sh('cmd statusbar expand-notifications');
     await sleep(1500);
@@ -887,7 +887,7 @@ const partes = {
     await cerrada();
     dato('teléfono dormido: ' + duerme());
     const t1 = await sale(sin, 'due', 15 * 60000);
-    ok(t1 !== null, 'sin el permiso, el aviso acaba saliendo con la app cerrada y el teléfono dormido', diagnostico(sin.id));
+    ok(t1 !== null, 'sin el permiso, el aviso acaba saliendo con la app cerrada y el teléfono dormido', diagnostico(sin.id, t1));
     dato('sin el permiso de hora exacta, con el teléfono dormido, el aviso sale ' + (t1 === null ? 'más de 15 min tarde (o nunca)' : t1 + ' s después de su hora'));
     despierta();
     dato('recién despertado: ' + carga());
@@ -914,8 +914,8 @@ const partes = {
     await cerrada();
     duerme();
     const previo = await sale(con, 'pre', 90000), justo = await sale(con, 'due', 90000);
-    ok(previo !== null && previo < 15, 'con el permiso, el aviso previo sale a su hora con la app cerrada y el teléfono dormido', previo === null ? diagnostico(con.id) : previo + ' s tarde');
-    ok(justo !== null && justo < 15, 'y el de la hora, también', justo === null ? diagnostico(con.id) : justo + ' s tarde');
+    ok(previo !== null && previo < 15, 'con el permiso, el aviso previo sale a su hora con la app cerrada y el teléfono dormido', previo === null ? diagnostico(con.id, null) : previo + ' s tarde');
+    ok(justo !== null && justo < 15, 'y el de la hora, también', justo === null ? diagnostico(con.id, null) : justo + ' s tarde');
     dato('con el permiso, los avisos salen ' + previo + ' y ' + justo + ' s después de su hora');
     despierta();
     dato('recién despertado: ' + carga());
@@ -1571,7 +1571,7 @@ const partes = {
     await arranca();
     dato('encendido ' + Math.round((t.cuando - Date.now()) / 1000) + ' s antes de la hora del aviso');
     const tarde = await sale(t, 'due', 120000);
-    ok(tarde !== null, 'el aviso sale después de reiniciar el teléfono, sin abrir la app', diagnostico(t.id));
+    ok(tarde !== null, 'el aviso sale después de reiniciar el teléfono, sin abrir la app', diagnostico(t.id, tarde));
     if (tarde !== null) dato('tras reiniciar, el aviso sale ' + tarde + ' s después de su hora');
     captura('28-tras-reiniciar');
     await abre();
@@ -1816,6 +1816,22 @@ async function menuDeUnMensaje() {
   ok(m.sale === 1 && m.hay.includes('Responder'), 'manteniendo pulsado un mensaje de un chat, su menú sale una vez y ahí sigue', m);
   if (m.hay.length) await toca('.menu-layer.open .menu-item', 'Responder');
   ok(await cumple(() => /Compras tú el pan/.test(document.querySelector('.ct-compose-host').innerText), 4000), 'y se puede elegir «Responder»');
+  // Con más mensajes de los que caben: al abrir el chat y con el teclado fuera se ve el último, por encima del campo
+  await E(chatSinNube, Array.from({ length: 40 }, (_, i) => ({ by: i % 3 ? 'otra' : 'yo', text: 'Mensaje ' + (i + 1) })));
+  const ultimo = () => E(() => {
+    const l = document.querySelector('.ct-msgs').getBoundingClientRect(), c = document.querySelector('.ct-input').getBoundingClientRect();
+    const v = Array.from(document.querySelectorAll('.ct-bubble')).filter((n) => { const r = n.getBoundingClientRect(); return r.top >= l.top - 1 && r.bottom <= Math.min(l.bottom, c.top) + 1; });
+    return { ultimo: v.length ? v[v.length - 1].querySelector('.ct-text').textContent : '', campo: c.bottom <= innerHeight + 1, alto: innerHeight };
+  });
+  await sleep(1200);
+  const al = await ultimo();
+  await toca('.ct-input');
+  await cumple((h) => innerHeight < h - 120, 8000, al.alto);
+  await sleep(900);
+  const con = await ultimo();
+  dato('en un chat de 40 mensajes: ' + JSON.stringify({ al, con }));
+  ok(al.ultimo === 'Mensaje 40', 'un chat largo se abre por el último mensaje, entero', al);
+  ok(con.alto < al.alto - 120 && con.ultimo === 'Mensaje 40' && con.campo, 'y al escribir, con el teclado fuera, se siguen viendo el último mensaje y el campo', con);
   await E(() => { location.reload(); });
   await sleep(1500);
   await lista();
@@ -1854,9 +1870,9 @@ function margen(id) {
   const puesta = alarmas().find((x) => x.hora === hora);
   return puesta ? (puesta.margen === '0' ? 'nada (hora exacta)' : 'hasta ' + puesta.margen.replace(/^\+/, '').replace(/0s0ms$|0ms$/, '')) : 'sin alarma';
 }
-/** Por qué no ha salido un aviso */
-const diagnostico = (id) => JSON.stringify({
-  ahora: sh('date +%H:%M:%S'), alarmas: alarmas(), margen: quiza(() => margen(id), '?'), proceso: pid(),
+/** Por qué no ha salido un aviso (undefined si ha salido: preguntarle al teléfono puede fallar, y entonces no hace falta) */
+const diagnostico = (id, tarde) => tarde !== null ? undefined : JSON.stringify({
+  ahora: quiza(() => sh('date +%H:%M:%S'), '?'), alarmas: alarmas(), margen: quiza(() => margen(id), '?'), proceso: pid(),
   permiso: quiza(() => sh('appops get ' + PKG + ' SCHEDULE_EXACT_ALARM'), ''),
   registro: quiza(() => sh('logcat -d -v time | grep -iE "whider|ReminderReceiver" | tail -8', 30000), '')
 }).slice(0, 1500);

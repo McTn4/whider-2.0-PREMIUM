@@ -3,14 +3,18 @@
 WHIDER funciona hoy en `whider-red.vercel.app`. Un dominio propio da una dirección fácil de recordar y de confiar,
 permite enviar los correos de la cuenta desde él y es lo que esperan Google Play y quien busca la app.
 
-**Plan: `whider.com`**, todavía sin comprar (comprar es decisión de quien publica la app). El 21 de noviembre de
-2026 estaba libre: 12,03 USD al año en Vercel, lo mismo al renovar.
+**Plan: `whider.com`**. Desde el 25 de diciembre de 2026 está unido al proyecto de Vercel y ya enseña la portada y la app
+(pasos 1 y 2). `www.whider.com` lleva a él y `whider-red.vercel.app` sigue tal cual, sin redirección.
+
+**Lo siguiente es el paso 3**: ese día Firebase aún no lo tenía entre sus dominios autorizados, así que desde
+`https://whider.com/app` no se puede entrar con la cuenta. Hasta que se añada, la dirección que se da a la gente es
+`whider-red.vercel.app`.
 
 ## Disponibilidad (consultada en el registro de Vercel)
 
 | Dominio | ¿Libre? | Precio en Vercel |
 | --- | --- | --- |
-| `whider.com` | Sí (21 de noviembre de 2026) | 12,03 USD al año |
+| `whider.com` | Ya no: es el de WHIDER desde el 25 de diciembre de 2026 | — |
 | `whider.app` | Sí (21 de noviembre de 2026) | 9,99 USD el primer año; 15 USD al renovar |
 | `whider.es` | Sí (18 de noviembre de 2026) | Vercel no vende `.es`: se compra en un registrador español y se apunta a Vercel |
 
@@ -29,9 +33,9 @@ dominio se van con él); se volvió a añadir, sin redirección. Dos reglas:
 
 ## Orden seguro al tenerlo
 
-1. **Comprar** `whider.com` (Vercel → *Domains* → *Buy*) y **añadirlo al proyecto** «whider», conectado a
-   **Production**. Dejar `whider-red.vercel.app` tal cual, **sin redirección**.
-2. **Comprobar** que `https://whider.com` enseña la portada y `https://whider.com/app` la app.
+1. ✅ **Comprar** `whider.com` y **añadirlo al proyecto** «whider» de Vercel, conectado a **Production**. Dejar
+   `whider-red.vercel.app` tal cual, **sin redirección**.
+2. ✅ **Comprobar** que `https://whider.com` enseña la portada y `https://whider.com/app` la app.
 3. **Firebase** → *Authentication → Settings → Authorized domains*: añadir `whider.com` (si no, no se puede entrar con
    Google, Microsoft ni Apple desde él, ni desde Android con Microsoft o Apple o desde el icono del iPhone, que usan su
    página `/entrar/`). En

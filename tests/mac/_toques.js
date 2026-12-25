@@ -4,6 +4,7 @@
  * dura tanto que Safari lo toma por una pulsación larga (le pasa al simulador cuando el Mac va muy cargado), la página está
  * parada… Se añade a la web de la prueba y apunta en un archivo:
  *   node tests/mac/_toques.js <puerto> <archivo>
+ * En <archivo>.viva deja cuándo ha contestado la página por última vez
  */
 'use strict';
 const http = require('http');
@@ -36,15 +37,28 @@ function apunta(puerto, conversa) {
   let lineas = [],
     espera = 0,
     cargando = true;
-  const di = (x) => {
-    lineas.push(ahora() + ' ' + x);
+  const envia = (body, signal) =>
+    fetch('http://localhost:' + puerto, { method: 'POST', mode: 'no-cors', body, keepalive: true, signal });
+  // Con el Mac muy cargado, un envío puede no llegar: lo que llevaba va con el siguiente
+  const manda = (ms) => {
     if (espera) return;
     espera = setTimeout(() => {
-      espera = 0;
-      const body = lineas.join('\n') + '\n';
+      const van = lineas,
+        corta = new AbortController(),
+        reloj = setTimeout(() => corta.abort(), 3000);
       lineas = [];
-      fetch('http://localhost:' + puerto, { method: 'POST', mode: 'no-cors', body, keepalive: true }).catch(() => {});
-    }, 200);
+      envia(van.join('\n') + '\n', corta.signal)
+        .catch(() => (lineas = van.concat(lineas)))
+        .then(() => {
+          clearTimeout(reloj);
+          espera = 0;
+          if (lineas.length) manda(200);
+        });
+    }, ms);
+  };
+  const di = (x) => {
+    lineas.push(ahora() + ' ' + x);
+    manda(200);
   };
   di(
     '--- ' +
@@ -149,6 +163,8 @@ function apunta(puerto, conversa) {
     }
     if (document.body) mide('sin avisar');
   }, 100);
+  // Que sigue viva, cada segundo: si Xcode no ve nada en ella, así se sabe si es que se ha parado
+  setInterval(() => envia('').catch(() => {}), 1000);
 }
 
 /**
@@ -308,6 +324,7 @@ if (require.main === module)
       q.on('data', (d) => (t += d));
       q.on('end', () => {
         if (t) fs.appendFileSync(process.argv[3], t);
+        fs.writeFileSync(process.argv[3] + '.viva', String(Date.now()));
         r.end();
       });
     })

@@ -210,24 +210,32 @@ function prueba(cual, que, aMedias = (_registro) => false) {
 /** Las notas de la prueba y lo que había en algunas pantallas (y siempre donde ha fallado) */
 function cuenta(pantallas) {
   const notas = path.join(CARPETA, 'notas.txt');
-  if (fs.existsSync(notas)) visto('Notas', fs.readFileSync(notas, 'utf8'));
+  // Como advertencia: de los avisos corrientes caben diez, y ya los gastan los registros
+  if (fs.existsSync(notas)) visto('Notas', fs.readFileSync(notas, 'utf8'), 'warning');
   const hay = arboles();
   for (const f of hay) console.log('     ' + f + ': ' + elementos(path.join(CARPETA, f)).replace(/\n/g, ' | '));
   for (const f of new Set([...pantallas.filter((x) => hay.includes(x)), ...ultimas]))
-    if (f) visto(f.replace('.txt', ''), elementos(path.join(CARPETA, f)), 'warning');
+    if (f)
+      visto(
+        f.replace('.txt', ''),
+        elementos(path.join(CARPETA, f)) || '(nada) ' + fs.readFileSync(path.join(CARPETA, f), 'utf8').slice(0, 900),
+        'warning'
+      );
   // La última pantalla, para la foto del final
   if (hay.length)
     fs.copyFileSync(path.join(CARPETA, hay.pop().replace('.txt', '.png')), path.join(CARPETA, 'ultima.png'));
 }
 /**
- * Una de las fotos: de las pedidas (o las de siempre), las cinco primeras que se hayan hecho, y al final la última pantalla.
+ * Una de las fotos: las de lo que ha fallado y, de las pedidas (o las de siempre), las que quepan hasta cinco; al final, la última.
  * Cada una va en su paso: son seis avisos de los diez que caben en él, y en todo el trabajo caben cincuenta
  */
 async function ensena() {
   const deSiempre =
     '12-nueva 15-pagina 21-girado-teclado 22-compartir 25-privacidad 33-icono-pagina 34-icono-ventana 36-icono-dentro 38-google';
-  const f = (process.env.FOTOS || deSiempre)
-    .split(/[\s,]+/)
+  const fallos = arboles()
+    .filter((x) => /^falta/.test(x))
+    .map((x) => x.replace('.txt', ''));
+  const f = [...new Set(fallos.slice(0, 4).concat((process.env.FOTOS || deSiempre).split(/[\s,]+/)))]
     .filter((x) => fs.existsSync(path.join(CARPETA, x + '.png')))
     .slice(0, 5)
     .concat(fs.existsSync(path.join(CARPETA, 'ultima.png')) ? 'ultima' : [])[Number(process.argv[3]) - 1];

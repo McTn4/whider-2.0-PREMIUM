@@ -71,8 +71,29 @@ final class Instalar: XCTestCase {
     h.closeFile()
   }
   func toca(_ nombre: String, _ como: String = "==") {
-    guard let x = ve(app, nombre, 15, como) else { guarda("falta-\(nombre)", app); return XCTFail("no se ve «\(nombre)»") }
+    guard let x = ve(app, nombre, 15, como) else { return falta(nombre, como) }
     pulsa(x)
+  }
+  /// No se ve algo que tenía que estar. Puede ser de WHIDER, o que Xcode no vea la página: se apunta lo que distingue una cosa de
+  /// la otra (si la página sigue viva, cuánto ve Xcode de ella y si vuelve a verla al tocar abajo, que cierra un menú)
+  func falta(_ nombre: String, _ como: String) {
+    let foto = "falta-" + nombre.folding(options: .diacriticInsensitive, locale: nil).replacingOccurrences(of: " ", with: "-")
+    guarda(foto, app)
+    let arbol = app.debugDescription.replacingOccurrences(of: "\n", with: " | ")
+    nota("no se ve «\(nombre)»: app en estado \(app.state.rawValue) · \(viva()) · Xcode ve \(piezas().count) cosas · " + arbol.prefix(500))
+    let luego = ve(app, nombre, 5, como) != nil
+    if !luego {
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+      pausa(2)
+      nota("tras tocar abajo: \(viva()) · Xcode ve \(piezas().count) cosas")
+      guarda(foto + "-tras-tocar-abajo", app)
+    }
+    XCTFail("no se ve «\(nombre)»" + (luego ? " (sale más tarde)" : ""))
+  }
+  /// La página avisa cada segundo de que sigue viva (tests/mac/_toques.js)
+  func viva() -> String {
+    guard let t = try? String(contentsOfFile: carpeta + "/toques.log.viva", encoding: .utf8), let ms = Double(t) else { return "la página no ha contestado nunca" }
+    return "la página contestó hace " + String(format: "%.1f", Date().timeIntervalSince1970 - ms / 1000) + " s"
   }
   /// Un elemento de la pantalla: qué es, dónde está, su nombre y, en el resto, también lo que tiene escrito
   struct Pieza {
@@ -154,9 +175,16 @@ final class Instalar: XCTestCase {
     } while Date() < hasta
     return false
   }
+  /// Cómo se ve WHIDER recién abierta: con su barra de abajo y sin teclado (lo que mide la página puede tardar en llegar)
+  func recienAbierta() -> Vista {
+    pausa(2)
+    for _ in 0..<16 where vista().abajo.isEmpty { pausa(0.5) }
+    return vista()
+  }
   /// Al irse el teclado, la página vuelve a su sitio (a Safari se le puede quedar desplazada, o más corta)
   func enSuSitio(_ antes: Vista, _ cuando: String) {
     pausa(2)
+    for _ in 0..<12 where vista().teclado || vista().desde != 0 || vista().abajo != antes.abajo { pausa(0.5) }
     let ahora = vista()
     nota(cuando + ": " + ahora.texto)
     XCTAssertFalse(ahora.teclado, cuando + ", sigue el teclado")
@@ -428,8 +456,7 @@ final class Instalar: XCTestCase {
   func test2Usar() throws {
     vuelve()
     _ = ve(app, "Nueva tarea", 30)
-    pausa(2)
-    let antes = vista()
+    let antes = recienAbierta()
     nota("sin teclado: " + antes.texto)
     seccionesEnSuSitio("de pie")
     toca("Nueva tarea")
@@ -815,7 +842,7 @@ final class Instalar: XCTestCase {
     omite()
     pausa(2)
     guarda("40-safari", safari)
-    let antes = vista()
+    let antes = recienAbierta()
     nota("Safari, sin teclado: " + antes.texto)
     let hay = piezas()
     // La de Safari empieza en el botón de junto a la dirección o, desde iOS 26, en «Más»
@@ -861,6 +888,7 @@ final class Instalar: XCTestCase {
   /// Mantener pulsado un mensaje de un chat, que pone la prueba (tests/e2e/_chat.js). Safari no avisa a la página de que se
   /// mantiene pulsado y, al levantar el dedo, puede mandarle un clic: el menú del mensaje tiene que salir y quedarse
   func test9Mensaje() throws {
+    app = safari
     safari.launch()
     safari.open(URL(string: direccion("WEB") + "?como=mensajes")!)
     sinConsejo(5)
@@ -874,7 +902,17 @@ final class Instalar: XCTestCase {
     guard let r = ve(safari, "Responder") else { return XCTFail("al soltar el mensaje, su menú ya no está") }
     pulsa(r)
     XCTAssertTrue(ve(safari, "Respondiendo a", 8, "BEGINSWITH") != nil, "«Responder» no hace nada")
+    // Con el teclado fuera siguen a la vista el nombre del chat, lo último que se ha dicho y el campo
+    if !hayTeclado() { XCTFail("al responder a un mensaje no sale el teclado") }
+    pausa(2)
     guarda("46-responder", safari)
+    let v = vista(), hay = piezas(safari)
+    for t in ["Contacto", "Voy ahora", "Escribe un mensaje"] {
+      guard let x = hay.last(where: { ($0.nombre == t || $0.resto.contains("'" + t)) && $0.marco.height > 0 }) else { XCTFail("al responder en un chat no está «\(t)»"); continue }
+      nota("al responder en un chat, «\(t)»: \(x.marco) · " + v.texto)
+      XCTAssertGreaterThanOrEqual(x.marco.minY, arriba - 1, "al responder en un chat, «\(t)» se sale por arriba")
+      XCTAssertLessThanOrEqual(x.marco.maxY, arriba + CGFloat(v.alto) + 1, "al responder en un chat, el teclado tapa «\(t)»")
+    }
   }
 
   // MARK: - Entrar con la cuenta
