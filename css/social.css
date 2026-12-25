@@ -155,7 +155,7 @@ html[data-layout="desktop"] .pp-top { grid-template-columns: 1.4fr 1fr; align-it
 .ct-card-ic { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: rgba(127, 127, 127, .2); flex: none; }
 .ct-card-ic .ic { width: 18px; height: 18px; }
 .ct-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ct-card-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-card-main b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .ct-card-main small { opacity: .7; font-size: var(--fs-cap); }
 .ct-bubble.mine .btn.soft { background: rgba(var(--on-accent-rgb), .1); color: var(--on-accent); }
 .ct-cheer { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }

@@ -190,6 +190,9 @@ window.Whider = window.Whider || {};
 
   /** Cambia lo que hay en memoria por otra versión de los datos (la nube, una copia u otra pestaña). true si traía tareas de ejemplo */
   function adopt(snap) {
+    // «Restablecer todo» en otro dispositivo: de lo archivado aquí, tampoco queda nada
+    var reset = (snap.sync && snap.sync.resetAt) || 0;
+    if (reset > (State.syncMeta.resetAt || 0)) write(KEYS.archive, State.archived().filter(function (t) { return State.touchedAt(t) > reset; }));
     State.lists = cleanLists(snap.lists);
     State.syncMeta = Object.assign({ deleted: {}, settingsAt: 0, listsAt: 0, profileAt: 0 }, snap.sync || {});
     State.syncMeta.deleted = Object.assign({}, State.syncMeta.deleted);
@@ -504,15 +507,17 @@ window.Whider = window.Whider || {};
     },
     /* ---------- Archivo: completadas hace tiempo, fuera de la lista ---------- */
     /** Tareas archivadas en este dispositivo (de la más antigua a la más reciente) */
-    archived: function () { var a = read(KEYS.archive); return Array.isArray(a) ? a : []; },
+    archived: function () { var a = read(KEYS.archive); return Array.isArray(a) ? a.map(X.fullTask) : []; },
+    /** Lo último que se hizo con una completada */
+    touchedAt: function (t) { return Math.max((t && t.doneAt) || 0, (t && t.updatedAt) || 0); },
     /** ¿Queda por debajo de la marca de archivo? (completada antes de esa fecha) */
     isArchived: function (t, before) { return !!(t && t.done && before && (t.doneAt || 0) < before); },
     /** Junta tareas al archivo de este dispositivo, sin repetir (como mucho las 5000 más recientes) */
     addToArchive: function (list) {
       if (!list || !list.length) return 0;
       var byId = {}, n = 0;
-      State.archived().forEach(function (t) { if (t && t.id) byId[t.id] = t; });
-      list.forEach(function (t) { if (t && t.id && !byId[t.id]) { byId[t.id] = t; n++; } });
+      State.archived().forEach(function (t) { if (t && t.id) byId[t.id] = X.leanTask(t); });
+      list.forEach(function (t) { if (t && t.id && !byId[t.id]) { byId[t.id] = X.leanTask(t); n++; } });
       var out = Object.keys(byId).map(function (k) { return byId[k]; }).sort(function (x, y) { return (x.doneAt || 0) - (y.doneAt || 0); });
       write(KEYS.archive, out.slice(-5000));
       return n;
@@ -523,13 +528,25 @@ window.Whider = window.Whider || {};
      * su propio registro. Devuelve las tareas archivadas.
      */
     archiveDone: function (before) {
-      var gone = State.tasks.filter(function (t) { return State.isArchived(t, before); });
+      var gone = State.tasks.filter(function (t) { return State.isArchived(t, before); }), mark = State.syncMeta.archivedBefore || 0;
       if (!gone.length) return [];
       State.addToArchive(gone);
+      // Si lo archivado hasta ahora ya estaba aquí, sigue sin faltar nada (W.Sync: bringArchive)
+      if ((State.meta.archiveMark || 0) >= mark) State.meta.archiveMark = Math.max(mark, before);
       State.tasks = State.tasks.filter(function (t) { return !State.isArchived(t, before); });
-      State.syncMeta.archivedBefore = Math.max(State.syncMeta.archivedBefore || 0, before);
+      State.syncMeta.archivedBefore = Math.max(mark, before);
       State.notify('archive');
       return gone;
+    },
+    /**
+     * Hay algo nuevo en el archivo de la nube sin que se haya archivado nada (al recuperar una copia o al terminar una subida que
+     * se quedó a medias). Los demás dispositivos lo miran cuando cambia la marca de archivo: se mueve un milisegundo.
+     */
+    stirArchive: function () {
+      var mark = State.syncMeta.archivedBefore || 0;
+      if ((State.meta.archiveMark || 0) >= mark) State.meta.archiveMark = mark + 1;
+      State.syncMeta.archivedBefore = mark + 1;
+      State.notify('archive');
     },
     /** Marca una tarea como empezada (en curso) o la devuelve a pendiente */
     setStarted: function (id, on) {
@@ -594,6 +611,9 @@ window.Whider = window.Whider || {};
       State.habits = []; State.habitLog = {};
       State.notes.forEach(function (n) { State.markDeleted('note:' + n.id); });
       State.notes = [];
+      // También las archivadas: las de aquí y, con la cuenta abierta, las de la nube (W.Sync: eraseArchive)
+      remove(KEYS.archive);
+      if (W.Sync && W.Sync.uid && W.Sync.uid()) State.meta.archiveErase = true;
       if (W.Pages) W.Pages.resetAll();
       if (W.Files) W.Files.resetAll();
       State.syncMeta.resetAt = Date.now();

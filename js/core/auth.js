@@ -72,7 +72,9 @@ window.Whider = window.Whider || {};
     'whider/browser-cancelled': W.t('Inicio de sesión cancelado.'),
     'whider/browser-timeout': W.t('No se completó el acceso en el navegador. Inténtalo de nuevo.'),
     'whider/browser-unavailable': W.t('No se pudo abrir el acceso en el navegador. Inténtalo de nuevo.'),
-    'whider/browser-invalid': W.t('El acceso que llegó del navegador no es válido. Vuelve a intentarlo desde WHIDER.')
+    'whider/browser-invalid': W.t('El acceso que llegó del navegador no es válido. Vuelve a intentarlo desde WHIDER.'),
+    'whider/delete': W.t('No se ha podido eliminar la cuenta porque la nube no responde. Tu cuenta sigue ahí: vuelve a intentarlo dentro de un rato.'),
+    'whider/delete-quota': W.t('No se ha podido eliminar la cuenta porque la nube ha llegado a su límite de uso de hoy. Tu cuenta sigue ahí: vuelve a intentarlo mañana.')
   };
 
   function err(code, extra) { var e = new Error(code); e.code = code; e.extra = extra; return e; }
@@ -155,6 +157,75 @@ window.Whider = window.Whider || {};
     };
   }
 
+  /*
+   * La última sesión de este dispositivo, solo en memoria. Cuando una sesión deja de valer, Firebase la quita sin decir por
+   * qué; con ella se le puede preguntar si es que la cuenta se ha eliminado desde otro dispositivo (wasDeleted).
+   */
+  var last = null;
+  /** La que está guardada, leída antes de que Firebase la revise al abrir la app */
+  function rememberStored() {
+    var key = 'firebase:authUser:' + CFG.firebase.apiKey + ':[DEFAULT]';
+    var keep = function (o) { var c = cleanSession(o); if (c && !last) last = { uid: c.uid, token: c.stsTokenManager.refreshToken }; };
+    try {
+      keep(JSON.parse(localStorage.getItem(key) || 'null'));
+      var q = window.indexedDB.open('firebaseLocalStorageDb');
+      q.onupgradeneeded = function () { q.transaction.abort(); }; // aún no existe: crearla es cosa de Firebase
+      q.onerror = function (e) { e.preventDefault(); };
+      q.onsuccess = function () {
+        var d = q.result, close = function () { d.close(); };
+        try {
+          var r = d.transaction('firebaseLocalStorage', 'readonly').objectStore('firebaseLocalStorage').get(key);
+          r.onsuccess = function () { close(); keep(r.result && r.result.value); };
+          r.onerror = close;
+        } catch (e) { close(); }
+      };
+    } catch (e) { /* sin almacenamiento */ }
+  }
+
+  /* ---------- Eliminar la cuenta ---------- */
+  /** Un paso del borrado: si la nube no contesta en 30 s, ha fallado (si no, se quedaría esperando sin decir nada) */
+  function step(p) {
+    return new Promise(function (resolve, reject) {
+      var t = setTimeout(function () { reject(err('deadline-exceeded')); }, 30000);
+      p.then(function (v) { clearTimeout(t); resolve(v); }, function (e) { clearTimeout(t); reject(e); });
+    });
+  }
+  /**
+   * Todo lo de esta cuenta en la nube. Primero solo se lee (sin conexión, o con la nube al límite, se acaba aquí sin haber
+   * tocado nada). Después, lo que puede ser mucho: archivos, páginas, archivo de completadas y equipos. Y al final, de una
+   * vez, lo que escuchan los demás dispositivos: así ven desaparecer sus datos justo cuando desaparece la cuenta.
+   * meta.deleting queda puesto mientras tanto: si algo falla, o se cierra la app a mitad, se vuelve a subir todo (resume).
+   */
+  function eraseCloud(u) {
+    var parts = [W.Files, W.PageSync, W.Sync, W.People, W.Claude].filter(function (M) { return M && M.deleteRemote; });
+    // Nada debe volver a subirse mientras se borra: se espera a lo que esté a medias
+    return step(Promise.all(parts.map(function (M) { return M.idle ? M.idle() : null; }))).then(function () {
+      // Si la nube no le deja ni leer lo suyo (cuentas de antes, con el correo sin verificar), nunca le ha dejado guardar nada
+      return step(F.getDoc(F.doc(db, 'users', u.uid, 'state', 'app'))).catch(function (e) { if (e && e.code === 'permission-denied') return null; throw e; });
+    }).then(function (snap) {
+      if (!snap) return null;
+      // Recién entrado (para eliminarla desde la web), lo de la nube puede no haber llegado aún aquí
+      var cloud = (snap.exists() && snap.data()) || {}, end = [];
+      W.State.setMeta('deleting', true);
+      return parts.reduce(function (pr, M) {
+        return pr.then(function () { return M.deleteRemote(cloud); }).then(function (refs) { end = end.concat(refs || []); });
+      }, Promise.resolve()).then(function () { return Auth.erase(end); });
+    });
+  }
+  /** El último paso. Si se corta la conexión se repite: en la nube ya no queda nada de la cuenta */
+  function removeUser(u, tries) {
+    var was = last;
+    last = null; // la elimina este dispositivo: al cerrarse la sesión no hay nada que preguntar
+    return F.deleteUser(u).catch(function (e) {
+      var code = e && e.code;
+      // Se eliminó en el intento anterior, aunque no llegara la respuesta
+      if (code === 'auth/user-token-expired' || code === 'auth/user-not-found') return F.signOut(auth);
+      last = was;
+      if (code === 'auth/network-request-failed' && tries > 1) return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return removeUser(u, tries - 1); });
+      throw e;
+    });
+  }
+
   /** Carga js/vendor/firebase.js bajo demanda (una sola vez) */
   function load() {
     if (loadPromise) return loadPromise;
@@ -198,6 +269,7 @@ window.Whider = window.Whider || {};
     // En Android el acceso con Google es nativo: no hace falta el sistema de ventanas web
     // (que descarga un iframe de Google en cada arranque)
     if (!isAndroid() && !isDesktopApp()) opts.popupRedirectResolver = F.browserPopupRedirectResolver;
+    if (W.State && W.State.meta.owner) rememberStored();
     auth = F.initializeAuth(app, opts);
     // Los correos de la cuenta (verificarla, cambiar la contraseña), en el idioma de la app
     auth.languageCode = W.I18n.lang;
@@ -209,6 +281,7 @@ window.Whider = window.Whider || {};
     var first = true;
     F.onAuthStateChanged(auth, function (u) {
       Auth.user = u;
+      if (u) last = { uid: u.uid, token: u.refreshToken };
       if (first) { first = false; readyResolve(u); }
       emit();
     });
@@ -227,6 +300,8 @@ window.Whider = window.Whider || {};
 
   var Auth = {
     user: null,
+    /** Mientras es true, la app no sube nada: se está eliminando la cuenta, aquí o quizá desde otro dispositivo (W.Sync) */
+    quiet: false,
     db: function () { return db; },
     /** Firebase Storage para los adjuntos: solo con WHIDER_CONFIG.storage y un storageBucket (si no, null) */
     storage: function () {
@@ -504,16 +579,19 @@ window.Whider = window.Whider || {};
       return F.updateProfile(Auth.user, { displayName: name }).catch(function () { /* sin conexión: se queda en el perfil */ });
     },
     logout: function () {
+      last = null;
       if (isAndroid() && typeof window.WhiderAndroid.googleSignOut === 'function') {
         try { window.WhiderAndroid.googleSignOut(); } catch (e) { /* opcional */ }
       }
       return auth ? F.signOut(auth) : Promise.resolve();
     },
     /**
-     * Elimina la cuenta y todo lo suyo en la nube: tareas y ajustes, el Cuaderno y sus archivos, el perfil público,
-     * el código de contacto, el buzón, la pertenencia a equipos y las conexiones con Claude. Firebase exige un inicio de sesión
-     * reciente: si no lo es, se pide antes de borrar nada (así no queda la cuenta a medio borrar).
-     * Se mira con las horas del servidor (las del token), no con el reloj del dispositivo.
+     * Elimina la cuenta y todo lo suyo en la nube: tareas y ajustes, el Cuaderno y sus archivos, el archivo de completadas,
+     * el perfil público, el código de contacto, el buzón, los bloqueos, la pertenencia a equipos y las conexiones con Claude.
+     * La cuenta va la última, y solo si la nube ha confirmado que lo demás está borrado: sin ella, nadie podría borrar lo
+     * que quedara. Si algo falla, la cuenta sigue existiendo, se vuelve a subir lo que falte y se puede repetir.
+     * Firebase exige un inicio de sesión reciente: si no lo es, se pide antes de borrar nada. Se mira con las horas del
+     * servidor (las del token), no con el reloj del dispositivo.
      */
     deleteAccount: function () {
       var u = Auth.user;
@@ -521,8 +599,64 @@ window.Whider = window.Whider || {};
       return u.getIdTokenResult(true).then(function (t) {
         var signedAt = Date.parse(t.authTime), now = Date.parse(t.issuedAtTime);
         if (signedAt && now && now - signedAt > 4 * 60000) throw { code: 'auth/requires-recent-login' };
-        return Promise.all([W.PageSync && W.PageSync.deleteRemote ? W.PageSync.deleteRemote() : null, W.People && W.People.deleteRemote ? W.People.deleteRemote() : null, W.Files ? W.Files.deleteRemote() : null, W.Claude ? W.Claude.deleteRemote() : null]);
-      }).then(function () { return W.Sync ? W.Sync.deleteRemote() : null; }).then(function () { return F.deleteUser(u); });
+        Auth.quiet = true;
+        return eraseCloud(u);
+      }).then(function () { return removeUser(u, 3); }).then(function () { Auth.quiet = false; }, function (e) {
+        var code = String((e && e.code) || ''), was = Auth.quiet;
+        if (was) { console.warn('Eliminar la cuenta:', code || e); Auth.resume(false); }
+        throw /^auth\//.test(code) ? e : err(code === 'resource-exhausted' ? 'whider/delete-quota' : 'whider/delete', code);
+      });
+    },
+    step: step,
+    /** Se vuelve a subir como siempre. `lost`: en la nube puede faltar algo de lo que hay aquí, y se sube otra vez */
+    resume: function (lost) {
+      Auth.quiet = false;
+      if (W.State.meta.deleting) { lost = true; W.State.setMeta('deleting', false); }
+      [W.Sync, W.PageSync, W.Files, W.People].forEach(function (M) { if (M && M.resume) M.resume(lost); });
+    },
+    /**
+     * Borra documentos de la nube, o falla: nadie debe dar por borrado lo que sigue ahí. Un lote demasiado grande para la
+     * nube se parte en dos. Lo que no le deja tocar a esta cuenta (p. ej., un equipo del que ya la han quitado) no es suyo.
+     */
+    erase: function (refs) {
+      var go = function (part) {
+        if (!part.length) return Promise.resolve();
+        var b = F.writeBatch(db);
+        part.forEach(function (r) { b.delete(r); });
+        return step(b.commit()).catch(function (e) {
+          var denied = e && e.code === 'permission-denied', m = part.length >> 1;
+          if (!denied && !(e && e.code === 'invalid-argument')) throw e;
+          if (m) return go(part.slice(0, m)).then(function () { return go(part.slice(m)); });
+          if (!denied) throw e;
+        });
+      };
+      var chain = Promise.resolve(), each = function (part) { chain = chain.then(function () { return go(part); }); };
+      for (var i = 0; i < refs.length; i += 200) each(refs.slice(i, i + 200));
+      return chain;
+    },
+    /** Borra una colección entera de la nube, de 50 en 50 documentos (los de una página o un mes pueden ser grandes) */
+    eraseAll: function (col, before) {
+      return step(F.getDocs(F.query(col, F.limit(50)))).then(function (snap) {
+        var refs = [];
+        snap.forEach(function (d) { refs.push(d.ref); });
+        if (before && refs[0] && refs[0].id === before) throw err('internal'); // lo que se acaba de borrar sigue ahí
+        return Auth.erase(refs).then(function () { return refs.length < 50 ? null : Auth.eraseAll(col, refs[0].id); });
+      });
+    },
+    /**
+     * ¿Se ha eliminado esta cuenta? Lo dice el servidor de cuentas, con la última sesión que hubo aquí → true · false (sigue
+     * existiendo) · null (no se sabe: sin conexión, o la sesión ha dejado de valer por otra cosa)
+     */
+    wasDeleted: function (id) {
+      if (!last || last.uid !== id) return Promise.resolve(null);
+      var url = (CFG.emulator ? CFG.emulator.auth + '/' : 'https://') + 'securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(CFG.firebase.apiKey);
+      return fetch(url, {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(last.token)
+      }).then(function (r) {
+        if (r.ok) return false;
+        return r.json().then(function (j) { return /^USER_NOT_FOUND/.test((j && j.error && j.error.message) || '') ? true : null; });
+      }).catch(function () { return null; });
     },
 
     isVerified: function () {

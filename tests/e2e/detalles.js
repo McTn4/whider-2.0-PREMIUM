@@ -202,7 +202,35 @@ const MOVIL = { ...devices['Pixel 7'] }, PC = { viewport: { width: 1280, height:
     }
   };
 
-  await Promise.all([buscar(), semana(), movil(), compartir(), bloqueadas(), seleccion(), filas()]);
+  /* ---------- 8. Nada encima de otra cosa: el título de las páginas de Ajustes en el móvil y los avisos en un chat ---------- */
+  const encima = async () => {
+    for (const [idioma, padre, hija] of [['es', 'Calendario', 'Calendarios suscritos'], ['en', 'Reminders', 'Sounds and vibration']]) {
+      const { ctx, p } = await abrir(b, { ...MOVIL, viewport: { width: 360, height: 740 } }, { idioma });
+      await p.evaluate(() => Whider.Settings.open());
+      const cab = () => p.evaluate(() => {
+        const s = document.querySelector('.sheet-layer.open .sheet'), h = s.querySelector('.sheet-head h3'), b = s.querySelector('.sh-lead .nav-btn'), r = document.createRange();
+        r.selectNodeContents(h); const t = r.getBoundingClientRect(); r.selectNodeContents(b.lastChild); const n = r.getBoundingClientRect(), c = b.getBoundingClientRect(), f = b.querySelector('.ic').getBoundingClientRect();
+        return { titulo: h.textContent, volver: n.top < c.bottom - 1 ? b.textContent : '', hueco: Math.round(t.left - (n.top < c.bottom - 1 ? n.right : f.right)), flecha: f.top >= c.top && f.bottom <= c.bottom && f.width > 15 };
+      });
+      await p.click(`.sheet-layer.open .cell:has(.cell-title:text-is("${padre}"))`); await p.waitForFunction(t => document.querySelector('.sheet-layer.open .sheet-head h3').textContent === t, padre);
+      const uno = await cab();
+      await p.click(`.sheet-layer.open .cell:has(.cell-title:text-is("${hija}")), .sheet-layer.open .cell:has(.cell-title:text-is("Reminder sounds"))`); await p.waitForFunction(t => document.querySelector('.sheet-layer.open .sheet-head h3').textContent === t, hija);
+      const dos = await cab();
+      ok(uno.volver && uno.hueco > 4 && uno.flecha, 'Ajustes en el móvil (' + idioma + '): se ve el título y a qué página se vuelve', uno);
+      ok(!dos.volver && dos.hueco > 4 && dos.flecha, 'con un título largo queda solo la flecha, sin tocarlo', dos);
+      ok(!p.errs.length, 'títulos de Ajustes: sin errores', p.errs);
+      await ctx.close();
+    }
+    const { ctx, p } = await abrir(b, PC);
+    const aviso = await p.evaluate(async () => {
+      document.body.setAttribute('data-screen', 'chats'); Whider.Toast.show({ text: 'No se pudo enviar. Toca el mensaje para reintentar.', type: 'danger' }); await new Promise(r => setTimeout(r, 500));
+      return innerHeight - document.querySelector('.toast').getBoundingClientRect().bottom;
+    });
+    ok(aviso >= 70, 'en un chat del ordenador, los avisos salen por encima del campo donde se escribe', aviso);
+    await ctx.close();
+  };
+
+  await Promise.all([buscar(), semana(), movil(), compartir(), bloqueadas(), seleccion(), filas(), encima()]);
   await b.close();
   console.log(fails ? 'FALLOS: ' + fails : 'TODO BIEN');
   process.exit(fails ? 1 : 0);

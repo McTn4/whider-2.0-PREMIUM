@@ -103,7 +103,7 @@ window.Whider = window.Whider || {};
           U.el('span.bk-att-empty-acts', [
             U.el('button.btn.xs.soft', { on: { click: function () { pickImage(b); } } }, [U.icon('upload', 'sm'), W.t('Elegir')]),
             U.el('button.btn.xs.ghost', { text: W.t('Pegar enlace'), on: { click: function () {
-              W.Sheet.prompt({ title: W.t('Enlace de la imagen'), placeholder: 'https://…', maxLength: 600, ok: W.t('Añadir') }).then(function (u) { if (!u) return; if (!/^https:\/\//.test(u)) { W.Toast.show({ text: W.t('El enlace debe empezar por https://'), type: 'danger' }); return; } structural(); b.src = u; refreshBlock(b); save(); });
+              W.Sheet.prompt({ title: W.t('Enlace de la imagen'), placeholder: 'https://…', maxLength: P().MAX.link, ok: W.t('Añadir') }).then(function (u) { if (!u) return; if (!/^https:\/\//.test(u)) { W.Toast.show({ text: W.t('El enlace debe empezar por https://'), type: 'danger' }); return; } structural(); b.src = u; refreshBlock(b); save(); });
             } } })
           ])]);
       }
@@ -263,7 +263,7 @@ window.Whider = window.Whider || {};
     function bookmarkBlock(b) {
       if (!b.url) {
         if (ro) return U.el('div.bk-missing', { text: W.t('Enlace') });
-        var input = U.el('input.bk-task-input', { attrs: { type: 'url', placeholder: W.t('Pega un enlace (https://…) y pulsa Intro'), 'aria-label': W.t('Enlace') } });
+        var input = U.el('input.bk-task-input', { attrs: { type: 'url', maxlength: P().MAX.link, placeholder: W.t('Pega un enlace (https://…) y pulsa Intro'), 'aria-label': W.t('Enlace') } });
         keepDraft(input, b.id);
         input.addEventListener('keydown', function (ev) {
           if (ev.key !== 'Enter') return; ev.preventDefault();
@@ -284,7 +284,7 @@ window.Whider = window.Whider || {};
      * fórmulas con «=» (js/ui/tablecalc.js). Ctrl Z deshace también aquí. Celdas copiadas de una hoja de cálculo se
      * reparten al pegarlas.
      */
-    var MAXR = 60, MAXC = 12;
+    var MAXR = P().MAX.rows, MAXC = P().MAX.cols;
     function tableBlock(b) {
       var T = W.TableCalc, lang = W.I18n ? W.I18n.lang : 'es';
       if (!Array.isArray(b.rows) || !b.rows.length) b.rows = [['', '', ''], ['', '', ''], ['', '', '']];

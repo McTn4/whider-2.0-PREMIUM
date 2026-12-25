@@ -203,6 +203,8 @@ html[data-layout="desktop"] .over-kb .sheet { max-height: 100%; }
 
 /* ---------- Avisos breves ---------- */
 html[data-layout="desktop"] .toast-root { left: 0; right: 0; bottom: 24px; }
+/* En un chat, por encima del campo donde se escribe */
+html[data-layout="desktop"] body[data-screen="chats"] .toast-root { bottom: 80px; }
 html[data-layout="desktop"] body.sheet-open .toast-root { top: auto; bottom: 24px; }
 html[data-layout="desktop"] body.sheet-open .toast { animation-name: toast-in; }
 

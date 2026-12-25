@@ -108,11 +108,15 @@ window.Whider.Screens = window.Whider.Screens || {};
     var input = U.el('input', { attrs: { type: 'file', accept: '.md,.markdown,.txt,text/markdown,text/plain' }, style: { position: 'fixed', left: '-9999px' } });
     input.addEventListener('change', function () {
       var f = input.files && input.files[0]; if (!f) return;
+      // Una página es un documento de la nube, de 1 MB como mucho: si no cabe, no se importa a medias
+      var big = function () { W.Toast.show({ text: W.t('«{name}» no cabe en una página (1 MB como mucho). Divídelo en varios archivos.', { name: f.name }), type: 'danger', icon: 'alert', duration: 7000 }); };
+      if (f.size > W.Sync.SIZE_MAX) { big(); return; }
       U.readText(f).then(function (text) {
-        var m = text.match(/^#\s+(.+)$/m), title = m ? m[1].trim() : f.name.replace(/\.(md|markdown|txt)$/i, '');
-        if (m) text = text.replace(m[0], '');
-        var pg = P().create({ title: title, parent: o.parent || null, team: o.team || null, blocks: P().fromMarkdown(text) });
-        W.Toast.show({ text: W.t('«{title}» importada', { title: title }), icon: 'check', type: 'success' });
+        var doc = P().fromFile(text, f.name);
+        if (W.Sync.bytes(doc.blocks) > W.Sync.SIZE_MAX) { big(); return; }
+        var pg = P().create({ title: doc.title, parent: o.parent || null, team: o.team || null, blocks: doc.blocks });
+        W.Toast.show(doc.blocks.cut ? { text: W.t('«{title}» importada, pero una tabla tenía más de {n} columnas y solo están las primeras', { title: doc.title, n: P().MAX.cols }), icon: 'alert', duration: 7000 } :
+          { text: W.t('«{title}» importada', { title: doc.title }), icon: 'check', type: 'success' });
         open(pg.id);
       }, function () { W.Toast.show({ text: W.Files.explain({ code: 'read' }, f.name), type: 'danger', icon: 'alert' }); });
       setTimeout(function () { if (input.parentNode) input.parentNode.removeChild(input); }, 1000);
@@ -409,7 +413,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     var syncTitle = function () {
       clearTimeout(titleTimer); titleTimer = null;
       if (!P().get(id)) return;
-      var t = title.textContent.trim().slice(0, 200);
+      var t = typed ? W.UI.titleText(title, P().MAX.title) : '';
       if (typed && t !== P().get(id).title) P().update(id, { title: t }, { reason: 'title' });
       typed = false;
       drawTree();
@@ -559,18 +563,21 @@ window.Whider.Screens = window.Whider.Screens || {};
       U.el('div.lt-text', [U.el('h1', { text: W.t('Cuaderno') }), U.el('span.lt-sub', { text: W.t('{n} · Escribe «/» en una página para insertar bloques, archivos o bases de datos', { n: U.plural(P().count(), 'página', 'páginas') }) })]),
       U.el('button.btn.sm.primary', { on: { click: function (e) { newMenu(e.currentTarget, {}); } } }, [U.icon('plus', 'sm'), W.t('Nueva página')])
     ]));
+    var note = W.UI.arriving();
+    if (note) host.appendChild(note);
     if (favs.length) host.appendChild(U.el('div.pg-home-sec', [U.el('div.sec-t', [U.el('span', { text: W.t('Favoritas') })]), U.el('div.pg-cards', favs.slice(0, 8).map(card))]));
-    host.appendChild(U.el('div.pg-home-sec', [U.el('div.sec-t', [U.el('span', { text: W.t('Recientes') })]), recent.length ? U.el('div.pg-cards', recent.map(card)) : U.el('p.hint', { text: W.t('Aún no hay páginas. Crea la primera o empieza con una plantilla.') })]));
+    if (recent.length || !note) host.appendChild(U.el('div.pg-home-sec', [U.el('div.sec-t', [U.el('span', { text: W.t('Recientes') })]), recent.length ? U.el('div.pg-cards', recent.map(card)) : U.el('p.hint', { text: W.t('Aún no hay páginas. Crea la primera o empieza con una plantilla.') })]));
     host.appendChild(U.el('div.pg-home-sec', [U.el('div.sec-t', [U.el('span', { text: W.t('Plantillas') })]), U.el('div.pg-tpls', P().TEMPLATES.map(function (t) {
       return U.el('button.pg-tpl', { attrs: { type: 'button' }, on: { click: function () { create({ template: t.id }); } } }, [U.el('span.pg-tpl-ic', [U.icon(t.icon)]), U.el('strong', { text: t.name }), U.el('small', { text: t.desc })]);
     }))]));
     return host;
   }
   function homeMobile(root) {
-    var head = W.UI.header({ title: W.t('Cuaderno'), sub: U.plural(P().count(), 'página', 'páginas'), actions: [{ icon: 'search', label: W.t('Buscar en el Cuaderno'), onTap: function () { searchSheet(); } }, { icon: 'plus', label: W.t('Nueva página'), onTap: function () { newMenu(null, {}); } }] });
+    var wait = !P().count() && W.Sync.missing('pages');
+    var head = W.UI.header({ title: W.t('Cuaderno'), sub: wait ? '' : U.plural(P().count(), 'página', 'páginas'), actions: [{ icon: 'search', label: W.t('Buscar en el Cuaderno'), onTap: function () { searchSheet(); } }, { icon: 'plus', label: W.t('Nueva página'), onTap: function () { newMenu(null, {}); } }] });
     var content = [];
     var recent = P().recent(10), favs = P().favorites();
-    if (!P().count()) content.push(U.el('div.group', [W.UI.empty('page', W.t('Tu cuaderno está vacío'), W.t('Crea páginas, listas, bases de datos y mucho más. Escribe «/» para insertar bloques.'), U.el('button.btn.sm.primary', { on: { click: function () { newMenu(null, {}); } } }, [U.icon('plus', 'sm'), W.t('Nueva página')]))]));
+    if (!P().count() && !wait) content.push(U.el('div.group', [W.UI.empty('page', W.t('Tu cuaderno está vacío'), W.t('Crea páginas, listas, bases de datos y mucho más. Escribe «/» para insertar bloques.'), U.el('button.btn.sm.primary', { on: { click: function () { newMenu(null, {}); } } }, [U.icon('plus', 'sm'), W.t('Nueva página')]))]));
     if (favs.length) content.push(W.UI.section({ title: W.t('Favoritas'), items: U.el('div.pg-strip', favs.map(card)) }));
     if (recent.length) content.push(W.UI.section({ title: W.t('Recientes'), items: U.el('div.pg-strip', recent.map(card)) }));
     var mine = []; P().children(null, null).filter(function (m) { return !m.team; }).forEach(function (m) { mine = mine.concat(treeItem(m, 0)); });
@@ -607,6 +614,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     if (code === 'unauthenticated') return W.t('La sesión ha caducado. Vuelve a entrar en tu cuenta.');
     if (code === 'resource-exhausted') return W.t('La nube está muy ocupada. Se volverá a intentar enseguida.');
     if (code === 'unavailable' || code === 'deadline-exceeded') return W.t('No se llega a la nube. Se volverá a intentar enseguida.');
+    if (code === 'size') return W.t('Hay demasiadas páginas para la copia de la nube (cada fila de una base de datos cuenta como una). Siguen a salvo en este dispositivo: elimina las que no necesites.');
     return W.t('Se volverá a intentar enseguida (código: {code}).', { code: code });
   }
   /** Cómo va la sincronización del Cuaderno, en pocas palabras: { k, icon, text, sub } */
@@ -644,7 +652,12 @@ window.Whider.Screens = window.Whider.Screens || {};
       U.$$('.pg-sync', host).forEach(function (el) { if (el.parentNode) el.parentNode.replaceChild(syncChip(el.classList.contains('wide')), el); });
     });
   }
-  document.addEventListener('whider:pagesync', repaintSync);
+  document.addEventListener('whider:pagesync', function () {
+    repaintSync();
+    // Ya ha llegado el Cuaderno a este dispositivo (aunque esté vacío): fuera el aviso de que faltaba
+    var host = document.getElementById('screen-notes');
+    if (S().activeScreen === 'notes' && host && host.querySelector('.arriving') && !W.Sync.missing('pages')) W.Router.refresh();
+  });
   window.addEventListener('online', repaintSync);
   window.addEventListener('offline', repaintSync);
   if (W.Auth && W.Auth.onChange) W.Auth.onChange(function () { repaintSync(); });

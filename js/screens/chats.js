@@ -16,7 +16,8 @@ window.Whider.Screens = window.Whider.Screens || {};
 
   function openId() { return S().ui.chat || null; }
   function desk() { return W.Layout.desktop; }
-  function fmtTime(ts) { var d = new Date(ts); return U.pad(d.getHours()) + ':' + U.pad(d.getMinutes()); }
+  function fmtTime(ts) { var d = new Date(ts); return U.fmtTime(U.pad(d.getHours()) + ':' + U.pad(d.getMinutes())); }
+  function when(m) { return m.t || m.at; }
   function dayLabel(ts) { var d = U.ymd(new Date(ts)), td = U.today(); return d === td ? W.t('Hoy') : d === U.addDays(td, -1) ? W.t('Ayer') : U.cap(U.fmtDay(d)); }
   function avatarFor(c, size) {
     if (c.type === 'team') return U.el('span.av.av-team', { style: { '--s': size + 'px' } }, [U.el('span.av-in', [U.icon((S().social.spaces[c.sid] || {}).icon || 'team')])]);
@@ -46,11 +47,11 @@ window.Whider.Screens = window.Whider.Screens || {};
       return;
     }
     chats.forEach(function (c) {
-      var un = C().unread(c), p = C().prefs(c.id);
+      var un = C().unread(c), p = C().prefs(c.id), at = (c.last && c.last.t) || c.lastAt;
       var row = U.el('button.ct-row' + (c.id === sel ? '.active' : '') + (un ? '.unread' : ''), { attrs: { type: 'button' } }, [
         avatarFor(c, 46),
         U.el('span.ct-row-main', [
-          U.el('span.ct-row-top', [U.el('b', { text: C().title(c) }), p.pinned ? U.icon('pin', 'xs') : null, p.muted ? U.icon('sound', 'xs mute') : null, U.el('small', { text: c.lastAt ? (U.ymd(new Date(c.lastAt)) === U.today() ? fmtTime(c.lastAt) : U.fmtShort(U.ymd(new Date(c.lastAt)))) : '' })]),
+          U.el('span.ct-row-top', [U.el('b', { text: C().title(c) }), p.pinned ? U.icon('pin', 'xs') : null, p.muted ? U.icon('sound', 'xs mute') : null, U.el('small', { text: at ? (U.ymd(new Date(at)) === U.today() ? fmtTime(at) : U.fmtShort(U.ymd(new Date(at)))) : '' })]),
           U.el('span.ct-row-sub', [U.el('span', { text: c.last ? (c.last.by === C().me() ? W.t('Tú: {text}', { text: c.last.text }) : c.type === 'team' ? (c.last.name || '').split(' ')[0] + ': ' + c.last.text : c.last.text) : W.t('Empieza la conversación') }), un ? U.el('i.ct-dot') : null])
         ])
       ]);
@@ -102,13 +103,14 @@ window.Whider.Screens = window.Whider.Screens || {};
     var mine = m.by === C().me(), grouped = prev && prev.by === m.by && m.at - prev.at < 5 * 60000 && !m.reply;
     var body = U.el('div.ct-bubble' + (mine ? '.mine' : '') + (m.del ? '.deleted' : ''));
     if (c.type === 'team' && !mine && !grouped) body.appendChild(U.el('span.ct-author', { text: m.name || W.t('Alguien') }));
-    if (m.reply) body.appendChild(U.el('button.ct-quote', { attrs: { type: 'button' }, on: { click: function () { var t = convEl && convEl.querySelector('[data-mid="' + m.reply.id + '"]'); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.add('flash'); setTimeout(function () { t.classList.remove('flash'); }, 1100); } } } }, [U.el('b', { text: m.reply.name || '' }), U.el('span', { text: m.reply.text || '' })]));
+    var cited = m.reply && C().messages(c.id).filter(function (x) { return x.id === m.reply.id; })[0];
+    if (m.reply) body.appendChild(U.el('button.ct-quote', { attrs: { type: 'button' }, on: { click: function () { var t = convEl && convEl.querySelector('[data-mid="' + m.reply.id + '"]'); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.add('flash'); setTimeout(function () { t.classList.remove('flash'); }, 1100); } } } }, [U.el('b', { text: m.reply.name || '' }), U.el('span', { text: cited && cited.del ? C().preview(cited) : m.reply.text || '' })]));
     if (m.del) body.appendChild(U.el('span.ct-text.muted', { text: W.t('Mensaje eliminado') }));
     else if (m.kind === 'task' && m.ref) body.appendChild(taskCard(m));
     else if (m.kind === 'page' && m.ref) body.appendChild(pageCard(c, m));
     else if (m.kind === 'cheer') body.appendChild(U.el('span.ct-cheer', [U.icon('send', 'sm'), U.el('span', { text: m.text })]));
     if (!m.del && m.text && m.kind !== 'cheer') body.appendChild(U.el('span.ct-text', { text: m.text }));
-    var meta = U.el('span.ct-meta', [m.edited ? W.t('editado') + ' · ' : '', fmtTime(m.at), mine ? (m.pending ? U.icon('clock', 'xs') : m.failed ? U.icon('alert', 'xs') : U.icon('check', 'xs')) : null]);
+    var meta = U.el('span.ct-meta', [m.failed ? W.t('Sin enviar: toca para reintentar') + ' · ' : m.edited && !m.del ? W.t('editado') + ' · ' : '', fmtTime(when(m)), mine ? (m.pending ? U.icon('clock', 'xs') : m.failed ? U.icon('alert', 'xs') : U.icon('check', 'xs')) : null]);
     body.appendChild(meta);
     var reacts = m.react ? Object.keys(m.react).reduce(function (acc, k) { acc[m.react[k]] = (acc[m.react[k]] || 0) + 1; return acc; }, {}) : null;
     var row = U.el('div.ct-msg' + (mine ? '.mine' : '') + (grouped ? '.grouped' : ''), { attrs: { 'data-mid': m.id } }, [
@@ -120,12 +122,13 @@ window.Whider.Screens = window.Whider.Screens || {};
       })) : null])
     ]);
     if (m.failed) row.addEventListener('click', function () { C().retry(c.id, m.id); });
-    var menu = function (e) { e.preventDefault(); if (!m.del && !m.pending) msgMenu(c, m, body); };
-    row.addEventListener('contextmenu', menu);
+    var t0 = null;
+    var menu = function () { clearTimeout(t0); if (!m.del && !m.pending && !W.Menu.isOpen()) { W.Audio.vibrate([10]); msgMenu(c, m, body); } };
+    row.addEventListener('contextmenu', function (e) { e.preventDefault(); menu(); });
     body.addEventListener('dblclick', function () { if (!m.del && !m.pending) { C().react(c.id, m.id, 'like'); } });
     if (!desk()) {
-      var t0 = null;
-      body.addEventListener('touchstart', function () { t0 = setTimeout(function () { W.Audio.vibrate([10]); msgMenu(c, m, body); }, 480); }, { passive: true });
+      // El iPhone no avisa (`contextmenu`) de que se mantiene pulsado: se cuenta aquí, y vale lo primero que llegue
+      body.addEventListener('touchstart', function () { t0 = setTimeout(menu, 480); }, { passive: true });
       ['touchend', 'touchmove', 'touchcancel'].forEach(function (ev) { body.addEventListener(ev, function () { clearTimeout(t0); }, { passive: true }); });
     }
     return row;
@@ -140,20 +143,35 @@ window.Whider.Screens = window.Whider.Screens || {};
       } } }) : null]);
   }
   function pageCard(c, m) {
-    var pg = m.ref, local = W.Pages.get(pg.id);
-    return U.el('div.ct-card', [U.el('span.ct-card-ic', [U.icon(pg.icon || 'page')]), U.el('span.ct-card-main', [U.el('b', { text: pg.title || W.t('Página') }), U.el('small', { text: local && !local.trash ? (local.team ? W.t('Página del equipo') : W.t('En tu Cuaderno')) : W.t('Copia para tu Cuaderno') })]),
-      U.el('button.btn.xs.soft', { text: local && !local.trash ? W.t('Abrir') : W.t('Guardar copia'), on: { click: function (e) {
+    var pg = m.ref, own = !!pg.team && pg.team === c.sid;   // una página del equipo de este chat: no viene una copia, la tienen todos
+    var here = function () { var p = W.Pages.get(pg.id); return p && !p.trash ? p : null; }, local = here();
+    return U.el('div.ct-card', [U.el('span.ct-card-ic', [U.icon(pg.icon || 'page')]), U.el('span.ct-card-main', [U.el('b', { text: pg.title || W.t('Página') }), U.el('small', { text: own || (local && local.team) ? W.t('Página del equipo') : local ? W.t('En tu Cuaderno') : W.t('Copia para tu Cuaderno') })]),
+      U.el('button.btn.xs.soft', { text: own || local ? W.t('Abrir') : W.t('Guardar copia'), on: { click: function (e) {
         e.stopPropagation();
-        if (local && !local.trash) { W.Notes.openPage(pg.id); return; }
-        var np = W.Pages.create({ title: pg.title || W.t('Página compartida'), icon: pg.icon || 'page', blocks: W.Pages.fromMarkdown(pg.md || '') });
-        W.Toast.show({ text: W.t('Guardada en tu Cuaderno'), icon: 'notebook', type: 'success' });
-        W.Notes.openPage(np.id);
+        // (Se mira otra vez: puede haber llegado, o haberse borrado, después de pintar el mensaje)
+        if (here()) { W.Notes.openPage(pg.id); return; }
+        var btn = e.currentTarget, sorry = function (text) { btn.disabled = false; W.Toast.show({ text: text, icon: 'alert' }); };
+        btn.disabled = true;
+        if (own) {
+          W.PageSync.now().then(function () {
+            btn.disabled = false;
+            if (here()) W.Notes.openPage(pg.id);
+            else sorry(navigator.onLine === false ? W.t('Esta página aún no ha llegado. Inténtalo con conexión.') : W.t('Esta página aún no ha llegado, o ya no está en el equipo.'));
+          });
+          return;
+        }
+        C().pageOf(c.id, m.id).then(function (got) {
+          btn.disabled = false;
+          var np = W.Pages.create({ title: got.title || W.t('Página compartida'), icon: got.icon || 'page', blocks: W.Pages.fromShare(got) });
+          W.Toast.show({ text: W.t('Guardada en tu Cuaderno'), icon: 'notebook', type: 'success' });
+          W.Notes.openPage(np.id);
+        }, function () { sorry(W.t('No se ha podido traer la página. Inténtalo con conexión.')); });
       } } })]);
   }
   function msgMenu(c, m, anchor) {
     var mine = m.by === C().me();
-    var items = [{ value: 'reply', label: W.t('Responder'), icon: 'reply' }];
-    C().REACTIONS.forEach(function (r, i) { items.push({ value: 'r:' + r.id, label: r.label, icon: r.icon, gap: i === 0, on: m.react && m.react[C().me()] === r.id }); });
+    var items = m.failed ? [{ value: 'retry', label: W.t('Reintentar'), icon: 'refresh' }] : [{ value: 'reply', label: W.t('Responder'), icon: 'reply' }];
+    if (!m.failed) C().REACTIONS.forEach(function (r, i) { items.push({ value: 'r:' + r.id, label: r.label, icon: r.icon, gap: i === 0, on: m.react && m.react[C().me()] === r.id }); });
     items.push({ value: 'copy', label: W.t('Copiar'), icon: 'copy', gap: true });
     if (m.text) items.push({ value: 'task', label: W.t('Crear una tarea'), icon: 'tasks' });
     if (mine && m.kind === 'text') items.push({ value: 'edit', label: W.t('Editar'), icon: 'edit' });
@@ -162,11 +180,12 @@ window.Whider.Screens = window.Whider.Screens || {};
     W.Menu.open(anchor, items).then(function (v) {
       if (!v) return;
       if (v === 'reply') { replyTo = m; editing = null; drawComposer(c); }
+      else if (v === 'retry') C().retry(c.id, m.id);
       else if (v.indexOf('r:') === 0) C().react(c.id, m.id, v.slice(2));
       else if (v === 'copy') W.UI.copyText(m.text || (m.ref && (m.ref.text || m.ref.title)) || '', W.t('Copiado'));
       else if (v === 'task') W.Editor.open(null, { text: String(m.text).slice(0, 200) });
       else if (v === 'edit') { editing = m; replyTo = null; drawComposer(c); }
-      else if (v === 'del') W.Sheet.confirm({ title: W.t('¿Eliminar el mensaje?'), text: W.t('Se borra para todos.'), ok: W.t('Eliminar'), danger: true }).then(function (ok) { if (ok) C().remove(c.id, m.id); });
+      else if (v === 'del') W.Sheet.confirm({ title: W.t('¿Eliminar el mensaje?'), text: m.failed ? W.t('No llegó a enviarse: solo está en este dispositivo.') : W.t('Se borra para todos.'), ok: W.t('Eliminar'), danger: true }).then(function (ok) { if (ok) C().remove(c.id, m.id); });
       else if (v === 'report') W.People.reportSheet({ who: m.by, name: m.name || '', where: 'chat ' + c.id + ' · mensaje ' + m.id, excerpt: m.text || '' });
     });
   }
@@ -181,8 +200,8 @@ window.Whider.Screens = window.Whider.Screens || {};
     if (!list.length) msgsHost.appendChild(U.el('div.ct-hello', [avatarFor(c, 72), U.el('strong', { text: C().title(c) }), U.el('p', { text: c.type === 'team' ? W.t('El chat de vuestro equipo. Compartid tareas y páginas con el +.') : W.t('Escribe el primer mensaje. Con el + compartes tareas y páginas.') })]));
     var lastDay = null;
     list.forEach(function (m, i) {
-      var day = U.ymd(new Date(m.at));
-      if (day !== lastDay) { msgsHost.appendChild(U.el('div.ct-day', [U.el('span', { text: dayLabel(m.at) })])); lastDay = day; }
+      var day = U.ymd(new Date(when(m)));
+      if (day !== lastDay) { msgsHost.appendChild(U.el('div.ct-day', [U.el('span', { text: dayLabel(when(m)) })])); lastDay = day; }
       msgsHost.appendChild(bubble(c, m, i ? list[i - 1] : null));
     });
     if (wasBottom) msgsHost.scrollTop = msgsHost.scrollHeight;
@@ -201,7 +220,14 @@ window.Whider.Screens = window.Whider.Screens || {};
       var v = ta.value.trim(); if (!v) return;
       // Si escribías (Intro), sigues escribiendo: el campo nuevo recoge el foco (y el teclado del móvil no se cierra)
       var typing = document.activeElement === ta;
-      if (editing) { C().edit(c.id, editing.id, v); editing = null; }
+      if (editing) {
+        var was = editing;
+        editing = null;
+        C().edit(c.id, was.id, v).then(function (saved) {
+          if (saved || openId() !== c.id || replyTo || editing || drafts[key]) return;
+          editing = Object.assign({}, was, { text: v }); drawComposer(c);
+        });
+      }
       else { C().send(c.id, { text: v, reply: replyTo }).catch(function () {}); replyTo = null; }
       ta.value = ''; drafts[key] = ''; grow(); drawComposer(c);
       var f = composerHost.querySelector('.ct-input'); if (f && (desk() || typing)) f.focus();
@@ -250,14 +276,29 @@ window.Whider.Screens = window.Whider.Screens || {};
         var pages = W.Pages.recent(30);
         if (!pages.length) { W.Toast.show({ text: W.t('Tu Cuaderno está vacío'), icon: 'info' }); return; }
         W.Sheet.choose({ title: W.t('Compartir una página'), options: pages.map(function (p) { return { value: p.id, label: W.Pages.title(p), icon: p.icon || 'page', desc: p.team ? W.t('Página del equipo') : '' }; }) }).then(function (id) {
-          var p = id && W.Pages.get(id); if (!p) return;
-          var md = W.Pages.toMarkdown(id).slice(0, 20000);
-          C().send(c.id, { kind: 'page', text: '', ref: { id: p.id, title: W.Pages.title(p), icon: p.icon || 'page', team: p.team || null, md: p.team === (c.sid || '__') ? '' : md } }).catch(function () {});
+          if (id) W.PageSync.refresh(id).then(function () { sharePage(c, id); });
         });
       } else if (v === 'cheer') {
         W.Menu.open(anchor, W.People.CHEERS.map(function (t) { return { value: t, label: t, icon: 'send' }; })).then(function (t) { if (t) C().send(c.id, { kind: 'cheer', text: t }).catch(function () {}); });
       }
     });
+  }
+  /** Comparte una página: en el chat de su propio equipo, para abrirla; en los demás, una copia. Lo que no puede ir en ella, se dice */
+  function sharePage(c, id) {
+    var p = W.Pages.get(id), left = 0; if (!p) return;
+    var ref = { id: p.id, title: W.Pages.title(p), icon: p.icon || 'page', team: p.team || null };
+    if (!p.team || p.team !== c.sid) {
+      var copy = W.Pages.forShare(id);
+      // (Cada persona del chat la descarga entera)
+      if (copy.b.length > 200000) {
+        W.Toast.show({ text: W.t('«{name}» es demasiado larga para enviarla en un chat. En el menú de la página puedes exportarla a Markdown y enviarla como archivo.', { name: W.Pages.title(p) }), type: 'danger', icon: 'alert', duration: 7000 });
+        return;
+      }
+      ref.b = copy.b; ref.md = copy.md; left = copy.left;
+    }
+    C().send(c.id, { kind: 'page', text: '', ref: ref }).then(function () {
+      if (left) W.Toast.show({ text: W.t('Compartida. Las fotos, los archivos y las subpáginas no van en la copia.'), icon: 'info', duration: 6000 });
+    }, function () { /* ya avisado */ });
   }
   var headEl = null;
   function buildHead(c) {
@@ -269,12 +310,12 @@ window.Whider.Screens = window.Whider.Screens || {};
       U.el('button.nav-icon', { attrs: { 'aria-label': W.t('Opciones del chat'), title: W.t('Opciones') }, on: { click: function (e) { chatMenu(c, e.currentTarget); } } }, [U.icon('dots')])
     ]);
   }
-  /** Al llegar los perfiles de los contactos: sus personajes en la lista, la cabecera y el chat del equipo */
   /** Ha llegado un mensaje al chat abierto (o ha cambiado alguno) */
   function newMessages() {
     var c = openId() && C().get(openId());
     if (c && msgsHost && msgsHost.isConnected) drawMessages(c);
   }
+  /** Al llegar los perfiles de los contactos: sus personajes en la lista, la cabecera y el chat del equipo */
   function onProfiles() {
     if (S().activeScreen !== 'chats') return;
     if (listEl && listEl.isConnected) drawList();

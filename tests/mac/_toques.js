@@ -9,16 +9,24 @@
 const http = require('http');
 const fs = require('fs');
 const { spawn } = require('child_process');
+const { chatSinNube } = require('../e2e/_chat');
 
 const PUERTO = 8653;
 
 /**
  * Va dentro de la página. Con ?sin=sonido o ?sin=historial se le quita a la app lo que hace en el primer toque; con ?como=chat
- * se le pone un campo al final de la pantalla y un botón que lleva a él, como al responder en un chat (que necesita una cuenta)
+ * se le pone un campo al final de la pantalla y un botón que lleva a él, como al responder en un chat (que necesita una cuenta);
+ * con ?como=mensajes, un chat con sus mensajes
  */
-function apunta(puerto) {
+function apunta(puerto, conversa) {
   const con = new URLSearchParams(location.search),
-    sin = con.get('sin');
+    sin = con.get('sin'),
+    mensajes = con.get('como') === 'mensajes';
+  if (mensajes && !localStorage.getItem('whider.meta.v1'))
+    localStorage.setItem(
+      'whider.meta.v1',
+      JSON.stringify({ onboarded: true, createdAt: Date.now(), firstSteps: { hidden: true } })
+    );
   if (sin === 'sonido') window.AudioContext = window.webkitAudioContext = undefined;
   if (sin === 'historial') History.prototype.pushState = () => {};
   // La hora (minutos y segundos), que la prueba de Xcode pone también a sus toques
@@ -133,6 +141,11 @@ function apunta(puerto) {
       cargando = false;
       di('se va la pantalla de carga');
       if (con.get('como') === 'chat') chat();
+      if (mensajes)
+        conversa([
+          { by: 'otra', text: '¿Compras tú el pan?' },
+          { by: 'yo', text: 'Voy ahora' }
+        ]);
     }
     if (document.body) mide('sin avisar');
   }, 100);
@@ -282,7 +295,7 @@ module.exports = {
   puerto: PUERTO,
   teclado,
   archivos,
-  codigo: '\n(' + apunta + ')(' + PUERTO + ');\n',
+  codigo: '\n(' + apunta + ')(' + PUERTO + ', ' + chatSinNube + ');\n',
   /** Empieza a apuntar en ese archivo, en otro proceso (el de la prueba se queda esperando a Xcode) */
   escucha: (archivo) => spawn(process.execPath, [__filename, String(PUERTO), archivo], { stdio: 'ignore' }),
   lee: (archivo) => (fs.existsSync(archivo) ? fs.readFileSync(archivo, 'utf8') : '')

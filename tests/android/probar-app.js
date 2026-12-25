@@ -14,6 +14,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { conectar } = require('../../tools/cdp.js');
+const { chatSinNube } = require('../e2e/_chat.js');
 
 const APKS = path.resolve(process.argv[2] || 'apk');
 const SOLO = (process.env.PARTES || '').split(/[\s,]+/).filter(Boolean);
@@ -612,6 +613,15 @@ const partes = {
 
   async atras() {
     await asegura();
+    await menuDeUnMensaje();
+    // Quien necesita más tiempo para pulsar lo pone en los ajustes de accesibilidad: entonces Android avisa más tarde
+    sh('settings put secure long_press_timeout 1000');
+    await cortes.forzar();
+    await abre();
+    await menuDeUnMensaje();
+    sh('settings delete secure long_press_timeout');
+    await cortes.forzar();
+    await abre();
     await toca('.dock [data-go]', 'Tareas');
     await toca('#fab');
     await abierto();
@@ -798,9 +808,11 @@ const partes = {
     await conecta();
     await lista();
 
-    // Girado y Atrás
     await quitaPanel();
     await cierra();
+    await menuDeUnMensaje();
+
+    // Girado y Atrás
     sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1');
     await cumple(() => innerWidth > innerHeight, 10000);
     await sleep(1200);
@@ -1782,6 +1794,31 @@ async function tareaConHora(texto, minutos, antes, enlace) {
   if (!t || !t.avisa || t.hora !== h.hora) throw new Error('la tarea no se ha creado con su aviso: ' + JSON.stringify(t));
   await cierra();
   return { id: t.id, cuando: h.cuando, antes: antes };
+}
+/**
+ * Mantener pulsado un mensaje de un chat: Android lo avisa (`contextmenu`) a su hora, con el dedo puesto. El menú sale una sola vez,
+ * sigue ahí al levantar el dedo y se puede elegir en él. Los mensajes los pone la prueba: en estos teléfonos no hay nube
+ */
+async function menuDeUnMensaje() {
+  await E(chatSinNube, [{ by: 'otra', text: '¿Compras tú el pan?' }, { by: 'yo', text: 'Voy ahora' }]);
+  await E(() => {
+    const W = window.Whider, abre = W.Menu.open;
+    let t0 = 0;
+    window.__menus = 0;
+    window.__aviso = '';
+    W.Menu.open = function () { window.__menus++; return abre.apply(this, arguments); };
+    window.addEventListener('touchstart', (e) => { t0 = e.timeStamp; }, true);
+    window.addEventListener('contextmenu', (e) => { window.__aviso += Math.round(e.timeStamp - t0) + ' ms, a .' + e.target.className + ' '; }, true);
+  });
+  await toca('[data-mid="m0"] .ct-bubble', '', 8000, 1400);
+  const m = await E(() => ({ sale: window.__menus, aviso: window.__aviso, hay: Array.from(document.querySelectorAll('.menu-layer.open .menu-item')).map((x) => x.innerText.trim()) }));
+  dato('al mantener pulsado, Android avisa a los ' + (m.aviso || '(no avisa)'));
+  ok(m.sale === 1 && m.hay.includes('Responder'), 'manteniendo pulsado un mensaje de un chat, su menú sale una vez y ahí sigue', m);
+  if (m.hay.length) await toca('.menu-layer.open .menu-item', 'Responder');
+  ok(await cumple(() => /Compras tú el pan/.test(document.querySelector('.ct-compose-host').innerText), 4000), 'y se puede elegir «Responder»');
+  await E(() => { location.reload(); });
+  await sleep(1500);
+  await lista();
 }
 /** Cierra la app como lo hace Android cuando necesita memoria: se queda detrás y termina su proceso */
 async function cerrada() {

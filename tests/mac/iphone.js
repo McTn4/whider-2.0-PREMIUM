@@ -327,6 +327,7 @@ async function instala() {
     prueba('test4Enlace', '«Pegar debajo» pone lo copiado en otra app, y un enlace se abre al tocarlo');
   }
   const compra = prueba('test9Safari', 'en Safari, sin instalarla, ni su barra ni el teclado tapan las de WHIDER');
+  prueba('test9Mensaje', 'manteniendo pulsado un mensaje de un chat sale su menú, y se puede elegir en él');
   if (prueba('test9Guardar', 'en Safari, la copia se descarga'))
     copiaGuardada('descargada en Safari', compra && 'Comprar pan');
   prueba('test9Invitacion', 'en Safari, el enlace de una invitación abre WHIDER');

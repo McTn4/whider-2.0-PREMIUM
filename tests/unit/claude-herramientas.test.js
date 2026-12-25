@@ -511,3 +511,48 @@ test('herramienta desconocida: null (el servidor MCP lo convierte en error)', as
   const { run } = preparar();
   assert.equal(await run('borrar_todo', {}), null);
 });
+
+test('con años de «Cada día» (parte del documento va como texto), Claude lo ve todo y lo guarda igual', () => {
+  const habitos = Array.from({ length: 12 }, (_, i) => ({
+    id: 'h_prueba' + i,
+    name: 'Diaria ' + i,
+    createdAt: 1000,
+    updatedAt: 1000
+  }));
+  const habitLog = {};
+  for (let d = 0; d < 1000; d++) {
+    const dia = new Date(Date.UTC(2024, 2, 1 + d)).toISOString().slice(0, 10);
+    habitos.forEach((h) => ((habitLog[h.id] = habitLog[h.id] || {})[dia] = { n: 1, at: 2000 + d }));
+  }
+  const antes = documento({
+    v: 1,
+    tasks: [tarea({ id: 't_pan', text: 'Comprar pan', date: '2026-12-15' })],
+    habits: habitos,
+    habitLog
+  });
+  const W = nucleo.enZona('Europe/Madrid', () => nucleo.abrirApp('es', null, { Date: RELOJ }));
+  assert.ok(W.Sync.entries(antes) > 40000, 'Firestore no admite más de 40.000 entradas de índice por documento');
+  const enLaNube = JSON.parse(JSON.stringify(W.Sync.shut(antes)));
+  assert.equal(enLaNube.habitLog, undefined);
+  const r = nucleo.enZona('Europe/Madrid', () =>
+    nucleo.aplicar(
+      'es',
+      enLaNube,
+      (w) => {
+        assert.equal(Object.keys(w.State.habitLog.h_prueba3).length, 1000);
+        w.State.addTask({ text: 'Llamar al taller' });
+      },
+      { Date: RELOJ }
+    )
+  );
+  assert.ok(r.cambia);
+  assert.ok(W.Sync.entries(r.salida) < 40000);
+  const despues = JSON.parse(JSON.stringify(W.Sync.open(r.salida)));
+  assert.deepEqual(despues.habitLog, antes.habitLog);
+  assert.deepEqual(despues.tasks.map((t) => t.text).sort(), ['Comprar pan', 'Llamar al taller']);
+  // Y una consulta no cambia nada
+  const nada = nucleo.enZona('Europe/Madrid', () =>
+    nucleo.aplicar('es', JSON.parse(JSON.stringify(r.salida)), () => {}, { Date: RELOJ })
+  );
+  assert.equal(nada.cambia, false);
+});

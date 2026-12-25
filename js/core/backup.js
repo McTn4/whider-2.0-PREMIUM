@@ -94,13 +94,13 @@ window.Whider = window.Whider || {};
         seen[t.id] = true;
         t.listId = t.listId ? lists.map[t.listId] || null : null;
         if (here[t.id]) return true;
-        if (st.isArchived(t, cut)) { toArchive.push(t); return false; }
         delete gone[t.id];
         t.updatedAt = now;
+        if (st.isArchived(t, cut)) { toArchive.push(t); return false; }
         out.tasks++;
         return true;
       });
-      old.forEach(function (t) { if (!seen[t.id] && !here[t.id] && !filed[t.id]) { seen[t.id] = true; t.listId = t.listId ? lists.map[t.listId] || null : null; toArchive.push(t); } });
+      old.forEach(function (t) { if (!seen[t.id] && !here[t.id] && !filed[t.id]) { seen[t.id] = true; delete gone[t.id]; t.updatedAt = now; t.listId = t.listId ? lists.map[t.listId] || null : null; toArchive.push(t); } });
       // Lo demás que se puede borrar (hábitos, apuntes antiguos, filtros, plantillas, automatizaciones y marcas)
       var back = function (list, mine, prefix, ids) {
         var have = {};
@@ -130,6 +130,7 @@ window.Whider = window.Whider || {};
       });
       if (toArchive.length) {
         out.tasks += st.addToArchive(toArchive);
+        st.stirArchive();
         if (W.Sync.archiveRemote) W.Sync.archiveRemote(toArchive);
       }
       if (before !== look()) out.changed = 1;

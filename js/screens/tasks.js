@@ -550,7 +550,7 @@ window.Whider.Screens = window.Whider.Screens || {};
   function home(root) {
     var st = S();
     var pendingAll = st.tasks.filter(function (t) { return !t.done; }).length;
-    var head = W.UI.header({ title: W.t('Tareas'), sub: pendingAll ? U.plural(pendingAll, 'tarea pendiente', 'tareas pendientes') : W.t('Todo al día') });
+    var head = W.UI.header({ title: W.t('Tareas'), sub: pendingAll ? U.plural(pendingAll, 'tarea pendiente', 'tareas pendientes') : W.Sync.missing() ? '' : W.t('Todo al día') });
     var input = U.el('input.input', { attrs: { type: 'search', placeholder: W.t('Buscar'), 'aria-label': W.t('Buscar tareas'), enterkeyhint: 'search', autocomplete: 'off' } });
     input.value = st.ui.query || '';
     var search = U.el('div.search' + (input.value ? '.has-value' : ''), [U.icon('search'), input,

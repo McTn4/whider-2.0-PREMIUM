@@ -79,7 +79,11 @@ clave de Google, distinta de la de los APK de pruebas. Copia sus huellas de **Pl
    Mientras está en *Prueba*, con Google solo pueden entrar los usuarios de prueba de esa lista: los revisores y el
    resto de personas verían «Acceso bloqueado». WHIDER solo pide el nombre, el correo y la foto (permisos básicos), así
    que pasar a producción no necesita la verificación de Google.
-4. Cuando la ficha esté publicada, pon `https://play.google.com/store/apps/details?id=com.whider.app` en `play` dentro de [`sitio/descargas.js`](../sitio/descargas.js). La portada y las invitaciones mostrarán entonces **Google Play** en lugar de «Próximamente», y en Android las invitaciones llevarán a la ficha cuando la app no esté instalada.
+4. **Las reglas de la base de datos**: en Firebase → *Firestore Database* → *Reglas*, mira que lo publicado sea el archivo
+   [`firestore.rules`](../firestore.rules) de este repositorio, que cambió por última vez el 23 de noviembre de 2026 (la
+   consola enseña cuándo se publicaron). Con unas anteriores, algunas cuentas de Microsoft entran en la app pero no se
+   sincronizan.
+5. Cuando la ficha esté publicada, pon `https://play.google.com/store/apps/details?id=com.whider.app` en `play` dentro de [`sitio/descargas.js`](../sitio/descargas.js). La portada y las invitaciones mostrarán entonces **Google Play** en lugar de «Próximamente», y en Android las invitaciones llevarán a la ficha cuando la app no esté instalada.
 
 ## 6. Actualizaciones
 

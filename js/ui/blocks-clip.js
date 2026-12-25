@@ -254,6 +254,7 @@ window.Whider = window.Whider || {};
      */
     function insert(list, at) {
       if (!list.length || ed.ro) return;
+      if (list.cut) W.Toast.show({ text: W.t('La tabla era más grande: se han pegado las primeras {r} filas y {c} columnas', { r: P().MAX.rows, c: P().MAX.cols }), icon: 'table' });
       ed.structural();
       var bl = blocks(), b = at && at.b, t = at && at.t, pos, ind = 0, rest = null;
       if (b && t) {
@@ -306,7 +307,6 @@ window.Whider = window.Whider || {};
       }
       if (!got || !got.length) return false;
       ev.preventDefault();
-      if (got.cut) W.Toast.show({ text: W.t('La tabla era más grande: se han pegado las primeras 60 filas y 12 columnas'), icon: 'table' });
       var sel = withKids();
       insert(got, inText ? { b: b, t: t } : { after: sel[sel.length - 1] });
       return true;

@@ -98,11 +98,8 @@ window.Whider = window.Whider || {};
       // Si el documento ya no está, no queda nada que quitar
       return f.updateDoc(r, change).catch(function (e) { if (!/not-found/.test(String(e && e.code))) throw e; });
     },
-    /** Al eliminar la cuenta: el registro de las conexiones también se borra */
-    deleteRemote: function () {
-      var r = ref();
-      return r ? F().deleteDoc(r).catch(function () { /* sin permiso o sin conexión */ }) : Promise.resolve();
-    }
+    /** Al eliminar la cuenta: el registro de las conexiones también se borra (al final, con lo demás) */
+    deleteRemote: function () { return ref(); }
   };
 
   // Al cambiar de cuenta, lo de la anterior no vale

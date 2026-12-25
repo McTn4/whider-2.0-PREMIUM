@@ -172,6 +172,16 @@ window.Whider = window.Whider || {};
 
   // Al pasar de lo de detrás a lo de delante, lo de detrás ya puede esconderse
   document.addEventListener('focusin', function () { if (layers.length) hideBehind(); });
+  /*
+   * Un campo con un máximo de letras recorta él solo lo que se pega, sin decirlo: el final de un texto largo pegado en las notas de
+   * una tarea se perdía sin que se notara. Aquí se avisa. (Al escribir no hace falta: se ve que no salen más letras.)
+   */
+  document.addEventListener('beforeinput', function (e) {
+    var f = e.target, max = f && f.maxLength, add = typeof e.data === 'string' ? e.data.length : 0, sel = 0;
+    if (!(max > 0) || add < 2 || !/^insert(Text|FromPaste|FromDrop)$/.test(e.inputType)) return;
+    try { sel = f.selectionEnd - f.selectionStart; } catch (x) { /* un campo sin selección (de correo o de número) */ }
+    if (f.value.length - sel + add > max) W.Toast.show({ text: W.t('Aquí caben {n} letras como mucho: el final de lo que has pegado se ha quedado fuera', { n: max }), icon: 'alert', duration: 6000 });
+  }, true);
 
   /** El tabulador no sale de lo que está delante: del último pasa al primero (y al revés) */
   function keepInside(e) {
@@ -227,6 +237,19 @@ window.Whider = window.Whider || {};
         return ok;
       });
     },
+    /**
+     * El texto de un título que se escribe sobre la propia página: no es un campo y no tiene un máximo de letras. Si se pasa, se
+     * recorta a la vista y se dice; si no, parecería entero hasta volver a abrirlo.
+     */
+    titleText: function (el, max) {
+      var t = el.textContent.trim();
+      if (t.length <= max) return t;
+      t = t.slice(0, max).trim();
+      el.textContent = t;
+      if (el === document.activeElement) W.Blocks.setCaret(el, 'end');
+      W.Toast.show({ text: W.t('Un título admite {n} letras como mucho', { n: max }), icon: 'alert' });
+      return t;
+    },
     /** afterPress(fn): fn() ya o, si se está pulsando el ratón, en cuanto se suelte (y después del clic) */
     afterPress: afterPress,
     /** shiftEnter(e): ¿es Mayús + Intro, de verdad? · lineBreak(): el salto de línea que pide */
@@ -259,11 +282,25 @@ window.Whider = window.Whider || {};
 
     /** Monta una pantalla: barra + contenido */
     mount: function (root, head, content) {
-      var inner = U.el('div.inner', [head.lt].concat(content));
+      var inner = U.el('div.inner', [head.lt, UI.arriving()].concat(content));
       U.clear(root);
       root.appendChild(head.nav);
       root.appendChild(inner);
       return inner;
+    },
+
+    /**
+     * Dispositivo recién estrenado y la nube tarda o no responde (conexión lenta, límite de uso): se dice arriba, para que no
+     * parezca que se ha perdido todo. null si no falta nada por llegar (W.Sync.missing)
+     */
+    arriving: function () {
+      if (!W.Sync || !W.Sync.missing(W.State.activeScreen === 'notes' ? 'pages' : 'app')) return null;
+      var bad = /^(error|offline|unverified)$/.test(W.Sync.status);
+      return U.el('div.notice.arriving', { attrs: { role: 'status' } }, [
+        U.el('span.notice-ic', [U.icon('cloud')]),
+        U.el('span.notice-main', [U.el('b', { text: bad ? W.t('Tus datos aún no han llegado') : W.t('Trayendo tus datos de la nube…') }),
+          U.el('small', { text: (bad && W.Sync.lastError ? W.Sync.lastError.text + ' ' : '') + W.t('Aparecerán aquí solos. Lo que añadas mientras tanto se guarda y se junta con ellos.') })])
+      ]);
     },
 
     /**

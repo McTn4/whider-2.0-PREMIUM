@@ -13,8 +13,8 @@
  *  - Borrados: se recuerdan para que no "resuciten" desde otro dispositivo.
  *  - Historial diario, enfoque y récords: se conserva el valor más alto.
  *  - Personaje y enfoque compartido: gana el cambio más reciente.
- * Se sube al abrir y tras cada cambio. Lo que cambia en la nube llega al momento: se escuchan los dos
- * documentos (W.Live) y lo que trae otro dispositivo se fusiona aquí igual que al subir. Si no se puede
+ * Se sube al abrir y tras cada cambio. Lo que cambia en la nube llega al momento: se escucha (W.Live) lo que
+ * guardan los demás dispositivos y se fusiona aquí igual que al subir. Si no se puede
  * escuchar (sin conexión, un fallo o sin el SDK de escuchas), se vuelve a mirar la nube como antes: cada
  * 15 s si estás usando la app, cada minuto tras 2 min sin tocarla y cada 5 min tras 15 min.
  * Sin conexión no pasa nada: los datos ya están guardados y se suben al volver la red.
@@ -29,17 +29,69 @@ window.Whider = window.Whider || {};
   var F = function () { return W.Auth.sdk(); }, S = function () { return W.State; }, U2 = function () { return W.U; };
   var ref = null, notesRef = null, timer = null, poll = null, applying = false, active = false, uid = null, lastPush = 0;
   var dirty = false, inFlight = null, queued = false, firstSyncPromise = null;
+  // El archivo de completadas: lo que se está subiendo (y cuántas veces a la vez), quién espera a que acabe, y si ya se ha mirado
+  var archiving = null, filing = 0, afterFiling = null, bringing = false, looked = false;
   var listeners = [];
   // Con la app a la vista se mira la nube cada 15 s; un cambio se sube a los 0,6 s
   var POLL_EVERY = 15000, PUSH_DELAY = 600;
   // Firestore admite hasta 1 MiB por documento: se avisa a partir de 700 KB y no se intenta pasar de 1 MB
   var SIZE_WARN = 700 * 1024, SIZE_MAX = 1000 * 1000;
+  /*
+   * Firestore apunta en sus índices cada dato de un mapa (dos entradas por dato) y rechaza los documentos con más de 40.000
+   * entradas. Lo pasan unos cientos de páginas del Cuaderno y, con los años, las marcas de lo borrado o el historial de los
+   * antiguos hábitos; entonces dejaría de sincronizarse todo. Por eso, a partir de ENTRIES, lo que más ocupa va como texto en
+   * `pack`, que solo gasta dos (aquí, los campos de HEAVY; en el Cuaderno, las páginas que no caben en el mapa:
+   * js/core/pagesync.js). Por debajo, todo va como siempre: es lo que entienden las versiones anteriores a la 2.3.5. El
+   * emulador de Firebase no aplica ese límite: las pruebas lo imitan (tests/e2e/muchos-datos.js).
+   */
+  var ENTRIES = 30000;
+  /** Entradas de índice de un valor, como las cuenta Firestore: cada dato, dos; una lista o un mapa, dos y lo que llevan dentro */
+  function entries(v) {
+    if (v === undefined) return 0;
+    if (!v || typeof v !== 'object') return 2;
+    if (Array.isArray(v)) return 2 + v.length;
+    return Object.keys(v).reduce(function (n, k) { return n + entries(v[k]); }, 2);
+  }
+  /**
+   * El documento de las tareas, listo para la nube: las tareas, sin sus campos vacíos (W.Schema.leanTask), y si pasa de ENTRIES,
+   * lo de HEAVY va como texto (en ese orden, lo que haga falta)
+   */
+  function shut(doc) {
+    var out = Object.assign({}, doc), n, packed = {};
+    if (Array.isArray(doc.tasks)) out.tasks = doc.tasks.map(W.Schema.leanTask);
+    n = entries(out);
+    if (n <= Sync.ENTRIES) return out;
+    HEAVY.some(function (k) {
+      if (out[k] === undefined) return false;
+      n -= entries(out[k]); packed[k] = out[k]; delete out[k];
+      return n <= Sync.ENTRIES;
+    });
+    out.pack = JSON.stringify(packed);
+    return out;
+  }
+  /** El documento tal y como era antes de shut */
+  function open(doc) {
+    if (!doc) return doc;
+    var out = Object.assign({}, doc), packed = {};
+    if (Array.isArray(doc.tasks)) out.tasks = doc.tasks.map(W.Schema.fullTask);
+    if (typeof doc.pack !== 'string') return out;
+    delete out.pack;
+    try { packed = JSON.parse(doc.pack) || {}; } catch (e) { console.warn('Sincronización: pack ilegible'); }
+    return Object.assign(packed, out);
+  }
+  /** Lo que ocupa en la nube un documento de shut, en bytes (por lo alto) */
+  function weigh(sent) { return utf8Size(JSON.stringify(Object.assign({}, sent, { pack: '' }))) + utf8Size(sent.pack || ''); }
+  // Lo que puede ir como texto en el documento de las tareas
+  var HEAVY = ['habitLog', 'doneLog', 'focus', 'sync'];
   var retryTimer = null, retryN = 0, lastInput = Date.now();
+  // Cuánto se espera, en un dispositivo recién estrenado, antes de decir que tus datos aún no han llegado
+  var MISSING_AFTER = 2500, startAt = 0;
   // Desde cuándo hay cambios sin subir: se guarda para saberlo también al volver a abrir la app
   var PENDING = 'whider.unsynced';
   // Escuchas: lo último que ha llegado de cada documento, la versión ya fusionada aquí y si hay que mirarlo al acabar una subida
   var remote = { app: undefined, notes: undefined }, seen = { app: -1, notes: -1 }, pullT = null, pullAfterPush = false;
 
+  function tell(s) { listeners.forEach(function (fn) { try { fn(s); } catch (e) { console.error(e); } }); }
   function utf8Size(str) { return new TextEncoder().encode(str).length; }
   /** Espera antes de reintentar: 2, 4, 8… s (o desde 1 min si la nube está al límite), hasta 5 min, ±20 % */
   function backoff(n, slow, rnd) {
@@ -70,23 +122,90 @@ window.Whider = window.Whider || {};
     return out;
   }
 
-  /* ---------- Escuchas (W.Live) ---------- */
+  /* ---------- Lo de esta cuenta ha desaparecido de la nube ---------- */
+  var gone = null, goneT = null; // lo que falta (app: tareas y ajustes · pages: el Cuaderno) y desde cuándo (at)
+  /**
+   * Estaba en la nube y ya no está. O la cuenta se está eliminando desde otro dispositivo (primero sus datos y enseguida
+   * ella) o alguien los ha borrado a mano en Firebase. Hasta saberlo, desde aquí no se sube nada: los datos de una cuenta
+   * eliminada volverían a la nube, y ya nadie podría borrarlos.
+   */
+  function vanished(what) {
+    if (gone) { gone[what] = true; return; }
+    if (!active || W.Auth.quiet) return; // se está eliminando desde aquí
+    gone = { at: Date.now() }; gone[what] = true;
+    W.Auth.quiet = true;
+    Sync.setStatus('connecting');
+    askGone(gone, 0);
+  }
+  /** Vuelve a estar: al final no se eliminó */
+  function back(what) {
+    if (!gone || !gone[what]) return;
+    delete gone[what];
+    if (!gone.app && !gone.pages) endGone(false);
+  }
+  function endGone(lost) { gone = null; clearTimeout(goneT); W.Auth.resume(lost); }
+  function askGone(g, n) {
+    W.Auth.wasDeleted(uid).then(function (yes) {
+      if (gone !== g) return;
+      if (yes) { W.App.accountGone(); return; }
+      // Ha pasado de sobra lo que puede tardar en eliminarse y sigue existiendo: lo de aquí vuelve a la nube
+      if (yes === false && Date.now() - g.at > Sync.goneWait) { endGone(true); return; }
+      goneT = setTimeout(function () { askGone(g, n + 1); }, Math.min(15000, 1000 * Math.pow(2, n)));
+    });
+  }
+
+  /*
+   * ---------- Escuchas (W.Live) ----------
+   * La copia de las tareas puede ocupar cientos de KB, y el plan gratuito de Firebase deja descargar 10 GiB al mes entre todos: solo
+   * se escucha lo que se guarde después de la última versión fusionada aquí (la hora de cada versión es siempre mayor que la de la
+   * anterior, vayan como vayan los relojes). Así no se vuelve a descargar entera al abrir la app, al volver a ella ni al guardar
+   * desde aquí. Si la nube no admitiera esa consulta, se escucha el documento, como hasta la 2.3.4 (`whole`).
+   * El de los apuntes existe siempre, aunque esté vacío: si desaparece, es que se está eliminando la cuenta.
+   */
+  var whole = false, unheard = false;
   function liveOk() { return !!(W.Live && W.Live.ok('sync:app') && W.Live.ok('sync:notes')); }
   function watch() {
     if (!active || !uid || !W.Live || !W.Live.available()) return;
-    var u = uid;
+    var u = uid, there = false;
     remote = { app: undefined, notes: undefined };
-    ['app', 'notes'].forEach(function (k) {
-      W.Live.watch('sync:' + k, function (L, d) { return L.docLive(d, 'users', u, 'state', k); }, function (snap) {
-        if (!active || uid !== u) return;
-        remote[k] = snap.exists() ? snap.data() || null : null;
-        clearTimeout(pullT);
-        pullT = setTimeout(pull, 120);
-      });
+    W.Live.watch('sync:notes', function (L, d) { return L.docLive(d, 'users', u, 'state', 'notes'); }, function (snap) {
+      if (!active || uid !== u) return;
+      if (!snap.exists() && there && S().meta.synced === u) { vanished('app'); return; }
+      if (snap.exists()) { there = true; back('app'); }
+      heard('notes', snap.exists() ? snap.data() || null : null);
     });
   }
+  /** Las tareas: se empieza al acabar la primera subida, y otra vez tras guardar algo desde aquí */
+  function watchApp() {
+    if (!active || !uid || !W.Live || !W.Live.available()) return;
+    var u = uid;
+    W.Live.watch('sync:app', function (L, d) {
+      return whole ? L.docLive(d, 'users', u, 'state', 'app') : L.queryLive(L.collectionLive(d, 'users', u, 'state'), L.whereLive('updatedAt', '>', seen.app));
+    }, function (snap) {
+      if (!active || uid !== u) return;
+      var x = null;
+      if (whole) x = snap.exists() ? snap : null;
+      else snap.forEach(function (y) { if (y.id === 'app') x = y; });
+      if (whole && !x && S().meta.synced === u) { vanished('app'); return; }
+      if (x) back('app');
+      // (false: no hay ninguna versión posterior a la que ya está aquí)
+      heard('app', x ? x.data() || null : whole ? null : false);
+    }, {
+      onError: function (e) {
+        var code = String((e && e.code) || '').replace(/^firestore\//, '');
+        if (!active || uid !== u || whole || !/^(permission-denied|failed-precondition|invalid-argument|unimplemented)$/.test(code)) return;
+        whole = true;
+        watchApp();
+      }
+    });
+  }
+  function heard(k, data) {
+    remote[k] = data;
+    clearTimeout(pullT);
+    pullT = setTimeout(pull, 120);
+  }
   function unwatch() {
-    clearTimeout(pullT); pullAfterPush = false;
+    clearTimeout(pullT); pullAfterPush = false; unheard = false;
     remote = { app: undefined, notes: undefined }; seen = { app: -1, notes: -1 };
     if (W.Live) { W.Live.stop('sync:app'); W.Live.stop('sync:notes'); }
   }
@@ -95,26 +214,86 @@ window.Whider = window.Whider || {};
     if (!active || remote.app === undefined || remote.notes === undefined) return;
     // Durante una subida se espera a que acabe: la transacción ya fusiona lo que haya en la nube
     if (inFlight) { pullAfterPush = true; return; }
-    var main = remote.app, noteDoc = remote.notes;
+    var main = open(remote.app || null), noteDoc = remote.notes;
     var ua = main ? main.updatedAt || 0 : 0, un = noteDoc ? noteDoc.updatedAt || 0 : 0;
+    // Lo que se escuchó antes de guardar algo desde aquí ya está fusionado
+    if (!whole && ua <= seen.app) { main = null; ua = seen.app; }
     if (ua !== seen.app || un !== seen.notes) {
       seen.app = ua; seen.notes = un;
       var notes = noteDoc && Array.isArray(noteDoc.notes) ? noteDoc.notes : (main && main.notes) || [];
       var rem = main || noteDoc ? Object.assign({}, main || {}, { notes: notes }) : null;
       if (rem) {
         var local = S().snapshot(), merged = Sync.merge(local, rem);
-        // Lo que la marca de archivo de otro dispositivo deja fuera se guarda en el archivo, no se pierde
-        var cut = (merged.sync && merged.sync.archivedBefore) || 0;
-        var toArchive = cut ? (local.tasks || []).concat(rem.tasks || []).filter(function (t) { return t && t.done && (t.doneAt || 0) < cut; }) : [];
-        if (toArchive.length && S().addToArchive(toArchive)) Sync.archiveRemote(toArchive);
+        var toArchive = leftOut(merged, local, rem);
+        if (toArchive.length && S().addToArchive(toArchive)) Sync.archiveRemote(toArchive, true);
         if (!Sync.same(merged, local)) {
           applying = true;
           try { S().applySnapshot(merged, 'sync'); } finally { applying = false; }
         }
       }
     }
+    bringArchive();
     // Al día con la nube (también al recuperar la conexión, si no queda nada por subir)
     if (!dirty && !inFlight && (Sync.status === 'synced' || Sync.status === 'connecting' || Sync.status === 'offline')) Sync.setStatus('synced');
+  }
+
+  /** Lo que la marca de archivo deja fuera, de aquí o de la nube, va al archivo: no se pierde. Lo borrado no vuelve */
+  function leftOut(merged, local, rem) {
+    var m = merged.sync || {}, st = S();
+    if (!m.archivedBefore) return [];
+    return (local.tasks || []).concat((rem && rem.tasks) || []).filter(function (t) {
+      return st.isArchived(t, m.archivedBefore) && st.touchedAt(t) > Math.max(m.resetAt || 0, (m.deleted || {})[t.id] || 0);
+    });
+  }
+  /**
+   * Trae del archivo de la nube las completadas que aquí faltan: en un dispositivo nuevo, todas (hasta las que guarda cada uno); si
+   * las ha archivado otro, las de los meses que han cambiado desde la última vez. Se mira al cambiar la marca de archivo y una vez
+   * cada vez que se abre la app
+   */
+  function bringArchive() {
+    var st = S(), mark = st.syncMeta.archivedBefore || 0, reset = st.syncMeta.resetAt || 0, last = st.meta.archiveAt || 0, u = uid, found = [], PAGE = 20;
+    var more = mark > (st.meta.archiveMark || 0);
+    if (!active || bringing || filing || !mark || st.meta.archiveErase || (looked && !more)) return;
+    // Un día de margen, por si el reloj de otro dispositivo va atrasado
+    var col = F().collection(W.Auth.db(), 'users', u, 'archive'), since = F().where('updatedAt', '>', more ? last - 86400000 : last);
+    var next = function (until) {
+      var q = [col, since].concat(until ? F().where('updatedAt', '<', until) : [], F().orderBy('updatedAt', 'desc'), F().limit(PAGE));
+      return F().getDocs(F().query.apply(null, q)).then(function (snap) {
+        var at = 0;
+        snap.forEach(function (d) { var x = d.data(); at = x.updatedAt; last = Math.max(last, at); found = found.concat(x.tasks || []); });
+        return snap.size === PAGE && found.length < 5000 ? next(at) : null;
+      });
+    };
+    bringing = true;
+    next(0).then(function () {
+      if (!active || uid !== u) return;
+      looked = true;
+      var n = st.addToArchive(found.filter(function (t) { return t && t.id && t.done && st.touchedAt(t) > reset && !st.find(t.id); }));
+      if (last !== st.meta.archiveAt) st.setMeta('archiveAt', last);
+      if (more) st.setMeta('archiveMark', mark);
+      if (!n) return;
+      applying = true;
+      try { st.notify('sync'); } finally { applying = false; }
+    }).catch(function (e) { console.warn('Archivo:', (e && e.code) || e); /* se prueba otra vez con la siguiente sincronización */ })
+      .then(function () { bringing = false; });
+  }
+  /** «Restablecer todo»: también el archivo de la nube. Si ahora no se puede, con la siguiente sincronización */
+  function eraseArchive() {
+    var u = uid;
+    if (!active || filing) return;
+    filing++;
+    archiving = W.Auth.eraseAll(F().collection(W.Auth.db(), 'users', u, 'archive')).then(function () {
+      if (uid !== u) return false;
+      S().setMeta('archiveErase', false);
+      // Lo que se haya archivado mientras tanto (al recuperar una copia, por ejemplo) sí se queda
+      return !!S().archived().length;
+    }, function (e) { console.warn('Archivo:', (e && e.code) || e); }).then(filed).then(function (more) {
+      if (more && active && uid === u) Sync.archiveRemote(S().archived(), true);
+    });
+  }
+  function filed(did) {
+    if (--filing === 0) bringArchive();
+    return did;
   }
 
   /** Desde cuándo hay cambios de este dispositivo sin subir. Se recuerda aunque se cierre la app */
@@ -153,7 +332,8 @@ window.Whider = window.Whider || {};
     classify: function (e, ctx) {
       ctx = ctx || {};
       var code = String((e && e.code) || '').replace(/^firestore\//, ''), msg = String((e && e.message) || '');
-      if (code === 'size' || (code === 'invalid-argument' && /size|bytes|too large|exceed/i.test(msg))) {
+      // (con el SDK ligero, lo que la nube rechaza por lo que lleva llega como «failed-precondition»)
+      if (code === 'size' || (/^(invalid-argument|failed-precondition)$/.test(code) && /size|bytes|too large|exceed|index entries/i.test(msg))) {
         return { kind: 'size', retry: false, text: W.t('Tus datos ya no caben en la copia de la nube (máximo 1 MB). Siguen a salvo en este dispositivo: archiva las tareas completadas antiguas en Ajustes → Datos.') };
       }
       if (ctx.offline || code === 'unavailable' || code === 'deadline-exceeded' || /network|failed to fetch|offline|load failed/i.test(msg)) {
@@ -175,7 +355,22 @@ window.Whider = window.Whider || {};
       if (Sync.status === s && s !== 'synced') return;
       Sync.status = s;
       if (s === 'synced') Sync.lastAt = Date.now();
-      listeners.forEach(function (fn) { try { fn(s); } catch (e) { console.error(e); } });
+      tell(s);
+    },
+    /**
+     * Dispositivo recién estrenado: ¿falta por llegar lo que la cuenta ya tenía en la nube? ('app' = tareas y ajustes; 'pages' =
+     * Cuaderno). Lo normal es que llegue en un segundo: solo se dice (W.UI.arriving) si tarda más o si la nube no responde
+     */
+    missing: function (part) {
+      var w = S().meta.waiting;
+      return !!(uid && w && w[part || 'app'] && (Date.now() - startAt > MISSING_AFTER || /^(error|offline|unverified)$/.test(Sync.status)));
+    },
+    /** Esa parte ya está aquí */
+    arrived: function (part) {
+      var w = S().meta.waiting;
+      if (!w || !w[part]) return;
+      var left = {}; Object.keys(w).forEach(function (k) { if (k !== part) left[k] = 1; });
+      S().setMeta('waiting', Object.keys(left).length ? left : null);
     },
 
     /* ---------- Fusión (función pura, sin efectos) ---------- */
@@ -398,6 +593,8 @@ window.Whider = window.Whider || {};
       uid = user.uid;
       // Los datos locales eran de otra cuenta: se limpian antes de cargar los de esta
       if (st.meta.owner && st.meta.owner !== uid) st.clearLocal();
+      // Dispositivo recién estrenado: lo que la cuenta ya tenía está por llegar (en una recién creada no hay nada que esperar)
+      if (st.meta.owner !== uid && !W.Auth.isNew()) st.setMeta('waiting', { app: 1, pages: 1 });
       st.setMeta('owner', uid);
       st.setMeta('guest', false);
       ref = F().doc(W.Auth.db(), 'users', uid, 'state', 'app');
@@ -412,17 +609,26 @@ window.Whider = window.Whider || {};
       setTimeout(function () { resolveFirst(false); }, 5000);
       // true si la primera sincronización ha ido bien (con lo de la nube ya aquí); false si no (push no falla nunca:
       // lo que no se pudo subir se ve en el estado)
-      Sync.push(true).then(function () { resolveFirst(Sync.status === 'synced' || Sync.status === 'pending'); }, function () { resolveFirst(false); });
+      // La app se cerró mientras se eliminaba la cuenta, y no se llegó a eliminar: a la nube puede faltarle algo de aquí
+      if (st.meta.deleting) setTimeout(function () { if (active) W.Auth.resume(true); }, 0);
+      var u = uid;
+      Sync.push(true).then(function () {
+        if (uid === u && !(W.Live && W.Live.has('sync:app'))) watchApp();
+        resolveFirst(Sync.status === 'synced' || Sync.status === 'pending');
+      }, function () { resolveFirst(false); });
+      startAt = Date.now(); looked = false;
+      if (st.meta.waiting) setTimeout(function () { if (active) tell(Sync.status); }, MISSING_AFTER + 50);
       watch();
       clearInterval(poll);
       // Respaldo: solo se mira la nube cada cierto tiempo si no se está escuchando
       poll = setInterval(function () {
-        if (!document.hidden && active && !dirty && !liveOk() && Date.now() - lastPush >= pollEvery(Date.now() - lastInput)) Sync.push();
+        if (!document.hidden && active && !dirty && !inFlight && !liveOk() && Date.now() - lastPush >= pollEvery(Date.now() - lastInput)) Sync.push();
       }, 5000);
       return firstSyncPromise;
     },
     stop: function () {
       active = false;
+      if (gone) { gone = null; clearTimeout(goneT); W.Auth.quiet = false; }
       unwatch();
       ref = null; notesRef = null; uid = null; dirty = false;
       clearTimeout(timer); clearInterval(poll); clearTimeout(retryTimer);
@@ -450,23 +656,26 @@ window.Whider = window.Whider || {};
       clearTimeout(retryTimer); Sync.retryAt = null;
       if (!active || !ref) return Promise.resolve();
       if (inFlight) { queued = true; return inFlight; }
-      var myRef = ref, myNotes = notesRef;
+      if (W.Auth.quiet) return Promise.resolve();
+      // Lo que se acaba de archivar, primero a su sitio: los demás dispositivos lo buscan en cuanto ven que ya no está aquí
+      if (filing) return afterFiling || (afterFiling = archiving.then(function () { afterFiling = null; return Sync.push(initial); }));
+      var myRef = ref, myNotes = notesRef, me = uid;
       dirty = false;
       lastPush = Date.now();
       if (navigator.onLine === false) { Sync.setStatus('offline'); dirty = true; return Promise.resolve(); }
       inFlight = F().runTransaction(W.Auth.db(), function (tx) {
         return tx.get(myRef).then(function (snap) {
           return tx.get(myNotes).then(function (nsnap) {
-            var main = snap.exists() ? snap.data() : null;
+            var main = snap.exists() ? open(snap.data()) : null;
+            // Ya estaba en la nube y ahora no: no se vuelve a crear sin saber por qué ha desaparecido
+            if (!main && S().meta.synced === me) throw { code: 'vanished' };
             var noteDoc = nsnap.exists() ? nsnap.data() : null;
             var mainAt = main ? main.updatedAt || 0 : 0, notesAt = noteDoc ? noteDoc.updatedAt || 0 : 0;
             var remoteNotes = noteDoc && Array.isArray(noteDoc.notes) ? noteDoc.notes : (main && main.notes) || [];
             var remote = main || noteDoc ? Object.assign({}, main || {}, { notes: remoteNotes }) : null;
             var local = S().snapshot();
             var merged = Sync.merge(local, remote);
-            // Lo que la marca de archivo deja fuera (de aquí o de la nube) se guarda en el archivo, no se pierde
-            var cut = (merged.sync && merged.sync.archivedBefore) || 0;
-            var toArchive = cut ? (local.tasks || []).concat((remote && remote.tasks) || []).filter(function (t) { return t && t.done && (t.doneAt || 0) < cut; }) : [];
+            var toArchive = leftOut(merged, local, remote);
             var changedLocal = !Sync.same(merged, local);
             // Documento principal (sin los apuntes)
             var mainOut = JSON.parse(JSON.stringify(merged));
@@ -474,18 +683,19 @@ window.Whider = window.Whider || {};
             var mainPrev = main ? Object.assign({}, main) : null;
             if (mainPrev) delete mainPrev.notes;
             // Antes de escribir: ¿cabe? (un documento de más de 1 MiB lo rechaza la nube)
-            var bytes = utf8Size(JSON.stringify(mainOut));
+            var sent = shut(mainOut), bytes = weigh(sent);
             Sync.size = bytes;
-            if (bytes > SIZE_MAX) throw { code: 'size', bytes: bytes };
+            if (bytes > Sync.SIZE_MAX) throw { code: 'size', bytes: bytes };
             if (!mainPrev || !Sync.same(mainOut, mainPrev)) {
-              mainOut.updatedAt = Math.max(Date.now(), mainAt + 1);
-              mainOut.device = /Android/i.test(navigator.userAgent) ? 'android' : window.WhiderDesktop ? 'desktop' : 'web';
-              mainAt = mainOut.updatedAt;
-              tx.set(myRef, mainOut);
+              sent.updatedAt = mainAt = Math.max(Date.now(), mainAt + 1);
+              sent.device = /Android/i.test(navigator.userAgent) ? 'android' : window.WhiderDesktop ? 'desktop' : 'web';
+              // Lo que se guarda desde aquí no hace falta que vuelva: se deja de escuchar hasta que esté guardado
+              if (!whole && W.Live && W.Live.has('sync:app')) { W.Live.stop('sync:app'); unheard = true; }
+              tx.set(myRef, sent);
             }
-            // Apuntes, en su propio documento
+            // Apuntes, en su propio documento (existe siempre: ver «Escuchas»)
             var notesOut = { notes: JSON.parse(JSON.stringify(merged.notes || [])) };
-            if ((notesOut.notes.length || noteDoc) && !Sync.same(notesOut, { notes: remoteNotes })) {
+            if (!noteDoc || !Sync.same(notesOut, { notes: remoteNotes })) {
               notesOut.updatedAt = Math.max(Date.now(), notesAt + 1);
               notesAt = notesOut.updatedAt;
               tx.set(myNotes, notesOut);
@@ -497,7 +707,10 @@ window.Whider = window.Whider || {};
         if (myRef !== ref) return;
         // Esto es lo que hay ahora en la nube y ya está fusionado aquí: cuando lo traiga la escucha, no hay nada que hacer
         seen.app = r.mainAt; seen.notes = r.notesAt;
-        if (r.toArchive && r.toArchive.length && S().addToArchive(r.toArchive)) Sync.archiveRemote(r.toArchive);
+        if (unheard) { unheard = false; watchApp(); }
+        if (S().meta.synced !== me) S().setMeta('synced', me);
+        Sync.arrived('app');
+        if (r.toArchive && r.toArchive.length && S().addToArchive(r.toArchive)) Sync.archiveRemote(r.toArchive, true);
         if (r.changedLocal) {
           // Se vuelve a fusionar con el estado actual por si hubo cambios durante la subida
           var cur = S().snapshot();
@@ -511,11 +724,15 @@ window.Whider = window.Whider || {};
         if (!dirty) setPending(false);
         Sync.setStatus(dirty ? 'pending' : 'synced');
         // Cerca del límite de 1 MB: se archivan solas las completadas de hace más de un año
-        if (Sync.size > SIZE_WARN) Sync.autoArchive();
+        if (S().meta.archiveErase) eraseArchive();
+        else if (Sync.size > Sync.SIZE_WARN && Sync.autoArchive()) { /* se sube a su sitio y se guarda otra vez */ }
         // Un archivo que no llegó a subirse se vuelve a intentar (juntar por id no duplica nada)
-        else if (S().meta.archivePending) Sync.archiveRemote(S().archived());
+        else if (S().meta.archivePending && !filing) Sync.archiveRemote(S().archived(), true);
+        else bringArchive();
       }).catch(function (e) {
+        if (myRef === ref && unheard) { unheard = false; watchApp(); }
         dirty = true;
+        if (e && e.code === 'vanished') { vanished('app'); return; }
         setPending(true);
         var c = Sync.classify(e, { offline: navigator.onLine === false, verified: W.Auth.isVerified() });
         Sync.lastError = Object.assign({ code: (e && e.code) || '', at: Date.now() }, c);
@@ -537,16 +754,38 @@ window.Whider = window.Whider || {};
       });
       return inFlight;
     },
-    /** Intenta subir lo pendiente antes de cerrar sesión (máx. 4 s) */
+    /** Intenta subir lo pendiente (también al archivo) antes de cerrar sesión (máx. 4 s) */
     flush: function () {
       if (!active) return Promise.resolve();
-      return Promise.race([Sync.push(), new Promise(function (r) { setTimeout(r, 4000); })]);
+      return Promise.race([Sync.push().then(function () { return archiving; }), new Promise(function (r) { setTimeout(r, 4000); })]);
     },
+    vanished: vanished, back: back,
+    ENTRIES: ENTRIES, entries: entries, open: open,
+    /** Lo que ocupa en la nube, en bytes (por lo alto) */
+    bytes: function (o) { return utf8Size(JSON.stringify(o)); },
+    /** El documento de las tareas, listo para la nube (también lo usa el servidor) */
+    shut: shut,
+    /** Cuánto se espera (ms) a saber si la cuenta se está eliminando: más de lo que tarda, con mala conexión, en el otro dispositivo */
+    goneWait: 300000,
+    /** Nada a medias: se resuelve cuando acaba lo que se esté subiendo (al eliminar la cuenta, con W.Auth.quiet) */
+    idle: function () {
+      gone = null; clearTimeout(goneT);
+      return Promise.all([inFlight, archiving]);
+    },
+    /** Al eliminar la cuenta: borra el archivo de completadas y devuelve lo que se borra al final (tareas, ajustes y apuntes) */
     deleteRemote: function () {
-      if (!ref) return Promise.resolve();
-      var r = ref, n = notesRef;
-      Sync.stop();
-      return Promise.all([F().deleteDoc(r), n ? F().deleteDoc(n) : null]).catch(function () { /* sin permiso o sin conexión */ });
+      var db = W.Auth.db(), u = W.Auth.user.uid;
+      return W.Auth.eraseAll(F().collection(db, 'users', u, 'archive')).then(function () {
+        return ['app', 'notes'].map(function (k) { return F().doc(db, 'users', u, 'state', k); });
+      });
+    },
+    /** Se vuelve a subir como siempre. `lost`: en la nube puede faltar algo de lo que hay aquí */
+    resume: function (lost) {
+      if (lost) {
+        S().setMeta('synced', '');
+        if (S().archived().length) S().setMeta('archivePending', true);
+      }
+      Sync.push();
     },
     /** Identificador de la cuenta conectada (o null) */
     uid: function () { return uid; },
@@ -566,39 +805,62 @@ window.Whider = window.Whider || {};
     /**
      * Archivo en la nube: users/{uid}/archive/{AAAA-MM-n}, cuatro documentos por mes (n = 0…3, fijo para
      * cada tarea según su id) para que ninguno se acerque al límite de 1 MB. Se juntan por id: subir dos
-     * veces lo mismo no duplica nada.
+     * veces lo mismo no duplica nada. `late`: la marca de archivo ya está en la nube, así que hay que avisar a
+     * los demás dispositivos de que esto acaba de llegar.
      */
-    archiveRemote: function (list) {
+    archiveRemote: function (list, late) {
       if (!active || !uid || !list || !list.length) return Promise.resolve(false);
-      var groups = {}, u = uid;
+      if (W.Auth.quiet) { S().setMeta('archivePending', true); return Promise.resolve(false); }
+      var groups = {}, u = uid, st = S(), wrote = false;
       list.forEach(function (t) {
         var h = 0;
         for (var i = 0; i < String(t.id).length; i++) h = (h + String(t.id).charCodeAt(i)) % 4;
         var d = new Date(t.doneAt || t.createdAt || Date.now()), k = d.getFullYear() + '-' + W.U.pad(d.getMonth() + 1) + '-' + h;
         (groups[k] = groups[k] || []).push(t);
       });
-      return Object.keys(groups).reduce(function (pr, k) {
+      // Si la app se cierra a medias, se termina al volver a abrirla
+      filing++; S().setMeta('archivePending', true);
+      archiving = Object.keys(groups).reduce(function (pr, k) {
         return pr.then(function () {
           var r = F().doc(W.Auth.db(), 'users', u, 'archive', k);
           return F().runTransaction(W.Auth.db(), function (tx) {
             return tx.get(r).then(function (s) {
-              var byId = {};
+              var d = (s.exists() && s.data()) || {}, byId = {};
+              (d.tasks || []).forEach(function (t) { if (t && t.id) byId[t.id] = t; });
+              // Las que ya están (las ha archivado otro dispositivo) no se escriben otra vez
+              var add = groups[k].filter(function (t) { return !byId[t.id] || st.touchedAt(byId[t.id]) < st.touchedAt(t); });
+              if (!add.length) return;
               // Copia limpia (Firestore no admite campos «undefined»)
-              ((s.exists() && s.data().tasks) || []).concat(JSON.parse(JSON.stringify(groups[k]))).forEach(function (t) { if (t && t.id) byId[t.id] = t; });
-              tx.set(r, { tasks: Object.keys(byId).map(function (id) { return byId[id]; }), updatedAt: Date.now() });
+              JSON.parse(JSON.stringify(add.map(W.Schema.leanTask))).forEach(function (t) { byId[t.id] = t; });
+              tx.set(r, { tasks: Object.keys(byId).map(function (id) { return byId[id]; }), updatedAt: Math.max(Date.now(), (d.updatedAt || 0) + 1) });
+              wrote = true;
             });
           });
         });
-      }, Promise.resolve()).then(function () { if (S().meta.archivePending) S().setMeta('archivePending', false); return true; }, function (e) {
+      }, archiving || Promise.resolve()).then(function () {
+        if (S().meta.archivePending) S().setMeta('archivePending', false);
+        if (late && wrote && active && uid === u) S().stirArchive();
+        return true;
+      }, function (e) {
         console.warn('Archivo:', (e && e.code) || e);
         S().setMeta('archivePending', true);
         return false;
-      });
+      }).then(filed);
+      return archiving;
     },
-    /** Archiva lo completado hace más de un año (y, si no basta, hace más de 6 meses) → ¿archivó algo? */
+    /**
+     * Archiva lo completado hace más de un año. Si la copia ya no cabe en la nube, además, lo más antiguo de lo que queda, hasta que
+     * vuelva a haber sitio: quien completa muchas tareas al día llena 1 MB en unos meses → ¿archivó algo?
+     */
     autoArchive: function () {
       var st = S(), day = 86400000, gone = st.archiveDone(Date.now() - 400 * day);
-      if (!gone.length && Sync.size > SIZE_MAX) gone = st.archiveDone(Date.now() - 180 * day);
+      if (Sync.size > Sync.SIZE_MAX) [180, 90, 60, 30, 14, 7, 1].some(function (n) {
+        var main = Object.assign({}, st.snapshot());
+        delete main.notes;
+        if (weigh(shut(main)) < Sync.SIZE_MAX * 0.9) return true;
+        gone = gone.concat(st.archiveDone(Date.now() - n * day));
+        return false;
+      });
       if (!gone.length) return false;
       Sync.archiveRemote(gone);
       if (W.Toast) W.Toast.show({ text: W.t('{n} al archivo (Ajustes → Datos)', { n: U2().plural(gone.length, 'tarea completada hace tiempo pasa', 'tareas completadas hace tiempo pasan') }), icon: 'inbox', duration: 6000 });

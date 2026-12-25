@@ -2,6 +2,7 @@
 const { chromium } = require('playwright');
 const { APP } = require('./_util');
 const { simular, entrar } = require('./_cuentas');
+const { doc } = require('./_nube');
 const base = process.argv[2] || APP, OUT = process.argv[3];
 const EMU = 'http://127.0.0.1:9099', PROJECT = 'demo-whider';
 const cfg = {
@@ -20,7 +21,7 @@ async function device(browser, viewport, mobile, hash) {
   const p = await ctx.newPage(); p.errs = []; p.setDefaultTimeout(8000);
   p.on('pageerror', e => p.errs.push(e.message));
   p.on('console', m => {
-    if (m.type() !== 'error') return;
+    if (m.type() !== 'error' || p.sinRed) return; // sin conexión, Firestore se queja en la consola
     // Un 409 al confirmar una transacción es que los dos dispositivos guardaron a la vez: Firestore la repite sola,
     // y «cambios a la vez de los dos se conservan» comprueba que no se pierde nada
     if (/\b409\b/.test(m.text()) && /documents:commit/.test((m.location() && m.location().url) || '')) return;
@@ -184,6 +185,30 @@ async function register(p, name, email) {
   const badKey = await B.evaluate(id => { const F = Whider.Auth.sdk(), db = Whider.Auth.db(); return F.updateDoc(F.doc(db, 'spaces', id), { ['members.intruso']: 'x' }).then(() => 'permitido', e => e.code); }, sid2);
   ok('reglas: no se puede meter a otros en un equipo', badKey === 'permission-denied', badKey);
   if (OUT) { await A.evaluate(() => Whider.Router.go('friends')); await sleep(1200); await A.screenshot({ path: OUT + '/d-people.png' }); }
+
+  // A dos equipos seguidos, sin que B abra la app entre medias: le llegan los dos
+  const miembros = async id => Object.values(((await doc('spaces/' + id)) || { members: { mapValue: { fields: {} } } }).members.mapValue.fields).map(v => v.stringValue).sort().join(', ');
+  const red = async si => { if (!si) B.sinRed = true; await B.context().setOffline(!si); if (si) { await sleep(1500); B.sinRed = false; } };
+  await red(false);
+  const dos = await A.evaluate(async () => { const f = Whider.State.friends().map(x => ({ uid: x.uid, name: 'Carlos' })), P = Whider.People; return [await P.createTeam('Casa', f), await P.createTeam('Viaje', f)]; });
+  await red(true);
+  ok('B: añadido a dos equipos seguidos, le llegan los dos', await waitFor(B, ids => ids.every(id => Whider.People.teams().some(t => t.id === id)), dos, 20000), await B.evaluate(() => Whider.People.teams().map(t => t.name)));
+  // Salir de un equipo, desde su ventana. Sin conexión no se puede, y la app lo dice (los demás te seguirían viendo dentro)
+  const sal = async (p, nombre) => {
+    await p.evaluate(() => { document.querySelectorAll('.toast').forEach(t => t.remove()); Whider.Router.go('friends'); }); await sleep(600);
+    if (!await p.$('.space-sheet')) { await p.click('.pp-tabs button:has-text("Equipos")'); await sleep(400); await p.click(`.pp-team:has-text("${nombre}")`); await sleep(900); }
+    await p.click('.space-sheet .btn:has-text("Salir del equipo")'); await sleep(500);
+    await p.click('.alert-layer .btn.danger-fill'); await sleep(1500);
+  };
+  const dentro = (p, id) => p.evaluate(x => Whider.People.teams().some(t => t.id === x), id);
+  await red(false); await sal(B, 'Viaje');
+  const aviso = await B.evaluate(() => (document.querySelector('.toast.danger') || {}).textContent || '');
+  ok('B: salir sin conexión no se puede, y lo dice', /No se pudo salir del equipo/.test(aviso) && await dentro(B, dos[1]), aviso);
+  await red(true);
+  await sal(B, 'Viaje');
+  ok('B: con conexión, sale, y en la nube también', !(await dentro(B, dos[1])) && !/Carlos/.test(await miembros(dos[1])), await miembros(dos[1]));
+  await sal(A, 'Casa');
+  ok('A: quien lo creó también puede salir, y los demás dejan de verlo', !(await dentro(A, dos[0])) && (await miembros(dos[0])) === 'Carlos', await miembros(dos[0]));
 
   ok('sin errores (A)', A.errs.length === 0, A.errs.slice(0, 5));
   ok('sin errores (B)', B.errs.length === 0, B.errs.slice(0, 5));

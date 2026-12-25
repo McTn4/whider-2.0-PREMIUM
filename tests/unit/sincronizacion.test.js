@@ -302,3 +302,97 @@ test('un hábito que vuelve de una copia conserva su historial aunque tuviera ma
   });
   assert.deepEqual(merge(viejo, nube).habitLog, {});
 });
+
+// Firestore rechaza los documentos con más de 40.000 entradas de índice (dos por cada dato de un mapa)
+const anios = (dias, cuantas) => {
+  const habitLog = {};
+  const doneLog = {};
+  for (let i = 0; i < dias; i++) {
+    const dia = new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10);
+    doneLog[dia] = cuantas;
+    for (let h = 0; h < cuantas; h++) (habitLog['h' + h] = habitLog['h' + h] || {})[dia] = { n: 1, at: 1000 + i };
+  }
+  return { habitLog, doneLog };
+};
+
+test('las entradas de índice se cuentan como en Firestore', () => {
+  const e = W.Sync.entries;
+  assert.equal(e('texto'), 2);
+  assert.equal(e(null), 2);
+  assert.equal(e(undefined), 0);
+  assert.equal(e([1, 2, { a: 1, b: 2 }]), 5, 'una lista: una por elemento, sin entrar en ellos');
+  assert.equal(e({ a: 1, b: { c: 2 } }), 8, 'un mapa: también lo que llevan sus mapas');
+  assert.ok(W.Sync.ENTRIES < 40000);
+});
+
+const igual = (x, y, m) => assert.deepEqual(JSON.parse(JSON.stringify(x)), JSON.parse(JSON.stringify(y)), m);
+
+test('las tareas van a la nube sin sus campos vacíos, y vuelven igual', () => {
+  const [sola, llena] = W.Schema.cleanTasks([
+    { id: 't1', text: 'Sola', createdAt: 5, updatedAt: 6 },
+    {
+      id: 't2',
+      text: 'Con de todo',
+      notes: 'Nota',
+      date: '2026-11-30',
+      time: '10:30',
+      highlight: 'urgent',
+      warn: true,
+      remindBefore: 0,
+      repeat: 'weekly',
+      days: [1, 3],
+      subtasks: [{ id: 's1', text: 'Paso', done: true }],
+      focusMin: 25,
+      duration: 30,
+      createdAt: 5,
+      updatedAt: 6,
+      ft: { date: Date.now() }
+    }
+  ]);
+  const doc = snap({ tasks: [sola, llena], ...anios(60, 5), updatedAt: 9 });
+  const nube = W.Sync.shut(doc);
+  igual(nube.tasks[0], { id: 't1', text: 'Sola', createdAt: 5, updatedAt: 6 });
+  // «Avisar a la hora» es un 0 que sí significa algo
+  assert.equal(nube.tasks[1].remindBefore, 0);
+  assert.equal(nube.tasks[1].done, undefined);
+  // Lo demás, como siempre: es lo que entienden las versiones anteriores
+  igual({ ...nube, tasks: 0 }, { ...doc, tasks: 0 });
+  igual(W.Sync.open(nube), doc);
+  assert.equal(W.Sync.fingerprint(W.Sync.open(nube)), W.Sync.fingerprint(doc), 'no parece un cambio');
+  // Una versión anterior a la 2.3.5 las lee así, y le salen las mismas
+  igual(W.Schema.cleanTasks(nube.tasks), doc.tasks);
+  // Y lo que esa versión escribe, con todos los campos, también se entiende
+  igual(W.Sync.open(doc), doc);
+  assert.equal(W.Sync.open(null), null);
+});
+
+test('con un historial enorme, el documento cabe en Firestore y vuelve tal cual', () => {
+  const doc = snap({
+    tasks: W.Schema.cleanTasks([t('t1', 'A', 5)]),
+    ...anios(1095, 12),
+    focus: { log: [] },
+    sync: { deleted: { t9: 50 }, listsAt: 3 },
+    updatedAt: 77
+  });
+  assert.ok(W.Sync.entries(doc) > 40000, 'así, Firestore lo rechazaría');
+  const nube = W.Sync.shut(doc);
+  assert.ok(W.Sync.entries(nube) < W.Sync.ENTRIES);
+  // Solo va aparte lo que hace falta: lo demás lo siguen viendo las versiones anteriores
+  assert.equal(nube.habitLog, undefined);
+  assert.deepEqual(nube.sync, doc.sync);
+  assert.equal(nube.updatedAt, 77);
+  igual(W.Sync.open(nube), doc);
+  // Y con miles de borrados, también
+  const deleted = {};
+  for (let i = 0; i < 18000; i++) deleted['t' + i] = i;
+  const doc2 = snap({ ...anios(1095, 12), sync: { deleted } });
+  const nube2 = W.Sync.shut(doc2);
+  assert.ok(W.Sync.entries(nube2) < W.Sync.ENTRIES);
+  igual(W.Sync.open(nube2), doc2);
+});
+
+test('si la nube dice que no caben más datos, el mensaje lo dice', () => {
+  const k = (code, message) => W.Sync.classify({ code, message }, { verified: true }).kind;
+  assert.equal(k('failed-precondition', 'Request failed with error: too many index entries for entity'), 'size');
+  assert.equal(k('failed-precondition', 'the stored version does not match'), 'conflict');
+});

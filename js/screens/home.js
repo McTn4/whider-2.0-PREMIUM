@@ -254,11 +254,11 @@ window.Whider.Screens = window.Whider.Screens || {};
           on: { click: function () { st.ui.taskView = { type: 'smart', id: 'today' }; W.Router.go('tasks'); } } })]) : null;
         main.push(W.UI.section({ cls: 'todo-sec', title: W.t('Por hacer'), side: U.el('small', { text: String(list.length + hidden.length) }),
           items: U.el('div', [W.TaskCard.list(list, { ctx: 'today', postpone: false }), moreLate]) }));
-      } else if (!daily.length || !apart) {
+      } else if ((!daily.length || !apart) && !W.Sync.missing()) {
         main.push(U.el('div.group', [W.UI.empty(doneToday.length ? 'check' : 'coffee',
           doneToday.length ? W.t('Todo hecho por hoy') : W.t('Nada por hacer hoy'),
           doneToday.length ? W.t('Has completado {n}.', { n: U.plural(doneToday.length, 'tarea', 'tareas') }) : W.t('Escribe arriba lo que quieras hacer y elige su importancia.'), null, true)]));
-      } else main.push(U.el('p.hint', { text: W.t('Nada más por hacer hoy.') }));
+      } else if (daily.length && apart) main.push(U.el('p.hint', { text: W.t('Nada más por hacer hoy.') }));
 
       if (doneToday.length && show.done !== false) {
         var host = U.el('div.sec.done-sec');

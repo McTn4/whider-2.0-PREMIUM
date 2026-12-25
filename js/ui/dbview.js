@@ -46,6 +46,23 @@ window.Whider = window.Whider || {};
   }
   function visibleProps(db, view) { return db.props.filter(function (p) { return p.id === 'title' || (view.hide || []).indexOf(p.id) < 0; }); }
 
+  /* ---------- Añadir algo a la base de datos (si ya no cabe, se dice) ---------- */
+  function full(text) { W.Toast.show({ text: text, icon: 'alert' }); return null; }
+  function newOption(dbId, propId, name) { return P().addOption(dbId, propId, name) || full(W.t('Una propiedad admite {n} opciones como mucho', { n: P().MAX.opts })); }
+  function newProp(dbId, type, name) {
+    var id = P().addProp(dbId, type, name);
+    if (id && type === 'status') P().setDb(dbId, function (d) { d.props.forEach(function (p) { if (p.id === id) p.opts = [{ id: 'o_todo', name: W.t('Sin empezar'), tone: 0, group: 'todo' }, { id: 'o_doing', name: W.t('En curso'), tone: 2, group: 'doing' }, { id: 'o_done', name: W.t('Hecho'), tone: 4, group: 'done' }]; }); });
+    return id || full(W.t('Una base de datos admite {n} propiedades como mucho', { n: P().MAX.props }));
+  }
+  /** Añade una vista y pasa a ella */
+  function newView(ctx, v) {
+    if (P().get(ctx.id).db.views.length >= P().MAX.views) { full(W.t('Una base de datos admite {n} vistas como mucho', { n: P().MAX.views })); return; }
+    v.id = U.uid('v').replace(/[^A-Za-z0-9_-]/g, '');
+    P().setDb(ctx.id, function (d) { d.views.push(v); });
+    ctx.state.view = v.id; if (ctx.onView) ctx.onView(v.id);
+    ctx.redraw();
+  }
+
   /* ---------- Editores de celdas ---------- */
   function editValue(rowId, p, anchor, done) {
     var row = P().get(rowId); if (!row) return;
@@ -65,7 +82,7 @@ window.Whider = window.Whider || {};
           else P().setProp(rowId, p.id, oid);
           finish();
         };
-        if (x === '__new') W.Sheet.prompt({ title: W.t('Nueva opción de «{name}»', { name: p.name }), placeholder: W.t('Nombre'), maxLength: 40, ok: W.t('Crear') }).then(function (name) { if (name) apply(P().addOption(dbId, p.id, name)); });
+        if (x === '__new') W.Sheet.prompt({ title: W.t('Nueva opción de «{name}»', { name: p.name }), placeholder: W.t('Nombre'), maxLength: 40, ok: W.t('Crear') }).then(function (name) { var oid = name && newOption(dbId, p.id, name); if (oid) apply(oid); });
         else apply(x);
       });
       return;
@@ -86,7 +103,7 @@ window.Whider = window.Whider || {};
       return;
     }
     // Texto, título, número y enlace
-    W.Sheet.prompt({ title: p.name, value: v == null ? '' : p.type === 'number' ? numText(v) : String(v), maxLength: p.type === 'title' ? 200 : 600, empty: true, ok: W.t('Guardar'),
+    W.Sheet.prompt({ title: p.name, value: v == null ? '' : p.type === 'number' ? numText(v) : String(v), maxLength: p.type === 'title' ? P().MAX.title : p.type === 'url' ? P().MAX.link : 600, empty: true, ok: W.t('Guardar'),
       placeholder: p.type === 'url' ? 'https://…' : p.type === 'number' ? '0' : '' }).then(function (x) {
       if (x == null) return;
       if (p.type === 'number') {
@@ -190,7 +207,7 @@ window.Whider = window.Whider || {};
       if (cand) { view.group = cand.id; gp = cand; }
     }
     if (!gp) return U.el('div.dbv-empty', [U.el('p', { text: W.t('Para ver el tablero, añade una propiedad de estado o de selección.') }),
-      ctx.ro ? null : U.el('button.btn.sm.soft', { text: W.t('Añadir «Estado»'), on: { click: function () { var id = P().addProp(ctx.id, 'status', W.t('Estado')); P().setDb(ctx.id, function (d) { d.props.forEach(function (p) { if (p.id === id) p.opts = [{ id: 'o_todo', name: W.t('Sin empezar'), tone: 0, group: 'todo' }, { id: 'o_doing', name: W.t('En curso'), tone: 2, group: 'doing' }, { id: 'o_done', name: W.t('Hecho'), tone: 4, group: 'done' }]; }); d.views.forEach(function (v) { if (v.id === view.id) v.group = id; }); }); ctx.redraw(); } } })]);
+      ctx.ro ? null : U.el('button.btn.sm.soft', { text: W.t('Añadir «Estado»'), on: { click: function () { var id = newProp(ctx.id, 'status', W.t('Estado')); if (id) setView(ctx, function (vw) { vw.group = id; }); } } })]);
     var groups = P().groups(ctx.id, view, ctx.rows);
     var visible = visibleProps(db, view).filter(function (p) { return p.id !== 'title' && p.id !== gp.id; }).slice(0, 3);
     var board = U.el('div.dbv-board');
@@ -246,7 +263,7 @@ window.Whider = window.Whider || {};
     var dp = view.date ? P().getProp(ctx.id, view.date) : null;
     if (!dp) dp = db.props.filter(function (p) { return p.type === 'date'; })[0];
     if (!dp) return U.el('div.dbv-empty', [U.el('p', { text: W.t('Para ver el calendario, añade una propiedad de fecha.') }),
-      ctx.ro ? null : U.el('button.btn.sm.soft', { text: W.t('Añadir «Fecha»'), on: { click: function () { P().addProp(ctx.id, 'date', W.t('Fecha')); ctx.redraw(); } } })]);
+      ctx.ro ? null : U.el('button.btn.sm.soft', { text: W.t('Añadir «Fecha»'), on: { click: function () { newProp(ctx.id, 'date', W.t('Fecha')); ctx.redraw(); } } })]);
     var month = ctx.state.month || U.today().slice(0, 7);
     var y = +month.slice(0, 4), m = +month.slice(5, 7) - 1;
     var first = new Date(y, m, 1), ws = W.State.settings.weekStart || 1;
@@ -318,8 +335,7 @@ window.Whider = window.Whider || {};
       if (!t) return;
       W.Sheet.prompt({ title: W.t('Nombre de la propiedad'), value: P().PROPS[t].label, maxLength: 40, ok: W.t('Añadir') }).then(function (name) {
         if (!name) return;
-        var id = P().addProp(ctx.id, t, name);
-        if (t === 'status') P().setDb(ctx.id, function (d) { d.props.forEach(function (p) { if (p.id === id) p.opts = [{ id: 'o_todo', name: W.t('Sin empezar'), tone: 0, group: 'todo' }, { id: 'o_doing', name: W.t('En curso'), tone: 2, group: 'doing' }, { id: 'o_done', name: W.t('Hecho'), tone: 4, group: 'done' }]; }); });
+        newProp(ctx.id, t, name);
         ctx.redraw();
       });
     });
@@ -348,20 +364,29 @@ window.Whider = window.Whider || {};
         W.Menu.open(anchor, types.map(function (t) { return { value: t, label: P().PROPS[t].label, icon: P().PROPS[t].icon, on: t === p.type }; }), { title: W.t('Tipo') }).then(function (t) {
           if (!t || t === p.type) return;
           // Convierte los valores que se puedan (texto ↔ opciones ↔ número)
-          var rows = P().rows(ctx.id), opts = (p.opts || []).slice();
+          var rows = P().rows(ctx.id), opts = (p.opts || []).slice(), text = function (r) {
+            var old = r.props[p.id];
+            return old == null ? '' : p.type === 'select' || p.type === 'status' ? P().optName(p, old) : p.type === 'multi' ? (old || []).map(function (o) { return P().optName(p, o); }).join(', ') : p.type === 'number' ? numText(old) : String(old);
+          };
+          // Cada valor distinto será una opción (su nombre, de 40 letras como mucho)
+          var namesOf = function (txt) { return (t === 'multi' ? txt.split(',') : [txt]).map(function (s) { return s.trim().slice(0, 40).trim(); }).filter(Boolean); };
+          if (t === 'select' || t === 'status' || t === 'multi') {
+            var all = {};
+            opts.forEach(function (o) { all[o.name] = 1; });
+            rows.forEach(function (r) { namesOf(text(r)).forEach(function (n) { all[n] = 1; }); });
+            if (Object.keys(all).length > P().MAX.opts) { full(W.t('Hay más de {n} valores distintos: no caben como opciones', { n: P().MAX.opts })); return; }
+          }
           P().setDb(ctx.id, function (d) { d.props.forEach(function (x) { if (x.id === p.id) { x.type = t; x.opts = x.opts || []; } }); });
           rows.forEach(function (r) {
             var old = r.props[p.id]; if (old == null) return;
-            var txt = p.type === 'select' || p.type === 'status' ? P().optName(p, old) : p.type === 'multi' ? (old || []).map(function (o) { return P().optName(p, o); }).join(', ') : p.type === 'number' ? numText(old) : String(old);
-            var nv = null;
+            var txt = text(r), nv = null;
             if (t === 'text' || t === 'url') nv = txt;
             else if (t === 'number') nv = readNumber(txt);
             else if (t === 'check') nv = !!old && txt !== 'No';
             else if (t === 'date') nv = /^\d{4}-\d{2}-\d{2}$/.test(txt) ? txt : null;
             else if (t === 'select' || t === 'status' || t === 'multi') {
-              var names = t === 'multi' ? txt.split(',').map(function (s) { return s.trim(); }).filter(Boolean) : [txt];
-              var ids = names.map(function (nm) { var hit = (P().getProp(ctx.id, p.id).opts || []).filter(function (o) { return o.name === nm; })[0] || opts.filter(function (o) { return o.name === nm; })[0]; return hit ? hit.id : P().addOption(ctx.id, p.id, nm); });
-              nv = t === 'multi' ? ids : ids[0];
+              var ids = namesOf(txt).map(function (nm) { var hit = (P().getProp(ctx.id, p.id).opts || []).filter(function (o) { return o.name === nm; })[0] || opts.filter(function (o) { return o.name === nm; })[0]; return hit ? hit.id : P().addOption(ctx.id, p.id, nm); });
+              nv = t === 'multi' ? ids : ids[0] || null;
             }
             P().setProp(r.id, p.id, nv);
           });
@@ -389,7 +414,7 @@ window.Whider = window.Whider || {};
           U.el('button.btn.xs.soft', { text: W.t('Nombre'), on: { click: function () { W.Sheet.prompt({ title: W.t('Nombre de la opción'), value: o.name, maxLength: 40, ok: W.t('Guardar') }).then(function (n) { if (!n) return; P().setDb(ctx.id, function (d) { d.props.forEach(function (x) { if (x.id === p.id) x.opts.forEach(function (y) { if (y.id === o.id) y.name = n; }); }); }); draw(); }); } } }),
           U.el('button.circle-btn', { attrs: { 'aria-label': W.t('Quitar la opción') }, on: { click: function () { P().setDb(ctx.id, function (d) { d.props.forEach(function (x) { if (x.id === p.id) x.opts = x.opts.filter(function (y) { return y.id !== o.id; }); }); }); draw(); } } }, [U.icon('close')])
         ]) });
-      }).concat([W.UI.cell({ icon: 'plus', title: W.t('Nueva opción'), accent: true, chevron: false, onTap: function () { W.Sheet.prompt({ title: W.t('Nueva opción'), maxLength: 40, ok: W.t('Añadir') }).then(function (n) { if (n) { P().addOption(ctx.id, p.id, n); draw(); } }); } })]) }));
+      }).concat([W.UI.cell({ icon: 'plus', title: W.t('Nueva opción'), accent: true, chevron: false, onTap: function () { W.Sheet.prompt({ title: W.t('Nueva opción'), maxLength: 40, ok: W.t('Añadir') }).then(function (n) { if (n) { newOption(ctx.id, p.id, n); draw(); } }); } })]) }));
     };
     draw();
     W.Sheet.open({ title: p.name, body: [host], onClose: function () { ctx.redraw(); } });
@@ -422,7 +447,7 @@ window.Whider = window.Whider || {};
     var step2 = function (p) {
       W.Menu.open(anchor, (OPS[p.type] || OPS.text).map(function (o) { return { value: o[0], label: p.name + ' ' + o[1] }; })).then(function (op) {
         if (!op) return;
-        var add = function (v) { setView(ctx, function (vw) { vw.filter = (vw.filter || []).concat([{ p: p.id, op: op, v: v }]); }); if (done) done(); };
+        var add = function (v) { if ((ctx.view.filter || []).length >= 8) { full(W.t('Una vista admite {n} filtros como mucho', { n: 8 })); return; } setView(ctx, function (vw) { vw.filter = (vw.filter || []).concat([{ p: p.id, op: op, v: v }]); }); if (done) done(); };
         if (['empty', 'notempty', 'checked', 'unchecked', 'today', 'week', 'overdue'].indexOf(op) >= 0) { add(null); return; }
         if (p.opts) { W.Menu.open(anchor, p.opts.map(function (o) { return { value: o.id, label: o.name }; })).then(function (v) { if (v) add(v); }); return; }
         if (p.type === 'person') { W.Menu.open(anchor, [{ value: 'me', label: W.t('Yo') }].concat(W.State.friends().map(function (f) { return { value: f.uid, label: f.name || W.t('Contacto') }; }))).then(function (v) { if (v) add(v); }); return; }
@@ -475,19 +500,17 @@ window.Whider = window.Whider || {};
         draw();
         W.Sheet.open({ title: W.t('Propiedades'), body: [host] });
       }
-      else if (v === 'dup') { var nid = U.uid('v').replace(/[^A-Za-z0-9_-]/g, ''); P().setDb(ctx.id, function (d) { var c = JSON.parse(JSON.stringify(view)); c.id = nid; c.name = W.t('{name} (copia)', { name: view.name }); d.views.push(c); }); ctx.state.view = nid; if (ctx.onView) ctx.onView(nid); ctx.redraw(); }
+      else if (v === 'dup') newView(ctx, Object.assign(JSON.parse(JSON.stringify(view)), { name: W.t('{name} (copia)', { name: view.name }) }));
       else if (v === 'del') { P().setDb(ctx.id, function (d) { d.views = d.views.filter(function (x) { return x.id !== view.id; }); }); ctx.state.view = null; ctx.redraw(); }
     });
   }
   function addView(ctx, anchor) {
     W.Menu.open(anchor, Object.keys(P().VIEWS).map(function (k) { return { value: k, label: P().VIEWS[k].label, icon: P().VIEWS[k].icon }; }), { title: W.t('Nueva vista') }).then(function (t) {
       if (!t) return;
-      var nid = U.uid('v').replace(/[^A-Za-z0-9_-]/g, ''), m = P().get(ctx.id);
+      var m = P().get(ctx.id);
       var group = t === 'board' ? (m.db.props.filter(function (p) { return p.type === 'status' || p.type === 'select'; })[0] || {}).id || null : null;
       var date = t === 'calendar' ? (m.db.props.filter(function (p) { return p.type === 'date'; })[0] || {}).id || null : null;
-      P().setDb(ctx.id, function (d) { d.views.push({ id: nid, name: P().VIEWS[t].label, type: t, group: group, date: date }); });
-      ctx.state.view = nid; if (ctx.onView) ctx.onView(nid);
-      ctx.redraw();
+      newView(ctx, { name: P().VIEWS[t].label, type: t, group: group, date: date });
     });
   }
 
@@ -527,7 +550,7 @@ window.Whider = window.Whider || {};
         var typed = false;
         title.addEventListener('input', function () { typed = true; });
         title.addEventListener('blur', function () {
-          var t = title.textContent.trim();
+          var t = typed ? W.UI.titleText(title, P().MAX.title) : '';
           // Solo si se ha escrito aquí: si no, desharía el nombre que le ha puesto otro dispositivo
           if (typed && t !== (m.title || '')) P().update(dbId, { title: t }, { reason: 'title' });
           typed = false;

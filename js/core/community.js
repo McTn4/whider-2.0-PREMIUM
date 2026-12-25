@@ -24,9 +24,11 @@ window.Whider = window.Whider || {};
   var BOXES = ['requests', 'accepted', 'cheers', 'spaces', 'pings', 'links'];
   var profiles = (function () { try { return JSON.parse(localStorage.getItem(CACHE_KEY) || '{}') || {}; } catch (e) { return {}; } })();
   var inbox = { requests: {} }, teamData = {};
-  var lastPoll = 0, lastProfiles = 0, ticker = null, errorState = null, failures = 0, publishTimer = null, subs = [], polling = null;
+  var lastPoll = 0, lastProfiles = 0, ticker = null, errorState = null, failures = 0, publishTimer = null, subs = [], polling = null, publishing = null;
   // Escucha del buzón: de quién es y si hay que volver a leerlo al acabar la lectura en curso
   var inboxFor = null, pollAgain = false;
+  // Tu perfil público no se ha podido publicar (se repite al volver la conexión) y último intento de subir los bloqueos
+  var unpublished = false, blocksAt = 0;
   var CHEERS = [W.t('¡Vamos, tú puedes!'), W.t('A por el día de hoy'), W.t('Te reto a completar 3 tareas hoy'), W.t('Gran semana, sigue así'), W.t('¡Buen trabajo en equipo!')];
 
   function uid() { return W.Auth && W.Auth.user ? W.Auth.user.uid : null; }
@@ -46,6 +48,18 @@ window.Whider = window.Whider || {};
     throw e;
   }
   function ok() { if (errorState) { errorState = null; emit('error'); } failures = 0; }
+  /**
+   * Algo para otra persona o para un equipo que no ha podido ser: se dice y se queda como estaba. Si la nube no deja escribirle
+   * a alguien (te ha bloqueado, por ejemplo), la comunidad sigue funcionando: no es el error general de `fail`.
+   */
+  function sorry(e, text) {
+    if (denied(e)) console.warn('Comunidad:', e.code);
+    else { try { fail(e); } catch (x) { /* ya anotado */ } }
+    W.Toast.show({ text: text, type: 'danger' });
+  }
+  function denied(e) { return !!e && e.code === 'permission-denied'; }
+  /** Sin conexión se dice al momento: una transacción tardaría varios segundos en darse por vencida */
+  function online(fn) { return navigator.onLine === false ? Promise.reject({ code: 'unavailable' }) : fn(); }
 
   /* ---------- Estado para las pantallas ---------- */
   /** Qué impide usar la comunidad (o null si todo va bien) */
@@ -55,7 +69,7 @@ window.Whider = window.Whider || {};
     if (!W.Auth.isVerified()) return { id: 'unverified', title: W.t('Verifica tu correo'), text: W.t('Te enviamos un enlace al registrarte. Ábrelo y vuelve aquí.') };
     if (!DB()) return { id: 'loading', title: W.t('Conectando…'), text: W.t('Un momento.') };
     if (errorState === 'permission') return { id: 'permission', title: W.t('La comunidad no está disponible'), text: W.t('El servidor todavía no tiene la configuración de la comunidad. Si eres quien publica la app: publica el archivo firestore.rules en Firebase → Firestore Database → Reglas.') };
-    if (errorState === 'offline') return { id: 'offline', title: W.t('Sin conexión'), text: W.t('Cuando vuelva internet, lo pendiente se envía solo.'), soft: true };
+    if (errorState === 'offline') return { id: 'offline', title: W.t('Sin conexión'), text: W.t('Tus chats, contactos y equipos se pondrán al día cuando vuelva internet.'), soft: true };
     if (errorState === 'network') return { id: 'network', title: W.t('No se pudo conectar'), text: W.t('Lo intentamos de nuevo en unos segundos.'), soft: true };
     return null;
   }
@@ -73,8 +87,10 @@ window.Whider = window.Whider || {};
     return d;
   }
   function publish() {
-    if (!ready()) return Promise.resolve();
-    return F().setDoc(ref('profiles', uid()), profileData()).then(ok).catch(function (e) { try { fail(e); } catch (x) { /* ya avisado */ } });
+    if (!ready() || W.Auth.quiet) return Promise.resolve();
+    unpublished = false;
+    publishing = F().setDoc(ref('profiles', uid()), profileData()).then(ok).catch(function (e) { unpublished = !denied(e); try { fail(e); } catch (x) { /* ya avisado */ } });
+    return publishing;
   }
   function schedulePublish(ms) { clearTimeout(publishTimer); publishTimer = setTimeout(publish, ms || 15000); }
   function newCode() { return 'WH-' + U.randomChars(6, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'); }
@@ -93,7 +109,7 @@ window.Whider = window.Whider || {};
         });
       }).catch(function (e) { if (e && e.retry && n < 6) { st.social.code = null; return tryCode(n + 1); } throw e; });
     };
-    return tryCode(0).then(function (code) {
+    return online(function () { return tryCode(0); }).then(function (code) {
       st.social.code = code; st.social.enabled = true; st.social.enabledAt = Date.now();
       st.notify('social');
       ok();
@@ -109,7 +125,7 @@ window.Whider = window.Whider || {};
   }
   /** Lee el buzón y lo vacía (las solicitudes se quedan hasta que respondas) */
   function poll(force) {
-    if (!ready()) return Promise.resolve();
+    if (!ready() || W.Auth.quiet) return Promise.resolve();
     if (polling) return polling;
     if (!force && Date.now() - lastPoll < 4000) return Promise.resolve();
     lastPoll = Date.now();
@@ -158,12 +174,15 @@ window.Whider = window.Whider || {};
         W.Audio.chime();
       });
       Object.keys(got.spaces || {}).forEach(function (k) {
-        var sp = got.spaces[k];
-        if (sp && sp.id && /^[A-Za-z0-9_-]{4,40}$/.test(sp.id)) {
-          st.social.spaces[sp.id] = { name: String(sp.name || 'Equipo').slice(0, 40), at: Date.now(), left: false, icon: sp.icon || '' };
+        var last = got.spaces[k] || {}, all = Object.assign({}, last.more);
+        if (last.id) all[last.id] = last;
+        Object.keys(all).forEach(function (id) {
+          var sp = all[id] || {};
+          if (!/^[A-Za-z0-9_-]{4,40}$/.test(id)) return;
+          st.social.spaces[id] = { name: String(sp.name || 'Equipo').slice(0, 40), at: Date.now(), left: false, icon: sp.icon || '' };
           changed = true;
-          W.Toast.show({ text: W.t('{name} te ha añadido al equipo «{team}»', { name: sp.from || W.t('Alguien'), team: sp.name || '' }), icon: 'team', duration: 5000 });
-        }
+          W.Toast.show({ text: W.t('{name} te ha añadido al equipo «{team}»', { name: last.from || W.t('Alguien'), team: sp.name || '' }), icon: 'team', duration: 5000 });
+        });
       });
       if (changed) st.notify('social');
       if (W.Chat && got.pings && Object.keys(got.pings).length) W.Chat.onPings(got.pings);
@@ -225,37 +244,47 @@ window.Whider = window.Whider || {};
         S().setFriend(to, { name: '', code: code, removed: false, pending: true, kind: kind === 'work' ? 'work' : 'friend' });
         W.Toast.show({ text: W.t('Solicitud enviada. Le llegará al momento.'), type: 'success', icon: 'send' });
         return true;
+      }, function (e) {
+        if (!denied(e)) throw e;
+        sorry(e, W.t('No se le puede enviar una solicitud a esta persona.'));
+        return false;
       });
     }).catch(function (e) { try { fail(e); } catch (x) { /* ya avisado */ } W.Toast.show({ text: blocker() ? blocker().title : W.t('No se pudo enviar'), type: 'danger' }); return false; });
   }
   function answer(fromUid, accept, kind) {
-    var st = S(), me = uid(), req = inbox.requests[fromUid] || {};
-    return F().runTransaction(DB(), function (tx) {
-      var r = ref('inbox', me);
-      return tx.get(r).then(function (snap) {
-        var d = snap.exists() ? snap.data() : {}, reqs = Object.assign({}, d.requests || {});
-        delete reqs[fromUid];
-        var out = { requests: reqs }; BOXES.forEach(function (b) { if (b !== 'requests') out[b] = d[b] || {}; });
-        tx.set(r, out);
-      });
-    }).then(function () {
+    var st = S(), me = uid(), req = inbox.requests[fromUid] || {}, k = (kind || req.kind) === 'work' ? 'work' : 'friend';
+    // Primero se le dice que has aceptado y después se quita la solicitud: si algo falla a medias, sigue ahí y se puede repetir
+    return online(function () {
+      if (!accept) return Promise.resolve(false);
+      return send(fromUid, 'accepted', { name: myName(), code: st.social.code, at: Date.now(), kind: k }).then(function () { return true; }, function (e) { if (denied(e)) return false; throw e; });
+    }).then(function (told) {
+      return F().runTransaction(DB(), function (tx) {
+        var r = ref('inbox', me);
+        return tx.get(r).then(function (snap) {
+          var d = snap.exists() ? snap.data() : {}, reqs = Object.assign({}, d.requests || {});
+          delete reqs[fromUid];
+          var out = { requests: reqs }; BOXES.forEach(function (b) { if (b !== 'requests') out[b] = d[b] || {}; });
+          tx.set(r, out);
+        });
+      }).then(function () { return told; });
+    }).then(function (told) {
       delete inbox.requests[fromUid];
       emit('requests');
-      if (!accept) { W.Router.refresh(); return; }
-      var k = kind || req.kind || 'friend';
-      st.setFriend(fromUid, { name: req.name || '', code: req.code || '', removed: false, pending: false, kind: k === 'work' ? 'work' : 'friend' });
-      return send(fromUid, 'accepted', { name: myName(), code: st.social.code, at: Date.now(), kind: k }).then(function () {
-        W.Toast.show({ text: W.t('Ya estáis conectados'), type: 'success', icon: 'users' });
-        return loadProfiles([fromUid]);
-      });
-    }).catch(function (e) { try { fail(e); } catch (x) { /* ya avisado */ } });
+      if (!told) {
+        if (accept) W.Toast.show({ text: W.t('Ya no se puede conectar con esta persona.'), icon: 'info' });
+        W.Router.refresh(); return;
+      }
+      st.setFriend(fromUid, { name: req.name || '', code: req.code || '', removed: false, pending: false, kind: k });
+      W.Toast.show({ text: W.t('Ya estáis conectados'), type: 'success', icon: 'users' });
+      return loadProfiles([fromUid]);
+    }).catch(function (e) { sorry(e, accept ? W.t('No se pudo aceptar la solicitud. Inténtalo con conexión.') : W.t('No se pudo rechazar la solicitud. Inténtalo con conexión.')); });
   }
   function cheer(f, text) {
     return send(f.uid, 'cheers', { name: myName(), text: text, at: Date.now(), id: U.uid('c') }).then(function () {
       S().setMeta('cheersSent', (S().meta.cheersSent || 0) + 1);
       W.Toast.show({ text: W.t('Ánimo enviado a {name}', { name: f.name || W.t('tu contacto') }), icon: 'send' });
       W.Audio.boop();
-    }).catch(function (e) { try { fail(e); } catch (x) { /* ya avisado */ } });
+    }).catch(function (e) { sorry(e, W.t('No se pudo enviar. Inténtalo con conexión.')); });
   }
 
   /* ---------- Invitaciones por enlace o QR ---------- */
@@ -281,15 +310,30 @@ window.Whider = window.Whider || {};
     return F().getDoc(teamRef(id)).then(function (s) { teamData[id] = s.exists() ? s.data() : null; emit('team'); return teamData[id]; });
   }
   function editTeam(id, fn) {
-    return F().runTransaction(DB(), function (tx) {
-      return tx.get(teamRef(id)).then(function (s) {
-        if (!s.exists()) throw new Error('sin equipo');
-        var d = s.data(); d.tasks = Array.isArray(d.tasks) ? d.tasks : [];
-        fn(d); d.updatedAt = Date.now();
-        tx.set(teamRef(id), d);
-        return d;
+    return online(function () {
+      return F().runTransaction(DB(), function (tx) {
+        return tx.get(teamRef(id)).then(function (s) {
+          if (!s.exists()) throw new Error('sin equipo');
+          var d = s.data(); d.tasks = Array.isArray(d.tasks) ? d.tasks : [];
+          fn(d); d.updatedAt = Date.now();
+          tx.set(teamRef(id), d);
+          return d;
+        });
       });
     }).then(function (d) { teamData[id] = d; emit('team'); return d; });
+  }
+  /** Los datos de tus equipos que aún no se han traído (p. ej., para saber cuáles creaste tú) */
+  function loadTeams() {
+    return Promise.all(People.teams().filter(function (t) { return !teamData[t.id]; }).map(function (t) { return loadTeam(t.id).catch(function (e) { if (!denied(e)) throw e; }); }));
+  }
+  /**
+   * Le avisa de que está en el equipo. En el buzón solo hay un sitio por persona: en `more` se juntan todos los equipos a los
+   * que la has añadido y aún no ha visto (las versiones anteriores solo leen el último, que va suelto).
+   */
+  function tellAdded(to, id, d) {
+    var x = { id: id, name: d.name, icon: d.icon || '', from: myName(), at: Date.now(), more: {} };
+    x.more[id] = { name: d.name, icon: d.icon || '' };
+    return send(to, 'spaces', x).catch(function () { /* lo verá si entra con el enlace */ });
   }
   function createTeam(name, members, icon) {
     var st = S(), id = U.uid('sp').replace(/[^A-Za-z0-9_-]/g, ''), me = uid(), m = {};
@@ -300,55 +344,79 @@ window.Whider = window.Whider || {};
       teamData[id] = d;
       st.social.spaces[id] = { name: d.name, at: Date.now(), left: false, icon: d.icon };
       st.notify('social');
-      return Promise.all(members.map(function (f) { return send(f.uid, 'spaces', { id: id, name: d.name, icon: d.icon, from: myName(), at: Date.now() }).catch(function () {}); }));
+      return Promise.all(members.map(function (f) { return tellAdded(f.uid, id, d); }));
     }).then(function () { return id; });
   }
   function addToTeam(id, people) {
     var d = teamData[id];
     if (!d || d.owner !== uid()) return Promise.reject({ code: 'owner' });
     return editTeam(id, function (x) { people.forEach(function (f) { x.members[f.uid] = f.name || 'Contacto'; }); }).then(function (x) {
-      return Promise.all(people.map(function (f) { return send(f.uid, 'spaces', { id: id, name: x.name, icon: x.icon || '', from: myName(), at: Date.now() }).catch(function () {}); }));
+      return Promise.all(people.map(function (f) { return tellAdded(f.uid, id, x); }));
     });
   }
-  function leaveTeam(id) {
-    var d = teamData[id], me = uid(), st = S();
-    var go = d && d.owner !== me ? editTeam(id, function (x) { delete x.members[me]; if (x.joins) delete x.joins[me]; }) : Promise.resolve();
-    return go.catch(function () {}).then(function () {
-      st.social.spaces[id] = Object.assign({}, st.social.spaces[id], { left: true, at: Date.now() });
-      st.notify('social');
-      if (W.Pages) W.Pages.dropTeam(id);
-    });
+  /** Lo que la nube no le deja ver ni cambiar a esta cuenta no es suyo (o ya no existe): como si no hubiera nada */
+  function allowed(p) { return W.Auth.step(p).catch(function (e) { if (e && e.code === 'permission-denied') return null; throw e; }); }
+  /** El equipo, si sigues en él, y si ya no queda nadie más */
+  function myTeam(id) {
+    return allowed(loadTeam(id)).then(function (d) { return d && d.members && d.members[uid()] ? { d: d, alone: Object.keys(d.members).length === 1 } : null; });
+  }
+  function withoutMe(x) { delete x.members[uid()]; if (x.joins) delete x.joins[uid()]; }
+  /** En este dispositivo ya no estás en el equipo */
+  function dropped(id) {
+    var sp = S().social.spaces;
+    if (!sp[id] || sp[id].left) return;
+    sp[id] = Object.assign({}, sp[id], { left: true, at: Date.now() });
+    S().notify('social');
+    if (W.Pages) W.Pages.dropTeam(id);
   }
   /**
-   * Al eliminar la cuenta: sales de tus equipos (si eres el único miembro, el equipo y sus páginas
-   * se borran) y desaparecen tu perfil público, tu código de contacto y tu buzón.
+   * Sales de un equipo: primero en la nube (si no, los demás te seguirían viendo en él) y después aquí. Falla sin conexión.
+   * Si no queda nadie más, el equipo se queda como está: no lo ve nadie, y se borra al eliminar la cuenta (quit).
    */
-  function deleteRemote() {
-    var me = uid(), st = S();
-    if (!me || !DB()) return Promise.resolve();
-    var sp = st.social.spaces || {};
-    var leave = function (id) {
-      return loadTeam(id).then(function (d) {
-        if (!d || !d.members || !d.members[me]) return null;
-        if (d.owner !== me) return editTeam(id, function (x) { delete x.members[me]; if (x.joins) delete x.joins[me]; });
-        if (Object.keys(d.members).some(function (k) { return k !== me; })) return editTeam(id, function (x) { delete x.members[me]; if (x.joins) delete x.joins[me]; });
-        // Eras el único: primero sus páginas y sus archivos (las reglas exigen ser miembro) y después el equipo
-        return F().getDocs(F().collection(DB(), 'spaces', id, 'pages')).then(function (snap) {
-          var b = F().writeBatch(DB()), n = 0;
-          snap.forEach(function (x) { if (n < 450) { b.delete(x.ref); n++; } });
-          return n ? b.commit() : null;
-        }).then(function () { return W.Files ? W.Files.deleteTeam(id) : null; }).then(function () { return F().deleteDoc(teamRef(id)); });
-      }).catch(function () { /* sin permiso o sin conexión */ });
-    };
-    var teams = Object.keys(sp).filter(function (k) { return !sp[k].left; });
-    return Promise.all(teams.map(leave)).then(function () {
-      var dels = [F().deleteDoc(ref('profiles', me)), F().deleteDoc(ref('inbox', me))];
-      if (st.social.code) dels.push(F().deleteDoc(ref('codes', st.social.code)));
-      return Promise.all(dels.map(function (p) { return p.catch(function () { /* ya no existe */ }); }));
-    }).then(function () {
-      profiles = {}; teamData = {}; saveCache();
-      if (W.Chat && W.Chat.forget) W.Chat.forget();
+  function leaveTeam(id) {
+    return myTeam(id).then(function (t) { return t && !t.alone ? allowed(editTeam(id, withoutMe)) : null; }).then(function () { dropped(id); });
+  }
+
+  /* ---------- Eliminar la cuenta ---------- */
+  /** Sales de un equipo. Si no queda nadie más, se borran sus páginas y sus archivos (hay que ser miembro) y después el equipo */
+  function quit(id) {
+    return myTeam(id).then(function (t) {
+      if (!t) return null;
+      if (!t.alone) return allowed(editTeam(id, withoutMe));
+      return W.Auth.eraseAll(F().collection(DB(), 'spaces', id, 'pages')).then(function () { return W.Files ? W.Files.deleteTeam(id) : null; }).then(function () {
+        // Borrarlo del todo solo le deja la nube a quien lo creó: si no, se queda vacío
+        return t.d.owner === uid() ? W.Auth.erase([teamRef(id)]) : editTeam(id, function (x) { withoutMe(x); x.name = ''; x.tasks = []; x.pages = {}; x.pdel = {}; delete x.pack; });
+      });
+    }).then(function () { dropped(id); });
+  }
+  /** Nada a medias: se resuelve al acabar lo que se esté leyendo o publicando (con W.Auth.quiet) */
+  function idle() { clearTimeout(publishTimer); return Promise.all([polling, publishing]); }
+  /**
+   * Sales de tus equipos y devuelve lo que se borra al final: tu perfil público, tu buzón, tu código de contacto y a quién
+   * habías bloqueado. `cloud`: los datos de la cuenta en la nube, por si aquí aún no han llegado.
+   */
+  function deleteRemote(cloud) {
+    var me = uid(), out = [ref('profiles', me), ref('inbox', me)], teams = {}, codes = {};
+    [S().social, (cloud && cloud.social) || {}].forEach(function (x) {
+      // También los equipos de los que ya saliste: si no quedaba nadie más, siguen en la nube
+      Object.keys(x.spaces || {}).forEach(function (id) { teams[id] = 1; });
+      if (x.code) codes[x.code] = 1;
     });
+    return Object.keys(teams).reduce(function (pr, id) { return pr.then(function () { return quit(id); }); }, Promise.resolve()).then(function () {
+      return W.Auth.step(F().getDocs(F().query(F().collection(DB(), 'blocks'), F().where('by', '==', me))));
+    }).then(function (snap) {
+      snap.forEach(function (d) { out.push(d.ref); });
+      return Promise.all(Object.keys(codes).map(function (c) {
+        return allowed(F().getDoc(ref('codes', c))).then(function (s) { if (s && s.exists() && s.data().uid === me) out.push(ref('codes', c)); });
+      }));
+    }).then(function () { return out; });
+  }
+  /** Se vuelve a publicar como siempre. `lost`: en la nube puede faltar tu perfil, tu código o tus bloqueos */
+  function resume(lost) {
+    if (!lost || !ready()) { publish(); return; }
+    enable().catch(function () { /* ya avisado */ });
+    var m = allBlocks(); Object.keys(m).forEach(function (who) { delete m[who].ok; });
+    saveBlocked(m); loadBlocked();
   }
   /** Entrar en un equipo con su enlace (la clave del enlace lo autoriza) */
   function joinTeam(id, key, name) {
@@ -382,8 +450,12 @@ window.Whider = window.Whider || {};
   /* ---------- Ritmo del buzón ---------- */
   function tick() {
     watchInbox();
-    if (document.hidden || !ready()) return;
+    if (document.hidden) return;
+    if (blocksWaiting() && canUse() && navigator.onLine !== false && Date.now() - blocksAt > 60000) loadBlocked();
+    if (!ready()) return;
     if (inboxLive()) {
+      // Vuelve a haber conexión: fuera el aviso (el buzón no trae nada nuevo que lo quite)
+      if (errorState && navigator.onLine !== false) poll();
       // Escuchando: el buzón llega solo. Los perfiles de tus contactos, cada minuto con Personas abierta
       if (S().activeScreen === 'friends' && lastPoll && Date.now() - lastProfiles > 60000) loadProfiles();
       return;
@@ -398,36 +470,64 @@ window.Whider = window.Whider || {};
 
   /* ---------- Bloquear y denunciar ---------- */
   var BKEY = 'whider.blocked.v1';
-  /** Personas bloqueadas en esta cuenta: { uid: { name, at } } (copia local; la que manda está en la nube) */
-  function blockedMap() { try { return JSON.parse(localStorage.getItem(BKEY) || '{}') || {}; } catch (e) { return {}; } }
+  /**
+   * Copia local de tus bloqueos: { uid: { name, at, ok, off } }. Manda la nube; sin `ok`, es algo hecho aquí que aún no le ha
+   * llegado (bloquear o, con `off`, desbloquear): se repite hasta que llegue (loadBlocked).
+   */
+  function allBlocks() { try { return JSON.parse(localStorage.getItem(BKEY) || '{}') || {}; } catch (e) { return {}; } }
   function saveBlocked(m) { try { localStorage.setItem(BKEY, JSON.stringify(m)); } catch (e) { /* sin espacio */ } }
+  /** Personas bloqueadas en esta cuenta: { uid: { name, at } } */
+  function blockedMap() { var m = allBlocks(), out = {}; Object.keys(m).forEach(function (k) { if (!m[k].off) out[k] = m[k]; }); return out; }
+  function blocksWaiting() { var m = allBlocks(); return Object.keys(m).filter(function (k) { return !m[k].ok; }).length; }
+  /** Lleva a la nube un bloqueo o un desbloqueo hecho aquí. Se resuelve cuando la nube lo tiene */
+  function pushBlock(who) {
+    var x = allBlocks()[who], r = ref('blocks', uid() + '_' + who);
+    if (!x || x.ok) return Promise.resolve();
+    // Lo que ya está hecho en la nube (desde otro dispositivo) no lo deja repetir: no es un fallo
+    return (x.off ? F().deleteDoc(r) : F().setDoc(r, { by: uid(), who: who, at: x.at || Date.now() })).catch(function (e) { if (!denied(e)) throw e; }).then(function () {
+      var m = allBlocks(), y = m[who];
+      if (!y || y.at !== x.at || !y.off !== !x.off) return;   // ha cambiado mientras tanto
+      if (y.off) delete m[who]; else y.ok = 1;
+      saveBlocked(m);
+    });
+  }
+  function setBlock(who, x) {
+    var m = allBlocks(); m[who] = Object.assign({ name: '', at: Date.now() }, x); saveBlocked(m);
+    emit('blocked');
+    if (!canUse()) return Promise.resolve(true);
+    blocksAt = Date.now();
+    return online(function () { return pushBlock(who); }).then(function () { return true; });
+  }
   /**
    * Bloquear: ya no puede escribirte (ni solicitudes, ni ánimos, ni mensajes en vuestro chat de dos) y
    * deja de estar en tus contactos. Lo comprueban las reglas de la nube, no solo la app.
    */
   function block(who, name) {
     if (!who || who === uid()) return Promise.resolve(false);
-    var m = blockedMap(); m[who] = { name: name || '', at: Date.now() }; saveBlocked(m);
     S().setFriend(who, { removed: true });
     if (inbox.requests && inbox.requests[who]) { delete inbox.requests[who]; emit('requests'); }
-    emit('blocked');
-    if (!canUse()) return Promise.resolve(true);
-    return F().setDoc(ref('blocks', uid() + '_' + who), { by: uid(), who: who, at: Date.now() }).then(function () { return true; });
+    return setBlock(who, { name: name || '' });
   }
-  function unblock(who) {
-    var m = blockedMap(); delete m[who]; saveBlocked(m);
-    emit('blocked');
-    if (!canUse()) return Promise.resolve(true);
-    return F().deleteDoc(ref('blocks', uid() + '_' + who)).then(function () { return true; });
-  }
-  /** Al entrar en otro dispositivo: trae la lista de bloqueos de la nube */
+  function unblock(who) { return setBlock(who, { name: (allBlocks()[who] || {}).name || '', off: 1 }); }
+  /** Trae la lista de bloqueos de la nube y lleva a ella lo que aún no tiene. Lo desbloqueado en otro dispositivo, también aquí */
   function loadBlocked() {
-    if (!canUse() || !F().query) return Promise.resolve();
-    return F().getDocs(F().query(F().collection(DB(), 'blocks'), F().where('by', '==', uid()))).then(function (snap) {
-      var m = blockedMap();
-      snap.forEach(function (d) { var x = d.data(); if (x && x.who && !m[x.who]) m[x.who] = { name: (profiles[x.who] || {}).name || '', at: x.at || Date.now() }; });
+    if (!canUse() || !F().query || W.Auth.quiet) return Promise.resolve();
+    var me = uid(), t0 = Date.now();
+    blocksAt = t0;
+    return F().getDocs(F().query(F().collection(DB(), 'blocks'), F().where('by', '==', me))).then(function (snap) {
+      if (uid() !== me) return null;
+      var m = allBlocks(), cloud = {};
+      snap.forEach(function (d) { var x = d.data(); if (x && x.who) cloud[x.who] = x.at || Date.now(); });
+      Object.keys(m).forEach(function (k) {
+        // Lo hecho aquí mientras llegaba la respuesta no está en ella
+        if (m[k].at >= t0) return;
+        if (!cloud[k] && (m[k].ok || m[k].off)) delete m[k];
+        else if (cloud[k] && !m[k].off) m[k].ok = 1;
+      });
+      Object.keys(cloud).forEach(function (k) { if (!m[k]) m[k] = { name: (profiles[k] || {}).name || '', at: cloud[k], ok: 1 }; });
       saveBlocked(m); emit('blocked');
-    }).catch(function () { /* sin conexión */ });
+      return Promise.all(Object.keys(m).map(pushBlock));
+    }).catch(function (e) { console.warn('Bloqueos:', e && (e.code || e.message)); });
   }
   /**
    * Denunciar a alguien o algo que escribió. Queda guardado para revisarlo (consola de Firebase) y,
@@ -466,7 +566,7 @@ window.Whider = window.Whider || {};
 
   /** Al cerrar la sesión: los perfiles, las solicitudes y los bloqueos de la cuenta no se quedan en este dispositivo */
   function forget() {
-    profiles = {}; inbox = { requests: {} }; teamData = {}; lastPoll = lastProfiles = 0;
+    profiles = {}; inbox = { requests: {} }; teamData = {}; lastPoll = lastProfiles = 0; unpublished = false;
     [CACHE_KEY, BKEY].forEach(function (k) { try { localStorage.removeItem(k); } catch (e) { /* bloqueado */ } });
     emit('requests');
   }
@@ -476,7 +576,7 @@ window.Whider = window.Whider || {};
     CHEERS: CHEERS,
     REASONS: REASONS,
     block: block, unblock: unblock, report: report, loadBlocked: loadBlocked, reportSheet: reportSheet, blockConfirm: blockConfirm,
-    blocked: function () { return blockedMap(); },
+    blocked: blockedMap, blocksWaiting: blocksWaiting,
     isBlocked: function (who) { return !!blockedMap()[who]; },
     subscribe: function (fn) { subs.push(fn); return function () { subs = subs.filter(function (x) { return x !== fn; }); }; },
     uid: uid, ready: ready, canUse: canUse, blocker: blocker, error: function () { return errorState; },
@@ -494,14 +594,18 @@ window.Whider = window.Whider || {};
     invite: invite, renewInvites: renewInvites,
     teams: function () { var sp = S().social.spaces; return Object.keys(sp).filter(function (k) { return !sp[k].left; }).map(function (k) { return { id: k, name: sp[k].name, icon: sp[k].icon || 'team' }; }); },
     team: function (id) { return teamData[id] || null; },
-    deleteRemote: deleteRemote,
-    loadTeam: loadTeam, editTeam: editTeam, createTeam: createTeam, addToTeam: addToTeam, leaveTeam: leaveTeam, joinTeam: joinTeam, teamLink: teamLink, renewTeamLink: renewTeamLink, teamMembers: teamMembers,
+    deleteRemote: deleteRemote, idle: idle, resume: resume,
+    loadTeam: loadTeam, loadTeams: loadTeams, editTeam: editTeam, createTeam: createTeam, addToTeam: addToTeam, leaveTeam: leaveTeam, joinTeam: joinTeam, teamLink: teamLink, renewTeamLink: renewTeamLink, teamMembers: teamMembers,
     init: function () {
       clearInterval(ticker);
       ticker = setInterval(tick, 3000);
-      // En otro dispositivo, los bloqueos se traen de la nube una vez por sesión
-      var blocksLoaded = false;
-      if (W.Sync) W.Sync.onStatus(function (s) { if (s === 'synced' && canUse() && !blocksLoaded) { blocksLoaded = true; loadBlocked(); } });
+      // Los bloqueos se ponen al día con la nube una vez por sesión y, si algo no le había llegado, al volver la conexión
+      var blocksFor = null;
+      if (W.Sync) W.Sync.onStatus(function (s) {
+        if (s !== 'synced' || !canUse()) return;
+        if (blocksFor !== uid() || blocksWaiting()) { blocksFor = uid(); loadBlocked(); }
+        if (unpublished && ready()) publish();
+      });
       S().subscribe(function (reason) { if (ready() && reason === 'profile') schedulePublish(); });
       if (W.Sync) W.Sync.onStatus(function (s) { if (s === 'synced' && ready() && !lastPoll) { publish(); poll(true); } });
       document.addEventListener('visibilitychange', function () { if (!document.hidden && ready() && Date.now() - lastPoll > 5000 && !inboxLive()) poll(true); });

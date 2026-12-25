@@ -9,6 +9,18 @@ window.Whider = window.Whider || {};
   var U = W.U;
   var current = null;
 
+  /*
+   * Un menú puede salir con el dedo aún puesto (al mantener pulsado). Hasta que se levanta, lo que le llegue es de ese mismo toque:
+   * el aviso del sistema, que en Android 9 y anteriores viene después, o el clic al soltar. Ni lo cierra ni elige nada.
+   */
+  var finger = false, opening = false, liftT = null;
+  function lifted() { finger = false; clearTimeout(liftT); liftT = setTimeout(function () { opening = false; }, 300); }
+  window.addEventListener('touchstart', function (e) {
+    clearTimeout(liftT); finger = true; opening = false;
+    // Que se levanta se escucha en lo que se ha tocado: si mientras tanto se redibuja la pantalla (llega un mensaje), a la ventana no le llega
+    ['touchend', 'touchcancel'].forEach(function (ev) { e.target.addEventListener(ev, lifted, { passive: true, once: true }); });
+  }, { capture: true, passive: true });
+
   function root() { return document.getElementById('sheetRoot'); }
 
   /** El ancla es un elemento o un punto { x, y } (menú del botón derecho) */
@@ -54,6 +66,7 @@ window.Whider = window.Whider || {};
     open: function (anchor, items, opts) {
       opts = opts || {};
       Menu.close();
+      opening = finger;
       return new Promise(function (resolve) {
         var chosen;
         var layer = U.el('div.menu-layer');
@@ -70,12 +83,12 @@ window.Whider = window.Whider || {};
           ]);
           if (it.on != null) b.setAttribute('aria-checked', it.on ? 'true' : 'false');
           if (it.disabled) b.disabled = true;
-          b.addEventListener('click', function (e) { e.stopPropagation(); chosen = it.value; api.close(); });
+          b.addEventListener('click', function (e) { e.stopPropagation(); if (!opening) { chosen = it.value; api.close(); } });
           menu.appendChild(b);
         });
         layer.appendChild(menu);
-        layer.addEventListener('click', function () { api.close(); });
-        layer.addEventListener('contextmenu', function (e) { e.preventDefault(); api.close(); });
+        layer.addEventListener('click', function () { if (!opening) api.close(); });
+        layer.addEventListener('contextmenu', function (e) { e.preventDefault(); if (!opening) api.close(); });
         // Con teclado: flechas para moverse e Intro para elegir
         menu.setAttribute('tabindex', '-1');
         menu.addEventListener('keydown', function (e) {

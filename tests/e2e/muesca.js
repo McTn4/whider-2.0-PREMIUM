@@ -3,6 +3,7 @@
 // y la barra del iPad, y en cada pantalla y ventana ningún texto, icono ni campo puede quedar debajo.
 const { chromium } = require('playwright');
 const { APP } = require('./_util');
+const { chatSinNube } = require('./_chat');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -21,15 +22,7 @@ const pagina = async (foco) => {
   if (foco) t.focus();
   if (foco === 'buscar') t.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, cancelable: true }));
 };
-/** Una conversación sin nube: los mensajes los pone la prueba */
-const chat = () => {
-  const c = { id: 'x1', type: 'dm', members: ['yo', 'otra'], memberIds: ['yo', 'otra'], lastAt: Date.now(), last: { by: 'otra', text: 'Hola', name: 'Contacto' } };
-  const ms = Array.from({ length: 12 }, (_, i) => ({ id: 'm' + i, by: i % 2 ? 'yo' : 'otra', name: 'Contacto', kind: 'text', at: Date.now() - (12 - i) * 60000, text: i % 3 ? 'Mensaje ' + i : 'Un mensaje largo, que llega casi de lado a lado de la pantalla cuando el teléfono está girado, y por eso se nota' }));
-  Object.assign(Whider.Chat, { list: () => [c], get: () => c, me: () => 'yo', other: () => 'otra', title: () => 'Contacto', prefs: () => ({}), unread: () => 0, setOpen() {}, markRead() {}, refreshList() {}, preview: (m) => m.text, loadMsgs: () => Promise.resolve(), messages: () => ms });
-  Whider.People.blocker = () => null;
-  Whider.State.ui.chat = 'x1';
-  Whider.Router.go('chats');
-};
+const MENSAJES = Array.from({ length: 12 }, (_, i) => ({ by: i % 2 ? 'yo' : 'otra', text: i % 3 ? 'Mensaje ' + i : 'Un mensaje largo, que llega casi de lado a lado de la pantalla cuando el teléfono está girado, y por eso se nota' }));
 const SITIOS = {
   Inicio: [() => Whider.Router.go('home')],
   'una lista de tareas': [lista],
@@ -39,7 +32,7 @@ const SITIOS = {
   'una página del Cuaderno': [pagina],
   'escribir en una página': [pagina, true],
   'buscar en una página': [pagina, 'buscar'],
-  'un chat': [chat],
+  'un chat': [chatSinNube, MENSAJES],
   'los ajustes': [() => Whider.Settings.open()],
   'una página de los ajustes': [() => { Whider.Settings.open('alerts'); }],
   'el buscador': [() => Whider.Palette.open()],

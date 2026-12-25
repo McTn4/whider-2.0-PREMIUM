@@ -18,6 +18,8 @@
  *    visto: se vuelve a traer en cuanto cambie el índice y, siempre, al abrir la página.
  *  - Firestore no admite listas dentro de listas: las filas de una tabla van a la nube como [{ c: [celdas] }] y se
  *    convierten de vuelta al traerlas (hasta la 1.0.1, una página con una tabla hacía fallar toda la sincronización).
+ *  - Un documento de Firestore admite 40.000 entradas de índice, y cada ficha gasta unas 48: con cientos de páginas, las que
+ *    no caben en el mapa van como texto en «pack» (readIdx y writeIdx; W.Sync.ENTRIES).
  *  - Si Firestore rechaza un contenido (no por la conexión, sino por lo que lleva), se prueba página a página: la que
  *    falla sola se aparta, con un aviso y en «Errores recientes», y el resto del Cuaderno se sigue sincronizando.
  *  - Aunque se escuche la nube, con el Cuaderno abierto se comprueba cada minuto y siempre al volver a la app: si una
@@ -59,6 +61,8 @@ window.Whider = window.Whider || {};
   // con otra versión de la app
   if (!pend.bad) pend.bad = {};
   var BATCH = 15, loops = 0, opened = {};
+  // Ámbitos en los que la nube ha rechazado el índice por sus entradas aun con lo que ya había en el mapa: se reparte de nuevo
+  var tight = {};
   // Cómo va: última vez que se sincronizó todo sin fallos, el último fallo y desde cuándo se pide subir algo
   var stat = { ok: 0, err: null, errAt: 0 }, firstAsk = 0, queuedForce = false;
   function notify() { try { document.dispatchEvent(new CustomEvent('whider:pagesync')); } catch (e) { /* sin documento */ } }
@@ -186,12 +190,13 @@ window.Whider = window.Whider || {};
   function remoteOf(d) { d = d || {}; return { blocks: fromCloud(d.blocks), del: d.del || {}, cv: d.cv || 0 }; }
   /**
    * ¿Firestore lo ha rechazado por lo que lleva (y no por la conexión o los permisos)? Listas dentro de listas, un
-   * documento de más de 1 MB («exceeds the maximum allowed size»; en el emulador, «maximum entity size») o una
-   * transacción demasiado grande («Request payload size exceeds the limit», «Transaction too big»).
+   * documento de más de 1 MB («exceeds the maximum allowed size»; en el emulador, «maximum entity size»), un texto que
+   * no cabe («is longer than 1048487 bytes»), demasiadas entradas de índice o una transacción demasiado grande («Request
+   * payload size exceeds the limit», «Transaction too big»).
    */
   function dataError(e) {
     var msg = String((e && e.message) || '');
-    return !!e && (e.code === 'invalid-argument' || /nested arrays|invalid data|maximum (allowed|entity) size|exceeds the (maximum|limit)|payload size|too big|too large/i.test(msg));
+    return !!e && (e.code === 'invalid-argument' || /nested arrays|invalid data|maximum (allowed|entity) size|exceeds the (maximum|limit)|longer than \d+ bytes|index entries|payload size|too big|too large/i.test(msg));
   }
   function isBad(m) { var x = pend.bad[m.id]; return !!x && x.cv === (m.cv || 0) && x.v === String(W.VERSION || ''); }
   /** Una página que Firestore no acepta: se aparta (hasta que cambie) y se avisa una vez */
@@ -210,8 +215,78 @@ window.Whider = window.Whider || {};
     return JSON.stringify(v);
   }
   /** Huella del índice de un ámbito tal y como está en la nube (users/{uid}/state/pages o spaces/{id}) */
-  function idxFp(team, d) { d = d || {}; return team ? sfp([d.pages || {}, d.pdel || {}]) : sfp([d.items || {}, d.del || {}]); }
+  function idxFp(team, d) { d = d || {}; return sfp([(team ? d.pages : d.items) || {}, (team ? d.pdel : d.del) || {}, d.pack || '']); }
   function strip(meta) { var m = clone(meta); delete m.team; return m; }
+  /**
+   * Una ficha para la nube: sin los valores de siempre, que son más de la mitad (el índice entero se descarga con cada cambio).
+   * cleanMeta los repone al leerla, también en las versiones anteriores a la 2.3.5
+   */
+  var BLANK = null;
+  function lean(m) {
+    var out = {};
+    if (!BLANK) {
+      BLANK = P().cleanMeta({ id: 'blank', at: 0 });
+      Object.keys(BLANK).forEach(function (k) { if (BLANK[k] && typeof BLANK[k] === 'object') BLANK[k] = sfp(BLANK[k]); });
+    }
+    Object.keys(m || {}).forEach(function (k) {
+      var v = m[k];
+      if (k === 'id' || k === 'at' || (k !== 'team' && (v && typeof v === 'object' ? sfp(v) : v) !== BLANK[k])) out[k] = v;
+    });
+    return out;
+  }
+  function leanAll(map) { var out = {}; Object.keys(map || {}).forEach(function (id) { out[id] = lean(map[id]); }); return out; }
+  /** Una ficha para `pack`: tampoco lo que sale del contenido (extracto y enlaces) */
+  function slim(m) { var out = lean(m); delete out.snip; delete out.links; return out; }
+  /** Las fichas que van en `pack` */
+  function unpack(d) {
+    if (typeof d.pack !== 'string') return [];
+    try { return JSON.parse(d.pack) || []; } catch (e) { console.warn('Cuaderno: índice ilegible'); return []; }
+  }
+  /** El índice de un ámbito, tal y como está en la nube → { items, del }, con lo que va en el mapa y en `pack` */
+  function readIdx(team, d) {
+    d = d || {};
+    var items = Object.assign({}, team ? d.pages : d.items);
+    unpack(d).forEach(function (x) {
+      var loc = x && P().get(x.id), m = P().cleanMeta(Object.assign({ snip: loc ? loc.snip : '', links: loc ? loc.links : [] }, x));
+      if (!m) return;
+      // Puede estar en los dos (alguien del equipo, con una versión anterior, la ha escrito en el mapa): vale lo más reciente
+      var y = items[m.id], cv = Math.max(m.cv, (y && y.cv) || 0);
+      items[m.id] = Object.assign(strip(y && y.at > m.at ? y : m), { cv: cv });
+    });
+    return { items: items, del: (team ? d.pdel : d.del) || {} };
+  }
+  /**
+   * El documento del índice para la nube, o null si ya dice eso. Si no cabe todo en el mapa, lo que ya estaba en él se queda, tal
+   * cual, y lo demás va en `pack`: las versiones anteriores a la 2.3.5 solo ven el mapa y, si no fuera como lo escriben ellas, lo
+   * escribirían otra vez, sin `pack`, y esta lo repondría, y así una y otra vez. Sin `pack` no pasa: las fichas van sin sus valores
+   * vacíos, y que una versión anterior las escriba enteras no cuenta aquí como un cambio.
+   */
+  function writeIdx(team, remoteDoc, items, del) {
+    var before = remoteDoc || {}, f = team ? 'pages' : 'items', inMap = tight[scopeKey(team)] ? {} : before[f] || {}, list = [], size = W.Sync.entries;
+    var after = team ? Object.assign({}, before, { pdel: del }) : { v: 1, del: del };
+    delete after.pack;
+    after[f] = items;
+    // (Se cuentan enteras, que es como las escribe una versión anterior)
+    if (size(after) > W.Sync.ENTRIES) {
+      var ids = Object.keys(items).sort(), map = after[f] = {}, n;
+      ids.forEach(function (id) { if (inMap[id]) map[id] = items[id]; });
+      n = size(after);
+      ids.forEach(function (id) {
+        if (map[id]) return;
+        var k = size(items[id]);
+        if (n + k <= W.Sync.ENTRIES) { map[id] = items[id]; n += k; } else list.push(slim(items[id]));
+      });
+      if (list.length) after.pack = JSON.stringify(list);
+    }
+    var light = leanAll(after[f]);
+    if (!list.length) after[f] = light;
+    if (remoteDoc && sfp(leanAll(before[f])) === sfp(light) && sfp(unpack(before)) === sfp(list) && sfp((team ? before.pdel : before.del) || {}) === sfp(del)) return null;
+    // ¿Cabe? (la nube no admite documentos de más de 1 MiB)
+    if (W.Sync.bytes(Object.assign({}, after, { pack: '' })) + W.Sync.bytes(list) > W.Sync.SIZE_MAX) throw { code: 'size', message: 'too many pages' };
+    // (en el índice de uno, con otro nombre: así no sale entre lo que Sync escucha en users/{uid}/state)
+    after[team ? 'updatedAt' : 'at'] = Date.now();
+    return after;
+  }
 
   /* ---------- Un ámbito ---------- */
   /** ¿El contenido fusionado aquí es distinto del de la nube? (entonces hay que subirlo) */
@@ -236,8 +311,10 @@ window.Whider = window.Whider || {};
       var iRef = idxRef(team);
       return tx.get(iRef).then(function (snap) {
         if (team && !snap.exists()) throw { code: 'not-found-team' };
+        // Ya estaba en la nube y ahora no: no se vuelve a crear sin saber por qué ha desaparecido (W.Sync)
+        if (!snap.exists() && known()) throw { code: 'vanished' };
         var remoteDoc = snap.exists() ? snap.data() : null;
-        var merged = mergeIndex(local, team ? { pages: (remoteDoc || {}).pages, pdel: (remoteDoc || {}).pdel } : remoteDoc, team, pendingC);
+        var merged = mergeIndex(local, readIdx(team, remoteDoc), team, pendingC);
         var reads = dirty.map(function (m) { return tx.get(pageRef(team, m.id)); });
         return Promise.all(reads).then(function (snaps) {
           var contents = {};
@@ -267,18 +344,9 @@ window.Whider = window.Whider || {};
           merged.moved.concat(deletes).forEach(function (k) { if (!contents[k]) tx.delete(pageRef(team, k)); });
           var idxOut = {}; Object.keys(merged.items).forEach(function (k) { idxOut[k] = strip(merged.items[k]); });
           // Lo que quedará en la nube al terminar: con esa huella, la escucha sabe que no hay nada nuevo
-          var after = remoteDoc;
-          if (team) {
-            var before = remoteDoc || {};
-            if (sfp(before.pages || {}) !== sfp(idxOut) || sfp(before.pdel || {}) !== sfp(merged.del)) {
-              after = Object.assign({}, before, { pages: idxOut, pdel: merged.del, updatedAt: Date.now() });
-              tx.set(iRef, after);
-            }
-          } else if (!remoteDoc || sfp(remoteDoc.items || {}) !== sfp(idxOut) || sfp(remoteDoc.del || {}) !== sfp(merged.del)) {
-            after = { v: 1, items: idxOut, del: merged.del, updatedAt: Date.now() };
-            tx.set(iRef, after);
-          }
-          result = { merged: merged, contents: contents, remote: remoteDoc, idx: idxFp(team, after) };
+          var after = writeIdx(team, remoteDoc, idxOut, merged.del);
+          if (after) tx.set(iRef, after);
+          result = { merged: merged, contents: contents, remote: remoteDoc, idx: idxFp(team, after || remoteDoc) };
         });
       });
     }).then(function () {
@@ -318,6 +386,7 @@ window.Whider = window.Whider || {};
         // Al día solo si todo el contenido está aquí: si no, los adjuntos de esas páginas parecerían sin usar
         var behind = Object.keys(merged.items).some(function (k) { var v = merged.items[k].cv || 0; return v > 0 && pend.miss[k] === v && !!P().get(k); });
         if (failed || behind || more) delete settled[sk]; else settled[sk] = Date.now();
+        if (sk === 'me' && !failed && W.Sync && W.Sync.arrived) W.Sync.arrived('pages');
         return more;
       });
     });
@@ -350,6 +419,12 @@ window.Whider = window.Whider || {};
     }, Promise.resolve()).then(function () { P().saveNow(); savePend(); return failed; });
   }
 
+  /** ¿Alguna de mis páginas ya se había subido o traído? Entonces su índice tiene que estar en la nube */
+  function known() {
+    var I = P().index().items;
+    return Object.keys(pend.cvs).some(function (k) { return I[k] && !I[k].team; });
+  }
+
   /* ---------- Ciclo ---------- */
   /**
    * Sincroniza todos los ámbitos o solo los de `list` (null = mis páginas, o el id de un equipo). Con `force`, también
@@ -362,15 +437,17 @@ window.Whider = window.Whider || {};
       return inFlight;
     }
     if (navigator.onLine === false) { notify(); return Promise.resolve(); }
+    if (W.Auth.quiet) return Promise.resolve();
     var mine = teams(), all = !Array.isArray(list);
     if (all) lastRun = Date.now();
     firstAsk = 0;
     var scopes = all ? [null].concat(mine) : list.filter(function (t) { return !t || mine.indexOf(t) >= 0; });
     // Sin nada por subir aquí, los ámbitos que se escuchan y no han cambiado en la nube no hace falta leerlos
     if (all && !force && !localDirt()) scopes = scopes.filter(function (t) { return !upToDate(t); });
-    var again = {}, failed = null;
+    var again = {}, failed = null, halted = false;
     inFlight = scopes.reduce(function (pr, team) {
       return pr.then(function () {
+        if (W.Auth.quiet) { halted = true; return null; }
         return syncScope(team).catch(function (e) {
           // La nube rechaza algo por lo que lleva: página a página, para que una sola no pare todo el Cuaderno
           if (dataError(e)) return isolate(team);
@@ -381,17 +458,18 @@ window.Whider = window.Whider || {};
           // Lo que no se ha podido sincronizar no se vuelve a pedir por la escucha hasta que vuelva a cambiar
           if (remoteIdx[sk] !== undefined) lastIdx[sk] = remoteIdx[sk];
           if (e && e.code === 'not-found-team') return;
+          if (e && e.code === 'vanished') { halted = true; W.Sync.vanished('pages'); return; }
           if (e && e.code === 'permission-denied' && team) { console.warn('Cuaderno: sin acceso al equipo', team); return; }
           console.warn('Cuaderno:', e && (e.code || e.message) || e);
           failed = (e && e.code) || 'error';
           // Lo que no es de conexión queda apuntado (Ayuda → Errores recientes), para poder saber qué pasa
-          if (W.Errors && e && e.code && !/unavailable|deadline-exceeded|aborted|cancelled|failed-precondition/.test(e.code))
+          if (W.Errors && e && e.code && (dataError(e) || !/unavailable|deadline-exceeded|aborted|cancelled|failed-precondition/.test(e.code)))
             W.Errors.record('Cuaderno: no se pudo sincronizar (' + e.code + ')', String(e.message || '').slice(0, 300), 'pagesync');
         });
       });
     }, Promise.resolve()).then(function () {
       inFlight = null;
-      if (failed) { stat.err = failed; stat.errAt = Date.now(); } else { stat.ok = Date.now(); stat.err = null; }
+      if (failed) { stat.err = failed; stat.errAt = Date.now(); } else if (!halted) { stat.ok = Date.now(); stat.err = null; }
       notify();
       // Quedan contenidos por subir (van de 15 en 15): otra vuelta enseguida, sin esperar a otro cambio
       var rest = Object.keys(again);
@@ -411,7 +489,12 @@ window.Whider = window.Whider || {};
    * tal cual); después cada página por separado. La que falla sola se aparta con un aviso; las demás se suben.
    */
   function isolate(team) {
-    return syncScope(team, []).then(function () {
+    var sk = scopeKey(team);
+    return syncScope(team, []).catch(function (e) {
+      if (tight[sk] || !/index entries/i.test(String(e && e.message))) throw e;
+      tight[sk] = true;
+      return syncScope(team, []);
+    }).then(function () {
       var I = P().index();
       var list = Object.keys(I.items).map(function (k) { return I.items[k]; })
         .filter(function (m) { return (m.team || null) === (team || null) && ((I.dirty[m.id] || 0) & 2) && !isBad(m); })
@@ -438,6 +521,8 @@ window.Whider = window.Whider || {};
       watching[sk] = true;
       W.Live.watch(liveKey(sk), function (L, d) { return team ? L.docLive(d, 'spaces', team) : L.docLive(d, 'users', u, 'state', 'pages'); }, function (snap) {
         if (!active || uid !== u) return;
+        if (!team && !snap.exists() && known()) { W.Sync.vanished('pages'); return; }
+        if (!team && snap.exists()) W.Sync.back('pages');
         remoteIdx[sk] = idxFp(team, snap.exists() ? snap.data() : null);
         clearTimeout(checkT);
         checkT = setTimeout(checkScopes, 250);
@@ -458,6 +543,11 @@ window.Whider = window.Whider || {};
     });
     if (list.length) run(list);
   }
+  /**
+   * Con el Cuaderno abierto y escuchando: cada minuto, o cada 5 si nadie toca la app. Con más de 200 páginas, menos a menudo
+   * (0,3 s por página), porque cada comprobación descarga el índice entero
+   */
+  function checkEvery() { return Math.max(W.Sync && W.Sync.idleFor() > 120000 ? 300000 : 60000, Object.keys(P().index().items).length * 300); }
   /** ¿Se escuchan todos los ámbitos? (entonces no hace falta consultar la nube cada cierto tiempo). Un equipo al
    *  que ya no tienes acceso no cuenta: consultarlo tampoco serviría */
   function liveAll() {
@@ -494,7 +584,7 @@ window.Whider = window.Whider || {};
   }
 
   var PageSync = {
-    mergeContent: mergeContent,
+    mergeContent: mergeContent, readIdx: readIdx, writeIdx: writeIdx,
     start: function (user) {
       PageSync.stop();
       if (!user || !DB()) return;
@@ -503,9 +593,9 @@ window.Whider = window.Whider || {};
       poll = setInterval(function () {
         if (document.hidden || !active) return;
         // Escuchando la nube (también los equipos nuevos): no hace falta consultarla cada poco. Aun así, con el Cuaderno
-        // abierto se comprueba cada minuto, por si una escucha se hubiera quedado colgada sin avisar
+        // abierto se comprueba cada cierto tiempo, por si una escucha se hubiera quedado colgada sin avisar
         watchIndexes();
-        if (liveAll()) { if (W.State.activeScreen === 'notes' && Date.now() - lastRun >= 60000) run(null, true); return; }
+        if (liveAll()) { if (W.State.activeScreen === 'notes' && Date.now() - lastRun >= checkEvery()) run(null, true); return; }
         var every = W.State.activeScreen === 'notes' ? 15000 : 30000;
         // Sin tocar la app, cada vez menos a menudo (como la sincronización de tareas)
         if (W.Sync && W.Sync.idleFor) every = Math.max(every, W.Sync.pollEvery(W.Sync.idleFor()));
@@ -597,22 +687,21 @@ window.Whider = window.Whider || {};
       pendRaw = null; try { pendRaw = localStorage.getItem(KEY); } catch (e) { /* bloqueado */ }
       savePend();
     },
-    /** Al eliminar la cuenta: se borran de la nube todas tus páginas y su índice */
+    /** Nada a medias: se resuelve cuando acaba la vuelta en curso (al eliminar la cuenta, con W.Auth.quiet) */
+    idle: function () { return inFlight || Promise.resolve(); },
+    /** Al eliminar la cuenta: borra de la nube todas tus páginas y devuelve su índice, que se borra al final */
     deleteRemote: function () {
-      var u = W.Auth && W.Auth.user ? W.Auth.user.uid : null;
-      if (!u || !DB()) return Promise.resolve();
-      PageSync.stop();
-      clearPend();
-      return F().getDocs(F().collection(DB(), 'users', u, 'pages')).then(function (snap) {
-        var refs = [];
-        snap.forEach(function (d) { refs.push(d.ref); });
-        refs.push(F().doc(DB(), 'users', u, 'state', 'pages'));
-        var chain = Promise.resolve();
-        for (var i = 0; i < refs.length; i += 400) {
-          (function (part) { chain = chain.then(function () { var b = F().writeBatch(DB()); part.forEach(function (r) { b.delete(r); }); return b.commit(); }); })(refs.slice(i, i + 400));
-        }
-        return chain;
-      }).catch(function (e) { console.warn('Cuaderno:', e && (e.code || e.message)); });
+      var u = W.Auth.user.uid;
+      return W.Auth.eraseAll(F().collection(DB(), 'users', u, 'pages')).then(function () { return F().doc(DB(), 'users', u, 'state', 'pages'); });
+    },
+    /** Se vuelve a sincronizar. `lost`: en la nube puede faltar alguna de mis páginas; se suben todas (lo que ya esté, no se reescribe) */
+    resume: function (lost) {
+      if (lost) {
+        var I = P().index();
+        Object.keys(I.items).forEach(function (k) { if (!I.items[k].team) { I.dirty[k] = 3; delete pend.cvs[k]; } });
+        P().saveNow(); savePend();
+      }
+      run(null, true);
     },
     /** Una página de equipo pasa a tus páginas: se quita del equipo */
     leaveTeam: function (id) {

@@ -763,7 +763,7 @@ window.Whider = window.Whider || {};
       var a = document.activeElement;
       var cur = saved.commonAncestorContainer; cur = cur.nodeType === 1 ? cur : cur.parentNode;
       var existing = cur && cur.closest ? cur.closest('a') : null;
-      W.Sheet.prompt({ title: existing ? W.t('Cambiar el enlace') : W.t('Añadir un enlace'), value: existing ? existing.getAttribute('href') : '', placeholder: 'https://…', maxLength: 600, ok: W.t('Guardar') }).then(function (u) {
+      W.Sheet.prompt({ title: existing ? W.t('Cambiar el enlace') : W.t('Añadir un enlace'), value: existing ? existing.getAttribute('href') : '', placeholder: 'https://…', maxLength: P().MAX.link, ok: W.t('Guardar') }).then(function (u) {
         if (a) a.focus();
         var s2 = sel(); s2.removeAllRanges(); s2.addRange(saved);
         if (!u) return;

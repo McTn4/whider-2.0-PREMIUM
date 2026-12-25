@@ -181,7 +181,7 @@ function abrirApp(lang, datos, opciones) {
   // El reloj de la app (en las pruebas, uno fijo): «ahora» tiene que ser el mismo instante que su «hoy»
   W.Reloj = win.Date;
   // Una copia: la app guarda referencias a partes del estado (historial, enfoque) y la fusión necesita el original
-  if (datos) W.State.applySnapshot(JSON.parse(JSON.stringify(datos)), 'sync');
+  if (datos) W.State.applySnapshot(JSON.parse(JSON.stringify(W.Sync.open(datos))), 'sync');
   W.State.rollRoutines();
   return W;
 }
@@ -227,12 +227,14 @@ function adelantar(W, antes, remoto) {
 /**
  * Aplica una operación y prepara el documento que se guardaría (sin los apuntes, que van en su propio documento)
  * @param {string} lang
- * @param {Record<string, any> | null} remoto
+ * @param {Record<string, any> | null} doc
  * @param {(W: any) => any} fn
  * @param {{ Date?: DateConstructor }} [opciones]
  */
-function aplicar(lang, remoto, fn, opciones) {
-  const W = abrirApp(lang, remoto, opciones);
+function aplicar(lang, doc, fn, opciones) {
+  const W = abrirApp(lang, doc, opciones);
+  // Con muchos datos, parte del documento va como texto (W.Sync.shut)
+  const remoto = doc ? W.Sync.open(doc) : null;
   const antes = {};
   W.State.tasks.forEach((t) => {
     antes[t.id] = { json: JSON.stringify(t), ft: Object.assign({}, t.ft || {}) };
@@ -257,7 +259,7 @@ function aplicar(lang, remoto, fn, opciones) {
     salida.updatedAt = Math.max(Date.now(), ((remoto && remoto.updatedAt) || 0) + 1);
     salida.device = 'claude';
   }
-  return { resultado, salida, cambia };
+  return { resultado, salida: W.Sync.shut(salida), cambia };
 }
 
 /**

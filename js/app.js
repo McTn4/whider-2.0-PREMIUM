@@ -207,7 +207,7 @@ window.Whider = window.Whider || {};
   }
 
   /* ---------- Cuentas ---------- */
-  var onboardingChecked = false, whenCloud = null;
+  var onboardingChecked = false, whenCloud = null, arriving = '';
   /** Tras entrar (o al abrir, si no hay cuentas configuradas): presentación solo si hace falta */
   function afterAuth() {
     var user = W.Auth.user, fresh = !!user && W.Auth.isNew();
@@ -272,6 +272,8 @@ window.Whider = window.Whider || {};
       W.Sync.stop();
       // La sesión se cerró fuera de la app (caducada o revocada): se pide entrar otra vez. Los datos siguen aquí
       if (S.meta.owner && !W.AuthScreen.isOpen()) W.AuthScreen.open({ again: true });
+      // …salvo que se haya cerrado porque la cuenta se ha eliminado desde otro dispositivo
+      if (S.meta.owner) W.Auth.wasDeleted(S.meta.owner).then(function (yes) { if (yes && S.meta.owner && !W.Auth.user) accountGone(); });
     }
     applyAppearance();
     W.Router.refresh();
@@ -287,12 +289,19 @@ window.Whider = window.Whider || {};
     if (W.Sync.pendingSince) out.push(W.t('Los últimos cambios en tus tareas y ajustes'));
     if (pages) out.push(U.plural(pages, 'página del Cuaderno', 'páginas del Cuaderno'));
     if (files) out.push(U.plural(files, 'archivo adjunto', 'archivos adjuntos'));
+    var msgs = W.Chat ? W.Chat.unsent().length : 0;
+    if (msgs) out.push(U.plural(msgs, 'mensaje sin enviar', 'mensajes sin enviar'));
+    if (W.People && W.People.blocksWaiting()) out.push(W.t('A quién has bloqueado o desbloqueado'));
     return out;
   }
-  /** Sube todo lo pendiente: tareas y ajustes, Cuaderno y archivos (como mucho 25 s) */
-  function uploadAll() {
+  /**
+   * Sube todo lo pendiente: tareas y ajustes, Cuaderno, archivos y bloqueos (como mucho 25 s). Los mensajes que no salieron solo
+   * se vuelven a enviar si se pide (`again`): quien los escribió puede haber decidido dejarlos.
+   */
+  function uploadAll(again) {
     if (W.Notes && W.Notes.save) W.Notes.save();
-    var all = W.Sync.flush().then(function () { return W.PageSync ? W.PageSync.now() : null; }).then(function () { return W.Files ? W.Files.flush(20000) : null; });
+    var all = W.Sync.flush().then(function () { return W.PageSync ? W.PageSync.now() : null; }).then(function () { return W.Files ? W.Files.flush(20000) : null; })
+      .then(function () { return W.People && W.People.blocksWaiting() ? W.People.loadBlocked() : null; }).then(function () { return again && W.Chat ? W.Chat.resend() : null; });
     return Promise.race([all, new Promise(function (r) { setTimeout(r, 25000); })]).catch(function () { /* queda pendiente */ });
   }
   /** Algo no ha llegado a la nube: 'retry' · 'again' (volver a entrar) · 'leave' (cerrar igualmente) · 'stay' */
@@ -332,22 +341,29 @@ window.Whider = window.Whider || {};
     });
   }
   var leaving = false;
-  function logout() {
+  function logout(again) {
     if (leaving) return Promise.resolve();
     leaving = true;
     var note = null, slow = setTimeout(function () { note = W.Toast.show({ text: W.t('Subiendo lo que falta…'), icon: 'cloud', duration: 26000 }); }, 700);
-    return uploadAll().then(function () {
+    return uploadAll(again === true).then(function () {
       clearTimeout(slow); W.Toast.hide(note);
       var left = unsaved();
       return left.length ? askLeave(left) : 'leave';
     }).then(function (choice) {
       leaving = false;
-      return choice === 'retry' ? logout() : choice === 'again' ? signInAgain() : choice === 'leave' ? leave() : null;
+      return choice === 'retry' ? logout(true) : choice === 'again' ? signInAgain() : choice === 'leave' ? leave() : null;
     });
   }
 
+  var deleting = false;
   function deleteAccount() {
+    if (deleting) return;
+    deleting = true;
+    // Con muchas páginas o archivos tarda: se dice que está en ello
+    var note = null, slow = setTimeout(function () { note = W.Toast.show({ text: W.t('Eliminando tu cuenta y sus datos…'), icon: 'trash', duration: 600000 }); }, 700);
+    var done = function () { deleting = false; clearTimeout(slow); W.Toast.hide(note); };
     W.Auth.deleteAccount().then(function () {
+      done();
       S.clearLocal();
       onboardingChecked = false;
       applyAppearance();
@@ -355,10 +371,16 @@ window.Whider = window.Whider || {};
       W.AuthScreen.open();
       W.Toast.show({ text: W.t('Tu cuenta y sus datos se han eliminado'), icon: 'trash' });
     }).catch(function (e) {
-      W.Toast.show({ text: W.Auth.message(e), type: 'danger', duration: 6000 });
+      done();
+      W.Toast.show({ text: W.Auth.message(e), type: 'danger', duration: 9000 });
       // Firebase pide haber entrado hace poco: se vuelve a entrar y se repite (aquí no se ha borrado nada)
       if (e && e.code === 'auth/requires-recent-login') signInAgain();
     });
+  }
+
+  /** La cuenta se ha eliminado desde otro dispositivo: en este tampoco se queda nada de ella */
+  function accountGone() {
+    return leave().then(function () { W.Toast.show({ text: W.t('Esta cuenta se ha eliminado desde otro dispositivo. Aquí también se han borrado sus datos.'), icon: 'trash', duration: 12000 }); });
   }
 
   /** Android: la primera vez tras actualizar desde la versión 3, copia los datos del origen antiguo */
@@ -444,6 +466,9 @@ window.Whider = window.Whider || {};
       W.AccountMenu.refreshLabels();
       if (W.Topbar) W.Topbar.refresh();
       if (s === 'synced' && whenCloud) { var late = whenCloud; whenCloud = null; late(true); }
+      // Dispositivo recién estrenado: el aviso de que tus datos aún no han llegado sale, cambia o se quita
+      var note = W.Sync.missing() || W.Sync.missing('pages') ? s : '';
+      if (note !== arriving) { arriving = note; W.Router.refresh(); }
     });
     // Android: el widget «Hoy» recibe las tareas de hoy cada vez que cambian
     pushWidget();
@@ -545,7 +570,7 @@ window.Whider = window.Whider || {};
     W.Editor.open(null, { text: fit.text, notes: fit.notes.slice(0, 2000), date: null });
   }
 
-  W.App = { handleBack: handleBack, applyAppearance: applyAppearance, afterAuth: afterAuth, logout: logout, signInAgain: signInAgain, deleteAccount: deleteAccount, newTask: newTaskFromContext, hideSplash: hideSplash, receiveShare: receiveShare, openShared: openShared,
+  W.App = { handleBack: handleBack, applyAppearance: applyAppearance, afterAuth: afterAuth, logout: logout, signInAgain: signInAgain, deleteAccount: deleteAccount, accountGone: accountGone, newTask: newTaskFromContext, hideSplash: hideSplash, receiveShare: receiveShare, openShared: openShared,
     openTask: openTask, openScreen: openScreen, widgetActions: widgetActions, widgetPayload: widgetPayload };
 
   // En otro idioma, primero su catálogo (js/i18n/<idioma>.js); en español no hay que esperar a nada

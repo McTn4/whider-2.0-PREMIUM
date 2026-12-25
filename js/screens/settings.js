@@ -307,7 +307,7 @@ window.Whider = window.Whider || {};
         W.UI.section({ items: [W.UI.cell({ title: W.t('Eliminar la cuenta'), center: true, danger: true, onTap: function () {
           W.Sheet.confirm({ title: W.t('¿Eliminar tu cuenta?'), text: W.t('Se borrarán tu cuenta y todos sus datos de la nube. No se puede deshacer.'), ok: W.t('Eliminar'), danger: true })
             .then(function (ok) { if (ok) { nav.close(); W.App.deleteAccount(); } });
-        } })], footer: W.t('Se borra la cuenta y todo lo que contiene, también en otros dispositivos.') })
+        } })], footer: W.t('Se borra la cuenta y todo lo que contiene. En tus otros dispositivos se borra en cuanto abras WHIDER con conexión.') })
       ]
     };
   }
@@ -764,8 +764,8 @@ window.Whider = window.Whider || {};
           W.UI.cell({ icon: 'inbox', title: W.t('Archivar completadas antiguas'), sub: W.t('Salen de las listas; las estadísticas no cambian'), onTap: function () { archiveNow(nav); } }),
           W.UI.cell({ icon: 'tray', title: W.t('Archivo'), value: archived ? String(archived) : W.t('Vacío'), onTap: archiveView })
         ].filter(Boolean), footer: signed && size > (W.Sync.SIZE_WARN || 0)
-          ? W.t('Tu copia en la nube se acerca al límite de 1 MB: WHIDER archiva sola las tareas completadas hace más de un año.')
-          : W.t('Las tareas completadas hace más de un año se archivan solas si la copia en la nube se acerca a su límite.') }),
+          ? W.t('Tu copia en la nube se acerca al límite de 1 MB: WHIDER archiva sola las tareas completadas más antiguas.')
+          : W.t('Si la copia en la nube se acerca a su límite, WHIDER archiva sola las tareas completadas más antiguas.') }),
         W.UI.section({ header: W.t('Copia de seguridad'), items: [
           W.Backup.where() ? toggleCell({ icon: 'shield', title: W.t('Copia automática cada día'), sub: W.Backup.status(), value: W.Backup.enabled(), onChange: function (v) { W.Backup.setEnabled(v); setTimeout(function () { nav.refresh(); }, 400); } }) : null,
           W.Backup.where() === 'desktop' ? W.UI.cell({ icon: 'tray', title: W.t('Copias guardadas'), sub: W.t('Recuperar una o abrir la carpeta'), onTap: function () { nav.push(backupsPage); } }) : null,
@@ -808,13 +808,21 @@ window.Whider = window.Whider || {};
   }
 
   /** Personas bloqueadas, con «Desbloquear» */
+  var blockedAt = 0;
   function blockedPage(nav) {
     var m = W.People ? W.People.blocked() : {}, ids = Object.keys(m);
+    // Al abrirla se trae la lista de la nube: puede haber cambiado desde otro dispositivo
+    if (W.People && Date.now() - blockedAt > 10000) {
+      blockedAt = Date.now();
+      W.People.loadBlocked().then(function () { if (Object.keys(W.People.blocked()).sort().join() !== ids.sort().join()) nav.refresh(); });
+    }
     return {
       title: W.t('Personas bloqueadas'),
       body: [ids.length ? W.UI.section({ items: ids.map(function (id) {
         return W.UI.cell({ icon: 'hand', title: m[id].name || W.t('Persona bloqueada'), sub: W.t('Desde {0}', { 0: U.fmtRel(m[id].at - Date.now()) }),
-          right: U.el('button.btn.xs.soft', { text: W.t('Desbloquear'), on: { click: function () { W.People.unblock(id).catch(function () {}).then(function () { nav.refresh(); }); } } }) });
+          right: U.el('button.btn.xs.soft', { text: W.t('Desbloquear'), on: { click: function () {
+            W.People.unblock(id).catch(function () { W.Toast.show({ text: W.t('Desbloqueada en este dispositivo; se guardará en la nube al volver la conexión'), icon: 'hand' }); }).then(function () { nav.refresh(); });
+          } } }) });
       }), footer: W.t('Quien está bloqueado no puede enviarte solicitudes ni mensajes en un chat de dos.') }) : U.el('p.hint', { text: W.t('No has bloqueado a nadie.') })]
     };
   }

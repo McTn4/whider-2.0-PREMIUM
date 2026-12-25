@@ -71,6 +71,7 @@ a.store:hover { background: rgba(255, 255, 255, .07); }
 .hero { position: relative; padding-top: clamp(44px, 8vw, 104px); overflow-x: clip; }
 .hero .wrap { position: relative; }
 .eyebrow, .label { display: flex; align-items: center; gap: 14px; margin: 0 0 20px; color: var(--link); font-size: 15px; font-weight: 700; letter-spacing: 0; }
+.eyebrow { gap: .3em; }
 h1 { position: relative; z-index: 2; font-weight: 800; font-size: clamp(3.1rem, 8.4vw, 6.4rem); line-height: .98; letter-spacing: -.045em; }
 h1 .l { display: block; }
 .lead { position: relative; z-index: 2; max-width: 35rem; margin: 28px 0 0; font-size: clamp(1.06rem, 1.5vw, 1.24rem); line-height: 1.55; }

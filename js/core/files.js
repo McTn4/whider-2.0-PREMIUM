@@ -28,6 +28,7 @@ window.Whider = window.Whider || {};
   var SHRINK_OVER = 2.5 * 1024 * 1024;   // las fotos más grandes se reducen…
   var MAX_SIDE = 2560;                   // …a este lado mayor
   var GRACE = 3 * 86400000;              // lo que no se usa se borra pasados 3 días
+  var HOLD = 5 * 60000;                  // lo que se aparta un archivo que no se deja subir
   var DBN = 'whider-files', META = 'meta', DATA = 'data', KEY = 'whider.files.v1';
   var F = function () { return W.Auth.sdk(); }, DB = function () { return W.Auth.db(); }, P = function () { return W.Pages; };
 
@@ -337,6 +338,7 @@ window.Whider = window.Whider || {};
         var n = Math.max(1, Math.ceil(blob.size / PART)), i = 0;
         var next = function () {
           if (i >= n) return Promise.resolve();
+          if (W.Auth.quiet) return Promise.reject({ code: 'cancelled' });
           return b64(blob.slice(i * PART, Math.min(blob.size, (i + 1) * PART))).then(function (d) {
             return F().setDoc(partRef(sk, id, i), { d: d });
           }).then(function () { i++; progress[id] = i / n; emit(id); return next(); });
@@ -404,11 +406,21 @@ window.Whider = window.Whider || {};
         ? F().deleteObject(objRef(sk, id)).catch(function (e) { if (storageCode(e) !== 'missing') throw { code: storageCode(e) }; })
         : Promise.resolve();
       return obj.then(function () {
-        var b = F().writeBatch(DB());
-        if (n >= 0) for (var i = 0; i < Math.min(Math.max(n, 1), 64); i++) b.delete(partRef(sk, id, i));
-        b.delete(fileRef(sk, id));
-        return b.commit();
+        var refs = [];
+        if (n >= 0) for (var i = 0; i < Math.min(Math.max(n, 1), 64); i++) refs.push(partRef(sk, id, i));
+        // La ficha, la última: mientras esté, se sabe qué trozos quedan por borrar
+        return W.Auth.erase(refs.concat([fileRef(sk, id)]));
       });
+    });
+  }
+  /** Borra de la nube todos los archivos de un sitio (falla si alguno no se puede borrar) */
+  function removeAll(sk) {
+    return ready().then(function () { return W.Auth.step(F().getDocs(colRef(sk))); }).then(function (snap) {
+      var list = [];
+      snap.forEach(function (d) { list.push([d.id, partsOf(d.data() || {})]); });
+      // Y los que se estaban subiendo desde aquí: sin ficha todavía, pero quizá con algún trozo ya en la nube
+      Object.keys(recs).forEach(function (id) { if ((recs[id].cloud || {})[sk] === 'pending') list.push([id, store() ? -1 : Math.ceil((recs[id].size || 1) / PART)]); });
+      return pmap(list, 3, function (x) { return removeRemote(sk, x[0], x[1]); });
     });
   }
   function queueDel(sk, id, parts) { (st.del[sk] = st.del[sk] || {})[id] = parts || 0; saveState(); }
@@ -425,28 +437,31 @@ window.Whider = window.Whider || {};
       });
     }, Promise.resolve());
   }
+  /** Tras tres fallos, un archivo se aparta cinco minutos (y así cada vez) para no frenar a los demás; nunca para siempre */
+  function held(k) { var f = fails[k]; return !!f && f.n >= 3 && Date.now() - f.at < HOLD; }
   function nextPending() {
     var out = null;
     Object.keys(recs).some(function (id) {
       var c = recs[id].cloud || {};
-      return Object.keys(c).some(function (sk) { if (c[sk] === 'pending' && (fails[id + sk] || 0) < 3) { out = [id, sk]; return true; } return false; });
+      return Object.keys(c).some(function (sk) { if (c[sk] === 'pending' && !held(id + sk)) { out = [id, sk]; return true; } return false; });
     });
     return out;
   }
   function schedulePump(ms) { clearTimeout(pumpT); pumpT = setTimeout(pump, ms || 0); }
   /** Sube lo pendiente y borra de la nube lo que ya no hace falta, de uno en uno */
   function pump() {
-    if (!online()) return Promise.resolve();
+    if (!online() || W.Auth.quiet) return Promise.resolve();
     if (pumping) { pumpAgain = true; return pumping; }
     var loop = function () {
-      if (!online()) return null;
+      if (!online() || W.Auth.quiet) return null;
       var next = nextPending();
       if (!next) return null;
       if (!scopeOk(next[1])) { delete recs[next[0]].cloud[next[1]]; return write(recs[next[0]]).then(loop); }
       return upload(next[0], next[1]).then(loop, function (e) {
-        var code = e && e.code;
-        fails[next[0] + next[1]] = (fails[next[0] + next[1]] || 0) + 1;
-        if (code === 'permission-denied' || code === 'invalid-argument' || code === 'resource-exhausted') { console.warn('Archivos:', code); return loop(); }
+        var code = e && e.code, k = next[0] + next[1];
+        // La nube, al límite de uso: no es cosa del archivo, y a los demás les pasaría lo mismo
+        if (code !== 'resource-exhausted') fails[k] = { n: (fails[k] ? fails[k].n : 0) + 1, at: Date.now() };
+        if (code === 'permission-denied' || code === 'invalid-argument') { console.warn('Archivos:', code); return loop(); }
         throw e;
       });
     };
@@ -497,7 +512,7 @@ window.Whider = window.Whider || {};
       if (changed) saveState();
       return Promise.all(writes).then(function () {
         if (writes.length) emit(null);
-        if (!online()) return;
+        if (!online() || W.Auth.quiet) return;
         schedulePump(300);
         // En la nube, una vez al día por sitio y solo si las páginas de ese sitio ya están al día
         var scopes = ['me'].concat(Object.keys(refs).filter(function (s) { return s !== 'me'; }));
@@ -790,6 +805,7 @@ window.Whider = window.Whider || {};
     maintain: scheduleMaintain,
     /** Antes de cerrar sesión: espera (como mucho ms) a que se suba lo pendiente */
     flush: function (ms) {
+      fails = {};
       return Promise.race([pump(), new Promise(function (r) { setTimeout(r, ms || 15000); })]);
     },
     /** Hay archivos que aún no están en la nube */
@@ -829,24 +845,17 @@ window.Whider = window.Whider || {};
         });
       });
     },
+    /** Nada a medias: se resuelve cuando acaba lo que se esté subiendo (al eliminar la cuenta, con W.Auth.quiet) */
+    idle: function () { return pumping || Promise.resolve(); },
     /** Al eliminar la cuenta: todos tus archivos de la nube */
-    deleteRemote: function () {
-      if (!online()) return Promise.resolve();
-      return F().getDocs(colRef('me')).then(function (snap) {
-        var list = [];
-        snap.forEach(function (d) { list.push([d.id, partsOf(d.data() || {})]); });
-        return list.reduce(function (pr, x) { return pr.then(function () { return removeRemote('me', x[0], x[1]); }); }, Promise.resolve());
-      }).then(function () { st.del = {}; saveState(); }).catch(function (e) { console.warn('Archivos:', e && (e.code || e.message)); });
-    },
+    deleteRemote: function () { return removeAll('me').then(function () { st.del = {}; saveState(); }); },
     /** Al borrar un equipo entero (si eras su único miembro): sus archivos */
-    deleteTeam: function (sid) {
-      var sk = 't:' + sid;
-      if (!online() || !/^t:[A-Za-z0-9_-]{4,40}$/.test(sk)) return Promise.resolve();
-      return F().getDocs(colRef(sk)).then(function (snap) {
-        var list = [];
-        snap.forEach(function (d) { list.push([d.id, partsOf(d.data() || {})]); });
-        return list.reduce(function (pr, x) { return pr.then(function () { return removeRemote(sk, x[0], x[1]); }); }, Promise.resolve());
-      }).catch(function (e) { console.warn('Archivos:', e && (e.code || e.message)); });
+    deleteTeam: function (sid) { return removeAll('t:' + sid); },
+    /** Se vuelve a subir lo pendiente. `lost`: en la nube puede faltar algún archivo; se comprueba en la próxima limpieza */
+    resume: function (lost) {
+      fails = {};
+      if (lost) { st.gcAt = {}; saveState(); }
+      schedulePump(1500);
     },
     /** Dónde van los archivos nuevos: 'storage' (Firebase Storage) o 'firestore' (en trozos) */
     backend: function () { return store() ? 'storage' : 'firestore'; }
@@ -861,6 +870,12 @@ window.Whider = window.Whider || {};
   // Se sube al entrar, al recuperar la conexión, cada poco si hay algo pendiente y tras sincronizar páginas
   if (W.Auth && W.Auth.onChange) W.Auth.onChange(function (user) { if (user) { fails = {}; ready().then(function () { scheduleMaintain(4000); }); } });
   window.addEventListener('online', function () { fails = {}; schedulePump(1500); });
+  // La nube vuelve a responder (no se llegaba a ella o estaba al límite): lo que se había quedado esperando sube ya
+  var down = false;
+  if (W.Sync && W.Sync.onStatus) W.Sync.onStatus(function (s) {
+    if (s === 'error' || s === 'offline') down = true;
+    else if (s === 'synced' && down) { down = false; fails = {}; schedulePump(1500); }
+  });
   setInterval(function () { if (!document.hidden && online() && (nextPending() || Object.keys(st.del).length)) pump(); }, 60000);
   if (W.Pages && W.Pages.subscribe) W.Pages.subscribe(function (r) { if (r.team || r.move || r.trash || r.restore || r.destroy || r.remote || r.reset) scheduleMaintain(2500); });
   ready().then(function () { scheduleMaintain(6000); });

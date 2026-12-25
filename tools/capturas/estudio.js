@@ -767,6 +767,7 @@ async function pinta(w, h, html, out, { calidad = 92, css = '' } = {}) {
 
 module.exports = {
   fotos,
+  seedEn,
   abrir,
   estado,
   limpia,

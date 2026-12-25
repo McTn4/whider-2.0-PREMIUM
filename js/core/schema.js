@@ -273,6 +273,29 @@ window.Whider = window.Whider || {};
     };
   }
 
+  /*
+   * En la nube y en el archivo, las tareas van sin los campos que tienen su valor de siempre: son más de la mitad de los 500 bytes
+   * de cada una, y la copia entera se sube y se descarga con cada cambio. Las versiones anteriores a la 2.3.5 también las leen:
+   * al limpiarlas les ponen esos mismos valores.
+   */
+  var BLANK = cleanTaskFields({ text: '-' });
+  ['id', 'text', 'createdAt', 'updatedAt'].forEach(function (k) { delete BLANK[k]; });
+  /** Una tarea sin los campos que están como siempre */
+  function leanTask(t) {
+    if (!t || typeof t !== 'object') return t;
+    var out = {};
+    Object.keys(t).forEach(function (k) {
+      var v = t[k];
+      if (!(k in BLANK) || (v !== BLANK[k] && !(k === 'subtasks' && Array.isArray(v) && !v.length))) out[k] = v;
+    });
+    return out;
+  }
+  /** La misma tarea, con todos sus campos */
+  function fullTask(t) {
+    if (!t || typeof t !== 'object') return t;
+    return Object.assign({ id: t.id, text: t.text }, BLANK, { subtasks: [] }, t);
+  }
+
   function cleanTasks(arr, lists) {
     var ids = {};
     (lists || []).forEach(function (l) { ids[l.id] = true; });
@@ -598,6 +621,7 @@ window.Whider = window.Whider || {};
   }
 
   W.Schema = {
+    leanTask: leanTask, fullTask: fullTask,
     ACCENTS: ACCENTS,
     LIST_TINTS: LIST_TINTS,
     PRIORITIES: PRIORITIES,

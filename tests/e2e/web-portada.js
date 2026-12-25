@@ -71,6 +71,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
     const p = await ctx.newPage(); const errs = [];
     p.on('pageerror', e => errs.push(e.message));
     await p.goto(url); await sleep(1500);
+    // Las capturas de la app: todas cargan y están en el idioma de la página (las de la portada en inglés acaban en -en)
+    const capturas = await p.evaluate(() => Promise.all([...document.querySelectorAll('img[src*="/sitio/img/"]')].map(async (i) => {
+      i.loading = 'eager';
+      await i.decode().catch(() => {});
+      return { ancho: i.naturalWidth, archivos: (i.getAttribute('src') + ' ' + (i.getAttribute('srcset') || '')).match(/[\w-]+(?=\.webp)/g) };
+    })));
+    ok(capturas.length === 5 && capturas.every((c) => c.ancho > 0 && c.archivos.every((a) => /-en$/.test(a) === (lang === 'en'))), lang + ': las capturas enseñan la app en su idioma (' + capturas.map((c) => c.archivos[0]).join(', ') + ')');
     const s = await p.evaluate(() => ({
       lang: document.documentElement.lang,
       versions: [...document.querySelectorAll('[data-version]')].map((e) => e.textContent),
@@ -95,8 +102,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
       ok(/\/$/.test(s.other) && !/\/en\/$/.test(s.other) && /Download for Windows/.test(s.cta), 'en: enlace «ES» y descarga en inglés («' + s.cta + '»)');
       ok(/already in English/i.test(s.text), 'en: dice que la app ya está en inglés');
       ok(!/the app is in Spanish for now/i.test(s.text), 'en: ya no dice que la app solo está en español');
-      // Las apps del ordenador y de Android están en inglés desde la 2.0.0: se elige en Ajustes → Idioma
-      ok(!/from their next version/i.test(s.text) && /Settings → Language/.test(s.text), 'en: las apps ya están en inglés (Ajustes → Idioma), no «en su próxima versión»');
+      // Las apps del ordenador y de Android se abren en el idioma del dispositivo; se cambia en Ajustes → Idioma
+      ok(/if your device is in English/.test(s.text) && /Settings → Language/.test(s.text), 'en: las apps se abren en inglés si el dispositivo está en inglés (y se cambia en Ajustes → Idioma)');
       ok(!/Descargar|Próximamente|Preguntas/.test(s.text), 'en: sin textos en español sueltos');
     }
     ok(!errs.length, lang + ': sin errores ' + JSON.stringify(errs));

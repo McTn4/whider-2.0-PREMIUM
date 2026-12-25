@@ -674,6 +674,9 @@ html[data-theme="light"][data-contrast="high"] { --t2: #1F2933; --t3: #2F3A44; -
 .sheet.settings-m .sheet-head { grid-template-columns: minmax(64px, 1fr) auto minmax(64px, 1fr); }
 .sheet.settings-m .sheet-head h3, .sheet.settings-m .sh-lead:empty + h3 { grid-column: 2; text-align: center; }
 .sheet.settings-m .sh-lead { grid-column: 1; }
+/* Con un título largo no cabe además el nombre de la página anterior: baja a una segunda línea, que no se ve, y queda la flecha */
+.sheet.settings-m .sh-lead .nav-btn { flex-wrap: wrap; justify-content: flex-start; max-width: 100%; overflow: hidden; }
+.sheet.settings-m .sh-lead .nav-btn .ic { margin-top: calc((38px - 1.5rem) / 2); margin-bottom: calc((38px - 1.5rem) / 2); }
 .sheet.settings-m .sheet-body > * { width: 100%; max-width: 680px; margin-left: auto; margin-right: auto; }
 
 /* Ordenador: ventana grande y centrada, apartados a la izquierda y la página a la derecha */

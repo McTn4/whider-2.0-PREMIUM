@@ -24,23 +24,33 @@ window.Whider = window.Whider || {};
   var chats = cache.chats, msgs = cache.msgs, owner = cache.owner || null, openCid = null, listAt = 0, msgTimer = null, listTimer = null, subs = [], saveT = null, loading = {}, readT = null;
   // Escuchas: de quién es la lista, qué chat se escucha, si aún no ha llegado la primera lista y hasta dónde se ha avisado de cada chat
   var listFor = null, msgsFor = null, firstList = true, notified = {};
+  // Cuántos cambios se anotan en cada chat y los que ya se han visto en este dispositivo: { chat: { mensaje: momento } } (catchUp)
+  var CHANGES = 40, seen = cache.seen || {}, catching = {};
+  // Lo que se estaba enviando al cerrarse la app: si llegó, vendrá de la nube; si no, se puede volver a intentar
+  Object.keys(msgs).forEach(function (cid) { msgs[cid].forEach(function (m) { if (m.pending) { delete m.pending; m.failed = true; } }); });
 
   function me() { return W.Auth && W.Auth.user ? W.Auth.user.uid : null; }
   function ready() { return W.People && W.People.canUse(); }
   function ref() { var a = Array.prototype.slice.call(arguments); return F().doc.apply(null, [DB()].concat(a)); }
   function col(cid) { return F().collection(DB(), 'chats', cid, 'msgs'); }
   function emit(r, cid) { subs.slice().forEach(function (fn) { try { fn(r, cid); } catch (e) { console.error(e); } }); }
+  /** Un mensaje tal y como se guarda en este dispositivo: sin el texto de la página que trae, que puede ser largo (pageOf lo vuelve a pedir) */
+  function light(m) {
+    if (!stored(m) || !m.ref || !(m.ref.b || m.ref.md)) return m;
+    var r = Object.assign({}, m.ref); delete r.b; delete r.md;
+    return Object.assign({}, m, { ref: r });
+  }
   function persist() {
     clearTimeout(saveT);
     saveT = setTimeout(function () {
       if (!me()) return;   // se ha cerrado la sesión mientras tanto
-      var slim = {}; Object.keys(msgs).forEach(function (k) { slim[k] = msgs[k].slice(-60); });
-      try { localStorage.setItem(CACHE, JSON.stringify({ chats: chats, msgs: slim, owner: me() || owner })); } catch (e) { /* sin espacio */ }
+      var slim = {}; Object.keys(msgs).forEach(function (k) { slim[k] = msgs[k].slice(-60).map(light); });
+      try { localStorage.setItem(CACHE, JSON.stringify({ chats: chats, msgs: slim, seen: seen, owner: me() || owner })); } catch (e) { /* sin espacio */ }
     }, 400);
   }
   /** Olvida los chats guardados en este dispositivo (otra cuenta o cuenta eliminada) */
   function forget() {
-    clearTimeout(saveT); chats = {}; msgs = {}; openCid = null; notified = {};
+    clearTimeout(saveT); chats = {}; msgs = {}; seen = {}; openCid = null; notified = {};
     if (W.Live) { W.Live.stop('chats'); W.Live.stop('msgs'); }
     listFor = msgsFor = null; owner = null;
     try { localStorage.removeItem(CACHE); } catch (e) { /* nada que borrar */ }
@@ -86,7 +96,7 @@ window.Whider = window.Whider || {};
     var q = F().query(F().collection(DB(), 'chats'), F().where('memberIds', 'array-contains', me()));
     return F().getDocs(q).then(function (snap) {
       var seen = {};
-      snap.forEach(function (d) { var x = d.data(); x.id = d.id; chats[d.id] = x; seen[d.id] = 1; });
+      snap.forEach(function (d) { var x = d.data(); x.id = d.id; chats[d.id] = x; seen[d.id] = 1; catchUp(x); });
       Object.keys(chats).forEach(function (k) { if (!seen[k] && chats[k].local !== true) delete chats[k]; });
       persist(); emit('list');
     }).catch(function (e) { console.warn('Chats:', e && (e.code || e.message)); emit('error'); });
@@ -126,10 +136,24 @@ window.Whider = window.Whider || {};
       var ids = Object.keys(t.members || {}).sort(), c = chats[cid];
       if (c && !c.local && JSON.stringify((c.memberIds || []).slice().sort()) === JSON.stringify(ids) && c.title === (t.name || 'Equipo')) return cid;
       return upsertChat(cid, { type: 'team', sid: sid, title: t.name || W.t('Equipo'), memberIds: ids, members: t.members || {} });
+    }).catch(function (e) {
+      // Sin conexión se abre con lo que ya hay aquí, como desde la lista de chats
+      if (chats[cid] && !chats[cid].local && !(e && (e.code === 'permission-denied' || e.code === 'not-found'))) return cid;
+      throw e;
     });
   }
 
   /* ---------- Mensajes ---------- */
+  function msgRef(cid, mid) { return F().doc(DB(), 'chats', cid, 'msgs', mid); }
+  function find(cid, mid) { return (msgs[cid] || []).filter(function (m) { return m.id === mid; })[0] || null; }
+  function stored(m) { return !m.pending && !m.failed; }
+  /** Momento del último mensaje que hay aquí (de los que están en la nube) */
+  function newest(cid) { return (msgs[cid] || []).filter(stored).reduce(function (a, m) { return Math.max(a, m.at || 0); }, 0); }
+  /** Desde qué momento se piden los mensajes nuevos: dos minutos antes del último, para lo que llegue desordenado */
+  function since(cid) {
+    var last = newest(cid), c = chats[cid];
+    return last ? Math.min(last, (c && c.lastAt) || last) - 120000 : 0;
+  }
   function sortMsgs(cid) { (msgs[cid] || []).sort(function (a, b) { return a.at - b.at; }); }
   function mergeMsgs(cid, list) {
     var cur = msgs[cid] || (msgs[cid] = []), byId = {};
@@ -141,10 +165,9 @@ window.Whider = window.Whider || {};
   function loadMsgs(cid, older) {
     if (!ready() || loading[cid]) return Promise.resolve();
     loading[cid] = true;
-    var cur = msgs[cid] || [], q;
-    var last = cur.filter(function (m) { return !m.pending; }).slice(-1)[0];
+    var cur = msgs[cid] || [], q, from = since(cid);
     if (older && cur.length) q = F().query(col(cid), F().where('at', '<', cur[0].at), F().orderBy('at', 'desc'), F().limit(40));
-    else if (last && !older) q = F().query(col(cid), F().where('at', '>=', last.at - 120000), F().orderBy('at', 'asc'), F().limit(150));
+    else if (from && !older) q = F().query(col(cid), F().where('at', '>=', from), F().orderBy('at', 'asc'), F().limit(150));
     else q = F().query(col(cid), F().orderBy('at', 'desc'), F().limit(60));
     return F().getDocs(q).then(function (snap) {
       var got = [];
@@ -152,22 +175,29 @@ window.Whider = window.Whider || {};
       mergeMsgs(cid, got);
       persist(); emit('msgs', cid);
       return got.length;
-    }).catch(function (e) { console.warn('Mensajes:', e && (e.code || e.message)); emit('error', cid); return 0; }).then(function (n) { loading[cid] = false; return n; });
+    }).catch(function (e) { console.warn('Mensajes:', e && (e.code || e.message)); emit('error', cid); return 0; }).then(function (n) { loading[cid] = false; if (chats[cid]) catchUp(chats[cid]); return n; });
   }
   function send(cid, o) {
     var c = chats[cid]; if (!c) return Promise.reject({ code: 'no-chat' });
-    var mid = U.uid('m').replace(/[^A-Za-z0-9_-]/g, ''), at = Date.now();
+    var mid = U.uid('m').replace(/[^A-Za-z0-9_-]/g, ''), now = Date.now();
+    // Siempre después de lo que ya hay en el chat, aunque el reloj de quien lo escribió vaya adelantado: si no, la respuesta
+    // saldría encima de la pregunta, no avisaría o no llegaría a verse. En ese caso, `t` es la hora de verdad
+    var at = Math.max(now, (c.lastAt || 0) + 1, newest(cid) + 1, ((msgs[cid] || []).slice(-1)[0] || { at: 0 }).at + 1);
     var m = { by: me(), name: W.People.myName(), text: String(o.text || '').slice(0, 4000), at: at, kind: o.kind || 'text' };
+    if (at !== now) m.t = now;
     if (o.ref) m.ref = o.ref;
     if (o.reply) m.reply = { id: o.reply.id, name: o.reply.name || '', text: preview(o.reply).slice(0, 140) };
     var local = Object.assign({ id: mid, pending: true }, m);
     mergeMsgs(cid, [local]); emit('msgs', cid);
+    var last = { by: m.by, name: m.name, text: preview(m), at: at };
+    if (m.t) last.t = m.t;
     var batch = F().writeBatch(DB());
-    batch.set(F().doc(DB(), 'chats', cid, 'msgs', mid), m);
-    batch.update(ref('chats', cid), { last: { by: m.by, name: m.name, text: preview(m), at: at }, lastAt: at });
+    batch.set(msgRef(cid, mid), m);
+    batch.update(ref('chats', cid), { last: last, lastAt: at });
     return batch.commit().then(function () {
-      local.pending = false; delete local.pending;
-      c.last = { by: m.by, name: m.name, text: preview(m), at: at }; c.lastAt = at;
+      delete local.pending;
+      c = chats[cid] || c;
+      if (at >= (c.lastAt || 0)) { c.last = last; c.lastAt = at; }
       setPrefs(cid, { read: at }, true);
       persist(); emit('msgs', cid); emit('list');
       W.Audio.boop();
@@ -179,36 +209,120 @@ window.Whider = window.Whider || {};
       return mid;
     }).catch(function (e) {
       local.failed = true; delete local.pending;
-      emit('msgs', cid);
+      persist(); emit('msgs', cid);
       console.warn('Enviar:', e && (e.code || e.message));
       W.Toast.show({ text: W.t('No se pudo enviar. Toca el mensaje para reintentar.'), type: 'danger' });
       throw e;
     });
   }
   function retry(cid, mid) {
-    var list = msgs[cid] || [], m = list.filter(function (x) { return x.id === mid; })[0];
-    if (!m) return;
-    msgs[cid] = list.filter(function (x) { return x.id !== mid; });
-    send(cid, { text: m.text, kind: m.kind, ref: m.ref, reply: m.reply ? { id: m.reply.id, name: m.reply.name, text: m.reply.text } : null }).catch(function () {});
+    var m = find(cid, mid);
+    if (!m || !m.failed || !chats[cid]) return Promise.resolve();
+    msgs[cid] = msgs[cid].filter(function (x) { return x !== m; });
+    return send(cid, { text: m.text, kind: m.kind, ref: m.ref, reply: m.reply ? { id: m.reply.id, name: m.reply.name, text: m.reply.text } : null }).catch(function () { /* ya avisado */ });
   }
-  function patchMsg(cid, mid, patch, local) {
-    var list = msgs[cid] || []; list.forEach(function (m) { if (m.id === mid) Object.assign(m, local || patch); });
-    emit('msgs', cid);
-    return F().updateDoc(F().doc(DB(), 'chats', cid, 'msgs', mid), patch).then(persist).catch(function (e) { console.warn('Mensaje:', e && (e.code || e.message)); W.Toast.show({ text: W.t('No se pudo cambiar el mensaje'), type: 'danger' }); loadMsgs(cid); });
+  /** Mensajes que no llegaron a salir: [[chat, mensaje]…] */
+  function unsent() {
+    return Object.keys(msgs).filter(function (cid) { return chats[cid]; }).reduce(function (out, cid) {
+      return out.concat(msgs[cid].filter(function (m) { return m.failed; }).map(function (m) { return [cid, m.id]; }));
+    }, []);
+  }
+  function resend() { return unsent().reduce(function (pr, x) { return pr.then(function () { return retry(x[0], x[1]); }); }, Promise.resolve()); }
+  function changesOf(c) { return Object.keys((c && c.changes) || {}).sort(function (a, b) { return c.changes[a] - c.changes[b]; }); }
+  /**
+   * Edita, borra o reacciona a un mensaje. Aquí se ve al momento y, si la nube no lo acepta, vuelve a estar como estaba. En el
+   * chat se anota qué mensaje ha cambiado (`changes`): así llega también a quien ya lo tenía en su dispositivo (catchUp).
+   * Se resuelve con false si no se ha podido.
+   */
+  function patchMsg(cid, mid, patch, local, sorry) {
+    var c = chats[cid], m = find(cid, mid);
+    if (!c || !m) return Promise.resolve(false);
+    var before = Object.assign({}, m), list = changesOf(c), top = list.length ? c.changes[list[list.length - 1]] : 0;
+    var known = seen[cid] || (seen[cid] = {}), was = known[mid], at = Math.max(Date.now(), top + 1), up = {}, isLast = c.last && c.last.by === m.by && c.lastAt === m.at;
+    Object.assign(m, local || patch); emit('msgs', cid);
+    up['changes.' + mid] = at;
+    list.filter(function (k) { return k !== mid; }).slice(0, -(CHANGES - 1)).forEach(function (k) { up['changes.' + k] = F().deleteField(); });
+    // La lista de chats enseña el último mensaje: que no siga ahí lo que se ha borrado
+    if (isLast) up['last.text'] = preview(m);
+    known[mid] = at;
+    var batch = F().writeBatch(DB());
+    batch.update(msgRef(cid, mid), patch);
+    batch.update(ref('chats', cid), up);
+    return batch.commit().then(function () {
+      c = chats[cid] || c;
+      if (isLast && c.lastAt === m.at) c.last.text = preview(m);
+      c.changes = Object.assign({}, c.changes); c.changes[mid] = at;
+      persist(); emit('list');
+      return true;
+    }, function (e) {
+      console.warn('Mensaje:', e && (e.code || e.message));
+      if (known[mid] === at) { if (was) known[mid] = was; else delete known[mid]; }
+      // Si mientras tanto ha llegado de la nube, ya está como tiene que estar
+      if (find(cid, mid) === m) { Object.keys(m).forEach(function (k) { delete m[k]; }); Object.assign(m, before); }
+      emit('msgs', cid);
+      W.Toast.show({ text: sorry || W.t('No se pudo cambiar el mensaje. Inténtalo con conexión.'), type: 'danger' });
+      return false;
+    });
+  }
+  /**
+   * Mensajes que ya estaban en este dispositivo y han cambiado después: las escuchas solo siguen los de los últimos minutos,
+   * así que se miran los cambios anotados en el chat (llegan con la lista) y se vuelven a traer solo esos mensajes.
+   */
+  function catchUp(c) {
+    var cid = c.id, all = changesOf(c), known = seen[cid] || {}, news = all.filter(function (k) { return c.changes[k] !== known[k]; });
+    // Si se están pidiendo los mensajes, al acabar (puede que se hayan leído antes de este cambio)
+    if (!news.length || catching[cid] || loading[cid]) return;
+    var now = c.changes, done = function () { seen[cid] = Object.assign({}, now); persist(); };
+    if (!(msgs[cid] || []).some(stored)) { done(); return; }
+    if (news.length >= CHANGES) {
+      // Han cambiado más de los que se anotan: lo de aquí ya no vale y se trae otra vez al abrir el chat
+      msgs[cid] = msgs[cid].filter(function (m) { return !stored(m); });
+      done(); emit('msgs', cid);
+      if (openCid === cid) loadMsgs(cid);
+      return;
+    }
+    catching[cid] = true;
+    Promise.all(news.filter(function (k) { return find(cid, k); }).map(function (k) { return F().getDoc(msgRef(cid, k)); })).then(function (snaps) {
+      delete catching[cid];
+      if (!chats[cid]) return;
+      mergeMsgs(cid, snaps.filter(function (s) { return s.exists(); }).map(function (s) { var x = s.data(); x.id = s.id; return x; }));
+      done(); emit('msgs', cid);
+      catchUp(chats[cid]);
+    }).catch(function (e) { delete catching[cid]; console.warn('Mensajes:', e && (e.code || e.message)); });
+  }
+  /** La página que trae un mensaje, con su texto → su `ref`. Falla si no está aquí y no hay conexión, o si han borrado el mensaje */
+  function pageOf(cid, mid) {
+    var m = find(cid, mid);
+    if (m && m.ref && (m.ref.b || m.ref.md)) return Promise.resolve(m.ref);
+    return Promise.resolve().then(function () { return F().getDoc(msgRef(cid, mid)); }).then(function (s) {
+      var x = s.exists() ? s.data() : null;
+      if (!x || !x.ref) throw { code: 'not-found' };
+      return x.ref;
+    });
   }
   function react(cid, mid, kind) {
-    var m = (msgs[cid] || []).filter(function (x) { return x.id === mid; })[0]; if (!m) return;
+    var m = find(cid, mid); if (!m || !stored(m)) return;
     var mine = m.react && m.react[me()];
     var patch = {}; patch['react.' + me()] = mine === kind ? F().deleteField() : kind;
     var react0 = Object.assign({}, m.react || {}); if (mine === kind) delete react0[me()]; else react0[me()] = kind;
     patchMsg(cid, mid, patch, { react: react0 });
     W.Audio.select();
   }
-  function edit(cid, mid, text) { return patchMsg(cid, mid, { text: String(text).slice(0, 4000), edited: Date.now() }); }
-  function remove(cid, mid) { return patchMsg(cid, mid, { del: true, text: '', ref: F().deleteField() }, { del: true, text: '', ref: null }); }
+  function edit(cid, mid, text) {
+    var m = find(cid, mid);
+    // Uno que no llegó a salir: corregirlo es volver a enviarlo
+    if (m && m.failed) { m.text = String(text).slice(0, 4000); retry(cid, mid); return Promise.resolve(true); }
+    return patchMsg(cid, mid, { text: String(text).slice(0, 4000), edited: Date.now() });
+  }
+  function remove(cid, mid) {
+    var m = find(cid, mid);
+    if (m && m.failed) { msgs[cid] = msgs[cid].filter(function (x) { return x !== m; }); persist(); emit('msgs', cid); return Promise.resolve(true); }
+    return patchMsg(cid, mid, { del: true, text: '', ref: F().deleteField() }, { del: true, text: '', ref: null }, W.t('No se pudo eliminar el mensaje. Inténtalo con conexión.'));
+  }
   function markRead(cid) {
     var c = chats[cid]; if (!c) return;
-    var at = Math.max(c.lastAt || 0, Date.now());
+    // Hasta el último mensaje, no hasta la hora de este reloj: si va adelantado, los siguientes parecerían ya leídos
+    var at = Math.max(c.lastAt || 0, newest(cid));
     if (prefs(cid).read >= (c.lastAt || 0)) return;
     setPrefs(cid, { read: at }, true);
     clearTimeout(readT);
@@ -227,7 +341,7 @@ window.Whider = window.Whider || {};
     Promise.all(ids.map(function (cid) {
       // Escuchando la lista, el chat ya está al día
       if (listLive() && chats[cid] && (chats[cid].lastAt || 0) >= news[cid]) return null;
-      return F().getDoc(ref('chats', cid)).then(function (s) { if (s.exists()) { var x = s.data(); x.id = cid; chats[cid] = x; } }).catch(function () {});
+      return F().getDoc(ref('chats', cid)).then(function (s) { if (s.exists()) { var x = s.data(); x.id = cid; chats[cid] = x; catchUp(x); } }).catch(function () {});
     })).then(function () {
       persist(); emit('list');
       ids.forEach(announce);
@@ -259,6 +373,7 @@ window.Whider = window.Whider || {};
       var old = chats[d.id];
       if (!firstList && x.last && x.last.by !== me() && (x.lastAt || 0) > ((old && old.lastAt) || 0)) fresh.push(d.id);
       chats[d.id] = x;
+      catchUp(x);
     });
     Object.keys(chats).forEach(function (k) { if (!seen[k] && chats[k].local !== true) delete chats[k]; });
     listAt = Date.now(); firstList = false;
@@ -269,9 +384,8 @@ window.Whider = window.Whider || {};
   function watchMsgs(cid) {
     W.Live.watch('msgs', function (L, d) {
       // Se calcula cada vez que se empieza a escuchar (también al volver a la app): solo lo que falta aquí
-      var have = (msgs[cid] || []).filter(function (m) { return !m.pending && !m.failed; }), last = have[have.length - 1];
-      var col2 = L.collectionLive(d, 'chats', cid, 'msgs');
-      return last ? L.queryLive(col2, L.whereLive('at', '>=', last.at - 120000), L.orderByLive('at', 'asc'))
+      var from = since(cid), col2 = L.collectionLive(d, 'chats', cid, 'msgs');
+      return from ? L.queryLive(col2, L.whereLive('at', '>=', from), L.orderByLive('at', 'asc'))
         : L.queryLive(col2, L.orderByLive('at', 'desc'), L.limitLive(60));
     }, function (snap) {
       if (msgsFor !== cid) return;
@@ -313,12 +427,13 @@ window.Whider = window.Whider || {};
     me: me, ready: ready, dmId: dmId, teamId: teamId, title: title, other: other, preview: preview, prefs: prefs, setPrefs: setPrefs, unread: unread,
     forget: forget,
     list: list, get: function (cid) { return chats[cid] || null; }, messages: function (cid) { return msgs[cid] || []; },
-    refreshList: refreshList, loadMsgs: loadMsgs, send: send, retry: retry, react: react, edit: edit, remove: remove, markRead: markRead, onPings: onPings,
+    refreshList: refreshList, loadMsgs: loadMsgs, send: send, retry: retry, unsent: unsent, resend: resend, react: react, pageOf: pageOf, edit: edit, remove: remove, markRead: markRead, onPings: onPings,
     ensureDm: ensureDm, ensureTeam: ensureTeam,
     unreadCount: function () { return list().filter(unread).length; },
     setOpen: function (cid) {
       openCid = cid;
       reconcile();
+      if (cid && chats[cid] && ready()) catchUp(chats[cid]);
       if (cid && msgsLive(cid)) markRead(cid);
       else if (cid) loadMsgs(cid).then(function () { markRead(cid); });
     },

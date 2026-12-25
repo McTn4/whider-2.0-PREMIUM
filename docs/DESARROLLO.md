@@ -75,10 +75,10 @@ El APK queda en `android/app/build/outputs/apk/debug/app-debug.apk`. Para Google
 | Comando | Qué hace | Tiempo |
 | --- | --- | --- |
 | `npm run check` | ESLint, Prettier, TypeScript y pruebas unitarias | segundos |
-| `npm test` | Pruebas unitarias y de extremo a extremo de la app y la web | ~10 min |
-| `npm run test:nube` | Cuentas, sincronización, comunidad y adjuntos en la nube contra los emuladores de Firebase (necesita Java) | ~5 min |
-| `npm run test:escritorio` | La app de escritorio (necesita `npm ci` dentro de `desktop/`) | ~1 min |
-| `npm run test:todo` | Todo lo anterior | ~20 min |
+| `npm test` | Pruebas unitarias y de extremo a extremo de la app y la web | ~30 min |
+| `npm run test:nube` | Cuentas, sincronización, comunidad y adjuntos en la nube contra los emuladores de Firebase (necesita Java) | ~20 min |
+| `npm run test:escritorio` | La app de escritorio (necesita `npm ci` dentro de `desktop/`) | ~2 min |
+| `npm run test:todo` | Todo lo anterior | ~50 min |
 
 Para una prueba suelta: `node tests/run.mjs adjuntos` (`node tests/run.mjs --lista` enseña todas). El
 lanzador arranca por su cuenta lo que haga falta (servidor de la app, web compilada, emuladores) o usa lo
@@ -96,7 +96,11 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   `claude-*.test.js` prueban la conexión con Claude con una nube de mentira (`_claude.js`), sin red.
 - `tests/e2e/`: recorridos reales con Playwright. `_util.js` reúne las direcciones, los archivos de ejemplo
   (se generan en la carpeta temporal del sistema), la carpeta de capturas y `axePrep()`, que hay que llamar
-  antes de pasar axe (sin ella, axe no puede calcular el contraste dentro de la app y no comprueba nada).
+  antes de pasar axe (sin ella, axe no puede calcular el contraste dentro de la app y no comprueba nada). `_cuentas.js`
+  entra con una cuenta de prueba, y `_nube.js` lee lo que hay de verdad en los emuladores de Firebase e imita una nube que
+  no contesta, que ha llegado a su límite de uso del día o que rechaza un documento con demasiadas entradas de índice (los emuladores
+  no aplican ese límite ni el de los índices compuestos). `_chat.js` abre una conversación sin nube: la usan también las pruebas del
+  Android y del iPhone.
 - `tests/run.mjs`: el lanzador y los grupos (`app`, `nube`, `web`, `escritorio`).
 - `tests/android/`: la app instalada en un Android 16 de verdad (un emulador), con toques, el teclado y las pantallas del
   sistema: permisos, avisos con la app cerrada, widget, cortes a la fuerza, la actualización desde la versión anterior y
@@ -125,6 +129,41 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   almacén propio de la app y, al abrir, pone `localStorage` al día; en el ordenador pide que se escriba ya. No hay que
   hacer nada especial al guardar: basta con que la clave empiece por `whider`. Pruebas: `tests/unit/disco.test.js`,
   `corte-android` y `escritorio-corte`.
+- **Personas y chats.** `js/core/community.js` lleva las solicitudes, los contactos, los equipos y los bloqueos, y
+  `js/core/chat.js`, las conversaciones. Lo que se cambia ahí se guarda en la nube en ese momento: si no se puede, la app lo
+  dice, lo deja como estaba y no promete enviarlo después. Solo dos cosas esperan en el dispositivo: los mensajes que no
+  salieron (se reenvían al tocarlos) y los bloqueos (`whider.blocked.v1`: sin `ok`, aún no está en la nube; con `off`, falta
+  quitarlo de ella), que se repiten solos. El orden de un chat lo pone `at`, siempre posterior al último mensaje aunque un
+  reloj vaya mal; `t` guarda entonces la hora de quien lo escribió. Las escuchas solo siguen los mensajes de los últimos
+  minutos: quien edita, borra o reacciona lo apunta también en `changes`, en el propio chat, y los demás dispositivos
+  vuelven a pedir ese mensaje. Prueba: `personas-sin-red`.
+- **La nube, cuando no contesta.** `js/core/sync.js` guarda en `meta.synced` qué cuenta se ha sincronizado aquí. Mientras lo
+  de una cuenta no ha llegado a un dispositivo nuevo, `Sync.missing(parte)` lo dice y las pantallas ponen `UI.arriving()` en
+  lugar de parecer vacías. Lo que no sube se reintenta cada vez más espaciado, sin límite de intentos. Prueba: `nube-limite`.
+- **Lo que cabe en la nube y lo que se descarga.** Un documento de Firestore admite 1 MB y 40.000 entradas de índice, dos por cada campo
+  suelto (también dentro de un mapa). Las tareas de una cuenta van en un documento (`state/app`) y las fichas de sus páginas en otro
+  (`state/pages`; las de un equipo, en `spaces/{id}`), así que:
+  - Se suben sin los campos vacíos o con su valor de siempre (`leanTask` y `fullTask` en `js/core/schema.js`; `lean` en
+    `js/core/pagesync.js`), que se reponen al leer.
+  - A partir de `W.Sync.ENTRIES` entradas, lo que más pesa va como texto en el campo `pack` (`W.Sync.shut` y `W.Sync.open`; `writeIdx` y
+    `readIdx` en el Cuaderno). Cuando hay `pack`, las fichas del mapa van enteras: una versión anterior a la 2.3.5 solo ve el mapa y, si
+    lo viera distinto de como lo escribe ella, lo reescribiría sin `pack` una y otra vez.
+  - Las tareas se escuchan con una consulta: los documentos de `users/{uid}/state` con `updatedAt` posterior al último que ya se tiene. Por
+    eso el índice del Cuaderno lleva su hora en `at` y no en `updatedAt`: despertaría esa escucha. `state/notes` existe siempre: si
+    desaparece, es que se está eliminando la cuenta.
+  - Lo completado hace mucho pasa a `archive/{AAAA-MM-n}` (`Sync.autoArchive`, `State.archiveDone`). `sync.archivedBefore` es la marca que
+    comparten todos los dispositivos; cada uno trae del archivo lo que le falta (`bringArchive`) al cambiar esa marca, y
+    `State.stirArchive()` la mueve un milisegundo para avisarles de que ha llegado algo.
+  - Quien añada un campo a una tarea o a una página: limpiar dos veces tiene que dar lo mismo que limpiar una, y dos versiones de la app no
+    pueden corregirse la una a la otra (se reescribirían sin fin).
+
+  Cifras y límites del plan gratuito, en [COSTES.md](COSTES.md). Pruebas: `muchos-datos`, `tests/unit/sincronizacion.test.js` y
+  `tests/unit/cuaderno-estado.test.js`.
+- **Eliminar la cuenta.** `Auth.deleteAccount()` borra primero los datos (cada módulo, en su `deleteRemote()`; en lotes, con
+  `Auth.erase()`) y la cuenta solo si no queda ninguno. Si algo falla, lo dice, la cuenta sigue y lo ya borrado vuelve a
+  subir (`resume()`). Mientras dura, `Auth.quiet` para lo demás. En otro dispositivo, `Sync` ve que la copia ya no está,
+  `Auth.wasDeleted()` pregunta si la cuenta existe y, si no, lo de aquí se quita: nunca se vuelve a subir. Quien añada un
+  módulo que guarde algo en la nube tiene que darle su `deleteRemote()`. Prueba: `eliminar-cuenta`.
 - **Archivos que elige la persona** (fotos, documentos, copias, importaciones). Se leen con `U.readFile` o `U.readText` y
   su tamaño se mira con `U.fileSize`, nunca directamente: lo que da el selector es solo su dirección y, si el archivo
   cambia después de elegirlo (una foto recién hecha, uno de Google Drive en Android), el navegador se niega a leerlo. El
@@ -134,12 +173,23 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   archivos, tablas…), `js/ui/blocks-menus.js` (menús «/» y «@»), `js/ui/blocks.js` (el editor) y
   `js/ui/dbview.js` (bases de datos). Los bloques y los menús reciben del editor un objeto `ed` con lo que
   necesitan; lo que el editor reasigna (la lista de bloques) llega como función, `ed.blocks()`.
+- **Límites del Cuaderno.** Están en `Pages.MAX` (`js/core/pages.js`): letras de un título y de un enlace, filas y columnas de una tabla, y
+  propiedades, opciones y vistas de una base de datos. Lo que no cabe no se crea, y se dice; ningún texto ni página se recorta (lo que cabe
+  lo decide el megabyte de la nube). Las versiones anteriores a la 2.3.5 sí recortaban, y siguen haciéndolo con las páginas que guardan.
+  Prueba: `cuaderno-limites`.
+- **Mantener pulsado.** Android avisa con `contextmenu` mientras el dedo sigue puesto (a los 400 ms o más, según la versión y los ajustes
+  de accesibilidad); Windows, al levantarlo; el iPhone no avisa, y al soltar puede mandar un clic. Un menú que se abre con el dedo
+  puesto no hace caso de nada de ese mismo toque (`js/ui/menu.js`). Prueba: `mantener-pulsado`.
+- **Una página compartida en un chat** viaja dentro del mensaje: `Pages.forShare` la prepara (`ref.b`, sus bloques, de 200.000 letras como
+  mucho; `ref.md`, lo mismo en Markdown, para las versiones anteriores) sin lo que solo existe en la cuenta de quien la envía, y
+  `Pages.fromShare` la limpia y la convierte en una página nueva. Ese texto no se guarda con los chats del dispositivo: `Chat.pageOf` lo
+  vuelve a pedir. En el chat de un equipo, sus propias páginas no se copian: se abren. Prueba: `compartir-pagina`.
 - **Servidor.** Lo único que se ejecuta fuera del dispositivo son las funciones de Vercel de `api/`: los calendarios
   suscritos (`api/calendario.js`) y la conexión con Claude (`api/mcp.js` y `api/oauth.js`, con su lógica en
   `servidor/`). La conexión con Claude no reescribe nada de la app: `servidor/nucleo.js` carga los mismos archivos de
   `js/core/` en un contexto aislado de Node y trabaja como un dispositivo más. Detalles en
   [CONECTAR-CON-CLAUDE.md](CONECTAR-CON-CLAUDE.md).
-- **Tamaño de los archivos.** Ninguno pasa de 1.000 líneas: si uno crece, se separa por responsabilidades
+- **Tamaño de los archivos.** Casi ninguno pasa de 1.000 líneas: si uno crece, se separa por responsabilidades
   (como `schema.js` de `store.js` o los menús del editor) en lugar de partirlo a ciegas.
 - **La web publicada va empaquetada.** `tools/web-build.js` junta y minimiza con esbuild los scripts de
   `app.html` en `assets/app.<huella>.js`, el editor del Cuaderno en `assets/cuaderno.<huella>.js` y los estilos
@@ -154,7 +204,7 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   dos temas. `tests/unit/tema.test.js` lo comprueba.
 - **Iconos.** La colección «Índice» se genera con `python3 tools/iconos/generar.py --escribir` (actualiza
   el sprite de `index.html`) y se revisa con `node tools/iconos/muestrario.js`.
-- **Capturas de la web.** `node tools/capturas/portada.js --guardar` rehace las imágenes de `sitio/img/`,
+- **Capturas de la web.** `node tools/capturas/portada.js --guardar` rehace las imágenes de `sitio/img/` (en español y en inglés),
   `node tools/capturas/redes.js` las de redes sociales (`docs/marketing/`) y la imagen para compartir
   (`sitio/img/og.jpg` y `og-en.jpg`), `node tools/capturas/readme.js` las del README
   (`docs/capturas/`) y `node tools/capturas/recorrido.js` captura todas las pantallas para revisar el diseño

@@ -103,10 +103,16 @@ window.Whider = window.Whider || {};
       ]),
       W.UI.section({ header: W.t('Guardar como'), items: [U.el('div.cell', [seg])] })
     ], foot: [U.el('button.btn.ghost', { text: W.t('Ahora no'), on: { click: function () { s.close(); } } }), U.el('button.btn.primary', { on: { click: function (e) {
-      e.currentTarget.disabled = true;
-      accept(inv, kind).then(function (okk) { s.close(); if (okk) W.Router.go('friends'); });
+      var go = e.currentTarget;
+      go.disabled = true;
+      accept(inv, kind).then(function (okk) {
+        // Ha fallado la conexión: se puede repetir aquí mismo, sin volver a buscar el enlace
+        if (okk === null) { go.disabled = false; return; }
+        s.close(); if (okk) W.Router.go('friends');
+      });
     } } }, [U.icon('users', 'sm'), W.t('Conectar')])] });
   }
+  /** Acepta la invitación de una persona: true (ya está), false (no puede ser) o null (no se ha podido ahora) */
   function accept(inv, kind) {
     var F = W.Auth.sdk(), db = W.Auth.db();
     return W.People.ensureEnabled().then(function () {
@@ -125,9 +131,9 @@ window.Whider = window.Whider || {};
       });
     }).catch(function (e) {
       console.warn('Invitación:', e && (e.code || e.message));
-      var b = W.People.blocker();
-      W.Toast.show({ text: b ? b.title : W.t('No se pudo conectar. Inténtalo de nuevo.'), type: 'danger' });
-      return false;
+      var b = W.People.blocker(), no = !!e && e.code === 'permission-denied' && !(b && !b.soft);
+      W.Toast.show({ text: no ? W.t('Ya no se puede conectar con esta persona.') : b ? b.title : W.t('No se pudo conectar. Inténtalo de nuevo.'), type: 'danger' });
+      return no ? false : null;
     });
   }
   function teamSheet(inv) {
@@ -136,7 +142,8 @@ window.Whider = window.Whider || {};
       U.el('div.inv-hero', [U.el('span.inv-team', [U.icon('team')]), U.el('strong', { text: inv.by ? W.t('{name} te invita al equipo «{team}»', { name: inv.by, team: inv.name }) : W.t('Te invitan al equipo «{team}»', { team: inv.name }) }),
         U.el('p', { text: W.t('Tendréis un chat de equipo, tareas en común y páginas del Cuaderno que editáis a la vez.') })])
     ], foot: [U.el('button.btn.ghost', { text: W.t('Ahora no'), on: { click: function () { s.close(); } } }), U.el('button.btn.primary', { on: { click: function (e) {
-      e.currentTarget.disabled = true;
+      var go = e.currentTarget;
+      go.disabled = true;
       W.People.joinTeam(inv.sid, inv.key, inv.name).then(function () {
         s.close();
         W.Toast.show({ text: W.t('Ya formas parte de «{team}»', { team: inv.name }), type: 'success', icon: 'team' });
@@ -144,9 +151,10 @@ window.Whider = window.Whider || {};
         W.State.ui.peopleTab = 'teams';
         W.Router.go('friends');
       }).catch(function (err) {
+        var no = !!err && (err.code === 'permission-denied' || err.code === 'not-found' || err.code === 'invalid');
         console.warn('Equipo:', err && (err.code || err.message));
-        s.close();
-        W.Toast.show({ text: err && err.code === 'permission-denied' ? W.t('El enlace del equipo ya no es válido. Pide uno nuevo.') : W.t('No se pudo entrar en el equipo. Inténtalo de nuevo.'), type: 'danger', duration: 5000 });
+        if (no) s.close(); else go.disabled = false;
+        W.Toast.show({ text: no ? W.t('El enlace del equipo ya no es válido. Pide uno nuevo.') : W.t('No se pudo entrar en el equipo. Inténtalo de nuevo.'), type: 'danger', duration: 5000 });
       });
     } } }, [U.icon('team', 'sm'), W.t('Unirme al equipo')])] });
   }

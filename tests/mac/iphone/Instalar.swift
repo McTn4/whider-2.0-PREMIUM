@@ -21,7 +21,11 @@ final class Instalar: XCTestCase {
 
   /// Lo que hay en pantalla: la foto y, en texto, todos sus elementos
   func guarda(_ que: String, _ a: XCUIApplication) {
-    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: carpeta + "/" + que + ".png"))
+    // Con el Mac de GitHub muy cargado, a Xcode se le puede acabar el tiempo haciendo la foto, y da la prueba por fallida. Que falte
+    // una foto no dice nada de WHIDER: ese fallo (y solo si ocurre aquí dentro) no cuenta
+    _ = XCTExpectFailure("la foto de " + que, options: .nonStrict()) {
+      try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: carpeta + "/" + que + ".png"))
+    }
     try? a.debugDescription.write(toFile: carpeta + "/" + que + ".txt", atomically: true, encoding: .utf8)
   }
   /// Algo que conviene saber, aunque no sea un fallo
@@ -852,6 +856,25 @@ final class Instalar: XCTestCase {
     nota("Safari, un campo de abajo del todo: \(campo.marco) · " + v.texto)
     XCTAssertLessThanOrEqual(campo.marco.maxY, arriba + CGFloat(v.alto) + 1, "el teclado tapa el campo en el que se responde")
     XCTAssertGreaterThanOrEqual(campo.marco.minY, arriba - 1, "el campo en el que se responde se sale por arriba")
+  }
+
+  /// Mantener pulsado un mensaje de un chat, que pone la prueba (tests/e2e/_chat.js). Safari no avisa a la página de que se
+  /// mantiene pulsado y, al levantar el dedo, puede mandarle un clic: el menú del mensaje tiene que salir y quedarse
+  func test9Mensaje() throws {
+    safari.launch()
+    safari.open(URL(string: direccion("WEB") + "?como=mensajes")!)
+    sinConsejo(5)
+    guard let x = ve(safari, "¿Compras tú el pan?", 60) else { guarda("falta", safari); return XCTFail("no sale el chat") }
+    pausa(2)
+    apunta("MANTIENE PULSADO el mensaje")
+    x.press(forDuration: 1.2)
+    apunta("lo suelta")
+    pausa(2)
+    guarda("45-mensaje", safari)
+    guard let r = ve(safari, "Responder") else { return XCTFail("al soltar el mensaje, su menú ya no está") }
+    pulsa(r)
+    XCTAssertTrue(ve(safari, "Respondiendo a", 8, "BEGINSWITH") != nil, "«Responder» no hace nada")
+    guarda("46-responder", safari)
   }
 
   // MARK: - Entrar con la cuenta

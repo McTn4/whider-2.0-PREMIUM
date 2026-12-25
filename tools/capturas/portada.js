@@ -1,5 +1,6 @@
 // Capturas «de escaparate» para la portada (sitio/img/*.webp) con datos de ejemplo cuidados y sin
-// nombres de personas. Necesita la app servida (python3 serve.py 8642, o WHIDER_URL).
+// nombres de personas, en español y en inglés (las de la portada en inglés acaban en -en). Necesita la app servida
+// (python3 serve.py 8642, o WHIDER_URL).
 //
 //   node tools/capturas/portada.js            → deja los PNG en tests/e2e/logs/capturas/portada
 //   node tools/capturas/portada.js --guardar  → además sustituye las imágenes de sitio/img
@@ -86,11 +87,12 @@ async function seed(p) {
   });
 }
 
-async function run(b, label, ctxOpts) {
-  const ctx = await b.newContext(ctxOpts);
+async function run(b, label, ctxOpts, lang) {
+  const ctx = await b.newContext({ ...ctxOpts, locale: lang === 'en' ? 'en-US' : 'es-ES' });
   await ctx.clock.install({ time: new Date(new Date().toISOString().slice(0, 10) + 'T09:40:00') });
-  await ctx.addInitScript(() => {
+  await ctx.addInitScript((lang) => {
     window.WHIDER_CONFIG = { firebase: null };
+    localStorage.setItem('whider.lang', lang);
     // Sin avisos de paso en las capturas: «WHIDER se ha actualizado», los primeros pasos y el de guardar una copia
     localStorage.setItem('whider.seenVersion', '999.0.0');
     localStorage.setItem('whider.backup.v1', JSON.stringify({ manual: Date.now() }));
@@ -99,7 +101,7 @@ async function run(b, label, ctxOpts) {
         'whider.meta.v1',
         JSON.stringify({ onboarded: true, createdAt: Date.now() - 20 * 86400000, firstSteps: { hidden: true } })
       );
-  });
+  }, lang);
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
@@ -111,7 +113,7 @@ async function run(b, label, ctxOpts) {
       return 'granted';
     };
   });
-  await seed(p);
+  await (lang === 'en' ? require('./estudio').seedEn : seed)(p);
   await sleep(300);
   const shot = async (name) => {
     await p.evaluate(() => document.fonts.ready);
@@ -120,7 +122,7 @@ async function run(b, label, ctxOpts) {
       const t = document.getElementById('toastRoot');
       if (t) t.innerHTML = '';
     });
-    await p.screenshot({ path: path.join(DIR, label + '-' + name + '.png') });
+    await p.screenshot({ path: path.join(DIR, label + '-' + name + (lang === 'en' ? '-en' : '') + '.png') });
   };
   const go = async (id) => {
     await p.evaluate((x) => Whider.Router.go(x), id);
@@ -135,7 +137,7 @@ async function run(b, label, ctxOpts) {
   await sleep(1300);
   await p.evaluate(() => document.activeElement && document.activeElement.blur());
   await shot('page');
-  if (errs.length) console.log(label, 'errores en la página:', JSON.stringify(errs));
+  if (errs.length) console.log(label, lang, 'errores en la página:', JSON.stringify(errs));
   await ctx.close();
   return errs.length;
 }
@@ -171,15 +173,19 @@ module.exports = { seed };
 
 async function main() {
   const b = await chromium.launch();
-  let errs = await run(b, 'pc', { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
-  errs += await run(b, 'movil', { ...devices['Pixel 7'], deviceScaleFactor: 3 });
+  let errs = 0;
+  for (const lang of ['es', 'en']) {
+    errs += await run(b, 'pc', { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }, lang);
+    errs += await run(b, 'movil', { ...devices['Pixel 7'], deviceScaleFactor: 3 }, lang);
+  }
   console.log('Capturas en', DIR);
   if (GUARDAR) {
-    for (const [captura, nombre, ancho] of DESTINOS) {
-      const out = path.join(IMG, nombre + '.webp');
-      fs.writeFileSync(out, await aWebp(b, path.join(DIR, captura + '.png'), ancho, 0.8));
-      console.log(path.relative(process.cwd(), out), Math.round(fs.statSync(out).size / 1024) + ' KB');
-    }
+    for (const idioma of ['', '-en'])
+      for (const [captura, nombre, ancho] of DESTINOS) {
+        const out = path.join(IMG, nombre + idioma + '.webp');
+        fs.writeFileSync(out, await aWebp(b, path.join(DIR, captura + idioma + '.png'), ancho, 0.8));
+        console.log(path.relative(process.cwd(), out), Math.round(fs.statSync(out).size / 1024) + ' KB');
+      }
     console.log(
       'Si cambió el diseño de la app, rehaz también las de Google Play, redes y compartir: node tools/capturas/play.js --capturar && node tools/capturas/redes.js'
     );
