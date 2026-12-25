@@ -1817,6 +1817,8 @@ async function menuDeUnMensaje() {
   if (m.hay.length) await toca('.menu-layer.open .menu-item', 'Responder');
   ok(await cumple(() => /Compras tú el pan/.test(document.querySelector('.ct-compose-host').innerText), 4000), 'y se puede elegir «Responder»');
   // Con más mensajes de los que caben: al abrir el chat y con el teclado fuera se ve el último, por encima del campo
+  await E(() => { window.Whider.Router.go('home'); });
+  await sleep(500);
   await E(chatSinNube, Array.from({ length: 40 }, (_, i) => ({ by: i % 3 ? 'otra' : 'yo', text: 'Mensaje ' + (i + 1) })));
   const ultimo = () => E(() => {
     const l = document.querySelector('.ct-msgs').getBoundingClientRect(), c = document.querySelector('.ct-input').getBoundingClientRect();
