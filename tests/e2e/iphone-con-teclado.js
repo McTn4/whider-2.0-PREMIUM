@@ -5,6 +5,7 @@
 const { chromium, devices } = require('playwright');
 const { APP } = require('./_util');
 const { NORMA, TECLADO } = require('./_iphone');
+const { chatSinNube } = require('./_chat');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -110,6 +111,43 @@ const hoja = (p) => p.evaluate(() => {
   return { teclado: window.teclado, fin: Math.round(window.visualViewport.height), sube: window.iPhone.sube, entera: document.documentElement.clientHeight - window.iPhone.sube,
     en: !!h && h.contains(a), campo: caja(a), delante: !!d && (d === a || a.contains(d)), titulo: caja(h && h.querySelector('.sheet-head')), botones: caja(h && h.querySelector('.sheet-foot')), hoja: caja(h) };
 });
+/** Un chat: con el teclado fuera se ven el campo, lo último que se ha dicho y, si cabe, la cabecera */
+async function chat(p, donde, bajo) {
+  const ve = () => p.evaluate(() => {
+    const fin = Math.round(window.visualViewport.height), caja = (n) => { const r = n && n.getBoundingClientRect(); return r && r.height ? [Math.round(r.top), Math.round(r.bottom)] : null; };
+    const l = caja(document.querySelector('.ct-msgs')), b = [...document.querySelectorAll('.ct-bubble')].filter((n) => { const r = caja(n); return r[0] >= l[0] - 1 && r[1] <= l[1] + 1; });
+    return { fin, campo: caja(document.querySelector('.ct-input')), cabecera: caja(document.querySelector('.ct-head')), lista: l, primero: b[0] && b[0].textContent, ultimo: b.length && b[b.length - 1].textContent };
+  });
+  const cabe = (m, n) => m.campo[0] >= 0 && m.campo[1] <= m.fin && m.lista[0] >= 0 && m.lista[1] <= m.campo[0] && (bajo ? !m.cabecera : m.cabecera && m.cabecera[0] >= 0) && (n === '' || String(m.ultimo).startsWith('Mensaje ' + n));
+  for (const n of [2, 40]) {
+    await p.evaluate(() => Whider.Router.go('home'));
+    await p.evaluate(chatSinNube, Array.from({ length: n }, (_, i) => ({ by: i % 3 ? 'otra' : 'yo', text: 'Mensaje ' + (i + 1) })));
+    await p.waitForSelector('.ct-input');
+    await sleep(300);
+    // (En el iPad el campo ya tiene el cursor, y el teclado sale al tocarlo; el imitado, solo si antes no lo tenía)
+    await p.evaluate(() => /** @type {any} */ (document.activeElement).blur());
+    const antes = await ve();
+    await p.locator('.ct-input').tap();
+    await sleep(700);
+    const m = await ve();
+    ok(String(antes.ultimo).startsWith('Mensaje ' + n) && cabe(m, n) && (n > 2 || bajo || String(m.primero).startsWith('Mensaje 1')), donde + ': en un chat con ' + n + ' mensajes, al escribir se ven los últimos y el campo', { antes, m });
+    await p.evaluate(() => /** @type {any} */ (document.activeElement).blur());
+    await sleep(700);
+    const d = await ve();
+    ok(JSON.stringify(d) === JSON.stringify(antes), donde + ': al irse el teclado, el chat vuelve a su sitio', { antes, d });
+    // Al responder, el menú quita el teclado, y vuelve con la cita encima del campo (girado, solo cabe la cita)
+    await p.locator('.ct-input').tap();
+    await sleep(500);
+    await p.locator('.ct-bubble').last().click({ button: 'right' });
+    await p.locator('.menu .menu-item', { hasText: 'Responder' }).tap();
+    await sleep(900);
+    const r = await ve(), cita = await p.locator('.ct-replybar').boundingBox();
+    ok(cabe(r, bajo ? '' : n) && cita && cita.y >= 0, donde + ': al responder se ven la cita, el campo y lo último que se ha dicho', { r, cita });
+    await p.locator('.ct-replybar button').tap();
+    await p.evaluate(() => /** @type {any} */ (document.activeElement).blur());
+    await sleep(500);
+  }
+}
 async function ventanas(p, donde, ordenador) {
   await p.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<button id="abre" style="position:fixed;top:60px;left:100px;z-index:9999;padding:20px">abre</button>'); });
   for (const quieta of [true, false]) {
@@ -250,11 +288,13 @@ async function ventanas(p, donde, ordenador) {
   /* En Safari, con sus barras, queda algo menos */
   const f2 = await abrir(b, 402, 714, 337);
   await ventanas(f2.p, 'En Safari');
+  await chat(f2.p, 'En Safari');
   await f2.ctx.close();
 
   /* Un iPad tumbado, con el diseño de ordenador */
   const i = await abrir(b, 1180, 820, 430);
   await ventanas(i.p, 'En un iPad', true);
+  await chat(i.p, 'En un iPad');
   await i.ctx.close();
 
   /* Girado, el teclado deja 126 puntos */
@@ -263,6 +303,7 @@ async function ventanas(p, donde, ordenador) {
   await g.p.evaluate(() => Whider.Router.go('notes'));
   await sleep(900);
   await cuaderno(g.p, 'Girado', 8, true);
+  await chat(g.p, 'Girado', true);
   await g.ctx.close();
   await b.close();
   console.log(fails ? 'FALLOS: ' + fails : 'TODO OK · con el teclado del iPhone abierto, cada cosa está en su sitio');

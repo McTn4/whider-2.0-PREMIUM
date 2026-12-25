@@ -79,14 +79,17 @@ html[data-layout="desktop"] .topbar {
 .topbar.tb-c5 .tb-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------- Tareas: panel con las vistas, tus categorías y tus filtros, y la vista elegida a su lado ---------- */
-html[data-layout="desktop"] #screen-tasks.split.active { display: grid; grid-template-columns: 272px minmax(0, 1fr); align-items: start; }
+/* El hueco de abajo lo pone la lista: Firefox no cuenta el de una rejilla que se desplaza, y las últimas tareas se quedaban
+   detrás de la barra de selección. Así, además, el panel no se mueve al llegar al final */
+html[data-layout="desktop"] #screen-tasks.split.active { display: grid; grid-template-columns: 272px minmax(0, 1fr); align-items: start; padding-bottom: 0; }
 .tasks-pane {
   position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px;
   height: calc(100vh - var(--safe-t) - var(--topbar-h)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
   padding: 16px 12px 24px; border-right: .5px solid var(--line);
 }
 .tasks-pane::-webkit-scrollbar { display: none; }
-.tasks-main { min-width: 0; }
+.tasks-main { min-width: 0; padding-bottom: 56px; }
+body.selecting .tasks-main { padding-bottom: 136px; }
 .tp-search { margin: 0 0 10px; }
 .tp-item {
   position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 38px; padding: 0 12px; border-radius: 10px;

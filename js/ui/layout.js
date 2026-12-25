@@ -119,15 +119,21 @@ window.Whider = window.Whider || {};
    * quedaba entera detrás.
    */
   var room = 0, waiting = 0;
+  function fit(id, v, free) {
+    var n = document.getElementById(id);
+    n.style.setProperty('--kb-top', (free ? v.top : 0) + 'px');
+    n.style.setProperty('--kb-below', (free ? v.below : 0) + 'px');
+    n.classList.toggle('over-kb', free > 0);
+    n.classList.toggle('kb-low', free > 0 && free < 200);
+  }
   function aboveKeyboard() {
     clearTimeout(waiting);
+    var v = Layout.viewport(), free = v.keyboard ? v.height : 0;
+    // Un chat, también: al subir la página se iban por arriba la cabecera y, si había pocos, todos los mensajes
+    fit('screen-chats', v, free);
     // Al abrir un menú el teclado se va: mientras se elige, ni el menú ni su ventana se mueven
     if (W.Menu && W.Menu.isOpen()) { waiting = setTimeout(aboveKeyboard, 60); return; }
-    var root = document.getElementById('sheetRoot'), v = Layout.viewport(), free = v.keyboard ? v.height : 0;
-    root.style.setProperty('--kb-top', (free ? v.top : 0) + 'px');
-    root.style.setProperty('--kb-below', (free ? v.below : 0) + 'px');
-    root.classList.toggle('over-kb', free > 0);
-    root.classList.toggle('kb-low', free > 0 && free < 200);
+    fit('sheetRoot', v, free);
     if (free === room) return;
     room = free;
     if (free) setTimeout(showField, 300);

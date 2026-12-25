@@ -190,9 +190,25 @@ window.Whider.Screens = window.Whider.Screens || {};
     });
   }
   var composerHost = null, msgsHost = null;
+  /*
+   * El sitio de la lista se cuenta desde abajo: encoge al salir el teclado, al responder o al escribir varias líneas, y los últimos
+   * mensajes se quedaban detrás del campo.
+   */
+  var below = 0, tall = 0;
+  function markPlace() { tall = msgsHost.clientHeight; below = Math.max(0, msgsHost.scrollHeight - msgsHost.scrollTop - tall); }
+  function keepPlace(host) {
+    var watch = window.ResizeObserver && new ResizeObserver(function () {
+      if (host !== msgsHost) return;
+      tall = host.clientHeight;
+      host.scrollTop = host.scrollHeight - tall - below;
+    });
+    if (watch) watch.observe(host);
+    // (Con el alto recién cambiado no se apunta: el sitio que vale es el de antes, y ahora se vuelve a él)
+    host.addEventListener('scroll', function () { if (host === msgsHost && (!watch || host.clientHeight === tall)) markPlace(); }, { passive: true });
+  }
   function drawMessages(c, keepBottom) {
     if (!msgsHost) return;
-    var wasBottom = keepBottom || msgsHost.scrollHeight - msgsHost.scrollTop - msgsHost.clientHeight < 80;
+    var wasBottom = keepBottom || below < 80;
     var prevH = msgsHost.scrollHeight, prevTop = msgsHost.scrollTop;
     U.clear(msgsHost);
     var list = C().messages(c.id);
@@ -207,6 +223,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     if (wasBottom) msgsHost.scrollTop = msgsHost.scrollHeight;
     else msgsHost.scrollTop = prevTop + (msgsHost.scrollHeight - prevH > 0 && prevTop < 50 ? msgsHost.scrollHeight - prevH : 0);
     lastRendered[c.id] = list.length;
+    markPlace();
   }
   function drawComposer(c) {
     if (!composerHost) return;
@@ -339,7 +356,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     msgsHost = U.el('div.ct-msgs', { attrs: { role: 'log', 'aria-live': 'polite' } });
     composerHost = U.el('div.ct-compose-host');
     convEl.appendChild(headEl); convEl.appendChild(msgsHost); convEl.appendChild(composerHost);
-    drawMessages(c, true); drawComposer(c);
+    drawComposer(c); drawMessages(c, true); keepPlace(msgsHost);
     if (desk()) { var ta = composerHost.querySelector('.ct-input'); if (ta) setTimeout(function () { ta.focus(); }, 30); }
   }
 

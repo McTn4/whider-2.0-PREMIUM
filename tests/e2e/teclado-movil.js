@@ -3,6 +3,7 @@
 // línea; con el móvil girado la tapaban la cabecera, los botones y la barra de abajo.
 const { chromium } = require('playwright');
 const { APP } = require('./_util');
+const { chatSinNube } = require('./_chat');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -186,6 +187,42 @@ const SITIOS = {
     await sleep(300);
     const l = await linea(p);
     ok(l.ve, an + '×' + al + ', con el teclado abierto: el botón no tapa «Tu nombre»', l);
+    await ctx.close();
+  }
+
+  console.log('\n### 5. En un chat, al salir el teclado la lista encoge: se sigue viendo lo que se estaba leyendo');
+  {
+    const { ctx, p } = await abrir(b, 412, 800);
+    await p.evaluate(chatSinNube, Array.from({ length: 40 }, (_, i) => ({ by: i % 3 ? 'otra' : 'yo', text: 'Mensaje ' + (i + 1) })));
+    await p.waitForSelector('.ct-input');
+    /** El último mensaje que se ve entero */
+    const ultimo = async () => {
+      await sleep(400);
+      return p.evaluate(() => {
+        const l = document.querySelector('.ct-msgs').getBoundingClientRect();
+        return [...document.querySelectorAll('.ct-bubble')].filter((n) => { const r = n.getBoundingClientRect(); return r.top >= l.top - 1 && r.bottom <= l.bottom + 1; }).map((n) => n.querySelector('.ct-text').textContent).pop();
+      });
+    };
+    const v = { alAbrirlo: await ultimo() };
+    await p.tap('.ct-input');
+    await p.setViewportSize({ width: 412, height: 480 });
+    v.conTeclado = await ultimo();
+    await p.keyboard.type('Una respuesta de varias líneas, que hace crecer el campo mientras se escribe, sin tapar lo último que se ha dicho');
+    v.variasLineas = await ultimo();
+    await p.locator('.ct-bubble').last().click({ button: 'right' });
+    await p.locator('.menu .menu-item', { hasText: 'Responder' }).tap();
+    v.alResponder = await ultimo();
+    await p.setViewportSize({ width: 412, height: 800 });
+    v.sinTeclado = await ultimo();
+    ok(Object.values(v).every((x) => x === 'Mensaje 40'), 'el último mensaje se ve al abrir el chat, con el teclado, al escribir varias líneas y al responder', v);
+    await p.evaluate(() => { document.querySelector('.ct-msgs').scrollTop -= 900; });
+    const u = { antes: await ultimo() };
+    await p.setViewportSize({ width: 412, height: 480 });
+    u.conTeclado = await ultimo();
+    await p.setViewportSize({ width: 412, height: 800 });
+    u.sinTeclado = await ultimo();
+    ok(u.antes !== 'Mensaje 40' && u.conTeclado === u.antes && u.sinTeclado === u.antes, 'y leyendo los de antes, sigue a la vista el mismo', u);
+    ok(!p.errs.length, 'sin errores de JavaScript', p.errs);
     await ctx.close();
   }
 

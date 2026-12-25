@@ -23,7 +23,8 @@ function apunta(puerto, conversa) {
   const con = new URLSearchParams(location.search),
     sin = con.get('sin'),
     mensajes = con.get('como') === 'mensajes';
-  if (mensajes && !localStorage.getItem('whider.meta.v1'))
+  // (sin la bienvenida, que si es lo primero que se abre en Safari taparía el chat)
+  if (mensajes && !/"onboarded":true/.test(localStorage.getItem('whider.meta.v1') || ''))
     localStorage.setItem(
       'whider.meta.v1',
       JSON.stringify({ onboarded: true, createdAt: Date.now(), firstSteps: { hidden: true } })
@@ -317,15 +318,19 @@ module.exports = {
   lee: (archivo) => (fs.existsSync(archivo) ? fs.readFileSync(archivo, 'utf8') : '')
 };
 
-if (require.main === module)
+if (require.main === module) {
+  // Un envío que ha llegado sin que la página se entere viene otra vez: cada línea (que lleva su hora) se apunta una sola
+  const apuntadas = new Set();
   http
     .createServer((q, r) => {
       let t = '';
       q.on('data', (d) => (t += d));
       q.on('end', () => {
-        if (t) fs.appendFileSync(process.argv[3], t);
+        const nuevas = t.split('\n').filter((l) => l && !apuntadas.has(l) && apuntadas.add(l));
+        if (nuevas.length) fs.appendFileSync(process.argv[3], nuevas.join('\n') + '\n');
         fs.writeFileSync(process.argv[3] + '.viva', String(Date.now()));
         r.end();
       });
     })
     .listen(Number(process.argv[2]), 'localhost');
+}

@@ -186,6 +186,20 @@ const MOVIL = { ...devices['Pixel 7'] }, PC = { viewport: { width: 1280, height:
       await p.evaluate(() => { Whider.State.addList('Estudios de la universidad'); Whider.Router.go('notes'); Whider.Notes.newPage(); });
       const plantillas = await fila('.pg-start .chips');
       await sleep(500);
+      // Las vistas de una base de datos: doce, y una con un nombre larguísimo
+      await p.evaluate(() => {
+        const P = Whider.Pages, m = P.newDb('Lecturas');
+        P.setDb(m.id, (d) => { for (let i = d.views.length; i < 12; i++) d.views.push(Object.assign({}, d.views[0], { id: 'v_' + i, name: i === 5 ? 'Una vista con un nombre que no cabe en ninguna pantalla, ni en la de un ordenador, por ancha que sea' : 'Vista ' + i })); });
+        Whider.Notes.openPage(m.id);
+      });
+      const vistas = await fila('.dbv-tabs');
+      if (opts === MOVIL) ok(vistas.botones === 13 && vistas.filas === 1, como + ', las vistas de una base de datos siguen en una línea', vistas);
+      else {
+        await p.locator('.dbv-tab.add').click({ timeout: 4000 });
+        ok(vistas.botones === 13 && !vistas.fuera && await p.locator('.menu').first().isVisible(), como + ' se ven todas las vistas de una base de datos, y su «+» abre el menú', vistas);
+        await p.keyboard.press('Escape');
+        await sleep(300);
+      }
       await p.evaluate(() => { document.activeElement.blur(); Whider.Router.go('home'); Whider.QuickAdd.open(); });
       await p.locator('.sheet-layer.open .qa-input').fill(largo);
       await p.waitForFunction(() => /Cada semana/.test(document.querySelector('.sheet-layer.open .quick-add .chips').textContent));

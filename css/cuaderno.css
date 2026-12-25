@@ -457,12 +457,16 @@ body.kb-editing .screen { scroll-padding-bottom: 60px; }
 .dbv-title:empty::before { content: attr(data-ph); color: var(--t3); }
 .dbv-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 /* Las vistas nunca se aprietan hasta desaparecer: si no caben con las herramientas, estas bajan a otra línea */
-.dbv-tabs { display: flex; gap: 2px; flex: 1 1 auto; min-width: min(100%, 210px); overflow-x: auto; }
+.dbv-tabs { display: flex; gap: 2px; flex: 1 1 auto; min-width: min(100%, 210px); overflow-x: auto; scrollbar-width: none; }
+/* Se deslizan con el dedo. Con un ratón, las que no caben pasan a otra fila: había que usar la barra de desplazamiento, y en
+   los navegadores donde flota sobre el contenido se llevaba los clics */
+@media (hover: hover) and (pointer: fine) { .dbv-tabs { flex-wrap: wrap; overflow: visible; } }
 html[data-layout="mobile"] .dbv-tabs { flex-basis: 100%; }
-.dbv-tab { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; color: var(--t3); font-size: var(--fs-sub); white-space: nowrap; }
+.dbv-tab { flex: none; max-width: 100%; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; color: var(--t3); font-size: var(--fs-sub); white-space: nowrap; }
 .dbv-tab:hover { background: var(--fill-3); color: var(--t1); }
 .dbv-tab.on { color: var(--t1); background: var(--fill-2); font-weight: 600; }
 .dbv-tab .ic { width: 14px; height: 14px; }
+.dbv-tab > span { overflow: hidden; text-overflow: ellipsis; }
 .dbv-tab.add { padding: 0 8px; }
 .dbv-tools { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 html[data-layout="mobile"] .dbv-tools { flex: 1 1 100%; min-width: 0; }
