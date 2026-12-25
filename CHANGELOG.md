@@ -32,6 +32,154 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
   comprueba que sigue ahí; eliminar la cuenta borra también ese documento. Pruebas: `tests/e2e/claude-ajustes.js`
   (grupo `nube`, también que en la 1.0 no aparece) y las unitarias `claude-oauth` y `claude-mcp`.
 
+## [2.3.5] · 2026-12-25
+
+Los últimos detalles de WHIDER 1.0: el iPhone, los chats y los equipos, el Cuaderno, lo que pasa cuando falla la conexión
+y eliminar la cuenta.
+
+### Correcciones
+
+- **Al eliminar la cuenta** se borra de verdad todo lo tuyo, también lo archivado y a quién habías bloqueado, y tus
+  otros dispositivos se vacían solos. Si la nube no responde, la app lo dice y la cuenta y tus datos siguen como
+  estaban.
+- **Lo que editas o borras en un chat, y las reacciones**, llega a todos, también a quien ya tenía el mensaje. Si no
+  se puede, la app lo dice y el mensaje se queda como estaba.
+- **Los mensajes que no salen** se quedan en su chat, aunque cierres la app, hasta que los envías o los eliminas. Y si
+  el reloj de alguien va adelantado, las respuestas ya no se pierden ni salen encima de la pregunta.
+- **Al mantener pulsado un mensaje** de un chat, su menú se queda abierto. En algunos móviles se cerraba al momento, y
+  no se podía responder, copiar ni borrar.
+- **Al escribir en un chat** se siguen viendo los últimos mensajes. Antes, al salir el teclado quedaban detrás de él
+  y, en el iPhone, la cabecera y los mensajes se iban por arriba.
+- **Las páginas que compartes en un chat** llegan enteras y con su formato. Las fotos, los archivos y las subpáginas
+  no van en la copia, y la app lo dice. Las de un equipo se abren directamente.
+- **Bloquear y desbloquear** a alguien llega a la nube aunque lo hagas sin conexión, y también a tus otros
+  dispositivos.
+- **Los equipos**: salir de uno funciona también si lo creaste tú, y a quien añades a varios le llegan todos. «Añadir
+  a un equipo…» encuentra los tuyos nada más abrir la app.
+- **Personas, sin conexión**: si no se puede aceptar una solicitud, marcar una tarea de un equipo o unirse a él, la
+  app lo dice, y lo que habías escrito sigue ahí.
+- **Un Cuaderno con cientos de páginas** se sigue sincronizando. Antes dejaba de hacerlo al pasar de unas 800, y cada
+  fila de una base de datos cuenta como una.
+- **Si completas muchas tareas**, las más antiguas pasan solas al archivo para que todo se siga sincronizando. Lo
+  archivado llega también a un dispositivo nuevo, y «Restablecer todo» lo vacía.
+- **WHIDER gasta menos datos**: descarga alrededor de un tercio de lo que descargaba para tener al día tus tareas y tu
+  Cuaderno.
+- **Los textos, las páginas y los enlaces largos** del Cuaderno ya no se cortan. Y cuando algo no cabe (un título, un
+  texto pegado, un archivo que importas), la app lo dice.
+- **Al exportar a Markdown**, las bases de datos salen con sus datos y, si vuelves a importar el archivo, el código y
+  las tablas quedan como estaban.
+- **Las fotos y los archivos que no se pudieron subir** por la conexión se suben solos cuando vuelve, sin volver a
+  abrir la app.
+- **Con mala conexión**, en un dispositivo nuevo la app dice que tus datos aún no han llegado, en lugar de parecer
+  vacía. Y la bienvenida ya no sale encima de lo que estés escribiendo, ni a quien ya usaba WHIDER.
+- **El teclado del iPhone y el iPad** sale solo al crear una tarea, una página, una casilla o una tabla y al abrir una
+  ventana para escribir. Con él abierto, todo queda a la vista: las ventanas, el campo para responder en un chat, la
+  barra del Cuaderno, los menús, los avisos y lo que encuentra «Buscar en la página».
+- **Intro en el teclado del iPhone** pasa siempre a la línea siguiente del Cuaderno, también desde una línea vacía o
+  después de un punto: antes no hacía nada, y no se podía salir de una lista. Y Mayús + Intro vuelve a poner un salto
+  de línea en Safari, en el Mac o con un teclado conectado al iPad.
+- **El iPhone girado**: la muesca ya no tapa el principio de los mensajes de un chat, y los botones de los bordes se
+  apartan de ella. Al entrar, el logotipo ya no sale aplastado.
+- **Instalarla en el iPhone**: la guía dice dónde está ahora el botón de compartir de Safari y dónde buscar «Añadir a
+  pantalla de inicio».
+- **Desde el icono del iPhone**, al entrar en tu cuenta ya se vuelve a WHIDER con la sesión puesta: antes el botón se
+  quedaba dando vueltas. «Guardar una copia» abre el menú de compartir, con «Guardar en Archivos», y las páginas que
+  se abren encima de la app tienen con qué volver.
+- **Las invitaciones en el iPhone**: el botón principal abre WHIDER. Antes llevaba a una app que ahí no existe, y
+  Safari daba un error.
+- **Los avisos en la web y en el iPhone**: WHIDER dice ahora cuándo pueden llegar (mientras está abierta y, en un
+  móvil, mientras está en pantalla). Con la app de Android o la del ordenador llegan también con ella cerrada.
+- **Las notificaciones en Safari**: Inicio y Ajustes → Avisos se enteran en cuanto las permites. Y si están bloqueadas
+  en un ordenador, Ajustes → Avisos dice dónde se activan.
+- **Desde Instagram, TikTok y otras apps**: la pantalla para entrar avisa de que Google puede no dejarte entrar desde
+  su navegador, y te da el enlace para seguir en Safari o Chrome.
+- **Los enlaces del Cuaderno** se abren al tocarlos en el móvil; para cambiar su texto, mantenlos pulsados. En el
+  ordenador siguen abriéndose con Ctrl + clic, y ahora la app lo dice.
+- **Al copiar**, la app dice siempre si no ha podido. Y en la app de Android, «Pegar debajo» pone también lo que hayas
+  copiado en otra app.
+- **En los móviles Android que llevan años sin actualizarse**, las pantallas salen en su sitio y puedes entrar en tu
+  cuenta. Si el móvil es aún más antiguo, la app dice qué hay que actualizar.
+- **Las copias en Android 9 y anteriores**: la app ya no ofrece la copia automática, que ahí no se llegaba a hacer, y
+  «Guardar una copia» cuenta como hecha solo si la guardas.
+- **Los botones de arriba en el ordenador** («Nueva tarea», buscar, las secciones…) responden siempre al primer clic,
+  también si en ese momento llega un cambio de otro dispositivo.
+- **Lo que estás escribiendo**: «Nueva tarea» y «Enviar comentarios» preguntan antes de cerrarse si hay algo escrito,
+  como ya hacía el editor.
+- **Los botones y los títulos que quedaban cortados o tapados** se ven enteros: al elegir varias tareas, en las
+  plantillas de una página en blanco, en «Nueva tarea», en las vistas de una base de datos, al enviar comentarios y,
+  en el móvil, en algunas páginas de Ajustes.
+- **Las horas de los chats** siguen el formato que elijas en Ajustes, de 12 o de 24 horas.
+- **Con el teclado**: al abrir una ventana, el tabulador e Intro actúan en ella y no en lo que hay detrás, y al
+  cerrarla sigues donde estabas. También en la pantalla para entrar y en la bienvenida.
+- **Con el alto contraste de Windows** se ven los interruptores, las casillas, las barras del seguimiento, qué está
+  elegido y en qué campo estás escribiendo.
+- **Con un lector de pantalla**, el campo para añadir una tarea en el calendario dice de qué día es, los menús dicen
+  qué opción está puesta y, con una ventana abierta, ya no se lee lo que queda detrás. En el iPhone, VoiceOver
+  encuentra en su sitio las cuatro secciones de la barra de abajo.
+- **Traer tus datos de otras apps**: los pasos de Google Calendar, Outlook, Todoist y el Calendario de Apple coinciden
+  con los menús que tienen ahora.
+
+### Para desarrolladores
+
+- Eliminar la cuenta, la nube cuando no contesta, Personas y los chats sin conexión, lo que cabe en la nube y los
+  límites del Cuaderno: cómo está hecho cada cosa está en `docs/DESARROLLO.md`, apartado 5. Las reglas de Firestore no
+  cambian. En un chat hay dos campos nuevos, `changes` (qué mensajes han cambiado) y, en un mensaje, `t` (la hora de
+  quien escribe, si su reloj va adelantado); las versiones anteriores no los miran.
+- La copia de la nube va sin los campos vacíos y, si pasa de las entradas de índice que admite Firestore, lo que más
+  ocupa va junto en un texto (`pack`). De los cambios se escucha solo lo que es nuevo. `docs/COSTES.md` dice cuánto se
+  descarga y cuántas personas caben en el plan gratuito.
+- Un menú abierto con el dedo puesto (`js/ui/menu.js`) no hace caso de lo que llega de ese mismo toque: el
+  `contextmenu` tardío de Android 9 y anteriores, o el clic al soltar del iPhone.
+- Pruebas nuevas: `cuaderno-limites` y `mantener-pulsado` (grupo `app`), `nube-limite`, `personas-sin-red`,
+  `muchos-datos` y `compartir-pagina` (grupo `nube`) y la unitaria `cuaderno-textos`. `eliminar-cuenta`, `comunidad` y
+  `detalles` comprueban más cosas.
+- El teclado: iOS solo lo saca si el cursor se pone durante el propio toque. `U.focusLater()` lo pone ya en un campo que no
+  se ve y, al terminar la animación, lo pasa al de verdad; `U.holdKeyboard()` hace lo mismo cuando la pantalla se vuelve a
+  dibujar. En el resto de dispositivos no cambia nada. Prueba nueva: `teclado-iphone`.
+- iOS no encoge la página al sacar el teclado: la tapa y la sube. `getBoundingClientRect` empieza entonces en lo que se ve y
+  `position: fixed`, donde empezaba la página: `W.Layout.rect()` da cualquier sitio en las medidas de lo fijo y
+  `W.Layout.viewport()`, lo que queda a la vista. No siempre la sube: `aboveKeyboard()` (`js/ui/layout.js`) coloca las
+  ventanas en lo que queda libre (`--kb-top`, `--kb-below`). Prueba nueva: `iphone-con-teclado`.
+- Desde el icono del iPhone, la ventana de Firebase no le devolvía la sesión a la app (comprobado en iOS 26.5): se entra en
+  `entrar/`, que se la pasa con un mensaje (`Auth.pageSignIn`). Con `ownAuthDomain` se entraría en la misma ventana;
+  «Comprobar el acceso» (`acceso.yml`) dice qué proveedores aceptan ya esa dirección.
+- Desde el icono del iPhone no hay pestañas: lo que se abre de la propia web queda encima de la app, a pantalla completa y
+  sin nada con que cerrarlo. `U.download()` guarda con el menú de compartir y `sitio/volver.js` pone el botón para volver.
+  El service worker guarda esas páginas y, si falta alguna, lleva a `/app`.
+- El teclado del iPhone marca Mayús en su Intro cuando va a poner una mayúscula: `W.UI.shiftEnter(e)` dice si es Mayús +
+  Intro de verdad, y `W.UI.lineBreak()` pone el salto de línea, que Safari trata como un párrafo nuevo.
+- Lo que se pone delante (hojas, menús, diálogos, acceso y bienvenida) llama a `W.UI.cover()`: el foco entra, no sale
+  (`keepInside`), vuelve adonde estaba (`trail`) y lo de detrás lleva `aria-hidden`. Una hoja con texto por guardar pasa
+  `guard` y `discard` a `Sheet.open`. Lo que se vuelve a dibujar solo espera a que se suelte el ratón (`afterPress`).
+  Prueba nueva: `foco`.
+- Copiar pasa siempre por `W.UI.copyText()` (`U.copy()` por debajo), que dice si se ha podido. La vista web de Android
+  no deja leer el portapapeles desde la página: lo lee la app (`WhiderAndroid.clipboard()`). Pruebas nuevas: `copiar` y
+  `enlaces`.
+- La vista web de un móvil Android puede ser de hace años. `js/` y `sitio/` se quedan en ES2018 (lo vigila eslint), el
+  CSS no usa `inset`. Al final de `components.css` y de `desktop.css` hay un repuesto para los navegadores sin `gap` en
+  las cajas flexibles, sin `min()` y sin `translate`: quien añada una fila con `gap` tiene que ponerla también ahí. La
+  biblioteca de Firebase se empaqueta para ES2018 y sin necesitar `BigInt` (`tools/firebase-bundle/bigint.js`): se
+  puede entrar desde Chromium 61. Prueba nueva: `navegadores`.
+- `WhiderAndroid.canBackup()` dice si el móvil deja guardar en Descargas sin preguntar (Android 10 o posterior). Si no,
+  la app pregunta dónde y avisa a la web con `U.onSaved()` de si se ha guardado.
+- El alto contraste de Windows quita fondos y sombras: lo que solo se distingue por ellos se define también al final de
+  `components.css`, en `@media (forced-colors: active)`. Lo comprueba `accesibilidad`.
+- `W.Notify.only()` dice cuándo puede avisar WHIDER donde se está usando. Al pedir permiso vale lo que diga el propio
+  permiso: Safari lo cambia y puede no contestar. Prueba nueva: `avisos-permiso`.
+- Los márgenes de los lados (`--safe-l`, `--safe-r`) van en `.stage` y en lo que se coloca encima sin pasar por él: la
+  conversación, los ajustes, la barra de selección, la del teclado y el buscador de la página. Prueba nueva: `muesca`.
+- macOS 15 quitó «clic derecho → Abrir» para las apps sin certificar: la portada, el README y las notas de cada publicación
+  llevan a Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente».
+- Los textos que se leen antes de entrar (la portada, la ayuda y la ficha de Google Play) ya no nombran Apple: su botón no
+  sale mientras no esté configurado en Firebase. `docs/CONFIGURAR-CUENTAS.md` dice dónde ponerlo cuando lo esté.
+- La portada en inglés enseña la app en inglés (`tools/capturas/portada.js` hace las capturas en los dos idiomas) y dice
+  que se abre en el idioma del dispositivo, como hace desde la 2.3.4.
+- Pruebas nuevas en GitHub: «Probar en Mac y iPhone» (`mac.yml`, `tests/mac/`) usa WHIDER en el Safari del Mac y en un
+  iPhone simulado (con el iOS más nuevo o, si se pide, con iOS 18), y abre la app recién descargada en un Mac; «Probar
+  la actualización del ordenador» (`actualizacion.yml`) instala la versión anterior y espera a que se ponga al día con
+  la publicada. «Probar en Android» comprueba además la cámara dentro de la pantalla y que no se pierda ninguna letra, y
+  prueba la app en teléfonos con versiones anteriores de Android (parte `antiguo`).
+
 ## [2.3.4] · 2026-12-23
 
 Correcciones de WHIDER 1.0, después de revisarla entera: tus datos, mejor protegidos, y muchos detalles que ya no fallan.
