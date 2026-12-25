@@ -6,6 +6,66 @@ const INTRO = '\uE007',
   MAYUS = '\uE008',
   SUELTA = '\uE000';
 
+/** En la página: lo que va pasando (qué se pulsa, qué se abre y qué se vuelve a dibujar), para saber por qué algo no responde */
+function apunta() {
+  if (window.pasa) return;
+  const quien = (e) =>
+    !e || !e.tagName
+      ? String(e && e.nodeName)
+      : e.tagName.toLowerCase() +
+        (typeof e.className === 'string' && e.className ? '.' + e.className.trim().replace(/\s+/g, '.') : '');
+  const pasa = (window.pasa = []);
+  const pon = (x) => {
+    pasa.push(Math.round(performance.now()) + ' ' + x);
+    if (pasa.length > 40) pasa.shift();
+  };
+  ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach((t) =>
+    window.addEventListener(t, (e) => pon(t + ' ' + quien(e.target)), true)
+  );
+  // Lo que se escribe seguido, en una sola línea
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      const donde = 'teclas en ' + quien(e.target) + ':',
+        i = pasa.length - 1;
+      if (i >= 0 && pasa[i].includes(donde)) pasa[i] += e.key;
+      else pon(donde + e.key);
+    },
+    true
+  );
+  ['blur', 'focus', 'resize', 'popstate'].forEach((t) => window.addEventListener(t, () => pon('ventana:' + t)));
+  document.addEventListener('visibilitychange', () => pon('ventana:' + document.visibilityState));
+  [
+    ['ventanas', '#sheetRoot'],
+    ['avisos', '.toast-root'],
+    ['barra', '#topbar']
+  ].forEach(([que, css]) => {
+    const e = document.querySelector(css);
+    if (!e) return;
+    new MutationObserver((l) => {
+      const mas = l.flatMap((m) => [...m.addedNodes]),
+        menos = l.flatMap((m) => [...m.removedNodes]);
+      pon(que + ' +' + (que === 'barra' ? mas.length : mas.map(quien).join()) + ' -' + menos.length);
+    }).observe(e, { childList: true });
+  });
+}
+/** Dónde se ha quedado: lo último que ha pasado, qué hay delante y si la ventana del navegador atiende */
+const queda = (n) =>
+  n.js(() => {
+    const b = document.querySelector('#topbar .tb-new'),
+      r = b && b.getBoundingClientRect(),
+      e = r && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return {
+      ahora: Math.round(performance.now()),
+      pasa: window.pasa,
+      delante: [...document.querySelectorAll('.sheet-layer, .menu-layer, .alert-layer')].map((x) => x.className),
+      enNuevaTarea: e && (typeof e.className === 'string' ? e.className : e.tagName),
+      foco: document.hasFocus(),
+      visible: document.visibilityState,
+      errores: window.Whider.Errors.list().slice(0, 3)
+    };
+  });
+
 /**
  * @param {any} n        el navegador
  * @param {(c: any, m: string, x?: any) => boolean} ok
@@ -31,6 +91,7 @@ module.exports = async function recorrido(n, ok, o) {
     if (!bien) throw new Error('la app no llega a enseñar su primera pantalla');
     // Desde aquí, la propia app guarda los errores que haya
     await n.js(() => window.Whider.Errors.setEnabled(true));
+    await n.js(apunta);
   };
   const ve = (s) => n.clic('#topbar .tb-item[data-go="' + s + '"]');
   /** Nada se sale por los lados y, en el móvil, la barra de abajo se ve entera */
@@ -390,3 +451,4 @@ module.exports = async function recorrido(n, ok, o) {
   const errores = await n.js(() => window.Whider.Errors.list());
   ok(!errores.length, 'sin errores en todo el recorrido', errores.slice(0, 4));
 };
+module.exports.queda = queda;

@@ -258,7 +258,10 @@ async function aviso(re) {
     await recorrido(n, ok, { red, permiso, aviso, foto: captura, visto });
   } catch (e) {
     llega = false;
-    ok(false, 'el recorrido llega al final', e.message.slice(0, 600));
+    ok(false, 'el recorrido llega al final', {
+      error: e.message.slice(0, 600),
+      queda: await recorrido.queda(n).catch((x) => x.message)
+    });
   }
   await captura(llega ? '9-final' : '9-donde-se-queda').catch(() => {});
   const cap = v.capabilities;
