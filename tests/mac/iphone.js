@@ -305,8 +305,6 @@ async function instala() {
     visto('Descargas aceptadas más tarde', hay.join('\n'));
   }
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');
-  const foco = toques.lee(TOQUES).match(/^.* foco .*$/gm);
-  if (foco) visto('Un campo de abajo, con el teclado saliendo', foco.join('\n'));
   prueba('test0Toques', 'cada toque es un clic, también el primero');
   prueba('test1Instalar', 'se instala con los pasos de la guía, se abre desde su icono y guarda la tarea');
   // Con la app puesta, lo demás se prueba igual aunque algo de la instalación haya fallado

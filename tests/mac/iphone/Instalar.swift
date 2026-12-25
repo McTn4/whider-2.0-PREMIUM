@@ -264,8 +264,8 @@ final class Instalar: XCTestCase {
 
   // MARK: - La regla del teclado
 
-  /// Una página con dos botones que ponen el cursor en un campo. Con el primero (durante el toque) sale el teclado; con el
-  /// segundo (un momento después), no: por eso WHIDER lo pone siempre durante el toque (U.focusLater, js/core/util.js)
+  /// Una página con dos botones que ponen el cursor en un campo: uno durante el toque y otro un momento después. Que con el
+  /// segundo salga el teclado depende de iOS: por eso WHIDER lo pone siempre durante el toque (U.focusLater, js/core/util.js)
   func test0Teclado() throws {
     safari.launch()
     safari.open(URL(string: direccion("CONTROL"))!)
@@ -281,11 +281,6 @@ final class Instalar: XCTestCase {
     }
     nota("teclado al poner el cursor durante el toque: \(sale["En el toque"]!) · un momento después: \(sale["Después"]!)")
     XCTAssertTrue(sale["En el toque"]!, "ni durante el toque sale el teclado")
-    // Con el teclado ya saliendo, el cursor pasa a un campo de abajo: ¿sube iOS la página para que se vea? Lo cuenta el registro
-    for b in safari.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "A los ")).allElementsBoundByIndex.map({ $0.label }) {
-      safari.buttons[b].firstMatch.tap()
-      pausa(8)
-    }
     guarda("0-foco", safari)
   }
 
