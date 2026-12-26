@@ -943,6 +943,19 @@ const partes = {
       dato(cual + ': ' + (sigue ? 'sigue abierta' : 'se ha cerrado · ' + quienCierra(6)) + (de ? ' · depende de: ' + de.replace(/\s+/g, ' ').slice(0, 500) : ''));
       return sigue;
     };
+    // El visor de páginas de Android, que solo tiene una vista web, en las mismas condiciones: no cuenta
+    const VISOR = 'com.android.htmlviewer';
+    const visor = () => quiza(() => sh('pidof ' + VISOR), '');
+    for (let i = 0; i < 3; i++) {
+      sh('am force-stop ' + VISOR + '; am force-stop ' + GMS + '; logcat -b all -c');
+      await sleep(1500);
+      quiza(() => sh('am start -n ' + VISOR + '/.HTMLViewerActivity -a android.intent.action.VIEW -t text/html -d "data:text/html,hola"'));
+      const era = await hasta(visor, 10000, 100);
+      sh('for i in $(seq 30); do kill -9 $(pidof ' + GMS + ' ' + GMS + '.persistent ' + GMS + '.ui) 2>/dev/null; sleep 0.3; done', 120000);
+      await sleep(1500);
+      const muerte = quiza(() => sh('logcat -d -b events -v time | grep ' + VISOR + ' | grep -E "am_kill|am_proc_died" | head -2'), '').replace(/\s+/g, ' ');
+      dato('el visor de Android: ' + (era && visor() === era ? 'sigue abierto' : 'se ha cerrado · ' + muerte));
+    }
     // La publicada, para comparar: no cuenta
     if (fs.existsSync(path.join(APKS, 'anterior.apk')) || fs.existsSync(path.join(APKS, 'anterior'))) {
       instala('anterior', true);
