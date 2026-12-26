@@ -261,9 +261,18 @@ function ejecutar(nombre) {
       clearTimeout(reloj);
       fs.writeFileSync(log, out);
       const fallos = out.split('\n').filter((l) => /^\s*FAIL\b/.test(l));
-      res({ nombre, code, fallos, s: Math.round((Date.now() - t0) / 1000), ok: code === 0 && !fallos.length });
+      const ok = code === 0 && !fallos.length;
+      res({ nombre, code, fallos, s: Math.round((Date.now() - t0) / 1000), ok, final: out.trim().slice(-1500) });
     });
   });
+}
+
+/** En GitHub, además, un aviso en la propia ejecución: se lee sin bajar los registros */
+function avisar(r) {
+  if (!process.env.GITHUB_ACTIONS) return;
+  const texto = (r.fallos.map((f) => f.trim().slice(0, 500)).join('\n') + '\n---\n' + r.final).slice(0, 3800);
+  const cod = (x) => x.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  console.log('::error title=' + r.nombre + '::' + cod(texto));
 }
 
 async function main() {
@@ -319,6 +328,7 @@ async function main() {
             '.log)')
     );
     for (const f of r.fallos.slice(0, 5)) console.log('          ' + f.trim().slice(0, 160));
+    if (!r.ok) avisar(r);
   }
   parar();
   const mal = resultados.filter((r) => !r.ok);

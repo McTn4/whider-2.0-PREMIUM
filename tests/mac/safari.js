@@ -255,7 +255,18 @@ async function aviso(re) {
   let llega = true;
   try {
     await control();
-    await recorrido(n, ok, { red, permiso, aviso, foto: captura, visto });
+    if (process.env.PRUEBAS === 'clics')
+      await require('./_clics')(n, {
+        visto,
+        orden,
+        sleep,
+        foto: captura,
+        control: (html) => {
+          fs.writeFileSync(path.join(RAIZ, 'dist/dos-botones.html'), html);
+          return n.abre('/dos-botones.html');
+        }
+      });
+    else await recorrido(n, ok, { red, permiso, aviso, foto: captura, visto });
   } catch (e) {
     llega = false;
     ok(false, 'el recorrido llega al final', {
