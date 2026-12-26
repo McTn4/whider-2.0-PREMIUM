@@ -461,11 +461,11 @@ const partes = {
     const ajustes = () => /com\.android\.settings/.test(quiza(() => sh('dumpsys window | grep mCurrentFocus'), ''));
     for (const [donde, regla] of [['donde empieza el título', /^Radio$/], ['en el texto', /El plazo ha terminado/]]) {
       tecla(INICIO);
-      sh("su shell cmd notification post -S bigtext -t Radio -c activity 'intent:#Intent;action=android.settings.SETTINGS;end' control 'El plazo ha terminado y sigue pendiente'");
+      const dice = quiza(() => sh("su shell cmd notification post -S bigtext -t Radio -c activity 'intent:#Intent;action=android.settings.SETTINGS;end' control 'El plazo ha terminado y sigue pendiente' 2>&1; echo salida $?"), '(no contesta)');
       sh('cmd statusbar expand-notifications');
       await sleep(1500);
       const n = await pulsa(regla, 8000), si = await hasta(ajustes, 6000);
-      dato('un aviso de Android, tocado ' + donde + ' (' + (n ? n.x + ',' + n.y : 'no se ve: ' + seVe()) + '): ' + (si ? 'se abre' : 'no se abre'));
+      dato('un aviso de Android, tocado ' + donde + ' (' + (n ? n.x + ',' + n.y : 'no se ve; al ponerlo, Android dice: ' + dice.replace(/\s+/g, ' ').slice(0, 500)) + '): ' + (si ? 'se abre' : 'no se abre'));
       captura('titulo-' + (si ? 'si' : 'no'));
       quiza(() => sh('cmd statusbar collapse; am force-stop com.android.settings'));
       await sleep(1500);

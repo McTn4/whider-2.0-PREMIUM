@@ -70,6 +70,11 @@ final class Instalar: XCTestCase {
     h.write((f.string(from: Date()) + " " + t + "\n").data(using: .utf8)!)
     h.closeFile()
   }
+  /// Lo último de ese registro
+  func ultimos(_ cuantos: Int) -> String {
+    let t = (try? String(contentsOfFile: carpeta + "/toques.log", encoding: .utf8)) ?? ""
+    return t.split(separator: "\n").suffix(cuantos).joined(separator: " ¦ ")
+  }
   func toca(_ nombre: String, _ como: String = "==") {
     guard let x = ve(app, nombre, 15, como) else { return falta(nombre, como) }
     pulsa(x)
@@ -329,9 +334,16 @@ final class Instalar: XCTestCase {
     if ve(safari, "Compartir", 3) == nil {
       sinConsejo(2) // a veces sale tarde, y tapa los botones
       let alto = safari.frame.height
-      let menus = safari.buttons.allElementsBoundByIndex.filter { b in
-        b.isHittable && (b.frame.midY > alto * 0.85 || b.frame.midY < alto * 0.15)
-          && b.label.range(of: "más|menú|página|more|menu|page", options: [.regularExpression, .caseInsensitive]) != nil
+      var menus: [XCUIElement] = []
+      for _ in 0..<6 {
+        menus = safari.buttons.allElementsBoundByIndex.filter { b in
+          b.isHittable && (b.frame.midY > alto * 0.85 || b.frame.midY < alto * 0.15)
+            && b.label.range(of: "más|menú|página|more|menu|page", options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        if !menus.isEmpty { break }
+        // Recién abierto y con el Mac muy cargado, Safari tarda en dejar tocar sus botones
+        sinConsejo(3)
+        pausa(2)
       }
       nota("botones junto a la dirección: " + menus.map { $0.label }.joined(separator: ", "))
       for b in menus + menus {
@@ -1066,9 +1078,17 @@ final class Instalar: XCTestCase {
     guard let boton = ve(safari, botonGoogle, 60) else { guarda("falta-safari", safari); return XCTFail("no se ve «\(botonGoogle)»") }
     guarda("30-safari", safari)
     pulsa(boton)
-    guard let fila = laCuenta(safari) else { guarda("falta-safari", safari); return XCTFail("en Safari no se abre la ventana para entrar") }
+    var fila = laCuenta(safari, 25)
+    if fila == nil, let otra = ve(safari, botonGoogle, 3) {
+      // Con el Mac muy cargado, el iPhone cancela a veces un toque: a la página le llega el dedo y se lo quitan, sin «click»
+      nota("en Safari no se ha abierto la ventana para entrar: se toca otra vez · " + ultimos(4))
+      guarda("30-safari-otra-vez", safari)
+      pulsa(otra)
+      fila = laCuenta(safari)
+    }
+    guard let cual = fila else { guarda("falta-safari", safari); return XCTFail("en Safari no se abre la ventana para entrar") }
     guarda("31-safari-ventana", safari)
-    let bien = entraCon(fila, safari)
+    let bien = entraCon(cual, safari)
     guarda("32-safari-dentro", safari)
     XCTAssertTrue(bien, "en Safari no se vuelve a WHIDER con la sesión puesta")
   }
@@ -1112,10 +1132,20 @@ final class Instalar: XCTestCase {
   }
   /// Dentro ya con la cuenta: se escribe una tarea y, al volver a abrirla, siguen la sesión y la tarea
   func seQueda(_ icono: String) {
-    // Es una cuenta de antes que no ha hecho la presentación: sale cuando la nube lo dice
-    if ve(app, "Omitir", 12) != nil { omite() }
+    // Es una cuenta de antes que no ha hecho la presentación: sale cuando la nube lo dice, y aquí puede tardar. Se sigue cuando
+    // Inicio lleva un rato a la vista sin ella
     let campo = app.textFields["Nueva tarea para hoy"].firstMatch
-    guard campo.waitForExistence(timeout: 20 * lento) else { guarda("falta", app); return XCTFail("tras entrar no se ve Inicio") }
+    let hasta = Date().addingTimeInterval(100 * lento)
+    var seguidas = 0
+    repeat {
+      if ve(app, "Omitir", 4) != nil {
+        omite()
+        seguidas = 0
+      } else {
+        seguidas = campo.exists && campo.isHittable ? seguidas + 1 : 0
+      }
+    } while seguidas < 3 && Date() < hasta
+    guard seguidas >= 3 else { guarda("falta", app); return XCTFail("tras entrar no se ve Inicio") }
     // La cuenta es la misma en todas: cada icono, su tarea
     let tarea = "Regar las plantas de " + icono
     campo.tap()
