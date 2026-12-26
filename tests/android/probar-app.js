@@ -960,6 +960,50 @@ const partes = {
     web = null;
   },
 
+  /**
+   * Quién pide algo a los servicios de Google Play al abrir la app: se paran (sin cerrarlos), y el hilo que espera su respuesta
+   * enseña desde dónde lo pidió. Al cerrarlos de verdad, Android cierra también a quien dependa de ellos. Se compara con el
+   * probador de la vista web de Android (org.chromium.webview_shell), que solo tiene una vista web
+   */
+  async quienpide() {
+    const GMS = 'com.google.android.gms';
+    const PROBADOR = 'org.chromium.webview_shell';
+    const suPid = (paquete) => quiza(() => sh('pidof ' + paquete), '').split(' ')[0];
+    const mira = async (cual, paquete, abre) => {
+      sh('am force-stop ' + PKG + '; am force-stop ' + PROBADOR + '; logcat -b all -c; rm -f /data/anr/*');
+      await sleep(1500);
+      const servicios = quiza(() => sh('pidof ' + GMS + '.persistent'), '');
+      sh('kill -STOP ' + servicios + ' 2>/dev/null; true');
+      sh(abre);
+      await sleep(7000);
+      const era = suPid(paquete);
+      const depende = quiza(() => sh('dumpsys activity providers | awk \'/ContentProviderRecord/{r=$0} /-> / && /' + paquete + '/{print r " " $0}\' | grep -v androidx'), '');
+      sh('kill -3 ' + era + '; sleep 2');
+      const volcado = quiza(() => sh('cat /data/anr/trace_* 2>/dev/null', 30000), '');
+      const hilos = volcado.split(/\n(?=")/).filter((h) => /^"/.test(h) && /ContentResolver|acquireProvider|FontsContract|FontProvider|FontLookup|emoji2/.test(h));
+      sh('kill -9 ' + servicios + ' 2>/dev/null; true');
+      await sleep(4000);
+      const sigue = !!era && suPid(paquete) === era;
+      const motivo = sigue ? '' : quiza(() => sh('logcat -d -b events -v time | grep ' + paquete + ' | grep am_kill | tail -2'), '').replace(/\s+/g, ' ');
+      dato(cual + ' (servicios ' + servicios + ', app ' + era + '): al cerrar los servicios, ' + (sigue ? 'sigue abierta' : 'se cierra · ' + motivo) +
+        ' · depende de: ' + (depende.replace(/\s+/g, ' ').slice(0, 420) || '(nada)') +
+        ' · hilos que esperan: ' + (hilos.map((h) => h.split('\n').filter((l) => /^"|^ {2}(at|native)/.test(l)).slice(0, 34).map((l) => l.trim().replace(/\(.*?\)$/, '')).join(' < ')).join(' ¦¦ ').slice(0, 3200) || '(ninguno; volcado de ' + volcado.length + ' letras)'));
+    };
+    const WHIDER = 'am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ' + PKG + '/.MainActivity';
+    const pagina = (html) => 'am start -n ' + PROBADOR + '/.WebViewBrowserActivity -a android.intent.action.VIEW -d "data:text/html,' + html + '"';
+    dato('el probador de la vista web: ' + (quiza(() => sh('pm list packages | grep webview'), '') || 'no está').replace(/\s+/g, ' '));
+    await mira('una página sin emojis en el probador', PROBADOR, pagina('hola'));
+    await mira('una página con un emoji en el probador', PROBADOR, pagina('hola%20%F0%9F%98%80'));
+    for (const cual of ['anterior', 'web']) {
+      instala(cual, true);
+      const trozo = quiza(() => sh('unzip -p $(pm path ' + PKG + ' | head -1 | cut -d: -f2) AndroidManifest.xml | tr -d "\\000" | grep -c EmojiCompatInitializer'), '?');
+      dato(cual + ': su manifiesto ' + (/^[1-9]/.test(trozo) ? 'tiene' : 'no tiene') + ' EmojiCompatInitializer (' + trozo + ')');
+      await mira(cual === 'web' ? 'la nueva' : 'la publicada', PKG, WHIDER);
+    }
+    instalada = '';
+    web = null;
+  },
+
   async avisos() {
     // Un teléfono nuevo: ni notificaciones ni hora exacta (desde Android 14, Android no la da al instalar)
     instalada = '';
@@ -2051,7 +2095,7 @@ async function arranca() {
   await arranca();
   dato('Android ' + sh('getprop ro.build.version.release') + ' (API ' + sh('getprop ro.build.version.sdk') + ') · ' + sh('getprop ro.product.model') + ' · ' + sh('getprop persist.sys.locale') + ' · ' + sh('wm size').replace(/.*: /, '') + ' · WebView ' + (quiza(() => sh('dumpsys webviewupdate | grep "Current WebView"').match(/[\d.]{8,}/)[0], '?')));
   for (const nombre of Object.keys(partes)) {
-    if (SOLO.length ? !SOLO.includes(nombre) : /^(antiguo|titulo|primera)$/.test(nombre)) continue;
+    if (SOLO.length ? !SOLO.includes(nombre) : /^(antiguo|titulo|primera|quienpide)$/.test(nombre)) continue;
     parteActual = nombre;
     const t0 = Date.now();
     apunta('== ' + nombre);
