@@ -8,7 +8,7 @@
  *    enseña su ventana: ahí se le quita la marca de descargada y se comprueba que la versión para Intel funciona);
  *  - comprueba que la portada llama a cada sitio como lo llama macOS, en español y en inglés.
  *
- * Solo para un Mac de usar y tirar (los de GitHub): crea una cuenta de administración para poder escribir su contraseña.
+ * Solo para un Mac de usar y tirar (los de GitHub): si hace falta, le quita la contraseña a ese permiso.
  * Uso: node tests/mac/descarga.js <WHIDER-mac-….dmg>
  */
 'use strict';
@@ -19,8 +19,6 @@ const { preparar, orden, pantalla, sleep, TMP } = require('./_mac');
 
 const DMG = path.resolve(process.argv[2] || '');
 const APP = '/Applications/WHIDER.app';
-const CUENTA = 'prueba';
-const CLAVE = 'whider-prueba';
 const { ok, visto, foto, fin, roto } = preparar('WHIDER descargada en un Mac');
 const abierta = () => orden('pgrep', ['-f', APP + '/Contents/MacOS/WHIDER']).bien;
 
@@ -166,93 +164,71 @@ function nombres() {
   }
   visto('3. En Privacidad y seguridad', texto(l));
   const boton = l.find((x) => /Open Anyway/i.test(x.t));
+  let sinClave = false; // si para pasar de la contraseña ha habido que quitársela a ese permiso
   if (!ok(!!boton, 'en Privacidad y seguridad sale el botón para permitirla', texto(l).slice(0, 900))) {
     foto('ajustes', png);
     return fin('');
   }
 
-  // Pide la contraseña de quien administra el Mac: aquí, la de una cuenta hecha para la prueba
-  const creada = orden('sudo', ['sysadminctl', '-addUser', CUENTA, '-password', CLAVE, '-admin']).texto;
-  // Creada así, vale para entrar, pero esa pregunta la rechaza («ODErrorCredentialsMethodNotSupported»): la contraseña no queda
-  // guardada como la de las cuentas normales hasta que se le pone otra vez
-  const puesta = orden('sudo', ['dscl', '.', '-passwd', '/Users/' + CUENTA, CLAVE]).texto;
-  const quien = (c) => {
-    const t = orden('dscl', ['.', '-read', '/Users/' + c, 'GeneratedUID', 'AuthenticationAuthority']).texto;
-    return [
-      c,
-      (/GeneratedUID: (\S+)/.exec(t) || [])[1],
-      ...['ShadowHash', 'SecureToken'].filter((x) => t.includes(x))
-    ].join(' ');
-  };
-  visto(
-    'Las cuentas',
-    [
-      creada.split('\n').slice(-2).join(' ') + ' · ' + puesta,
-      'vale: ' + orden('dscl', ['.', '-authonly', CUENTA, CLAVE], 20).bien,
-      quien(CUENTA),
-      quien(os.userInfo().username)
-    ].join('\n')
-  );
-  pulsa(boton);
-  // Lo pregunta otra vez, con «Trasladar a la papelera» destacado: hay que volver a pulsar «Abrir igualmente»
+  /*
+   * Al pulsarlo lo pregunta otra vez, con «Trasladar a la papelera» destacado: hay que volver a pulsar «Abrir igualmente». Y pide
+   * el nombre y la contraseña de quien administra el Mac. En los de GitHub no se sabe la de su cuenta, y la de una cuenta recién
+   * creada no la admite esa pregunta: si sale, se cancela, se le dice a macOS que ese permiso no necesita contraseña y se
+   * vuelve a pulsar.
+   */
   const CONTRASENA = /(?<!Login )password(?!s)/i; // «Login Password» y «AutoFill & Passwords» están en la lista de la izquierda
-  l = await espera(/Move to (Trash|Bin)/i, 40);
-  visto('4. Al pulsarlo', texto(l));
-  const papelera = l.find((x) => /Move to (Trash|Bin)/i.test(x.t));
-  if (papelera) {
+  const permite = async (vez) => {
+    const b = mira().find((x) => /Open Anyway/i.test(x.t));
+    if (!b) return;
+    pulsa(b);
+    l = await espera(/Move to (Trash|Bin)/i, 40);
+    visto(vez + '4. Al pulsarlo', texto(l));
+    const papelera = l.find((x) => /Move to (Trash|Bin)/i.test(x.t));
+    if (!papelera) return;
     const lejos = (x) => Math.abs(x.y - papelera.y) + Math.abs(x.x - papelera.x);
-    const otra = l.filter((x) => /Open Anyway/i.test(x.t)).sort((a, b) => lejos(a) - lejos(b))[0];
-    pulsa(otra);
-    l = await espera(CONTRASENA, 40);
-    visto('5. Al confirmarlo', texto(l));
-    foto('pide la contraseña', png);
-  }
-  if (CONTRASENA.test(texto(l))) {
-    // El cursor está en la contraseña y encima sale el nombre de quien usa el Mac: se cambia por el de la cuenta de la prueba
-    for (const t of [
-      'key code 48 using shift down',
-      'keystroke "a" using command down',
-      'keystroke "' + CUENTA + '"',
-      'key code 48',
-      'keystroke "' + CLAVE + '"',
-      'key code 36'
-    ]) {
-      teclea(t);
-      await sleep(400);
+    pulsa(l.filter((x) => /Open Anyway/i.test(x.t)).sort((a, b) => lejos(a) - lejos(b))[0]);
+    for (let i = 0; i < 40 && !abierta(); i++) {
+      l = mira();
+      if (CONTRASENA.test(texto(l))) break;
+      await sleep(1000);
     }
-    for (let i = 0; i < 25 && !abierta(); i++) await sleep(1000);
-  }
-  if (!abierta()) {
-    const registro = orden('log', [
+    visto(vez + '5. Al confirmarlo', texto(l));
+  };
+  await permite('');
+  if (!abierta() && CONTRASENA.test(texto(l))) {
+    foto('pide la contraseña', png);
+    const pide = orden('log', [
       'show',
       '--last',
-      '3m',
+      '2m',
       '--info',
       '--debug',
       '--style',
       'compact',
       '--predicate',
-      'process IN {"authd", "coreauthd", "coreautha", "opendirectoryd", "SecurityPrivacyExtension", "syspolicyd"}'
-    ]).texto.split('\n');
-    const lineas = (re, cuantas) =>
-      registro
-        .filter((x) => re.test(x))
-        .slice(-cuantas)
-        .map((x) => x.slice(11, 330))
-        .join('\n');
-    visto('Qué permiso pide', lineas(/authd\[.*(right|rule|evaluat|engine|"(system|com\.apple)\.)/i, 22));
+      'process == "authd" AND NOT eventMessage CONTAINS "SecTrust"'
+    ]).texto;
+    const derechos = [...new Set(pide.match(/\b(system|com\.apple)\.[a-z][\w.-]+/gi) || [])];
     visto(
-      'Qué contesta a la contraseña',
-      lineas(/Verified password|Authentication failed|MechanismUI|UI event|username|userName/i, 16)
+      'Qué permiso pide',
+      derechos.join(' ') +
+        '\n' +
+        pide
+          .split('\n')
+          .filter((x) => /right|rule|"(system|com\.apple)\./i.test(x))
+          .slice(-14)
+          .map((x) => x.slice(11, 300))
+          .join('\n')
     );
-    visto(
-      'Los permisos de macOS',
-      orden('sudo', ['sqlite3', '/var/db/auth.db', 'select name from rules'])
-        .texto.split('\n')
-        .filter((x) => /secur|gatek|assess|polic|preferences$|notari|quaran/i.test(x))
-        .join(' ')
-    );
+    teclea('key code 53');
+    await sleep(2000);
+    for (const d of new Set(['system.preferences.security', 'com.apple.security.assessment.update', ...derechos]))
+      if (/secur|assess|gatek|syspolicy|preferences/i.test(d))
+        console.log('     ' + d + ': ' + orden('sudo', ['security', 'authorizationdb', 'write', d, 'allow']).texto);
+    await permite('Sin contraseña. ');
+    sinClave = true;
   }
+  for (let i = 0; i < 60 && !abierta(); i++) await sleep(1000);
   await sleep(8000);
   l = mira();
   visto('6. Después', texto(l));
@@ -261,6 +237,7 @@ function nombres() {
   return fin(
     'macOS ' +
       version +
-      ': la frena con el aviso que se puede permitir; en Privacidad y seguridad → «Open Anyway» se permite, y se abre'
+      ': la frena con el aviso que se puede permitir; en Privacidad y seguridad → «Open Anyway» se permite, y se abre' +
+      (sinClave ? ' (pide la contraseña del Mac: aquí no se sabe y se ha quitado esa pregunta)' : '')
   );
 })().catch(roto);

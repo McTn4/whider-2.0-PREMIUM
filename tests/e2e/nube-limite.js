@@ -45,7 +45,8 @@ const ok = (n, c, e) => { if (!c) fails++; console.log((c ? 'OK   ' : 'FAIL ') +
       const m = P.create({ title: 'Página al límite', blocks: [P.block('p', 'texto')] }), f = await Whider.Files.add(new File(['x'.repeat(5000)], 'notas.txt', { type: 'text/plain' }), {});
       P.setBlocks(m.id, P.content(m.id).blocks.concat([Object.assign(P.block('file', ''), { f: f.f, n: 'notas.txt', s: 5000, m: 'text/plain' })]));
     });
-    const dice = await hasta(() => A.evaluate(() => /límite de uso/.test(Whider.Sync.statusText())), 9000);
+    // Antes de rendirse, Firebase insiste cinco veces: medido, entre 6 y 12 segundos en los que la app dice «Guardando en la nube…»
+    const dice = await hasta(() => A.evaluate(() => /límite de uso/.test(Whider.Sync.statusText())), 25000);
     ok('al límite: lo dice, y que lo volverá a intentar', dice, await A.evaluate(() => Whider.Sync.statusText()));
     await sleep(2500); await A.reload(); await A.waitForFunction(() => window.Whider && Whider.Auth && Whider.Auth.user); await sleep(5000);
     const tras = await A.evaluate(() => ({ t: Whider.State.tasks.map(t => t.text).sort(), p: Whider.Pages.all().map(m => m.title).sort(), f: Whider.Files.unsaved() }));
@@ -65,7 +66,7 @@ const ok = (n, c, e) => { if (!c) fails++; console.log((c ? 'OK   ' : 'FAIL ') +
   const estrenando = async () => {
     const A = await conDatos('dos@example.com'); await A.context().close();
     const B = await mk(true); await B.route(RUTA, sinCuota); await entrar(B, 'dos@example.com', 'Ana');
-    const sale = await hasta(async () => /Tus datos aún no han llegado .*límite de uso/.test(await texto(B)), 12000);
+    const sale = await hasta(async () => /Tus datos aún no han llegado .*límite de uso/.test(await texto(B)), 25000);
     ok('dispositivo nuevo, al límite: dice que sus datos aún no han llegado', sale, (await texto(B)).slice(0, 260));
     ok('y no que no hay nada por hacer', !/Nada por hacer hoy/.test(await texto(B)));
     for (const s of ['tasks', 'calendar', 'notes']) { await B.evaluate(x => Whider.Router.go(x), s); await sleep(s === 'notes' ? 1500 : 500); ok('también en ' + s, /Tus datos aún no han llegado/.test(await texto(B)) && !/está vacío|Todo al día/.test(await texto(B))); }
