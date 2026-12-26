@@ -89,7 +89,8 @@ function nombres() {
 
   /* ---------- Se abre como una persona ---------- */
   orden('open', [APP]);
-  let l = await espera(/not opened|verify|malware|damaged/i, 60);
+  // En un Mac con Intel recién encendido puede tardar más de un minuto
+  let l = await espera(/not opened|verify|malware|damaged/i, 240);
   visto('1. Al abrirla', texto(l));
   ok(!abierta(), 'macOS no la abre a la primera');
   ok(
@@ -189,10 +190,23 @@ function nombres() {
     foto('pide la contraseña', png);
   }
   if (CONTRASENA.test(texto(l))) {
-    // El cursor está en la contraseña, y encima el nombre de la cuenta en uso: se cambia por la de la prueba
-    for (const t of ['key code 48 using shift down', 'keystroke "a" using command down', 'keystroke "' + CUENTA + '"'])
-      teclea(t);
-    for (const t of ['key code 48', 'keystroke "' + CLAVE + '"', 'key code 36']) teclea(t);
+    // El cursor está en la contraseña, y encima el nombre de la cuenta en uso: se cambia por la de la prueba. Si lo sigue
+    // preguntando (una tecla que no llegó), se escribe otra vez, como haría cualquiera
+    for (let i = 0; i < 4 && !abierta(); i++) {
+      const nombre = i && l.find((x) => x.t.trim() === CUENTA);
+      if (nombre) pulsa(nombre);
+      else teclea('key code 48 using shift down');
+      for (const t of ['keystroke "a" using command down', 'keystroke "' + CUENTA + '"', 'key code 48']) {
+        await sleep(i * 500);
+        teclea(t);
+      }
+      await sleep(i * 500);
+      for (const t of ['keystroke "' + CLAVE + '"', 'key code 36']) teclea(t);
+      for (let k = 0; k < 20 && !abierta(); k++) await sleep(1000);
+      l = mira();
+      if (!CONTRASENA.test(texto(l))) break;
+      visto('La contraseña, intento ' + (i + 1), texto(l));
+    }
   }
   for (let i = 0; i < 60 && !abierta(); i++) await sleep(1000);
   await sleep(8000);
