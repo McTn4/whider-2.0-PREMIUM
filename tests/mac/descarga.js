@@ -171,15 +171,25 @@ function nombres() {
     return fin('');
   }
 
-  // Pide la contraseña de quien usa el Mac. En los de GitHub no se sabe cuál es: se le pone una. Si no se deja, se hace una
-  // cuenta de administración para la prueba
-  const YO = os.userInfo().username;
-  const vale = (quien) => orden('dscl', ['.', '-authonly', quien, CLAVE], 20).bien;
-  const cuentas = [orden('sudo', ['dscl', '.', '-passwd', '/Users/' + YO, CLAVE]).texto];
-  if (!vale(YO)) cuentas.push(orden('sudo', ['sysadminctl', '-resetPasswordFor', YO, '-newPassword', CLAVE]).texto);
-  const mia = vale(YO);
-  if (!mia) cuentas.push(orden('sudo', ['sysadminctl', '-addUser', CUENTA, '-password', CLAVE, '-admin']).texto);
-  visto('La cuenta', JSON.stringify({ quien: mia ? YO : CUENTA, vale: mia || vale(CUENTA), cuentas }));
+  // Pide la contraseña de quien administra el Mac: aquí, la de una cuenta hecha para la prueba
+  const creada = orden('sudo', ['sysadminctl', '-addUser', CUENTA, '-password', CLAVE, '-admin']).texto;
+  const quien = (c) => {
+    const t = orden('dscl', ['.', '-read', '/Users/' + c, 'GeneratedUID', 'AuthenticationAuthority']).texto;
+    return [
+      c,
+      (/GeneratedUID: (\S+)/.exec(t) || [])[1],
+      ...['ShadowHash', 'SecureToken'].filter((x) => t.includes(x))
+    ].join(' ');
+  };
+  visto(
+    'Las cuentas',
+    [
+      creada.split('\n').slice(-2).join(' '),
+      'vale: ' + orden('dscl', ['.', '-authonly', CUENTA, CLAVE], 20).bien,
+      quien(CUENTA),
+      quien(os.userInfo().username)
+    ].join('\n')
+  );
   pulsa(boton);
   // Lo pregunta otra vez, con «Trasladar a la papelera» destacado: hay que volver a pulsar «Abrir igualmente»
   const CONTRASENA = /(?<!Login )password(?!s)/i; // «Login Password» y «AutoFill & Passwords» están en la lista de la izquierda
@@ -195,45 +205,51 @@ function nombres() {
     foto('pide la contraseña', png);
   }
   if (CONTRASENA.test(texto(l))) {
-    // El cursor está en la contraseña y encima sale el nombre de quien usa el Mac: si es otra cuenta, se cambia
-    if (!mia)
-      for (const t of [
-        'key code 48 using shift down',
-        'keystroke "a" using command down',
-        'keystroke "' + CUENTA + '"',
-        'key code 48'
-      ])
-        teclea(t);
-    teclea('keystroke "' + CLAVE + '"');
-    await sleep(500);
-    teclea('key code 36');
-    for (let i = 0; i < 20 && !abierta(); i++) await sleep(1000);
-    l = mira();
-    const aceptar = !abierta() && CONTRASENA.test(texto(l)) && l.find((x) => /^ok$/i.test(x.t.trim()));
-    if (aceptar) {
-      visto('Con Intro no se va', texto(l));
-      pulsa(aceptar);
+    // El cursor está en la contraseña y encima sale el nombre de quien usa el Mac: se cambia por el de la cuenta de la prueba
+    for (const t of [
+      'key code 48 using shift down',
+      'keystroke "a" using command down',
+      'keystroke "' + CUENTA + '"',
+      'key code 48',
+      'keystroke "' + CLAVE + '"',
+      'key code 36'
+    ]) {
+      teclea(t);
+      await sleep(400);
     }
+    for (let i = 0; i < 25 && !abierta(); i++) await sleep(1000);
   }
-  for (let i = 0; i < 60 && !abierta(); i++) await sleep(1000);
-  if (!abierta())
+  if (!abierta()) {
+    const registro = orden('log', [
+      'show',
+      '--last',
+      '3m',
+      '--info',
+      '--debug',
+      '--style',
+      'compact',
+      '--predicate',
+      'process IN {"authd", "coreauthd", "coreautha", "opendirectoryd", "SecurityPrivacyExtension", "syspolicyd"}'
+    ]).texto.split('\n');
+    const lineas = (re, cuantas) =>
+      registro
+        .filter((x) => re.test(x))
+        .slice(-cuantas)
+        .map((x) => x.slice(11, 330))
+        .join('\n');
+    visto('Qué permiso pide', lineas(/authd\[.*(right|rule|evaluat|engine|"(system|com\.apple)\.)/i, 22));
     visto(
-      'Lo que dice macOS',
-      orden('log', [
-        'show',
-        '--last',
-        '4m',
-        '--style',
-        'compact',
-        '--predicate',
-        'process IN {"authd", "SecurityAgent", "authorizationhost", "coreauthd", "syspolicyd", "CoreServicesUIAgent", "opendirectoryd"}'
-      ])
-        .texto.split('\n')
-        .filter((x) => /fail|den[iy]|error|reject|prueba|runner|WHIDER|assess/i.test(x))
-        .slice(-24)
-        .map((x) => x.slice(0, 260))
-        .join('\n')
+      'Qué contesta a la contraseña',
+      lineas(/Verified password|Authentication failed|MechanismUI|UI event|username|userName/i, 16)
     );
+    visto(
+      'Los permisos de macOS',
+      orden('sudo', ['sqlite3', '/var/db/auth.db', 'select name from rules'])
+        .texto.split('\n')
+        .filter((x) => /secur|gatek|assess|polic|preferences$|notari|quaran/i.test(x))
+        .join(' ')
+    );
+  }
   await sleep(8000);
   l = mira();
   visto('6. Después', texto(l));
