@@ -963,14 +963,14 @@ const partes = {
   /**
    * Quién pide algo a los servicios de Google Play al abrir la app: se paran (sin cerrarlos), y el hilo que espera su respuesta
    * enseña desde dónde lo pidió. Al cerrarlos de verdad, Android cierra también a quien dependa de ellos. Se compara con el
-   * probador de la vista web de Android (org.chromium.webview_shell), que solo tiene una vista web
+   * visor de páginas de Android (com.android.htmlviewer), que solo tiene una vista web
    */
   async quienpide() {
     const GMS = 'com.google.android.gms';
-    const PROBADOR = 'org.chromium.webview_shell';
+    const VISOR = 'com.android.htmlviewer';
     const suPid = (paquete) => quiza(() => sh('pidof ' + paquete), '').split(' ')[0];
     const mira = async (cual, paquete, abre) => {
-      sh('am force-stop ' + PKG + '; am force-stop ' + PROBADOR + '; logcat -b all -c; rm -f /data/anr/*');
+      sh('am force-stop ' + PKG + '; am force-stop ' + VISOR + '; logcat -b all -c; rm -f /data/anr/*');
       await sleep(1500);
       const servicios = quiza(() => sh('pidof ' + GMS + '.persistent'), '');
       sh('kill -STOP ' + servicios + ' 2>/dev/null; true');
@@ -990,10 +990,12 @@ const partes = {
         ' · hilos que esperan: ' + (hilos.map((h) => h.split('\n').filter((l) => /^"|^ {2}(at|native)/.test(l)).slice(0, 34).map((l) => l.trim().replace(/\(.*?\)$/, '')).join(' < ')).join(' ¦¦ ').slice(0, 3200) || '(ninguno; volcado de ' + volcado.length + ' letras)'));
     };
     const WHIDER = 'am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ' + PKG + '/.MainActivity';
-    const pagina = (html) => 'am start -n ' + PROBADOR + '/.WebViewBrowserActivity -a android.intent.action.VIEW -d "data:text/html,' + html + '"';
-    dato('el probador de la vista web: ' + (quiza(() => sh('pm list packages | grep webview'), '') || 'no está').replace(/\s+/g, ' '));
-    await mira('una página sin emojis en el probador', PROBADOR, pagina('hola'));
-    await mira('una página con un emoji en el probador', PROBADOR, pagina('hola%20%F0%9F%98%80'));
+    const pagina = (html) => 'am start -n ' + VISOR + '/.HTMLViewerActivity -a android.intent.action.VIEW -t text/html -d "data:text/html;charset=utf-8,' + html + '"';
+    dato('el visor de páginas de Android: ' + (quiza(() => sh('pm list packages ' + VISOR), '') || 'no está').replace(/\s+/g, ' '));
+    const visor = async (cual, html) => { try { await mira(cual, VISOR, pagina(html)); } catch (e) { dato(cual + ': no se ha podido (' + String(e.message).replace(/\s+/g, ' ').slice(0, 300) + ')'); } };
+    await visor('una página sin emojis en el visor de Android', 'hola');
+    await visor('una página con un emoji en el visor de Android', 'hola%20%F0%9F%98%80');
+    await visor('la misma, otra vez', 'hola%20%F0%9F%98%80');
     for (const cual of ['anterior', 'web']) {
       instala(cual, true);
       const trozo = quiza(() => sh('unzip -p $(pm path ' + PKG + ' | head -1 | cut -d: -f2) AndroidManifest.xml | tr -d "\\000" | grep -c EmojiCompatInitializer'), '?');
