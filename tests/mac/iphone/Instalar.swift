@@ -943,7 +943,8 @@ final class Instalar: XCTestCase {
   func abreGoogle(_ foto: String) -> Bool {
     toca(botonGoogle)
     let texto = "Pulsa el botón para continuar"
-    guard ve(app, texto, 30, "BEGINSWITH") != nil else {
+    // Al abrir la primera ventana de Safari encima de una app, un simulador cargado de trabajo se ha llegado a parar un minuto
+    guard ve(app, texto, 90, "BEGINSWITH") != nil else {
       guarda("falta-pagina", ventana())
       XCTFail("desde el icono no se abre la página para entrar")
       return false
