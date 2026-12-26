@@ -19,6 +19,7 @@ const { preparar, orden, pantalla, sleep, TMP } = require('./_mac');
 
 const DMG = path.resolve(process.argv[2] || '');
 const APP = '/Applications/WHIDER.app';
+const CLAVE = 'whider-prueba';
 const { ok, visto, foto, fin, roto } = preparar('WHIDER descargada en un Mac');
 const abierta = () => orden('pgrep', ['-f', APP + '/Contents/MacOS/WHIDER']).bien;
 
@@ -164,7 +165,6 @@ function nombres() {
   }
   visto('3. En Privacidad y seguridad', texto(l));
   const boton = l.find((x) => /Open Anyway/i.test(x.t));
-  let sinClave = false; // si para pasar de la contraseña ha habido que quitársela a ese permiso
   if (!ok(!!boton, 'en Privacidad y seguridad sale el botón para permitirla', texto(l).slice(0, 900))) {
     foto('ajustes', png);
     return fin('');
@@ -195,38 +195,84 @@ function nombres() {
     visto(vez + '5. Al confirmarlo', texto(l));
   };
   await permite('');
-  if (!abierta() && CONTRASENA.test(texto(l))) {
-    foto('pide la contraseña', png);
-    const pide = orden('log', [
-      'show',
-      '--last',
-      '2m',
-      '--info',
-      '--debug',
-      '--style',
-      'compact',
-      '--predicate',
-      'process == "authd" AND NOT eventMessage CONTAINS "SecTrust"'
-    ]).texto;
-    const derechos = [...new Set(pide.match(/\b(system|com\.apple)\.[a-z][\w.-]+/gi) || [])];
+  /** Lo que se sabe de cómo guarda macOS la contraseña de una cuenta */
+  const guarda = (c) =>
+    c +
+    ': ' +
+    orden('sudo', ['dscl', '.', '-read', '/Users/' + c, 'AuthenticationAuthority'])
+      .texto.replace(/\s+/g, ' ')
+      .slice(0, 400) +
+    ' · vale: ' +
+    orden('dscl', ['.', '-authonly', c, CLAVE], 20).bien;
+  const sudo = (...a) => orden('sudo', a).texto;
+  const cuentas = {
+    // La de siempre
+    prueba1: (c) => sudo('sysadminctl', '-addUser', c, '-password', CLAVE, '-admin'),
+    // La misma, y se dice dónde está su contraseña
+    prueba2: (c) => {
+      sudo('sysadminctl', '-addUser', c, '-password', CLAVE, '-admin');
+      return sudo(
+        'dscl',
+        '.',
+        '-append',
+        '/Users/' + c,
+        'AuthenticationAuthority',
+        ';ShadowHash;HASHLIST:<SALTED-SHA512-PBKDF2,SRP-RFC5054-4096-SHA512-PBKDF2>'
+      );
+    },
+    // Hecha a mano
+    prueba3: (c) => {
+      const u = '/Users/' + c;
+      sudo('dscl', '.', '-create', u);
+      for (const [k, v] of [
+        ['UserShell', '/bin/zsh'],
+        ['RealName', c],
+        ['UniqueID', '733'],
+        ['PrimaryGroupID', '20'],
+        ['NFSHomeDirectory', u]
+      ])
+        sudo('dscl', '.', '-create', u, k, v);
+      return (
+        sudo('dscl', '.', '-passwd', u, CLAVE) + sudo('dscl', '.', '-append', '/Groups/admin', 'GroupMembership', c)
+      );
+    }
+  };
+  for (const c of Object.keys(cuentas)) {
+    if (abierta() || !CONTRASENA.test(texto(l))) break;
+    const dice = cuentas[c](c);
+    visto('Cuenta ' + c, dice + '\n' + guarda(c) + '\n' + guarda(os.userInfo().username));
+    for (const t of [
+      'keystroke "a" using command down',
+      'keystroke "' + c + '"',
+      'key code 48',
+      'keystroke "' + CLAVE + '"',
+      'key code 36'
+    ]) {
+      teclea(t);
+      await sleep(700);
+    }
+    for (let i = 0; i < 12 && !abierta(); i++) await sleep(1000);
+    l = mira();
     visto(
-      'Qué permiso pide',
-      derechos.join(' ') +
+      'Con ' + c + ': ' + (abierta() ? 'se abre' : 'no se abre'),
+      texto(l).slice(0, 500) +
         '\n' +
-        pide
-          .split('\n')
-          .filter((x) => /right|rule|"(system|com\.apple)\./i.test(x))
-          .slice(-14)
-          .map((x) => x.slice(11, 300))
+        orden('log', [
+          'show',
+          '--last',
+          '40s',
+          '--info',
+          '--debug',
+          '--style',
+          'compact',
+          '--predicate',
+          'process == "opendirectoryd" AND category == "auth"'
+        ])
+          .texto.split('\n')
+          .slice(-8)
+          .map((x) => x.slice(11, 330))
           .join('\n')
     );
-    teclea('key code 53');
-    await sleep(2000);
-    for (const d of new Set(['system.preferences.security', 'com.apple.security.assessment.update', ...derechos]))
-      if (/secur|assess|gatek|syspolicy|preferences/i.test(d))
-        console.log('     ' + d + ': ' + orden('sudo', ['security', 'authorizationdb', 'write', d, 'allow']).texto);
-    await permite('Sin contraseña. ');
-    sinClave = true;
   }
   for (let i = 0; i < 60 && !abierta(); i++) await sleep(1000);
   await sleep(8000);
@@ -237,7 +283,6 @@ function nombres() {
   return fin(
     'macOS ' +
       version +
-      ': la frena con el aviso que se puede permitir; en Privacidad y seguridad → «Open Anyway» se permite, y se abre' +
-      (sinClave ? ' (pide la contraseña del Mac: aquí no se sabe y se ha quitado esa pregunta)' : '')
+      ': la frena con el aviso que se puede permitir; en Privacidad y seguridad → «Open Anyway» se permite, y se abre'
   );
 })().catch(roto);
