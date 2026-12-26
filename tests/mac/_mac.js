@@ -88,6 +88,15 @@ if a[1] == "lee" {
   q.recognitionLanguages = ["es-ES", "en-US"]
   try VNImageRequestHandler(cgImage: cg).perform([q])
   for o in q.results ?? [] { print("\\(Int(o.boundingBox.midX * s.width))\\t\\(Int((1 - o.boundingBox.midY) * s.height))\\t\\(o.topCandidates(1).first?.string ?? "")") }
+} else if a[1] == "seguidos" {
+  // Como una persona: cada clic en un punto algo distinto, con el botón pulsado un momento y una pausa hasta el siguiente
+  func manda(_ t: CGEventType, _ p: CGPoint, _ ms: ClosedRange<UInt32>) { CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(UInt32.random(in: ms) * 1000) }
+  for _ in 0..<Int(a[4])! {
+    let p = CGPoint(x: Double(a[2])! + Double.random(in: -20...20), y: Double(a[3])! + Double.random(in: -8...8))
+    manda(.mouseMoved, p, 15...60)
+    manda(.leftMouseDown, p, 40...120)
+    manda(.leftMouseUp, p, 60...350)
+  }
 } else {
   let p = CGPoint(x: Double(a[2])!, y: Double(a[3])!)
   raton(.mouseMoved, p)
@@ -132,6 +141,8 @@ function pantalla() {
       }
     },
     pulsa: (p) => orden(OJOS, ['pulsa', String(p.x), String(p.y)]),
+    /** Muchos clics seguidos ahí, a ritmo de persona (unos tres por segundo) */
+    seguidos: (p, veces) => orden(OJOS, ['seguidos', String(p.x), String(p.y), String(veces)], 30 + veces),
     /** Rueda del ratón hacia abajo, ahí */
     baja: (p, vueltas) => orden(OJOS, ['baja', String(p.x), String(p.y), String(vueltas || 12)]),
     /** Escribe en lo que tenga el foco («keystroke "hola"», «key code 36» es Intro) */

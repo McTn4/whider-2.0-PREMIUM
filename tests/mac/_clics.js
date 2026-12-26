@@ -1,50 +1,51 @@
-// Medida, no prueba: cuántos clics de WebDriver no llegan a la página en Safari según la pausa que haya desde el anterior.
-// Una página con dos botones, sin nada de WHIDER. PRUEBAS=clics node tests/mac/safari.js
+// Medida, no prueba: qué pasa en Safari con un clic de WebDriver si el botón que ha encontrado se vuelve a dibujar justo antes de
+// pulsarlo. Una página sin nada de WHIDER. PRUEBAS=clics node tests/mac/safari.js
 'use strict';
 const CONTROL =
-  '<!doctype html><meta charset="utf-8"><title>Dos botones</title><style>body{margin:0;height:100vh}button{position:fixed}' +
-  '.uno{left:44px;top:360px;width:24px;height:24px}.dos{right:140px;top:13px;height:36px}.tres{right:140px;top:300px;height:36px}' +
-  '</style><button class="uno">1</button><button class="dos">Nueva tarea</button><button class="tres">Otro sitio</button>';
-const PAUSAS = [0, 50, 100, 150, 200, 300, 450, 700];
+  '<!doctype html><meta charset="utf-8"><title>Dos botones</title><style>body{margin:0;height:100vh}#arriba{position:fixed;' +
+  'top:0;left:0;right:0;height:62px;display:flex;justify-content:flex-end;align-items:center;padding-right:140px}</style>' +
+  '<div id="arriba"></div><script>function pinta(){document.getElementById("arriba").innerHTML=' +
+  '"<button class=dos style=height:36px>Nueva tarea</button>"}pinta()</script>';
+/** Cuánto después de encontrarlo se vuelve a dibujar (ms). -1: antes de pulsar, seguro */
+const TRAS = [null, -1, 0, 3, 6, 9, 12, 15, 18, 22, 27, 35, 50, 80];
 
 module.exports = async function clics(n, o) {
   const { visto, sleep, control } = o;
   const cuenta = {};
   await control(CONTROL);
   await n.js(() => {
-    window.llegan = [];
-    window.addEventListener('click', (e) => window.llegan.push([e.target.className, performance.now()]), true);
+    window.llegan = 0;
+    window.addEventListener('mousedown', () => window.llegan++, true);
   });
-  const fin = Date.now() + Number(process.env.CLICS_S || 420) * 1000;
-  for (let i = 0; Date.now() < fin; i++)
-    for (const css of ['.dos', '.tres'])
-      for (const pausa of PAUSAS) {
-        await n.js(() => (window.llegan.length = 0));
-        await n.clic('.uno');
-        if (pausa) await sleep(pausa);
-        await n.clic(css);
-        await sleep(250);
-        const l = await n.js(() => window.llegan);
-        const c = (cuenta[css + ' ' + pausa] = cuenta[css + ' ' + pausa] || { veces: 0, perdidos: 0, entre: [] });
-        c.veces++;
-        if (l.length < 2) c.perdidos++;
-        else c.entre.push(l[1][1] - l[0][1]);
-        await sleep(350);
-      }
-  const texto = Object.entries(cuenta).map(([k, c]) => {
-    const e = c.entre.sort((a, b) => a - b);
-    return (
-      k +
-      ' ms: ' +
-      c.perdidos +
-      ' de ' +
-      c.veces +
-      ' (entre los dos, ' +
-      Math.round(e[0]) +
-      '–' +
-      Math.round(e[e.length - 1]) +
-      ' ms)'
-    );
-  });
-  visto('Clics perdidos según la pausa', texto.join('\n'));
+  const fin = Date.now() + Number(process.env.CLICS_S || 300) * 1000;
+  while (Date.now() < fin)
+    for (const tras of TRAS) {
+      const c = (cuenta[tras === null ? 'sin volver a dibujarlo' : tras + ' ms'] ||= {
+        llega: 0,
+        caducado: 0,
+        perdido: 0
+      });
+      const e = await n.busca('.dos');
+      await n.js((ms) => {
+        window.llegan = 0;
+        if (ms === -1) window.pinta();
+        else if (ms !== null) setTimeout(window.pinta, ms);
+      }, tras);
+      const error = await n.pulsa(e).then(
+        () => '',
+        (x) => x.message.slice(0, 60)
+      );
+      await sleep(250);
+      if (error) {
+        c.caducado++;
+        c.error = error;
+      } else if (await n.js(() => window.llegan)) c.llega++;
+      else c.perdido++;
+    }
+  visto(
+    'El botón se vuelve a dibujar tras encontrarlo',
+    Object.entries(cuenta)
+      .map(([k, c]) => k + ': ' + JSON.stringify(c))
+      .join('\n')
+  );
 };

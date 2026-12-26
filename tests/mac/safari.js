@@ -93,6 +93,9 @@ async function busca(css, t) {
 }
 const n = {
   js,
+  busca,
+  /** Pulsa en un elemento ya encontrado */
+  pulsa: (e) => s('POST', '/element/' + e + '/click', {}),
   abre: (r) => s('POST', '/url', { url: WEB + r }),
   recarga: () => s('POST', '/refresh', {}),
   async clic(css, t) {
@@ -278,6 +281,12 @@ async function aviso(re) {
   const cap = v.capabilities;
   await s('DELETE', '').catch(() => {});
   driver.kill();
+  if (process.env.PRUEBAS === 'clics') {
+    orden('osascript', ['-e', 'quit app "Safari"']);
+    await sleep(3000);
+    const r = await require('./_raton')({ web: WEB, dist: path.join(RAIZ, 'dist'), ojos, veces: 150, foto: captura });
+    visto('Con el ratón de verdad', JSON.stringify(r));
+  }
   web.kill();
   fin(
     'Safari ' +
