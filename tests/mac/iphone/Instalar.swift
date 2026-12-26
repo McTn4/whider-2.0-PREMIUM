@@ -1090,7 +1090,19 @@ final class Instalar: XCTestCase {
     guarda("31-safari-ventana", safari)
     let bien = entraCon(cual, safari)
     guarda("32-safari-dentro", safari)
+    if !bien {
+      // Qué ha pasado: si la página sigue viva, si solo iba lenta y si la sesión está puesta al volver a cargarla
+      nota("en Safari no se ha vuelto a WHIDER: " + viva() + " · se ve: " + seVe(safari) + " · " + ultimos(5))
+      nota("en Safari, medio minuto después: " + (dentro(safari, 30) ? "dentro" : "igual · " + viva() + " · se ve: " + seVe(safari)))
+      if let x = safari.buttons.matching(identifier: "ReloadButton").allElementsBoundByIndex.first(where: { $0.exists }) { pulsa(x) }
+      nota("en Safari, al volver a cargar la página: " + (dentro(safari, 40) ? "dentro" : viva() + " · se ve: " + seVe(safari)))
+      guarda("32-safari-recargada", safari)
+    }
     XCTAssertTrue(bien, "en Safari no se vuelve a WHIDER con la sesión puesta")
+  }
+  func seVe(_ a: XCUIApplication) -> String {
+    let nombres = piezas(a).map { $0.nombre }.filter { !$0.isEmpty }
+    return String(nombres.count) + " cosas: " + nombres.prefix(14).joined(separator: " | ").prefix(400)
   }
 
   /// Elige la cuenta en la página del emulador y espera a estar dentro. Esa página no atiende hasta que ha cargado entera: si la
@@ -1098,11 +1110,14 @@ final class Instalar: XCTestCase {
   func entraCon(_ fila: Pieza, _ a: XCUIApplication) -> Bool {
     pulsa(fila, a)
     if dentro(a, 20) { return true }
-    guard let otra = laCuenta(a, 3) else { return dentro(a, 20) }
-    nota("tras tocar la cuenta, la lista sigue abierta: se toca otra vez")
-    guarda("36-lista", a)
-    pulsa(otra, a)
-    return dentro(a, 40)
+    for _ in 1...2 {
+      guard let otra = laCuenta(a, 3) else { return dentro(a, 30) }
+      nota("tras tocar la cuenta, la lista sigue abierta: se toca otra vez")
+      guarda("36-lista", a)
+      pulsa(otra, a)
+      if dentro(a, 25) { return true }
+    }
+    return dentro(a, 10)
   }
 
   /// Desde el icono: cerrar la ventana sin entrar deja volver a intentarlo, y al entrar se vuelve con la sesión puesta
