@@ -122,9 +122,14 @@ function pantalla() {
         return { x: +x, y: +y, t };
       });
   const mira = () => {
-    const f = orden('screencapture', ['-x', png]);
-    if (!f.bien) throw new Error('sin captura de pantalla: ' + f.texto);
-    return lee(png);
+    // Algún Mac de GitHub no da imagen de su pantalla al empezar («could not create image from display»): se enciende, como
+    // al mover el ratón, y se intenta otra vez
+    for (let i = 0; ; i++) {
+      const f = orden('screencapture', ['-x', png]);
+      if (f.bien) return lee(png);
+      if (i === 5) throw new Error('este Mac no da imagen de su pantalla: ' + f.texto);
+      orden('caffeinate', ['-u', '-t', '3']);
+    }
   };
   const texto = (l) => l.map((x) => x.t).join(' | ');
   return {
