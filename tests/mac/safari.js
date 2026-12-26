@@ -8,6 +8,7 @@ const path = require('path');
 const { preparar, orden, pantalla, sleep, TMP } = require('./_mac');
 const recorrido = require('./_recorrido');
 const raton = require('./_raton');
+const avisa = require('./_aviso');
 
 const RAIZ = path.join(__dirname, '../..'),
   WEB = 'http://localhost:8650',
@@ -170,17 +171,19 @@ async function permiso() {
   ok(!!si, 'al crear una tarea con aviso, Safari pide permiso para las notificaciones', ojos.texto(l).slice(0, 600));
   if (si) ojos.pulsa(si);
 }
-/** Los avisos salen fuera de la página, arriba a la derecha */
+/** Al vencer una tarea, Safari recibe su aviso. Que además se vea en el Mac se mira después, en un Safari normal (_aviso.js) */
 async function aviso(re) {
-  const l = ojos.texto(await ojos.espera(re, 40));
-  await captura('2-aviso');
-  const dice = await js(() =>
-    navigator.serviceWorker
-      .getRegistration()
-      .then((r) => (r ? r.getNotifications() : []))
-      .then((x) => x.map((y) => y.title + ': ' + y.body))
-  ).catch((e) => e.message);
-  visto('El aviso', JSON.stringify({ sale: re.test(l), dice: dice, seLee: l.slice(0, 500) }));
+  let l = [];
+  for (let i = 0; i < 80 && !re.test(l.join(' | ')); i++) {
+    if (i) await sleep(500);
+    l = await js(() =>
+      navigator.serviceWorker
+        .getRegistration()
+        .then((r) => (r ? r.getNotifications() : []))
+        .then((x) => x.map((y) => y.title + ': ' + y.body))
+    ).catch((e) => [e.message]);
+  }
+  ok(re.test(l.join(' | ')), 'al vencer una tarea, Safari recibe su aviso', l);
 }
 
 (async () => {
@@ -282,11 +285,17 @@ async function aviso(re) {
     'con el ratón, ningún clic en «Nueva tarea» se pierde aunque la barra de arriba se vuelva a dibujar mientras se pulsa',
     r.whider
   );
+  // En ese mismo Safari, el aviso de una tarea: que el Mac lo enseñe
+  const a = await avisa({ web: WEB, dist: path.join(RAIZ, 'dist'), ojos, foto: captura });
+  visto('El aviso de una tarea', JSON.stringify(a));
+  ok(a.permiso === 'granted', 'con el ratón, las notificaciones se activan desde Inicio', a);
+  ok(!!a.whider || !a.control, 'el aviso de una tarea se ve en el Mac, como el de cualquier otra web', a);
   web.kill();
   fin(
     'Safari ' +
       cap.browserVersion +
       ': la portada, la presentación, tareas, calendario, Cuaderno y ajustes funcionan; al recargar sigue todo, se abre sin conexión y no se pierde ningún clic' +
+      (a.whider ? '. El aviso de una tarea se ve en el Mac' : '. Este Mac no enseña los avisos de ninguna web') +
       (seVe === 'nada' ? ' (este Mac no enseña lo que pinta Safari: el aspecto no se ha mirado)' : '')
   );
 })().catch(roto);
