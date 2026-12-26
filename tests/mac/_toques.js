@@ -125,12 +125,15 @@ function apunta(puerto, conversa) {
       return r && r.height ? Math.round(r.top) + '-' + Math.round(r.bottom) : 'no';
     };
     const alto = document.documentElement.clientHeight,
+      ancho = document.documentElement.clientWidth,
+      // Al girar el iPhone hay un instante con otra escala y la página entera a la vista: ampliada es cuando se ve menos
+      cabe = v.width < ancho - 1 ? 'ampliada' : 'escala',
       x =
         (alto - v.height > 120 ? 'teclado sí' : 'teclado no') +
         ` · ventana ${innerHeight} (${alto}) · se ve ${Math.round(v.height)} desde ${Math.round(v.offsetTop)}` +
         ` · página ${Math.round(scrollY)} · barra ${donde('.kb-bar.show')} · menú ${donde('.bk-menu')}` +
         ` · abajo ${donde('.dock')}` +
-        (v.scale > 1.01 ? ` · ampliada ${v.scale.toFixed(2)}` : '');
+        (v.scale > 1.01 ? ` · ${cabe} ${v.scale.toFixed(2)} (${Math.round(v.width)} de ${ancho})` : '');
     if (x !== vista) di('vista ' + por + ' · ' + (vista = x));
   };
   v.addEventListener('resize', () => mide('resize'));

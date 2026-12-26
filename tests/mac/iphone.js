@@ -189,14 +189,16 @@ const resumen = (t) =>
     }, /** @type {string[]} */ ([]));
 /**
  * Una de las pruebas. De las que usan el teclado se cuenta qué le ha llegado a la página; si falla, además, lo último que
- * había en pantalla. aMedias(registro) dice si se ha quedado sin hacer por el simulador: entonces se repite una vez
+ * había en pantalla. aMedias(registro) dice si se ha quedado sin hacer por el simulador: entonces se repite una vez, como
+ * cuando Xcode no encuentra el iPhone y no llega a empezar
  */
 function prueba(cual, que, aMedias = (_registro) => false) {
   if (process.env.PRUEBAS && !process.env.PRUEBAS.split(/[\s,]+/).includes(cual)) return false;
   const antes = toques.lee(TOQUES).length;
   let r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
-  if (!r.bien && aMedias(toques.lee(TOQUES).slice(antes))) {
+  if (!r.bien && (/Unable to find a device/.test(r.por) || aMedias(toques.lee(TOQUES).slice(antes)))) {
     visto('Se repite ' + cual, r.por);
+    orden('sleep', ['10']);
     r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
   }
   if (!ok(r.bien, que, r.por)) ultimas.push(arboles().pop());
