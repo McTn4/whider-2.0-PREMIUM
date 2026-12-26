@@ -111,8 +111,24 @@ function nombres() {
   const sinMarca = async (hasta) => {
     orden('killall', ['System Settings']);
     orden('xattr', ['-dr', 'com.apple.quarantine', APP]);
+    const SE_VE = /Continuar|Continue/;
     orden('open', [APP]);
-    l = await espera(/Continuar|Continue/, 90);
+    l = await espera(SE_VE, 90);
+    if (!SE_VE.test(texto(l))) {
+      // ¿No ha arrancado o le falta la ventana? Se apunta y, como haría una persona, se abre otra vez
+      const enMarcha = orden('ps', ['-axo', 'pid,etime,time,command'])
+        .texto.split('\n')
+        .filter((x) => x.includes(APP))
+        .map((x) => x.trim().slice(0, 160));
+      visto(
+        'A los 90 segundos no se ve',
+        [texto(l), ...(enMarcha.length ? enMarcha : ['sin arrancar'])].join('\n'),
+        'warning',
+        true
+      );
+      orden('open', [APP]);
+      l = await espera(SE_VE, 150);
+    }
     visto('Sin la marca de descargada', texto(l));
     const bien = abierta() && /WHIDER/.test(texto(l)) && /Continuar|Continue/.test(texto(l));
     if (!ok(bien, 'la app para ' + tipo + ' se abre y enseña su bienvenida', texto(l).slice(0, 600)))
@@ -195,7 +211,7 @@ function nombres() {
   const lejos = (x) => Math.abs(x.y - papelera.y) + Math.abs(x.x - papelera.x);
   pulsa(l.filter((x) => /Open Anyway/i.test(x.t)).sort((a, b) => lejos(a) - lejos(b))[0]);
   // Y pide el nombre y la contraseña de quien administra el Mac
-  l = await espera(/administrator|Enter (your|the) password/i, 40);
+  l = await espera(/administrator|Enter (your|the) password/i, os.arch() === 'x64' ? 150 : 40);
   visto('5. Al confirmarlo', texto(l));
   if (
     !ok(
