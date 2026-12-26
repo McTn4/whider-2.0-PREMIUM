@@ -30,7 +30,7 @@ window.Whider = window.Whider || {};
   var ref = null, notesRef = null, timer = null, poll = null, applying = false, active = false, uid = null, lastPush = 0;
   var dirty = false, inFlight = null, queued = false, firstSyncPromise = null;
   // El archivo de completadas: lo que se está subiendo (y cuántas veces a la vez), quién espera a que acabe, y si ya se ha mirado
-  var archiving = null, filing = 0, afterFiling = null, bringing = false, looked = false;
+  var archiving = null, filing = 0, unfiled = false, afterFiling = null, bringing = false, looked = false;
   var listeners = [];
   // Con la app a la vista se mira la nube cada 15 s; un cambio se sube a los 0,6 s
   var POLL_EVERY = 15000, PUSH_DELAY = 600;
@@ -292,7 +292,7 @@ window.Whider = window.Whider || {};
     });
   }
   function filed(did) {
-    if (--filing === 0) bringArchive();
+    if (--filing === 0) { unfiled = false; bringArchive(); }
     return did;
   }
 
@@ -838,11 +838,13 @@ window.Whider = window.Whider || {};
           });
         });
       }, archiving || Promise.resolve()).then(function () {
-        if (S().meta.archivePending) S().setMeta('archivePending', false);
+        // Con otra tanda detrás, o si ha fallado alguna de antes, sigue habiendo algo por subir
+        if (filing === 1 && !unfiled && S().meta.archivePending) S().setMeta('archivePending', false);
         if (late && wrote && active && uid === u) S().stirArchive();
         return true;
       }, function (e) {
         console.warn('Archivo:', (e && e.code) || e);
+        unfiled = true;
         S().setMeta('archivePending', true);
         return false;
       }).then(filed);

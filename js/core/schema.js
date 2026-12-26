@@ -524,7 +524,7 @@ window.Whider = window.Whider || {};
     // Preferencias de cada chat: leído hasta, silenciado y fijado
     if (s.chats && typeof s.chats === 'object') Object.keys(s.chats).forEach(function (k) {
       var v = s.chats[k];
-      if (/^[A-Za-z0-9_-]{4,80}$/.test(k) && v && typeof v === 'object') out.chats[k] = { read: typeof v.read === 'number' ? v.read : 0, muted: !!v.muted, pinned: !!v.pinned, at: typeof v.at === 'number' ? v.at : 0, hidden: !!v.hidden };
+      if (/^[A-Za-z0-9_-]{4,80}$/.test(k) && v && typeof v === 'object') out.chats[k] = { read: typeof v.read === 'number' ? v.read : 0, muted: !!v.muted, pinned: !!v.pinned, at: typeof v.at === 'number' ? v.at : 0, hidden: typeof v.hidden === 'number' ? v.hidden : !!v.hidden };
     });
     return out;
   }

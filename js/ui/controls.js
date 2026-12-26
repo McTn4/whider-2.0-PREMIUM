@@ -14,7 +14,7 @@ window.Whider = window.Whider || {};
    * no genera el clic y ese toque se pierde. Pasa al salir de un campo que guarda y repinta (se sale al pulsar): lo que
    * haya que hacer entonces espera a que se suelte. Si nadie suelta (se sale de la ventana), sigue solo.
    */
-  var pressed = false, waiting = [], waitTimer = null;
+  var pressed = false, presses = 0, waiting = [], waitTimer = null;
   function released() {
     pressed = false;
     clearTimeout(waitTimer);
@@ -28,10 +28,13 @@ window.Whider = window.Whider || {};
     if (waiting.indexOf(fn) < 0) waiting.push(fn);
     if (!waitTimer) waitTimer = setTimeout(released, 3000);
   }
-  window.addEventListener('mousedown', function (e) { if (e.button === 0) pressed = true; }, true);
+  window.addEventListener('mousedown', function (e) { if (e.button === 0) { pressed = true; presses++; } }, true);
   window.addEventListener('click', function () { pressed = false; }, true);
-  // El clic llega justo después de soltar: lo que esperaba, detrás de él
-  ['mouseup', 'dragend', 'drop', 'contextmenu'].forEach(function (type) { window.addEventListener(type, function () { setTimeout(released, 0); }, true); });
+  // El clic llega justo después de soltar: lo que esperaba, detrás de él. Si para entonces ya se ha vuelto a pulsar (dos
+  // clics seguidos con el ordenador apurado), espera a que se suelte esa vez
+  ['mouseup', 'dragend', 'drop', 'contextmenu'].forEach(function (type) {
+    window.addEventListener(type, function () { var n = presses; setTimeout(function () { if (n === presses) released(); }, 0); }, true);
+  });
   window.addEventListener('blur', released);
 
   /* ---------- Intro y Mayús + Intro ---------- */

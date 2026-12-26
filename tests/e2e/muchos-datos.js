@@ -141,6 +141,16 @@ const TOPE = 2000;
     ok('con la subida al archivo cortada, no se pierde nada', await hasta(() => A.evaluate(() => !!Whider.State.meta.archivePending), 12000) && await total(A, 469), await van(A));
     await A.context().unroute(RUTA, corta); await A.reload(); await A.waitForFunction(() => window.Whider && Whider.Auth && Whider.Auth.user && Whider.Sync.status === 'synced');
     ok('se termina al volver a abrir la app, y llega a los demás sin tener que abrirlos otra vez', await total(A, 469) && await total(B, 469) && await total(C, 469), [await van(A), await van(B), await van(C)]);
+    // Dos tandas seguidas al archivo, y la app se cierra mientras sube la segunda (con los otros dos dispositivos apagados)
+    await B.context().close(); await C.context().close();
+    const segunda = await A.evaluate(() => { const h = Date.now(), d = 864e5; return Whider.State.tasks.filter(t => t.done && t.doneAt < h - 4 * d && t.doneAt >= h - 10 * d).map(t => t.id); });
+    let paradas = 0; const frena = r => { const x = r.request().postData() || ''; if (/\/archive\//.test(x) && segunda.some(i => x.includes(i))) { paradas++; return undefined; } return r.fallback(); };
+    await A.context().route(RUTA, frena);
+    await A.evaluate(() => { const S = Whider.State, h = Date.now(), d = 864e5; [10, 4].forEach(n => { Whider.Sync.archiveRemote(S.archiveDone(h - n * d)); }); });
+    await hasta(async () => paradas > 0, 15000); await sleep(400);
+    await A.reload(); await A.context().unroute(RUTA, frena);
+    const guardadas = async () => { const t = (await todo('users/' + id)).filter(d => d.p.startsWith(ruta + 'archive/')).map(d => d.t).join(); return segunda.filter(i => t.includes(i)).length; };
+    ok('dos tandas seguidas llegan enteras al archivo de la nube aunque la app se cierre durante la segunda', segunda.length > 5 && paradas > 0 && await hasta(async () => (await guardadas()) === segunda.length, 20000), [segunda.length, paradas, await guardadas()]);
   };
 
   // Para probar solo una parte: PARTE=cuaderno node tests/e2e/muchos-datos.js

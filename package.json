@@ -1,6 +1,6 @@
 {
   "name": "whider",
-  "version": "2.3.7",
+  "version": "2.3.8",
   "private": true,
   "description": "WHIDER: tareas, calendario, Cuaderno, hábitos y enfoque para ordenador, móvil y web.",
   "license": "UNLICENSED",
@@ -47,6 +47,7 @@
     "2.3.4": "1.0",
     "2.3.5": "1.0",
     "2.3.6": "1.0",
-    "2.3.7": "1.0"
+    "2.3.7": "1.0",
+    "2.3.8": "1.0"
   }
 }

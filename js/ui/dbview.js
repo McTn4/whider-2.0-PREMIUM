@@ -638,11 +638,12 @@ window.Whider = window.Whider || {};
       open: function (id, opts) { if (o.onOpenPage) o.onOpenPage(id, opts); },
       redraw: function () { draw(); } };
     // Llega un cambio (de aquí, de otro dispositivo o del equipo): se repinta sin cortar a quien busca; si se está
-    // escribiendo el título, al salir de él
+    // escribiendo el título, al salir de él; y si se está pulsando algo, al soltarlo (si no, ese clic se perdería)
+    var repaint = function () { if (host.isConnected) W.UI.keepCaret(host, draw); };
     var behind = false, again = function () {
       var a = document.activeElement;
       if (a && a.classList.contains('dbv-title') && host.contains(a)) { behind = true; return; }
-      W.UI.keepCaret(host, draw);
+      W.UI.afterPress(repaint);
     };
     var unsub = P().subscribe(function (r) {
       if (!host.isConnected) { unsub(); return; }
@@ -689,7 +690,7 @@ window.Whider = window.Whider || {};
       if (!ctx.ro) tabs.appendChild(U.el('button.dbv-tab.add', { attrs: { type: 'button', 'aria-label': W.t('Nueva vista'), title: W.t('Nueva vista') }, on: { click: function (e) { addView(ctx, e.currentTarget); } } }, [U.icon('plus', 'xs')]));
       var search = U.el('input.dbv-search', { attrs: { type: 'search', placeholder: W.t('Buscar'), 'aria-label': W.t('Buscar en la base de datos') } });
       search.value = st.q || '';
-      var find = U.debounce(function () { if (host.isConnected) W.UI.keepCaret(host, draw); }, 200);
+      var find = U.debounce(function () { W.UI.afterPress(repaint); }, 200);
       // A mitad de un acento (´ y después la letra) no se repinta: se rompería. En el móvil toda palabra se compone, y allí sí
       search.addEventListener('input', function (e) { st.q = search.value; if (!e.isComposing || !W.Layout.desktop) find(); });
       search.addEventListener('compositionend', find);
@@ -742,7 +743,7 @@ window.Whider = window.Whider || {};
       });
       if (!o.readOnly) host.appendChild(U.el('button.dbv-rp-add', { attrs: { type: 'button' }, on: { click: function (e) { addProp({ id: db.id, redraw: draw }, e.currentTarget); } } }, [U.icon('plus', 'xs'), W.t('Añadir propiedad')]));
     };
-    var unsub = P().subscribe(function (r) { if (!host.isConnected) { unsub(); return; } if (r.props || r.schema || r.index) draw(); });
+    var unsub = P().subscribe(function (r) { if (!host.isConnected) { unsub(); return; } if (r.props || r.schema || r.index) W.UI.afterPress(draw); });
     draw();
     return host;
   }

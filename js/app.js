@@ -521,7 +521,7 @@ window.Whider = window.Whider || {};
     // Google, Microsoft o Apple (lo que hubiera en el dispositivo sin cuenta se queda y se une a la cuenta al entrar)
     var accounts = W.Auth.configured();
     var mustSignIn = accounts && CFG.requireAccount !== false;
-    if (mustSignIn && !S.meta.owner) W.AuthScreen.open();
+    if (mustSignIn && !S.meta.owner) { S.forgetAside(); W.AuthScreen.open(); }
     else if (!mustSignIn) afterAuth();
 
     // Lo demás, cuando la pantalla ya está pintada

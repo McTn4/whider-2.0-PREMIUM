@@ -97,7 +97,8 @@ const vacio = (p) => p.evaluate(() => !Whider.Auth.user && Whider.State.tasks.le
   await sigue('límite del día'); ok(await igual(), 'límite del día: no se ha borrado nada');
   await A.unroute(RUTA);
   // Se corta a mitad: lo que ya se había borrado vuelve a subirse
-  const trasTres = (que) => { let n = 0; return r => (/commit/.test(r.request().url()) && ++n > 3 ? que(r) : r.continue()); };
+  const borrado = (q) => /commit/.test(q.url()) && /"delete"/.test(q.postData() || '');
+  const trasTres = (que) => { let n = 0; return r => (borrado(r.request()) && ++n > 3 ? que(r) : r.continue()); };
   const cortado = await elimina(A, trasTres(r => r.abort('connectionfailed')));
   ok(/la nube no responde/.test(cortado) && (await hay()).length < antes.length, 'cortado a mitad: lo dice, con parte ya borrada (' + (await hay()).length + ' de ' + antes.length + ')');
   await sigue('cortado a mitad'); await A.unroute(RUTA);

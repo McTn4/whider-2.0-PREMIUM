@@ -276,9 +276,9 @@ window.Whider = window.Whider || {};
     actions: { complete: complete, remove: remove, duplicate: duplicate, apply: apply }
   };
 
-  // Los cambios de los datos (otra pestaña, la nube…) actualizan el contador
+  // Los cambios de los datos (otra pestaña, la nube…) actualizan el contador. Si se está pulsando un botón de la barra, al soltarlo
   document.addEventListener('DOMContentLoaded', function () {
-    if (W.State) W.State.subscribe(function () { if (Select.active()) requestAnimationFrame(paint); });
+    if (W.State) W.State.subscribe(function () { if (Select.active()) requestAnimationFrame(function () { W.UI.afterPress(paint); }); });
   });
 
   W.Select = Select;

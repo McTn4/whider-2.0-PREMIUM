@@ -76,7 +76,10 @@ window.Whider.Screens = window.Whider.Screens || {};
       if (v === 'pin') C().setPrefs(c.id, { pinned: !p.pinned });
       else if (v === 'mute') C().setPrefs(c.id, { muted: !p.muted });
       else if (v === 'read') C().markRead(c.id);
-      else if (v === 'hide') { C().setPrefs(c.id, { hidden: true }); if (openId() === c.id) openChat(null); }
+      else if (v === 'hide') {
+        C().hide(c.id); if (openId() === c.id) openChat(null);
+        W.Toast.show({ text: W.t('Chat oculto. Volverá a la lista con el próximo mensaje.'), icon: 'eye', action: { label: W.t('Deshacer'), fn: function () { C().setPrefs(c.id, { hidden: 0 }); drawList(); } } });
+      }
       drawList();
     });
   }
@@ -127,9 +130,14 @@ window.Whider.Screens = window.Whider.Screens || {};
     row.addEventListener('contextmenu', function (e) { e.preventDefault(); menu(); });
     body.addEventListener('dblclick', function () { if (!m.del && !m.pending) { C().react(c.id, m.id, 'like'); } });
     if (!desk()) {
-      // El iPhone no avisa (`contextmenu`) de que se mantiene pulsado: se cuenta aquí, y vale lo primero que llegue
-      body.addEventListener('touchstart', function () { t0 = setTimeout(menu, 480); }, { passive: true });
-      ['touchend', 'touchmove', 'touchcancel'].forEach(function (ev) { body.addEventListener(ev, function () { clearTimeout(t0); }, { passive: true }); });
+      // El iPhone no avisa (`contextmenu`) de que se mantiene pulsado: se cuenta aquí, y vale lo primero que llegue. El dedo nunca está
+      // quieto del todo; y si el móvil se atasca mientras se pulsa, al levantarlo vale el tiempo que ha estado puesto de verdad
+      var down = null, HOLD = 480;
+      var stop = function () { clearTimeout(t0); down = null; };
+      body.addEventListener('pointerdown', function (e) { stop(); if (e.pointerType === 'touch') { down = e; t0 = setTimeout(menu, HOLD); } });
+      body.addEventListener('pointermove', function (e) { if (down && Math.abs(e.clientX - down.clientX) + Math.abs(e.clientY - down.clientY) > 12) stop(); });
+      body.addEventListener('pointerup', function (e) { if (down && e.timeStamp - down.timeStamp >= HOLD) menu(); stop(); });
+      ['pointercancel', 'pointerleave'].forEach(function (ev) { body.addEventListener(ev, stop); });
     }
     return row;
   }
@@ -399,6 +407,8 @@ window.Whider.Screens = window.Whider.Screens || {};
       // Móvil
       if (!openId()) {
         convEl = null;
+        // En la lista no hay ninguno abierto: si no, lo que llegara al último se daría por leído sin haberlo visto
+        C().setOpen(null);
         document.body.classList.remove('chat-open');
         var h = W.UI.header({ title: W.t('Chats'), back: { label: W.t('Personas'), onTap: function () { W.Router.go('friends'); } }, sub: C().unreadCount() ? U.plural(C().unreadCount(), 'chat sin leer', 'chats sin leer') : '', actions: [{ icon: 'edit', label: W.t('Nuevo chat'), onTap: function (e, btn) { newChat(btn); } }] });
         listEl = U.el('div.group.ct-list.mobile');

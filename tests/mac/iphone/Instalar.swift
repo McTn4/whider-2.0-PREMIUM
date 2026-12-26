@@ -922,6 +922,18 @@ final class Instalar: XCTestCase {
       XCTAssertGreaterThanOrEqual(x.marco.minY, arriba - 1, "al responder en un chat, «\(t)» se sale por arriba")
       XCTAssertLessThanOrEqual(x.marco.maxY, arriba + CGFloat(v.alto) + 1, "al responder en un chat, el teclado tapa «\(t)»")
     }
+    // Un dedo nunca está quieto del todo: aunque se mueva un poco al mantener pulsado, el menú sale igual
+    safari.open(URL(string: direccion("WEB") + "?como=mensajes")!)
+    sinConsejo(3)
+    guard let otro = ve(safari, "¿Compras tú el pan?", 60) else { guarda("falta", safari); return XCTFail("no sale el chat la segunda vez") }
+    pausa(2)
+    apunta("MANTIENE PULSADO el mensaje moviendo un poco el dedo")
+    let c = otro.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    c.press(forDuration: 0.1, thenDragTo: c.withOffset(CGVector(dx: 3, dy: 2)), withVelocity: .slow, thenHoldForDuration: 1.2)
+    apunta("lo suelta")
+    pausa(2)
+    guarda("47-mensaje-moviendo", safari)
+    XCTAssertTrue(ve(safari, "Responder") != nil, "si el dedo se mueve un poco, el menú del mensaje no sale")
   }
 
   /// Con letra de menos de 16 puntos en un campo, Safari amplía la página al tocarlo y la deja así. La página, con los campos de

@@ -188,6 +188,10 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   mucho; `ref.md`, lo mismo en Markdown, para las versiones anteriores) sin lo que solo existe en la cuenta de quien la envía, y
   `Pages.fromShare` la limpia y la convierte en una página nueva. Ese texto no se guarda con los chats del dispositivo: `Chat.pageOf` lo
   vuelve a pedir. En el chat de un equipo, sus propias páginas no se copian: se abren. Prueba: `compartir-pagina`.
+- **Quién está en el chat de un equipo.** Las mismas personas que en el equipo (`memberIds`), pero las reglas solo dejan cambiarlo a quien
+  ya está en el chat. Al salir lo cambia quien sale; al entrar alguien, el WHIDER de cualquiera de los demás en cuanto se entera
+  (`Chat.syncTeam`). Mientras nadie lo tenga abierto, a quien acaba de entrar se le dice que podrá hacerlo después. Prueba:
+  `personas-sin-red`.
 - **Servidor.** Lo único que se ejecuta fuera del dispositivo son las funciones de Vercel de `api/`: los calendarios
   suscritos (`api/calendario.js`) y la conexión con Claude (`api/mcp.js` y `api/oauth.js`, con su lógica en
   `servidor/`). La conexión con Claude no reescribe nada de la app: `servidor/nucleo.js` carga los mismos archivos de

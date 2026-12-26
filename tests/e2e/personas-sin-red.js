@@ -154,6 +154,13 @@ const ok = (n, c, e) => { if (!c) fails++; console.log((c ? 'OK   ' : 'FAIL ') +
     const d2 = await dice(B); ok('unirse a un equipo sin conexión: lo mismo', /No se pudo entrar en el equipo/.test(d2) && await sigue('Unirme al equipo'), d2);
     await red(B, true); await sleep(300); await B.click('.invite-sheet .btn.primary');
     ok('…y al volver, dentro', await hasta(async () => !(await B.$('.invite-sheet')) && (await B.evaluate(() => Whider.People.teams().length)) === 1, 9000));
+    // Al salir del equipo y volver a entrar en el mismo dispositivo, sus páginas llegan enteras (no vacías hasta abrirlas)
+    await A.evaluate(t => { Whider.Pages.create({ title: 'Compra', team: t, blocks: [Whider.Pages.block('p', 'Pan y leche')] }); }, sid);
+    const compra = () => hasta(() => B.evaluate(() => { const m = Whider.Pages.all().find(x => x.title === 'Compra'); return !!m && Whider.Pages.content(m.id).blocks.some(x => x.x === 'Pan y leche'); }), 15000);
+    const antes = await compra(); await B.evaluate(id => Whider.People.leaveTeam(id), sid);
+    const sin = await hasta(() => B.evaluate(() => !Whider.Pages.all().some(x => x.title === 'Compra')), 6000);
+    await abre(equipoLink); await B.click('.invite-sheet .btn.primary'); await hasta(() => B.evaluate(() => Whider.Pages.all().some(x => x.title === 'Compra')), 15000);
+    ok('al salir de un equipo y volver a entrar, sus páginas llegan con su contenido', antes && sin && await compra(), [antes, sin, await B.evaluate(() => Whider.Pages.all().map(m => m.title + ':' + Whider.Pages.content(m.id).blocks.length))]);
     await B.evaluate(id => Whider.People.leaveTeam(id), sid); await A.evaluate(id => Whider.People.renewTeamLink(id), sid); await dice(B); await abre(equipoLink); await B.click('.invite-sheet .btn.primary');
     ok('con un enlace que ya no vale, lo dice y se cierra', await hasta(async () => /ya no es válido/.test(await dice(B)), 8000) && await hasta(async () => !(await B.$('.invite-sheet')), 4000));
     await Promise.all([A, B].map(p => p.context().close()));
@@ -201,6 +208,35 @@ const ok = (n, c, e) => { if (!c) fails++; console.log((c ? 'OK   ' : 'FAIL ') +
     await Promise.all([A, B].map(p => p.context().close()));
   };
 
+  /* ---------- El chat de un equipo que ya lo tenía: quien llega después y quien se va ---------- */
+  const chatDeEquipo = async () => {
+    const [A, B, C] = await Promise.all([mk('doce@example.com', 'Ana'), mk('trece@example.com', 'Bea'), mk('catorce@example.com', 'Caco')]);
+    const sid = await equipo(A, 'Piso'), cid = 'tm_' + sid, enlace = await A.evaluate(id => Whider.People.teamLink(id), sid);
+    const abre = async p => { await pestana(p, 'teams'); await p.click('.pp-team:has-text("Piso")'); await p.click('.pp-team-acts .btn:has-text("Chat del equipo")'); };
+    const escribe = async (p, t) => { await p.waitForSelector('.ct-input'); await p.fill('.ct-input', t); await p.click('.ct-send'); };
+    const ve = p => p.evaluate(() => [...document.querySelectorAll('.screen.active .ct-text')].map(x => x.textContent).join()), lista = p => p.evaluate(() => Whider.Chat.list().map(c => c.id).join());
+    await abre(A); await escribe(A, 'Hola, equipo'); await sleep(700); await A.goto(APP.replace('/app', '/privacidad/'));
+    // Nadie más tiene WHIDER abierta: aún no puede entrar, se le dice cómo y no se le queda un chat que no funciona
+    await B.evaluate(x => { Whider.Invite.open(Whider.Invite.parse(x)); }, enlace); await B.click('.invite-sheet .btn.primary'); await hasta(() => B.evaluate(() => Whider.People.teams().length === 1), 9000);
+    await dice(B); await abre(B); let d = ''; await hasta(async () => /Podrás entrar en este chat cuando/.test(d += await dice(B)), 6000);
+    ok('quien entra en un equipo que ya tiene chat, sin nadie más con WHIDER abierta: se le dice cuándo podrá entrar', /Podrás entrar en este chat cuando alguien que ya estaba en el equipo abra WHIDER/.test(d) && !(await lista(B)), d);
+    // Ana abre WHIDER, en cualquier sección: basta con eso
+    await dice(B); await A.goto(APP); ok('…y en cuanto alguien la abre, le llega el chat', await hasta(async () => (await lista(B)) === cid, 20000));
+    ok('…sin avisarle de lo que se escribió antes', !/Hola, equipo/.test(d = await dice(B)), d);
+    await abre(B); ok('…y lo ve entero', await hasta(async () => (await ve(B)) === 'Hola, equipo', 8000), await ve(B));
+    await escribe(B, 'Ya estoy dentro'); ok('lo que escribe les llega a los demás', await hasta(() => A.evaluate(c => (Whider.Chat.get(c) || { last: {} }).last.text === 'Ya estoy dentro', cid), 8000));
+    // A quien añade quien creó el equipo, igual
+    await dice(C); await A.evaluate(([t, u]) => Whider.People.loadTeam(t).then(() => Whider.People.addToTeam(t, [{ uid: u, name: 'Caco' }])), [sid, C.uid]); await hasta(() => C.evaluate(() => Whider.People.teams().length === 1), 9000);
+    await abre(C); ok('a quien se añade después también le llega el chat entero', await hasta(async () => (await ve(C)) === 'Hola, equipo,Ya estoy dentro', 9000), await ve(C)); d = await dice(C);
+    ok('…y solo se le avisa de que está en el equipo', /te ha añadido al equipo «Piso»/.test(d) && !/Ya estoy dentro/.test(d), d);
+    // Quien sale deja de recibir lo que se escribe, también en la nube
+    await B.evaluate(id => Whider.People.leaveTeam(id), sid); await B.evaluate(() => Whider.Router.go('home')); await sleep(500); await dice(B); await A.evaluate(c => Whider.Chat.openChat(c), cid); await escribe(A, 'Bea ya no está');
+    ok('al salir alguien, los demás siguen con el chat', await hasta(async () => /Bea ya no está/.test(await ve(C)), 8000)); await sleep(1500);
+    const quienes = JSON.stringify((await doc('chats/' + cid)).memberIds); d = await dice(B);
+    ok('…y a quien sale no le llega nada más: ni avisos, ni al dispositivo, ni puede leerlo en la nube', !d && !quienes.includes(B.uid) && quienes.includes(C.uid) && !(await B.evaluate(() => /ya no está/.test(JSON.stringify(localStorage)))), [d, quienes.includes(B.uid)]);
+    await Promise.all([A, B, C].map(p => p.context().close()));
+  };
+
   /* ---------- El reloj de Ana va 10 minutos adelantado ---------- */
   const reloj = async () => {
     const [A, B] = await Promise.all([mk('ocho@example.com', 'Ana', 10), mk('nueve@example.com', 'Bea')]);
@@ -216,7 +252,7 @@ const ok = (n, c, e) => { if (!c) fails++; console.log((c ? 'OK   ' : 'FAIL ') +
     await Promise.all([A, B].map(p => p.context().close()));
   };
 
-  const partes = { bloqueos, solicitudes, equipos, invitaciones, mensajes, reloj }, solo = (process.env.PARTE || '').split(',').filter(Boolean);
+  const partes = { bloqueos, solicitudes, equipos, invitaciones, chatDeEquipo, mensajes, reloj }, solo = (process.env.PARTE || '').split(',').filter(Boolean);
   const r = await Promise.allSettled(Object.keys(partes).filter(k => !solo.length || solo.includes(k)).map(k => partes[k]().catch(e => { throw new Error(k + ': ' + e.message); })));
   r.forEach(x => { if (x.status === 'rejected') ok('sin fallos de la prueba', false, String(x.reason).slice(0, 400)); });
   ok('sin errores', !errs.length, errs);

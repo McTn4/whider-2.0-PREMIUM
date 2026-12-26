@@ -1,7 +1,8 @@
 // Lo que se está escribiendo no se pierde. WHIDER vuelve a pintar la pantalla cuando algo cambia (una tarea marcada, lo que
 // llega de otro dispositivo o del equipo): en cada campo se escribe una frase entera mientras se repinta sin parar y tiene
 // que quedar igual, con el cursor en su sitio. Y los clics, como los de una persona (con el botón pulsado un instante): el
-// que saca de un campo hace lo suyo a la primera y lo escrito se guarda. Una ventana con algo escrito pregunta al cerrarla.
+// que saca de un campo hace lo suyo a la primera y lo escrito se guarda, y el de un botón llega aunque el cambio llegue con él
+// pulsado. Una ventana con algo escrito pregunta al cerrarla.
 const { chromium, devices } = require('playwright');
 const { APP } = require('./_util');
 
@@ -311,6 +312,85 @@ async function comunes(p, escribe, movil) {
     await ctx.close();
   };
 
+  /* ---------- Lo que se redibuja solo: con el botón del ratón pulsado, llega un cambio de otro dispositivo ---------- */
+  const redibujados = async () => {
+    const { ctx, p } = await abrir(b, PC);
+    await p.evaluate(() => {
+      const S = Whider.State, P = Whider.Pages, td = Whider.U.today(), op = (id, name, group) => ({ id, name, tone: 1, group });
+      const vista = ([id, name, type]) => ({ id, name, type, group: type === 'board' ? 'p_e' : null, date: type === 'calendar' ? 'p_f' : null });
+      const db = P.create({ title: 'Pisos', kind: 'db', db: {
+        views: [['v_t', 'Tabla', 'table'], ['v_b', 'Tablero', 'board'], ['v_g', 'Galería', 'gallery'], ['v_l', 'Lista', 'list'], ['v_c', 'Meses', 'calendar']].map(vista),
+        props: [{ id: 'title', name: 'Nombre', type: 'title' }, { id: 'p_e', name: 'Estado', type: 'status', opts: [op('o_a', 'Pendiente', 'todo'), op('o_b', 'Hecho', 'done')] }, { id: 'p_n', name: 'Notas', type: 'text' }, { id: 'p_f', name: 'Fecha', type: 'date' }]
+      } });
+      const filas = ['Calle Mayor', 'Calle Luna'].map((t) => { const r = P.create({ title: t, parent: db.id, kind: 'row' }); P.setProp(r.id, 'p_e', 'o_a'); P.setProp(r.id, 'p_f', td); return r.id; });
+      let n = 0;
+      Object.assign(window, { base: db.id, fila: filas[0] });
+      window.llega = {
+        fila: () => { const m = JSON.parse(JSON.stringify(P.get(filas[1]))); m.props.p_n = 'Cambio ' + ++n; m.at = Date.now() + 1; P.applyMeta(m); },
+        tarea: () => { const x = JSON.parse(JSON.stringify(S.snapshot())); x.tasks[1].note = 'Cambio ' + ++n; x.tasks[1].updatedAt = Date.now(); S.applySnapshot(x, 'sync'); },
+        nube: () => { document.dispatchEvent(new CustomEvent('whider:pagesync')); }
+      };
+      // El clic se anota y no hace nada: así no se sale de la pantalla. Con «frena», deja la página ocupada ese tiempo
+      window.addEventListener('click', (e) => {
+        window.clic = e.target;
+        if (!window.anota) return;
+        e.stopImmediatePropagation(); e.preventDefault();
+        if (window.frena) { window.clics.push(e.target.closest('button') ? 'botón' : e.target.className); const t = performance.now(); while (performance.now() - t < window.frena); }
+      }, true);
+      // Un botón de cada clase, de los que están a la vista
+      window.botones = (raiz) => {
+        const vistos = {};
+        return [...document.querySelectorAll(raiz)].flatMap((r) => [...(r.matches('button') ? [r] : []), ...r.querySelectorAll('button, .dbv-td, .dbv-card, .dbv-li')]).filter((e) => {
+          const c = e.getBoundingClientRect(), x = c.left + c.width / 2, y = c.top + c.height / 2, t = document.elementFromPoint(x, y);
+          if (!t || !e.contains(t) || vistos[e.className]) return false;
+          return (vistos[e.className] = true);
+        }).map((e) => { const c = e.getBoundingClientRect(); return { x: c.left + c.width / 2, y: c.top + c.height / 2, clase: e.className.split(' ')[0] }; });
+      };
+    });
+    const pulsa = async (donde, cambio, raiz) => {
+      // Con el ordenador cargado tarda en pintarse: se espera a que los botones estén, y quietos
+      let bs = [], antes = '';
+      for (let i = 0; i < 40; i++) {
+        await sleep(225);
+        bs = await p.evaluate((r) => window.botones(r), raiz);
+        if (bs.length && JSON.stringify(bs) === antes) break;
+        antes = JSON.stringify(bs);
+      }
+      await p.evaluate(() => { window.anota = true; });
+      const perdidos = [];
+      for (const q of bs) {
+        await p.evaluate(() => { window.clic = null; });
+        await p.mouse.move(q.x, q.y); await p.mouse.down();
+        await p.evaluate((k) => window.llega[k](), cambio); await sleep(80);
+        await p.mouse.up(); await sleep(15);
+        if (!(await p.evaluate((c) => !!(window.clic && window.clic.closest && window.clic.closest('.' + c)), q.clase))) perdidos.push(q.clase);
+      }
+      await p.evaluate(() => { window.anota = false; });
+      ok(bs.length > 0 && !perdidos.length, donde + ': cada botón responde aunque llegue un cambio con él pulsado', [bs.length, perdidos]);
+    };
+    await p.evaluate(() => { Whider.Router.go('notes'); Whider.Notes.openPage(window.base); });
+    for (const v of ['Tabla', 'Tablero', 'Galería', 'Lista', 'Meses']) {
+      // En la que ya está abierta, un clic abriría sus opciones
+      if (v !== 'Tabla') await p.locator('.dbv-tab', { hasText: v }).click(CLIC);
+      await pulsa('base de datos, ' + v, 'fila', '.dbv');
+    }
+    // Dos clics seguidos con el ordenador apurado: al pulsar el segundo, lo que esperaba al primero aún está por redibujar
+    const nueva = await p.evaluate(() => { window.anota = true; window.frena = 200; window.clics = []; return window.botones('.dbv .btn.primary')[0]; });
+    await p.mouse.move(nueva.x, nueva.y); await p.mouse.down();
+    await p.evaluate(() => window.llega.fila()); await sleep(80);
+    await Promise.all([p.mouse.up(), p.mouse.down()]); await sleep(60);
+    await p.mouse.up(); await sleep(60);
+    const seguidos = await p.evaluate(() => { window.anota = false; window.frena = 0; return window.clics; });
+    ok(seguidos.join() === 'botón,botón', 'dos clics seguidos llegan los dos aunque el ordenador vaya apurado', seguidos);
+    await p.evaluate(() => { Whider.Notes.openPage(window.fila); });
+    await pulsa('la ficha de una fila', 'fila', '.dbv-rowprops');
+    await pulsa('la sincronización de una página', 'nube', '.pg-sync');
+    await p.evaluate(() => { Whider.Router.go('tasks'); Whider.Select.toggle(Whider.State.tasks[0].id); });
+    await pulsa('la barra de elegir varias', 'tarea', '.bulkbar');
+    ok(!p.errs.length, 'lo que se redibuja: sin errores', p.errs);
+    await ctx.close();
+  };
+
   /* ---------- Una ventana con algo escrito no se cierra sin preguntar ---------- */
   const ventanas = async (donde, opts) => {
     const { ctx, p } = await abrir(b, opts);
@@ -349,7 +429,7 @@ async function comunes(p, escribe, movil) {
 
   await Promise.all([ordenador(), movil()]);
   await Promise.all([tareas(), calendario(), cuaderno()]);
-  await Promise.all([barra(), ventanas('ordenador', PC), ventanas('móvil', MOVIL)]);
+  await Promise.all([barra(), redibujados(), ventanas('ordenador', PC), ventanas('móvil', MOVIL)]);
   await b.close();
 
   /* ---------- La hora, escrita número a número (con reloj de 24 horas) ---------- */

@@ -541,6 +541,18 @@ window.Whider.Screens = window.Whider.Screens || {};
     drawPane();
     paneEl.scrollTop = y;
   }
+  /** Lo que llega de otro dispositivo: el título y la cabecera de la página abierta o, si no hay ninguna, la portada */
+  function arrived() {
+    if (S().activeScreen !== 'notes') return;
+    var id = openId();
+    if (cur && cur.id === ui().page && !id) {
+      // Allí se ha mandado a la papelera (o se ha borrado) la página que aquí está abierta
+      var gone = P().get(cur.id);
+      open(null);
+      if (gone) W.Toast.show({ text: W.t('«{name}» está en la papelera', { name: P().title(gone) }), icon: 'trash' });
+    } else if (id) freshPane();
+    else W.Router.refresh();
+  }
   function closePage() {
     open(P().above(P().get(openId())));
   }
@@ -645,12 +657,13 @@ window.Whider.Screens = window.Whider.Screens || {};
   function repaintSync() {
     if (syncPaint) return;
     syncPaint = true;
-    requestAnimationFrame(function () {
-      syncPaint = false;
-      var host = document.getElementById('screen-notes');
-      if (!host) return;
-      U.$$('.pg-sync', host).forEach(function (el) { if (el.parentNode) el.parentNode.replaceChild(syncChip(el.classList.contains('wide')), el); });
-    });
+    requestAnimationFrame(function () { W.UI.afterPress(swapSync); });
+  }
+  function swapSync() {
+    syncPaint = false;
+    var host = document.getElementById('screen-notes');
+    if (!host) return;
+    U.$$('.pg-sync', host).forEach(function (el) { if (el.parentNode) el.parentNode.replaceChild(syncChip(el.classList.contains('wide')), el); });
   }
   document.addEventListener('whider:pagesync', function () {
     repaintSync();
@@ -798,16 +811,8 @@ window.Whider.Screens = window.Whider.Screens || {};
         if (r.create || r.meta || r.title || r.trash || r.restore || r.destroy || r.move || r.import || r.remote || r.index || r.team || r.reset || r.schema) drawTree();
         if ((r.trash || r.destroy || r.reset || r.team) && ui().page && !openId()) drawPane();
         if (id && (r.title || r.meta || r.trash || r.restore || r.destroy || r.index)) freshNames();
-        // Lo que llega de otro dispositivo: el título y la cabecera de la página abierta o, si no hay ninguna, la portada.
         // Las filas de una base de datos las pone al día ella sola (js/ui/dbview.js)
-        if (!r.index && !r.remote) return;
-        if (cur && cur.id === ui().page && !id) {
-          // Allí se ha mandado a la papelera (o se ha borrado) la página que aquí está abierta
-          var gone = P().get(cur.id);
-          open(null);
-          if (gone) W.Toast.show({ text: W.t('«{name}» está en la papelera', { name: P().title(gone) }), icon: 'trash' });
-        } else if (id) freshPane();
-        else W.Router.refresh();
+        if (r.index || r.remote) W.UI.afterPress(arrived);
       });
       var id = openId();
       if (desk()) {

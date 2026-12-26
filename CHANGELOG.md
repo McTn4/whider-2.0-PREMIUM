@@ -32,6 +32,52 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
   comprueba que sigue ahí; eliminar la cuenta borra también ese documento. Pruebas: `tests/e2e/claude-ajustes.js`
   (grupo `nube`, también que en la 1.0 no aparece) y las unitarias `claude-oauth` y `claude-mcp`.
 
+## [2.3.8] · 2026-12-26
+
+Últimas correcciones de WHIDER 1.0: cambios del Cuaderno que se quedaban en un dispositivo, el chat de un equipo cuando
+entra o sale alguien, clics que se perdían en el ordenador y el menú de los mensajes en el iPhone.
+
+### Correcciones
+
+- **En el Cuaderno, lo que cambias mientras se guarda o llega otra cosa** llega siempre a tus otros dispositivos y a tu
+  equipo: un nombre, un icono, una celda de una base de datos, un borrado. A veces se quedaba en un solo dispositivo hasta
+  el siguiente cambio, y la app decía «Sincronizado».
+- **Quien entra en un equipo que ya tiene chat** puede abrirlo y recibe los mensajes. Antes salía «No se pudo abrir el
+  chat» hasta que alguien que ya estaba lo abría desde el equipo.
+- **Un chat que ocultas** vuelve a la lista en cuanto hay un mensaje nuevo. Antes no volvía nunca, y lo que te escribían
+  no salía en ningún sitio.
+- **En el móvil, al volver a la lista de chats**, lo que llega al chat que acabas de cerrar sale como sin leer y te avisa.
+  Antes se daba por leído.
+- **En el ordenador, un clic ya no se pierde** si llega un cambio de otro dispositivo o de tu equipo mientras pulsas. Pasaba
+  en las bases de datos, en la ficha de una fila y al elegir varias tareas.
+- **En el iPhone, el menú de un mensaje** sale al mantenerlo pulsado aunque muevas un poco el dedo.
+- **Al volver a entrar en un equipo**, sus páginas llegan con su contenido. Salían vacías hasta que abrías cada una.
+- **Las tareas que mandas al archivo** llegan todas a tus otros dispositivos, también si archivas dos veces seguidas y
+  cierras WHIDER enseguida.
+
+### Seguridad
+
+- **Al salir de un equipo**, deja de llegarte lo que se escribe en su chat. Antes te seguían llegando los mensajes, con su
+  aviso.
+- **Al cerrar la sesión con WHIDER abierta en varias pestañas**, no queda nada de tu cuenta en el navegador. A veces, otra
+  pestaña volvía a guardar los chats.
+
+### Para desarrolladores
+
+- Al terminar una subida solo se quita la marca «por subir» de lo que iba en ella (`syncScope` en `js/core/pagesync.js`,
+  `archiveRemote` en `js/core/sync.js`): lo que ha cambiado mientras tanto sigue por subir. Lo comprueban
+  `cuaderno-dispositivos` y `muchos-datos`, que frenan la subida y cambian algo más.
+- Lo que se redibuja solo (cuando llega un cambio) pasa por `W.UI.afterPress(fn)`, con una función con nombre: si el botón
+  del ratón está pulsado, espera a que el clic llegue. Lo comprueba `tests/e2e/a-medias.js` pulsando cada botón.
+- `Chat.syncTeam(id, equipo)` deja en el chat de un equipo a las mismas personas que en el equipo. Las reglas solo dejan
+  cambiarlo a quien ya está en el chat: lo hace quien sale y, cuando entra alguien, cualquiera de los demás en cuanto su
+  WHIDER se entera (`People.seen`). Prueba: `personas-sin-red`.
+- En los ajustes de cada chat, `hidden` es ahora el último mensaje que había al ocultarlo (antes, `true`): el chat está oculto
+  mientras no haya otro posterior.
+- `State.signedOut()` dice si la sesión se ha cerrado en otra pestaña: lo que cada módulo guarda aparte (chats, personas,
+  qué se ha visto del Cuaderno) no se guarda entonces. `State.forgetAside()` lo borra al cerrar la sesión y al abrir la app
+  sin cuenta.
+
 ## [2.3.7] · 2026-12-26
 
 WHIDER 1.0 estrena sus normas de uso: qué no está permitido al escribir o compartir algo con otras personas, y qué pasa

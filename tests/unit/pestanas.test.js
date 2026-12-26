@@ -87,6 +87,20 @@ test('si en otra pestaña se cierra la sesión, esta no vuelve a guardar los dat
   assert.deepEqual(nombres(C.State), [], 'nada de la cuenta ha vuelto al almacén');
 });
 
+test('ni lo que se guarda aparte: qué se había visto del Cuaderno', () => {
+  const ls = almacen();
+  const A = cargar(CON_CUADERNO, { localStorage: ls });
+  A.State.meta.owner = 'uid-1';
+  A.State.save();
+  const B = cargar(CON_CUADERNO, { localStorage: ls });
+  const p = B.Pages.create({ title: 'Página de la cuenta' });
+  A.State.clearLocal();
+  assert.equal(A.State.signedOut(), false, 'quien cierra la sesión ya no tiene cuenta');
+  assert.equal(B.State.signedOut(), true, 'la otra se entera antes de guardar nada');
+  B.PageSync.removed(B.Pages.get(p.id));
+  assert.ok(!ls.getItem('whider.pagesync.v1').includes(p.id), 'no se guarda después de cerrar la sesión');
+});
+
 test('Cuaderno: las páginas creadas en dos pestañas se conservan, y lo borrado no vuelve', async () => {
   const ls = almacen();
   const A = cargar(CON_CUADERNO, { localStorage: ls });

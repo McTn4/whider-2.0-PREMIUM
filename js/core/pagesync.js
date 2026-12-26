@@ -72,6 +72,7 @@ window.Whider = window.Whider || {};
   var pendRaw = null;
   try { pendRaw = localStorage.getItem(KEY); } catch (e) { /* bloqueado */ }
   function savePend() {
+    if (W.State.signedOut()) return;   // se ha cerrado la sesión en otra pestaña
     try {
       // Otra pestaña ha borrado páginas y aún no lo ha subido: esos borrados no se pierden al guardar los de aquí
       var now = localStorage.getItem(KEY), o = now && now !== pendRaw ? JSON.parse(now) : null;
@@ -305,7 +306,6 @@ window.Whider = window.Whider || {};
     var cands = dirtyAll.filter(function (m) { return !isBad(m); });
     var dirty = only ? cands.filter(function (m) { return only.indexOf(m.id) >= 0; }) : cands.slice(0, BATCH), pendingC = {};
     dirtyAll.forEach(function (m) { pendingC[m.id] = 1; });
-    var deletes = Object.keys(pend.del[sk] || {});
     var result = null;
     return F().runTransaction(DB(), function (tx) {
       var iRef = idxRef(team);
@@ -314,6 +314,8 @@ window.Whider = window.Whider || {};
         // Ya estaba en la nube y ahora no: no se vuelve a crear sin saber por qué ha desaparecido (W.Sync)
         if (!snap.exists() && known()) throw { code: 'vanished' };
         var remoteDoc = snap.exists() ? snap.data() : null;
+        // Desde aquí hasta que esté guardado, lo que se cambie o se borre ya no va en esta subida
+        var deletes = Object.assign({}, pend.del[sk]);
         var merged = mergeIndex(local, readIdx(team, remoteDoc), team, pendingC);
         var reads = dirty.map(function (m) { return tx.get(pageRef(team, m.id)); });
         return Promise.all(reads).then(function (snaps) {
@@ -341,21 +343,24 @@ window.Whider = window.Whider || {};
             item.cv = Math.max(item.cv || 0, cv);
             contents[m.id] = { blocks: mc.blocks, del: mc.del, cv: cv, snapCv: m.cv || 0 };
           });
-          merged.moved.concat(deletes).forEach(function (k) { if (!contents[k]) tx.delete(pageRef(team, k)); });
+          merged.moved.concat(Object.keys(deletes)).forEach(function (k) { if (!contents[k]) tx.delete(pageRef(team, k)); });
           var idxOut = {}; Object.keys(merged.items).forEach(function (k) { idxOut[k] = strip(merged.items[k]); });
           // Lo que quedará en la nube al terminar: con esa huella, la escucha sabe que no hay nada nuevo
           var after = writeIdx(team, remoteDoc, idxOut, merged.del);
           if (after) tx.set(iRef, after);
-          result = { merged: merged, contents: contents, remote: remoteDoc, idx: idxFp(team, after || remoteDoc) };
+          result = { merged: merged, contents: contents, deletes: deletes, remote: remoteDoc, idx: idxFp(team, after || remoteDoc) };
         });
       });
     }).then(function () {
       if (!result) return false;
       lastIdx[sk] = result.idx;
+      if (team && W.People) W.People.seen(team, result.remote);
       var merged = result.merged;
       // Aplicar en local: fichas nuevas o más recientes, borrados y contenidos fusionados
       Object.keys(merged.items).forEach(function (k) {
         var m = Object.assign({}, merged.items[k], { team: team || null }), loc = P().get(k);
+        // Una página que no estaba aquí (vuelve, por ejemplo, al entrar otra vez en su equipo): lo apuntado de cuando estuvo no vale
+        if (!loc) ['cvs', 'seen', 'miss'].forEach(function (x) { delete pend[x][k]; });
         if (!loc || m.at > loc.at) P().applyMeta(m);
       });
       Object.keys(merged.del).forEach(function (k) { var loc = P().get(k); if (loc && (loc.team || null) === (team || null) && merged.del[k] >= loc.at) P().forget(k, merged.del[k]); });
@@ -370,8 +375,15 @@ window.Whider = window.Whider || {};
         pend.seen[k] = Date.now();
         if (!during) P().clean(k, 2);
       });
-      local.forEach(function (m) { if (!((P().index().dirty[m.id] || 0) & 2)) P().clean(m.id, 1); });
-      delete pend.del[sk];
+      // Una ficha que ha cambiado durante la subida sigue por subir; una página borrada entonces, por borrar
+      local.forEach(function (m) {
+        var loc = P().get(m.id), sent = merged.items[m.id];
+        if (((P().index().dirty[m.id] || 0) & 2) || (loc && sent && loc.at > sent.at)) return;
+        P().clean(m.id, 1);
+      });
+      var left = pend.del[sk] || {};
+      Object.keys(result.deletes).forEach(function (k) { if (left[k] === result.deletes[k]) delete left[k]; });
+      if (!Object.keys(left).length) delete pend.del[sk];
       Object.keys(pend.miss).forEach(function (k) { if (!P().get(k)) delete pend.miss[k]; });
       Object.keys(pend.bad).forEach(function (k) { var x = P().get(k); if (!x || !isBad(x)) delete pend.bad[k]; });
       savePend();

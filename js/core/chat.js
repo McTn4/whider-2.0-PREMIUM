@@ -26,6 +26,8 @@ window.Whider = window.Whider || {};
   var listFor = null, msgsFor = null, firstList = true, notified = {};
   // Cuántos cambios se anotan en cada chat y los que ya se han visto en este dispositivo: { chat: { mensaje: momento } } (catchUp)
   var CHANGES = 40, seen = cache.seen || {}, catching = {};
+  // Chats de equipo que se están poniendo al día: { chat: { key: quiénes, p: promesa } } (syncTeam)
+  var matching = {};
   // Lo que se estaba enviando al cerrarse la app: si llegó, vendrá de la nube; si no, se puede volver a intentar
   Object.keys(msgs).forEach(function (cid) { msgs[cid].forEach(function (m) { if (m.pending) { delete m.pending; m.failed = true; } }); });
 
@@ -43,7 +45,7 @@ window.Whider = window.Whider || {};
   function persist() {
     clearTimeout(saveT);
     saveT = setTimeout(function () {
-      if (!me()) return;   // se ha cerrado la sesión mientras tanto
+      if (!me() || S().signedOut()) return;   // se ha cerrado la sesión mientras tanto (aquí o en otra pestaña)
       var slim = {}; Object.keys(msgs).forEach(function (k) { slim[k] = msgs[k].slice(-60).map(light); });
       try { localStorage.setItem(CACHE, JSON.stringify({ chats: chats, msgs: slim, seen: seen, owner: me() || owner })); } catch (e) { /* sin espacio */ }
     }, 400);
@@ -70,6 +72,9 @@ window.Whider = window.Whider || {};
     c[cid] = Object.assign({ read: 0, muted: false, pinned: false, at: 0 }, c[cid] || {}, patch, { at: Date.now() });
     if (!silent) S().notify('social');
   }
+  /** ¿Está oculto? «Ocultar el chat» lo quita de la lista hasta el siguiente mensaje: `hidden` es el último que había (`true`, antes de la 2.3.8) */
+  function isHidden(c) { var p = prefs(c.id); return !!p.hidden && (c.lastAt || 0) <= (p.hidden === true ? p.read || 0 : p.hidden); }
+  function hide(cid) { setPrefs(cid, { hidden: (chats[cid] && chats[cid].lastAt) || 1 }); }
   function preview(m) {
     if (m.del) return W.t('Mensaje eliminado');
     if (m.kind === 'task') return W.t('Tarea: {text}', { text: (m.ref && m.ref.text) || '' });
@@ -98,26 +103,30 @@ window.Whider = window.Whider || {};
       var seen = {};
       snap.forEach(function (d) { var x = d.data(); x.id = d.id; chats[d.id] = x; seen[d.id] = 1; catchUp(x); });
       Object.keys(chats).forEach(function (k) { if (!seen[k] && chats[k].local !== true) delete chats[k]; });
-      persist(); emit('list');
+      persist(); emit('list'); syncTeams();
     }).catch(function (e) { console.warn('Chats:', e && (e.code || e.message)); emit('error'); });
   }
   function list() {
     if (!me()) return [];
     return Object.keys(chats).map(function (k) { return chats[k]; })
-      .filter(function (c) { return !prefs(c.id).hidden && (c.type !== 'team' || (S().social.spaces[c.sid] && !S().social.spaces[c.sid].left)) && !(c.type === 'dm' && W.People && W.People.isBlocked(other(c))); })
+      .filter(function (c) { return !isHidden(c) && (c.type !== 'team' || (S().social.spaces[c.sid] && !S().social.spaces[c.sid].left)) && !(c.type === 'dm' && W.People && W.People.isBlocked(other(c))); })
       .sort(function (a, b) { return (prefs(b.id).pinned - prefs(a.id).pinned) || ((b.lastAt || b.createdAt || 0) - (a.lastAt || a.createdAt || 0)); });
   }
 
   /* ---------- Abrir o crear ---------- */
   /** Crea el chat si no existe (escribir sin leer antes: así las reglas no lo bloquean) y lo trae */
   function upsertChat(cid, data) {
-    chats[cid] = Object.assign({ id: cid, createdAt: Date.now() }, chats[cid] || {}, data, { local: !(chats[cid] && !chats[cid].local) });
+    var old = chats[cid], mine = chats[cid] = Object.assign({ id: cid, createdAt: Date.now() }, old || {}, data, { local: !(old && !old.local) });
     return F().setDoc(ref('chats', cid), data, { merge: true }).then(function () {
       return F().getDoc(ref('chats', cid));
     }).then(function (s) {
       var x = s.exists() ? s.data() : data; x.id = cid; x.createdAt = x.createdAt || chats[cid].createdAt;
       chats[cid] = x; persist(); emit('list');
       return cid;
+    }).catch(function (e) {
+      // Si no se ha podido crear, no se queda en la lista un chat en el que no se puede escribir
+      if (chats[cid] === mine) { if (old && !old.local) chats[cid] = old; else delete chats[cid]; emit('list'); }
+      throw e;
     });
   }
   function ensureDm(friendUid) {
@@ -129,19 +138,52 @@ window.Whider = window.Whider || {};
     members[friendUid] = (W.People.profile(friendUid) || {}).name || (f && f.name) || 'Contacto';
     return upsertChat(cid, { type: 'dm', memberIds: ids, members: members });
   }
+  function idsOf(t) { return Object.keys(t.members || {}).sort(); }
   function ensureTeam(sid) {
     var cid = teamId(sid);
     return W.People.loadTeam(sid).then(function (t) {
       if (!t) throw { code: 'not-found' };
-      var ids = Object.keys(t.members || {}).sort(), c = chats[cid];
-      if (c && !c.local && JSON.stringify((c.memberIds || []).slice().sort()) === JSON.stringify(ids) && c.title === (t.name || 'Equipo')) return cid;
-      return upsertChat(cid, { type: 'team', sid: sid, title: t.name || W.t('Equipo'), memberIds: ids, members: t.members || {} });
+      if (chats[cid] && !chats[cid].local) return syncTeam(sid, t).then(function () { return cid; });
+      return upsertChat(cid, { type: 'team', sid: sid, title: t.name || W.t('Equipo'), memberIds: idsOf(t), members: t.members || {} }).catch(function (e) {
+        // El chat ya existía y aún no estás en él: te añade el WHIDER de alguien que ya estaba (syncTeam). Si lo tiene abierto, enseguida
+        if (e && e.code === 'permission-denied') return arrives(cid);
+        throw e;
+      });
     }).catch(function (e) {
       // Sin conexión se abre con lo que ya hay aquí, como desde la lista de chats
       if (chats[cid] && !chats[cid].local && !(e && (e.code === 'permission-denied' || e.code === 'not-found'))) return cid;
       throw e;
     });
   }
+  /** Espera hasta dos segundos a que llegue un chat en el que te acaban de añadir */
+  function arrives(cid) {
+    return new Promise(function (resolve, reject) {
+      var end = Date.now() + 2000;
+      (function look() {
+        if (chats[cid] && !chats[cid].local) resolve(cid);
+        else if (Date.now() > end) reject({ code: 'not-yet' });
+        else setTimeout(look, 100);
+      })();
+    });
+  }
+  /**
+   * En el chat de un equipo están las mismas personas que en el equipo. La nube solo deja cambiarlo a quien ya está en el chat: cuando
+   * entra alguien lo hace cualquiera de los demás, en cuanto su WHIDER se entera, y cuando alguien sale, quien sale. Nunca falla.
+   */
+  function syncTeam(sid, t) {
+    var cid = teamId(sid), c = chats[cid], ids = t && t.members ? idsOf(t) : null;
+    if (!ids || !c || c.local || !ready() || (c.memberIds || []).slice().sort().join() === ids.join()) return Promise.resolve();
+    if (matching[cid] && matching[cid].key === ids.join()) return matching[cid].p;
+    var patch = { memberIds: ids, members: t.members };
+    if (t.name) patch.title = t.name;
+    var now = matching[cid] = { key: ids.join(), p: null };
+    now.p = F().updateDoc(ref('chats', cid), patch).then(function () {
+      if (chats[cid]) Object.assign(chats[cid], patch);
+      persist(); emit('list');
+    }).catch(function (e) { console.warn('Chat del equipo:', e && (e.code || e.message)); }).then(function () { if (matching[cid] === now) delete matching[cid]; });
+    return now.p;
+  }
+  function syncTeams() { if (ready()) W.People.teams().forEach(function (x) { syncTeam(x.id, W.People.team(x.id)); }); }
 
   /* ---------- Mensajes ---------- */
   function msgRef(cid, mid) { return F().doc(DB(), 'chats', cid, 'msgs', mid); }
@@ -323,8 +365,10 @@ window.Whider = window.Whider || {};
     var c = chats[cid]; if (!c) return;
     // Hasta el último mensaje, no hasta la hora de este reloj: si va adelantado, los siguientes parecerían ya leídos
     var at = Math.max(c.lastAt || 0, newest(cid));
-    if (prefs(cid).read >= (c.lastAt || 0)) return;
-    setPrefs(cid, { read: at }, true);
+    var p = prefs(cid);
+    if (p.read >= (c.lastAt || 0)) return;
+    // Oculto con una versión anterior: al leer lo nuevo, sigue en la lista
+    setPrefs(cid, p.hidden === true ? { read: at, hidden: p.read || 1 } : { read: at }, true);
     clearTimeout(readT);
     readT = setTimeout(function () { S().notify('social'); }, 1500);
     emit('list');
@@ -352,7 +396,7 @@ window.Whider = window.Whider || {};
   function announce(cid) {
     var c = chats[cid]; if (!c || !c.last || c.last.by === me()) return;
     var at = c.lastAt || 0;
-    if (at <= (notified[cid] || 0) || at <= (prefs(cid).read || 0)) return;
+    if (at <= (notified[cid] || 0) || at <= (prefs(cid).read || 0) || (c.type === 'team' && joined(c).left)) return;
     notified[cid] = at;
     if (cid === openCid && !document.hidden && S().activeScreen === 'chats') { (msgsLive(cid) ? Promise.resolve() : loadMsgs(cid)).then(function () { markRead(cid); }); return; }
     if (prefs(cid).muted) return;
@@ -361,6 +405,9 @@ window.Whider = window.Whider || {};
     W.Audio.chime();
     if (document.hidden || S().activeScreen !== 'chats') W.Notify.system(t, body.slice(0, 140), 'chat-' + cid);
   }
+
+  /** Lo que se sabe aquí de tu paso por el equipo de ese chat: desde cuándo (`at`) y si ya has salido (`left`) */
+  function joined(c) { return S().social.spaces[c.sid] || {}; }
 
   /* ---------- Escuchas (W.Live) ---------- */
   function listLive() { return !!(listFor && W.Live && W.Live.ok('chats')); }
@@ -371,7 +418,9 @@ window.Whider = window.Whider || {};
     snap.forEach(function (d) {
       var x = d.data(); x.id = d.id; seen[d.id] = 1;
       var old = chats[d.id];
-      if (!firstList && x.last && x.last.by !== me() && (x.lastAt || 0) > ((old && old.lastAt) || 0)) fresh.push(d.id);
+      // Al entrar en un equipo llega su chat con lo último que se dijo antes: de eso no se avisa
+      var past = !old && x.type === 'team' && !((x.lastAt || 0) >= joined(x).at);
+      if (!firstList && !past && x.last && x.last.by !== me() && (x.lastAt || 0) > ((old && old.lastAt) || 0)) fresh.push(d.id);
       chats[d.id] = x;
       catchUp(x);
     });
@@ -379,6 +428,7 @@ window.Whider = window.Whider || {};
     listAt = Date.now(); firstList = false;
     persist(); emit('list');
     fresh.forEach(announce);
+    syncTeams();
   }
   /** El chat abierto: lo nuevo (y lo que se edita o se reacciona en los dos últimos minutos) llega al momento */
   function watchMsgs(cid) {
@@ -424,11 +474,11 @@ window.Whider = window.Whider || {};
   var Chat = {
     REACTIONS: REACTIONS,
     subscribe: function (fn) { subs.push(fn); return function () { subs = subs.filter(function (x) { return x !== fn; }); }; },
-    me: me, ready: ready, dmId: dmId, teamId: teamId, title: title, other: other, preview: preview, prefs: prefs, setPrefs: setPrefs, unread: unread,
+    me: me, ready: ready, dmId: dmId, teamId: teamId, title: title, other: other, preview: preview, prefs: prefs, setPrefs: setPrefs, hide: hide, unread: unread,
     forget: forget,
     list: list, get: function (cid) { return chats[cid] || null; }, messages: function (cid) { return msgs[cid] || []; },
     refreshList: refreshList, loadMsgs: loadMsgs, send: send, retry: retry, unsent: unsent, resend: resend, react: react, pageOf: pageOf, edit: edit, remove: remove, markRead: markRead, onPings: onPings,
-    ensureDm: ensureDm, ensureTeam: ensureTeam,
+    ensureDm: ensureDm, ensureTeam: ensureTeam, syncTeam: syncTeam,
     unreadCount: function () { return list().filter(unread).length; },
     setOpen: function (cid) {
       openCid = cid;
@@ -452,6 +502,7 @@ window.Whider = window.Whider || {};
       }).catch(function (e) {
         console.warn('Chat:', e && (e.code || e.message));
         var b = W.People.blocker();
+        if (!b && e && e.code === 'not-yet') { W.Toast.show({ text: W.t('Podrás entrar en este chat cuando alguien que ya estaba en el equipo abra WHIDER.'), icon: 'chat', duration: 6000 }); return; }
         W.Toast.show({ text: b ? b.title : W.t('No se pudo abrir el chat'), type: 'danger' });
       });
     },
@@ -460,6 +511,8 @@ window.Whider = window.Whider || {};
       msgTimer = setInterval(tick, 3000);
       listTimer = setInterval(function () { if (ready() && !document.hidden && Date.now() - listAt > 120000 && !listLive()) refreshList(); }, 30000);
       setTimeout(function () { reconcile(); if (ready()) refreshList(); }, 4000);
+      // Ha entrado o ha salido alguien de un equipo
+      W.People.subscribe(function (r) { if (r === 'team') syncTeams(); });
     }
   };
   W.Chat = Chat;

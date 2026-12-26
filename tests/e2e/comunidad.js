@@ -152,6 +152,28 @@ async function register(p, name, email) {
   await A.evaluate(() => Whider.Chat.loadMsgs(Whider.State.ui.chat)); await sleep(1200);
   ok('A: ve el mensaje editado', await A.evaluate(() => Whider.Chat.messages(Whider.State.ui.chat).some(m => /a las 10\?/.test(m.text) && m.edited)));
 
+  // «Ocultar el chat»: sale de la lista, y vuelve en cuanto hay otro mensaje (antes no volvía nunca, ni contaba como sin leer)
+  const enLista = () => B.evaluate(() => [[...document.querySelectorAll('#screen-chats .ct-row')].map(x => x.innerText.replace(/\s+/g, ' ')).join('|'), Whider.Chat.unreadCount()]);
+  const dm = await A.evaluate(() => Whider.State.ui.chat), manda = t => A.evaluate(([c, x]) => Whider.Chat.send(c, { text: x }), [dm, t]);
+  await B.evaluate(c => Whider.Chat.openChat(c), dm); await B.waitForSelector('#screen-chats .ct-input'); await B.locator('#screen-chats .nav-btn.back').first().tap(); await sleep(600);
+  // Al volver a la lista, el chat ya no está abierto: lo que llega no se da por leído
+  await manda('¿Lo has visto?'); await waitFor(B, () => /¿Lo has visto\?/.test(document.querySelector('#screen-chats').innerText), null, 9000); await sleep(700); const nuevo = await enLista();
+  ok('B: en la lista de chats, lo que llega al que se acaba de cerrar sale como sin leer', /¿Lo has visto\?/.test(nuevo[0]) && nuevo[1] === 1, nuevo);
+  await B.locator('#screen-chats .ct-row').first().tap(); await sleep(900); await B.locator('#screen-chats .nav-btn.back').first().tap(); await sleep(600);
+  const habia = await enLista();
+  await B.locator('#screen-chats .ct-row').first().dispatchEvent('contextmenu'); await sleep(500);
+  await B.locator('.menu').getByText('Ocultar el chat', { exact: true }).tap(); await sleep(500);
+  const oculto = await enLista(), dicho = await B.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.innerText.replace(/\s+/g, ' ')).join(' | '));
+  await B.locator('.toast').getByText('Deshacer', { exact: true }).tap(); await sleep(400); const deshecho = await enLista();
+  await B.locator('#screen-chats .ct-row').first().dispatchEvent('contextmenu'); await sleep(500);
+  await B.locator('.menu').getByText('Ocultar el chat', { exact: true }).tap(); await sleep(400);
+  await manda('¿Sigues ahí?');
+  await waitFor(B, () => Whider.Chat.unreadCount() === 1, null, 9000); await sleep(500); const vuelve = await enLista();
+  ok('B: un chat oculto sale de la lista, se puede deshacer y vuelve con el siguiente mensaje, sin leer',
+    !!habia[0] && !oculto[0] && /Volverá a la lista con el próximo mensaje/.test(dicho) && deshecho[0] === habia[0] && /¿Sigues ahí\?/.test(vuelve[0]) && vuelve[1] === 1, { habia, oculto, dicho, vuelve });
+  await B.locator('#screen-chats .ct-row').first().tap(); await sleep(900); await B.locator('#screen-chats .nav-btn.back').first().tap(); await sleep(600);
+  const leido = await enLista(); ok('B: y al leerlo sigue en la lista', /¿Sigues ahí\?/.test(leido[0]) && leido[1] === 0, leido);
+
   // Seguridad: B no puede escribir en el buzón de A con la clave de otro
   const denied = await B.evaluate(() => { const F = Whider.Auth.sdk(), db = Whider.Auth.db(); return F.setDoc(F.doc(db, 'inbox', Whider.State.friends()[0].uid), { requests: { otraPersona: { name: 'Falso' } } }, { merge: true }).then(() => 'permitido', e => e.code); });
   ok('reglas: nadie escribe en nombre de otro', denied === 'permission-denied', denied);

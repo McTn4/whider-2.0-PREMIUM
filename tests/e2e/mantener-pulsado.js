@@ -1,7 +1,8 @@
 // Mantener el dedo pulsado. Cada sistema avisa de ello (`contextmenu`) a su manera: Android, con el dedo puesto, a los 0,4 s (0,5 en
 // Android 9 y anteriores, y hasta 1,5 si se cambia en los ajustes de accesibilidad); Windows, al levantarlo; el iPhone, nunca, y al
 // levantarlo puede llegar además un clic. En todos, el menú de un mensaje sale una sola vez y sigue ahí al levantar el dedo, y una tarea
-// queda elegida. Los avisos los pone la prueba: este navegador no los manda cuando el dedo es de mentira.
+// queda elegida. Los avisos los pone la prueba: este navegador no los manda cuando el dedo es de mentira. En el iPhone, donde el tiempo
+// lo cuenta WHIDER, vale aunque el dedo se mueva un poco o el móvil se atasque justo al pulsar; al deslizar para leer, no.
 const { chromium } = require('playwright');
 const { APP, sleep } = require('./_util');
 const { chatSinNube } = require('./_chat');
@@ -75,6 +76,30 @@ const SISTEMAS = {
 
     await mantiene('[data-mid="m1"] .ct-bubble');
     ok((await menu())[0] === 0, sistema + ': uno eliminado no tiene menú');
+
+    if (clic) {
+      const c = await p.locator('[data-mid="m0"] .ct-bubble').boundingBox(), x = Math.round(c.x + c.width / 2), y = Math.round(c.y + c.height / 2);
+      const toca = (type, dy) => dedo.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: y + (dy || 0) }] });
+      // Este navegador se calla los movimientos pequeños del dedo; el iPhone los cuenta todos
+      const mueve = () => p.evaluate(([x, y]) => {
+        const n = document.querySelector('[data-mid="m0"] .ct-bubble'), t = new Touch({ identifier: 1, target: n, clientX: x, clientY: y });
+        n.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'touch', clientX: x, clientY: y }));
+        n.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [t], targetTouches: [t], changedTouches: [t] }));
+      }, [x + 3, y + 2]);
+      const caso = async (que, sale, fn) => {
+        await fn(); await toca('touchEnd'); await sleep(500);
+        const [veces, op] = await menu();
+        ok(sale ? veces === 1 && op.includes('Copiar') : !veces, sistema + ', un mensaje: ' + que, [veces, op]);
+        if (op.length) { await p.keyboard.press('Escape'); await sleep(400); }
+      };
+      await caso('el menú sale aunque el dedo se mueva un poco', true, async () => { await toca('touchStart'); await sleep(120); await mueve(); await sleep(700); });
+      await caso('y aunque el móvil se atasque justo al pulsar', true, async () => {
+        p.evaluate(() => { const f = performance.now() + 900; while (performance.now() < f) { /* atascado */ } });
+        await sleep(120); toca('touchStart'); await sleep(1000);
+      });
+      await caso('al deslizar para leer, no sale', false, async () => { await toca('touchStart'); for (let i = 1; i < 10; i++) { await toca('touchMove', -8 * i); await sleep(70); } });
+      await caso('ni con un toque corto', false, async () => { await toca('touchStart'); await sleep(90); });
+    }
 
     if (alSoltar) {
       // Un portátil con pantalla táctil: la conversación se redibuja con el dedo puesto (llega un mensaje) y después se usa el ratón

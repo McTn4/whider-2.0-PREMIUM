@@ -305,14 +305,22 @@ window.Whider = window.Whider || {};
       // Si llegaron tareas de ejemplo de la nube, se borran y el borrado se sube enseguida
       State.notify(purged ? 'purge' : (reason || 'sync'));
     },
+    signedOut: signedOut,
+    /**
+     * Lo de la cuenta que se guarda aparte: chats, personas, calendarios suscritos y qué se había visto del Cuaderno. También al
+     * abrir la app sin cuenta: otra pestaña pudo guardarlo justo después de que se borrara al cerrar la sesión en esta.
+     */
+    forgetAside: function () {
+      [W.Chat, W.People, W.Calendars].forEach(function (M) { if (M && M.forget) M.forget(); });
+      if (W.PageSync) W.PageSync.reset();
+    },
     /** Borra los datos de este dispositivo (al cerrar sesión o cambiar de cuenta) */
     clearLocal: function () {
       ALL_KEYS.forEach(remove);
       ['whider.focus.timer', 'whider.unsynced', 'whider.lastPage'].forEach(remove);
       if (W.Pages) W.Pages.clearLocal();
       if (W.Files) W.Files.clearLocal();
-      // Lo demás de la cuenta que se guarda aparte: chats, personas y calendarios suscritos
-      [W.Chat, W.People, W.Calendars].forEach(function (M) { if (M && M.forget) M.forget(); });
+      State.forgetAside();
       profile = {};
       State.tasks = []; State.lists = cleanLists(null); State.settings = clone(DEFAULT_SETTINGS);
       focusLog = {}; doneLog = {}; State.records = emptyRecords();

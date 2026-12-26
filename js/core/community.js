@@ -37,7 +37,7 @@ window.Whider = window.Whider || {};
   function canUse() { return !!uid() && W.Auth.isVerified() && !!DB(); }
   function ready() { return canUse() && !!S().social.enabled; }
   function emit(r) { subs.slice().forEach(function (fn) { try { fn(r); } catch (e) { console.error(e); } }); }
-  function saveCache() { try { localStorage.setItem(CACHE_KEY, JSON.stringify(profiles)); } catch (e) { /* sin espacio */ } }
+  function saveCache() { if (S().signedOut()) return; try { localStorage.setItem(CACHE_KEY, JSON.stringify(profiles)); } catch (e) { /* sin espacio */ } }
   function fail(e) {
     var code = e && (e.code || e.message);
     console.warn('Comunidad:', code || e);
@@ -361,6 +361,10 @@ window.Whider = window.Whider || {};
     return allowed(loadTeam(id)).then(function (d) { return d && d.members && d.members[uid()] ? { d: d, alone: Object.keys(d.members).length === 1 } : null; });
   }
   function withoutMe(x) { delete x.members[uid()]; if (x.joins) delete x.joins[uid()]; }
+  /** Te quita de un equipo en la nube (`more`: lo que se cambie además en él) y de su chat: si no, te seguiría llegando lo que se escriba */
+  function takeMeOut(id, more) {
+    return editTeam(id, function (x) { withoutMe(x); if (more) more(x); }).then(function (d) { return W.Chat ? W.Chat.syncTeam(id, d) : null; });
+  }
   /** En este dispositivo ya no estás en el equipo */
   function dropped(id) {
     var sp = S().social.spaces;
@@ -374,7 +378,7 @@ window.Whider = window.Whider || {};
    * Si no queda nadie más, el equipo se queda como está: no lo ve nadie, y se borra al eliminar la cuenta (quit).
    */
   function leaveTeam(id) {
-    return myTeam(id).then(function (t) { return t && !t.alone ? allowed(editTeam(id, withoutMe)) : null; }).then(function () { dropped(id); });
+    return myTeam(id).then(function (t) { return t && !t.alone ? allowed(takeMeOut(id)) : null; }).then(function () { dropped(id); });
   }
 
   /* ---------- Eliminar la cuenta ---------- */
@@ -382,10 +386,10 @@ window.Whider = window.Whider || {};
   function quit(id) {
     return myTeam(id).then(function (t) {
       if (!t) return null;
-      if (!t.alone) return allowed(editTeam(id, withoutMe));
+      if (!t.alone) return allowed(takeMeOut(id));
       return W.Auth.eraseAll(F().collection(DB(), 'spaces', id, 'pages')).then(function () { return W.Files ? W.Files.deleteTeam(id) : null; }).then(function () {
         // Borrarlo del todo solo le deja la nube a quien lo creó: si no, se queda vacío
-        return t.d.owner === uid() ? W.Auth.erase([teamRef(id)]) : editTeam(id, function (x) { withoutMe(x); x.name = ''; x.tasks = []; x.pages = {}; x.pdel = {}; delete x.pack; });
+        return t.d.owner === uid() ? W.Auth.erase([teamRef(id)]) : takeMeOut(id, function (x) { x.name = ''; x.tasks = []; x.pages = {}; x.pdel = {}; delete x.pack; });
       });
     }).then(function () { dropped(id); });
   }
@@ -475,7 +479,7 @@ window.Whider = window.Whider || {};
    * llegado (bloquear o, con `off`, desbloquear): se repite hasta que llegue (loadBlocked).
    */
   function allBlocks() { try { return JSON.parse(localStorage.getItem(BKEY) || '{}') || {}; } catch (e) { return {}; } }
-  function saveBlocked(m) { try { localStorage.setItem(BKEY, JSON.stringify(m)); } catch (e) { /* sin espacio */ } }
+  function saveBlocked(m) { if (S().signedOut()) return; try { localStorage.setItem(BKEY, JSON.stringify(m)); } catch (e) { /* sin espacio */ } }
   /** Personas bloqueadas en esta cuenta: { uid: { name, at } } */
   function blockedMap() { var m = allBlocks(), out = {}; Object.keys(m).forEach(function (k) { if (!m[k].off) out[k] = m[k]; }); return out; }
   function blocksWaiting() { var m = allBlocks(); return Object.keys(m).filter(function (k) { return !m[k].ok; }).length; }

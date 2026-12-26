@@ -2,7 +2,7 @@
 // nube. Aquí: cerrar justo después de escribir; sin conexión (se avisa de lo que falta, se puede volver a intentar o
 // guardar una copia, y nada se borra sin decirlo); con la sesión caducada (se vuelve a entrar y se sube solo); lo que
 // queda sin subir se recuerda al cerrar la app; al salir no queda nada de la cuenta en el dispositivo; y otra pestaña
-// abierta no vuelve a guardar los datos de la cuenta que ha salido.
+// abierta no vuelve a guardar los datos de la cuenta que ha salido (si llegó a guardar algo, al abrir WHIDER se borra).
 const { chromium } = require('playwright');
 const { APP } = require('./_util');
 const { simular, entrar } = require('./_cuentas');
@@ -57,6 +57,12 @@ const escribir = (p, n) => p.evaluate((x) => {
 const fuera = (p) => espera(p, () => Whider.AuthScreen.isOpen() && !Whider.Auth.user && !Whider.State.meta.owner, null, 30000);
 const hoja = (p) => p.evaluate(() => { const s = document.querySelector('.sheet-layer.open .leave-actions'); return s ? s.closest('.sheet').innerText : ''; });
 const boton = (p, texto) => p.locator('.leave-actions .btn', { hasText: texto }).click();
+/** Para saber qué ha pasado si algo falla: qué falta por subir y qué se ve */
+const como = (p) => p.evaluate(() => ({
+  hoja: [...document.querySelectorAll('.sheet-layer.open, .alert-layer.open, .toast')].map((x) => x.innerText.replace(/\s+/g, ' ').slice(0, 160)),
+  tareas: [Whider.Sync.status, Whider.Sync.pendingSince, Whider.Sync.lastError], cuaderno: Whider.PageSync.status(),
+  resto: [Whider.Files.unsaved(), Whider.Chat.unsent().length, Whider.People.blocksWaiting()], cuenta: [!!Whider.Auth.user, !!Whider.State.meta.owner]
+})).catch((e) => e.message);
 
 (async () => {
   await fetch(`${EMU}/emulator/v1/projects/${PROJECT}/accounts`, { method: 'DELETE' });
@@ -163,13 +169,32 @@ const boton = (p, texto) => p.locator('.leave-actions .btn', { hasText: texto })
   O2.on('pageerror', (e) => ok(false, 'segunda pestaña sin errores', e.message));
   await O2.goto(APP);
   await espera(O2, () => !!Whider.Auth.user && Whider.State.tasks.length > 0, null, 15000);
+  const visto = await O.evaluate(() => localStorage.getItem('whider.pagesync.v1'));
   await cerrar(O);
-  ok(await fuera(O), 'se cierra la sesión en una pestaña');
-  ok(await espera(O2, () => Whider.AuthScreen.isOpen() && !Whider.State.meta.owner, null, 12000), 'la otra también vuelve a la pantalla de acceso');
+  const salio = await fuera(O);
+  ok(salio, 'se cierra la sesión en una pestaña', salio ? null : await como(O));
+  const salio2 = await espera(O2, () => Whider.AuthScreen.isOpen() && !Whider.State.meta.owner, null, 12000);
+  ok(salio2, 'la otra también vuelve a la pantalla de acceso', salio2 ? null : await como(O2));
   await O2.evaluate(() => { Whider.State.save(); if (Whider.Pages.saveNow) Whider.Pages.saveNow(); });
   await sleep(500);
   const guardado = await O2.evaluate(() => Object.keys(localStorage).filter((k) => /Tarea (uno|dos|cuatro)|Página (uno|dos|cuatro)/.test(localStorage.getItem(k) || '')));
   ok(guardado.length === 0, 'y no vuelve a guardar los datos de la cuenta', guardado);
+
+  /* 9. Si la otra guardó algo justo después de que se borrara, se quita al abrir WHIDER; y el Cuaderno vuelve entero al entrar */
+  await O2.close();
+  await O.evaluate((x) => {
+    localStorage.setItem('whider.pagesync.v1', x);
+    localStorage.setItem('whider.chats.v1', JSON.stringify({ chats: { c1: { id: 'c1' } }, msgs: { c1: [{ text: 'Privado' }] }, owner: 'ana' }));
+    localStorage.setItem('whider.people.v1', JSON.stringify({ x: { name: 'Contacto privado' } }));
+    localStorage.setItem('whider.blocked.v1', JSON.stringify({ y: { name: 'Persona bloqueada', ok: 1 } }));
+  }, visto);
+  await O.goto(APP);
+  await espera(O, () => window.Whider && Whider.AuthScreen && Whider.AuthScreen.isOpen(), null, 15000);
+  const sobras = await O.evaluate(() => Object.keys(localStorage).filter((k) => /rivado|bloqueada|pg_/.test(localStorage.getItem(k) || '')));
+  ok(sobras.length === 0, 'lo que otra pestaña guardara tarde se borra al abrir WHIDER sin sesión', sobras);
+  await dentro(O, correo);
+  const entero = () => { const l = Whider.Pages.all(); return l.length >= 3 && l.every((m) => Whider.Pages.content(m.id).blocks.length > 0); };
+  ok(await espera(O, entero, null, 12000), 'y al entrar otra vez, las páginas llegan con su contenido', (await datos(O)).paginas);
 
   await b.close();
   console.log(fails ? 'FALLOS: ' + fails : 'TODO BIEN');

@@ -237,7 +237,35 @@ const textoEnPantalla = (p) => p.evaluate(() => Array.from(document.querySelecto
   await A.locator('.menu-item', { hasText: 'Eliminar' }).last().click();
   ok(await waitFor(B, (x) => Whider.Pages.content(x).blocks.map((bl) => bl.x || bl.t).join() === 'Salida a las nueve,img', doble, 20000), 'y lo elegido en el menú se hace, en los dos', await A.evaluate((x) => Whider.Pages.content(x).blocks.map((bl) => bl.x || bl.t), doble));
 
-  /* 11. Una página que la nube no acepta (más de 1 MB de texto) no para el resto: se aparta, se avisa y lo demás sigue */
+  /* 11. Lo que se cambia justo mientras se sube otra cosa. Antes se daba por subido sin estarlo, y al otro solo le llegaba
+     si después se cambiaba algo más. Se frena la subida del ordenador y, mientras espera, se cambian más cosas */
+  const prisa = await A.evaluate(() => {
+    const P = Whider.Pages, base = P.create({ kind: 'db', title: 'Gastos', db: { props: [{ id: 'title', type: 'title' }, { id: 'p_nota', type: 'text', name: 'Nota' }] } }).id;
+    return { una: P.create({ title: 'Primera' }).id, otra: P.create({ title: 'Segunda' }).id, sobra: P.create({ title: 'Sobra' }).id, fila: P.addRow(base, {}, 'Cena').id };
+  });
+  const subido = () => { const s = Whider.PageSync.status(); return !s.pending && !s.busy; };
+  ok(await waitFor(B, (x) => Object.keys(x).every((k) => Whider.Pages.get(x[k])), prisa, 20000) && await waitFor(A, subido, null, 20000), 'tres páginas y una fila nuevas llegan al móvil');
+  await sleep(1000);
+  let frenadas = 0, suelta;
+  const espera = new Promise((r) => { suelta = r; });
+  const freno = async (route) => { if (/documents:commit/.test(route.request().url())) { frenadas++; await espera; } return route.fallback(); };
+  await A.context().route(FS + '/**', freno);
+  await A.evaluate((x) => { Whider.Pages.update(x.una, { title: 'Primera, con otro nombre' }); }, prisa);
+  for (let i = 0; i < 50 && !frenadas; i++) await sleep(200);
+  await A.evaluate((x) => {
+    const P = Whider.Pages;
+    P.update(x.una, { title: 'Primera, y otro más' }); P.update(x.otra, { icon: 'star' }); P.setProp(x.fila, 'p_nota', 'Con postre'); P.remove(x.sobra); P.destroy(x.sobra);
+  }, prisa);
+  await sleep(300);
+  suelta();
+  const enMovil = (x) => { const P = Whider.Pages; return [P.get(x.una).title, P.get(x.otra).icon, (P.get(x.fila).props || {}).p_nota, !!P.get(x.sobra)].join(); };
+  let llegado = '';
+  for (let i = 0; i < 60 && llegado !== 'Primera, y otro más,star,Con postre,false'; i++) { llegado = await B.evaluate(enMovil, prisa); await sleep(250); }
+  ok(frenadas > 0 && llegado === 'Primera, y otro más,star,Con postre,false', 'lo que se cambia mientras se sube otra cosa (un título, un icono, una celda y un borrado) también llega al móvil', { frenadas, llegado });
+  ok(await waitFor(A, subido, null, 10000), 'y queda todo subido');
+  await A.context().unroute(FS + '/**', freno);
+
+  /* 12. Una página que la nube no acepta (más de 1 MB de texto) no para el resto: se aparta, se avisa y lo demás sigue */
   const enorme = await A.evaluate(() => { const P = Whider.Pages, bl = []; for (let i = 0; i < 60; i++) bl.push(P.block('p', 'x'.repeat(19000) + ' ' + i)); return P.create({ title: 'Página enorme', blocks: bl }).id; });
   await sleep(1500);
   const normalTras = await A.evaluate(() => { const P = Whider.Pages; return P.create({ title: 'Normal tras la enorme', blocks: [P.block('p', 'Llega aunque la otra no quepa')] }).id; });
@@ -246,7 +274,7 @@ const textoEnPantalla = (p) => p.evaluate(() => Array.from(document.querySelecto
     'y se avisa de la que no se ha podido guardar (también en Errores recientes)', await A.evaluate(() => Whider.Errors.list().map((e) => e.msg)));
   ok(await A.evaluate((x) => !!Whider.Pages.get(x) && Whider.Pages.content(x).blocks.length === 60 && !!(Whider.Pages.dirty()[x] & 2), enorme), 'la página enorme sigue entera en el ordenador, pendiente de subir');
 
-  /* 12. Cambios a la vez que dejarían páginas sin sitio: dos páginas, cada una dentro de la otra, y una nueva dentro de otra que se borra */
+  /* 13. Cambios a la vez que dejarían páginas sin sitio: dos páginas, cada una dentro de la otra, y una nueva dentro de otra que se borra */
   const trio = await A.evaluate(() => ['Equis', 'Ygriega', 'Proyecto viejo'].map((t) => Whider.Pages.create({ title: t }).id));
   ok(await waitFor(B, (l) => l.every((x) => Whider.Pages.get(x)), trio, 20000), 'tres páginas nuevas llegan al móvil');
   const [, idea] = await Promise.all([
