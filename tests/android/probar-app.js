@@ -923,6 +923,43 @@ const partes = {
     ok(estaban.length >= 4 && !(await estan(...estaban)).length, 'y siguen todas las anteriores', estaban);
   },
 
+  /**
+   * Los servicios de Google Play se reinician: se actualizan solos cada poco, y también recién encendido el teléfono. WHIDER tiene
+   * que seguir abierta. (Hasta la 2.3.6, Android la cerraba si le pillaba pidiéndoles una fuente de emojis que no usa)
+   */
+  async servicios() {
+    const GMS = 'com.google.android.gms';
+    const abrela = async (cual, segundos) => {
+      sh('am force-stop ' + PKG + '; am force-stop ' + GMS + '; logcat -b all -c');
+      await sleep(1500);
+      // Se reinician sin parar mientras la app se abre: lo que tarde en pedirles algo, le pilla
+      const cae = 'for i in $(seq ' + segundos * 3 + '); do kill -9 $(pidof ' + GMS + ' ' + GMS + '.persistent ' + GMS + '.ui) 2>/dev/null; sleep 0.3; done';
+      sh('am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ' + PKG + '/.MainActivity');
+      const era = await hasta(pid, 10000, 100);
+      sh(cae, 120000);
+      await sleep(1500);
+      const sigue = pid() === era && delante();
+      const de = quiza(() => sh('dumpsys activity providers | awk \'/ContentProviderRecord/{r=$0} /whider/ && /->/{print r " " $0}\' | grep -v "com.whider.app/androidx"'), '');
+      dato(cual + ': ' + (sigue ? 'sigue abierta' : 'se ha cerrado · ' + quienCierra(6)) + (de ? ' · depende de: ' + de.replace(/\s+/g, ' ').slice(0, 500) : ''));
+      return sigue;
+    };
+    // La publicada, para comparar: no cuenta
+    if (fs.existsSync(path.join(APKS, 'anterior.apk')) || fs.existsSync(path.join(APKS, 'anterior'))) {
+      instala('anterior', true);
+      await abrela('la publicada', 10);
+      await abrela('la publicada, otra vez', 10);
+    }
+    let cerradas = 0;
+    // Los trozos de Google Play son los de un Android 16; en los demás, el APK entero
+    for (const cual of [Number(sh('getprop ro.build.version.sdk')) >= 36 ? 'nueva' : 'web', 'real']) {
+      instala(cual, true);
+      for (let i = 0; i < 2; i++) if (!(await abrela('la nueva (' + cual + ')', 10))) cerradas++;
+    }
+    ok(!cerradas, 'WHIDER sigue abierta aunque se reinicien los servicios de Google Play', cerradas);
+    instalada = '';
+    web = null;
+  },
+
   async avisos() {
     // Un teléfono nuevo: ni notificaciones ni hora exacta (desde Android 14, Android no la da al instalar)
     instalada = '';
