@@ -172,7 +172,8 @@ final class Instalar: XCTestCase {
     }
   }
   /// ¿Está el teclado en la pantalla? Se le da un momento, para que termine de salir o de irse
-  func hayTeclado(_ segundos: Double = 4) -> Bool {
+  /// (con el Mac de GitHub muy cargado tarda en salir: se espera de sobra, y en cuanto está se sigue)
+  func hayTeclado(_ segundos: Double = 15) -> Bool {
     let hasta = Date().addingTimeInterval(segundos * lento)
     repeat {
       pausa(1)
@@ -260,7 +261,7 @@ final class Instalar: XCTestCase {
       let x = q.matching(NSPredicate(format: "label == %@", nombre)).allElementsBoundByIndex.first(where: { $0.isHittable })
       if let x = x {
         x.tap()
-        if hayTeclado(8) { return }
+        if hayTeclado() { return }
       }
     }
     guarda("falta", app)

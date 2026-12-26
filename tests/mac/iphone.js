@@ -26,7 +26,7 @@ const RAIZ = path.join(__dirname, '../..'),
 // En un Mac con Intel, el iPhone simulado va mucho más despacio
 const LENTO = process.arch === 'x64' ? 4 : 1;
 const { ok, visto, foto, fin, roto } = preparar(
-  process.argv[2] === 'entra' ? 'Entrar con la cuenta en un iPhone' : 'WHIDER instalada en un iPhone'
+  /^entra/.test(process.argv[2]) ? 'Entrar con la cuenta en un iPhone' : 'WHIDER instalada en un iPhone'
 );
 const simctl = (...a) => {
   const r = orden('xcrun', ['simctl', ...a], 1500);
@@ -190,14 +190,15 @@ const resumen = (t) =>
 /**
  * Una de las pruebas. De las que usan el teclado se cuenta qué le ha llegado a la página; si falla, además, lo último que
  * había en pantalla. aMedias(registro) dice si se ha quedado sin hacer por el simulador: entonces se repite una vez, como
- * cuando Xcode no encuentra el iPhone y no llega a empezar
+ * cuando Xcode no encuentra el iPhone y no llega a empezar, o el iPhone no le contesta qué hay en pantalla. Se dice siempre
  */
+const SIMULADOR = /Unable to find a device|Timed out while evaluating UI query/;
 function prueba(cual, que, aMedias = (_registro) => false) {
   if (process.env.PRUEBAS && !process.env.PRUEBAS.split(/[\s,]+/).includes(cual)) return false;
   const antes = toques.lee(TOQUES).length;
   let r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
-  if (!r.bien && (/Unable to find a device/.test(r.por) || aMedias(toques.lee(TOQUES).slice(antes)))) {
-    visto('Se repite ' + cual, r.por);
+  if (!r.bien && (SIMULADOR.test(r.por) || aMedias(toques.lee(TOQUES).slice(antes)))) {
+    visto('Se repite ' + cual, r.por, 'warning', true);
     orden('sleep', ['10']);
     r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
   }
@@ -409,10 +410,44 @@ function conCuentas(nombre, url, mas) {
 }
 
 /**
+ * Los emuladores de Firebase y, con ellos en marcha, entra(). Esperan un minuto a arrancar, y en un Mac muy cargado no llegan: si
+ * la prueba no ha empezado, se intenta otra vez
+ */
+const EMPEZADA = path.join(CARPETA, 'empezada');
+async function entrar() {
+  // Si la misma cuenta le llega dos veces a la app (aquí, cuando todo va tan lento que la prueba toca otra vez), el marco del
+  // emulador saca un aviso que deja parada a WHIDER y en blanco la ventana. El de Google, el de la web publicada, no tiene ninguno
+  const marco = path.join(RAIZ, 'node_modules/firebase-tools/lib/emulator/auth/handlers.js');
+  fs.writeFileSync(marco, fs.readFileSync(marco, 'utf8').replace(/\balert\(/g, 'console.log('));
+  for (let quedan = 2; ; quedan--) {
+    let texto = '';
+    const p = spawn(
+      'npx',
+      'firebase emulators:exec --only auth,firestore --project demo-whider'
+        .split(' ')
+        .concat('node tests/mac/iphone.js entra'),
+      { cwd: RAIZ, stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    for (const s of [p.stdout, p.stderr])
+      s.on('data', (d) => {
+        process.stdout.write(d);
+        texto = (texto + d).slice(-3000);
+      });
+    const codigo = await new Promise((r) => p.on('close', r));
+    if (!codigo || fs.existsSync(EMPEZADA)) return acaba(codigo ? 1 : 0);
+    if (!quedan) throw new Error('los emuladores de Firebase no arrancan: ' + texto);
+    visto('Los emuladores no arrancan y se intenta otra vez', texto, 'warning', true);
+    await sleep(15000);
+  }
+}
+
+/**
  * Entrar con la cuenta: la ventana de Google es la de los emuladores de Firebase (y, en la web publicada, solo se mira que
  * Google enseñe su página)
  */
 async function entra() {
+  fs.mkdirSync(CARPETA, { recursive: true });
+  fs.writeFileSync(EMPEZADA, '');
   const cuentas = conCuentas('Cuentas', CUENTAS),
     propia = conCuentas('Propia', PROPIA, { ownAuthDomain: true });
   ventanas(path.join(cuentas, 'dist'), new URL(CUENTAS).port, toques.puerto);
@@ -465,4 +500,4 @@ async function entra() {
   fin(process.env.IPHONE_ES + ': se entra con la cuenta en Safari y desde el icono, y la sesión se queda');
 }
 
-({ prepara, compila, instala, entra, ensena })[process.argv[2]]().catch(roto);
+({ prepara, compila, instala, entrar, entra, ensena })[process.argv[2]]().catch(roto);

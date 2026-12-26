@@ -25,16 +25,21 @@ const limpio = (t) => String(t).replace(/%/g, '%25').replace(/\r?\n/g, '%0A');
 /** @param {string} titulo  de qué es el resultado, en la página de la ejecución de GitHub */
 function preparar(titulo) {
   const fallos = [];
+  // Con VER=1, o en cuanto algo falla: la prueba que se lanza sola al publicar no lleva VER, y sin esto no se sabría por qué
+  let enLaPagina = !!process.env.VER;
   const ok = (c, m, x) => {
     const l = m + (!c && x !== undefined ? '  → ' + JSON.stringify(x) : '');
     console.log((c ? 'OK   ' : 'FAIL ') + l);
-    if (!c) fallos.push(l);
+    if (!c) {
+      fallos.push(l);
+      enLaPagina = true;
+    }
     return !!c;
   };
-  /** Lo que se ha visto, para poder leerlo después. Con VER=1, también en la página de la ejecución */
-  const visto = (que, t, tipo = 'notice') =>
+  /** Lo que se ha visto, para poder leerlo después. Con VER=1, o si algo ha fallado, también en la página de la ejecución */
+  const visto = (que, t, tipo = 'notice', enseguida = enLaPagina) =>
     console.log(
-      process.env.VER
+      enseguida
         ? '::' + tipo + ' title=' + que + '::' + limpio(t).slice(0, 4000)
         : '     ' + que + ': ' + String(t).replace(/\n/g, ' | ')
     );

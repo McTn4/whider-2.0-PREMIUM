@@ -168,7 +168,7 @@ jobs:
       - name: Compilar la prueba
         run: node tests/mac/iphone.js compila
       - name: Entrar con la cuenta, en Safari y desde el icono
-        run: npx firebase emulators:exec --only auth,firestore --project demo-whider "node tests/mac/iphone.js entra"
+        run: node tests/mac/iphone.js entrar
       - name: Primera foto
         if: ${{ !cancelled() && inputs.ver }}
         run: node tests/mac/iphone.js ensena 1
