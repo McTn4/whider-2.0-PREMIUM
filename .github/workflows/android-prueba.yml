@@ -114,7 +114,7 @@ jobs:
             *) ZONA=Asia/Tokyo ;;
           esac
           # El antiguo se queda en inglés: al cambiar de idioma se reinicia por dentro, a veces con la prueba ya empezada
-          nohup "$ANDROID_HOME/emulator/emulator" -avd movil -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -timezone "$ZONA" ${{ matrix.partes != 'antiguo' && '-change-locale es-ES' || '' }} > emulador.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd movil -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -timezone "$ZONA" ${{ !contains(fromJSON('["antiguo","primera"]'), matrix.partes) && '-change-locale es-ES' || '' }} > emulador.log 2>&1 &
           timeout 420 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
 
       - name: Probar la app

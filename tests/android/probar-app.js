@@ -219,12 +219,20 @@ async function conecta() {
   if (!bien) {
     captura('sin-pagina');
     const foco = quiza(() => sh('dumpsys window | grep mCurrentFocus'), '');
-    const cierre = quiza(() => sh('logcat -d -v time | grep -E "Force stopping|Killing|has died|WIN DEATH" | grep ' + PKG + ' | tail -4', 30000), '').replace(/\s+/g, ' ').slice(0, 700);
-    throw new Error('la app no enseña su página · ' + falta + ' · la ha cerrado: ' + (cierre || '(nadie)') + ' · delante: ' + foco + ' · en pantalla: ' + seVe());
+    dato('quién la ha cerrado: ' + quienCierra());
+    throw new Error('la app no enseña su página · ' + falta + ' · delante: ' + foco + ' · en pantalla: ' + seVe());
   }
   const suya = web;
   const n = errores.push([]) - 1;
   errores[n] = suya.errores;
+}
+/** Lo que Android ha hecho con la app: si la ha cerrado, por qué, y si ha rehecho su pantalla. También, si el teléfono se ha reiniciado por dentro */
+function quienCierra(lineas) {
+  const reinicio = quiza(() => sh('pidof system_server'), '') !== sistema ? 'el teléfono se ha reiniciado por dentro · ' : '';
+  const sucesos = quiza(() => sh('logcat -d -b events -v time | grep ' + PKG + ' | grep -E "am_kill|am_proc_died|am_proc_start|am_crash|am_anr|relaunch|destroy|finish|on_create|on_resume" | tail -' + (lineas || 10), 30000), '');
+  const registro = quiza(() => sh('logcat -d -v time | grep -E "Force stopping|Killing [0-9]|has died|WIN DEATH|Fatal signal|Renderer process|Render process" | grep -E "whider|chromium|libc" | tail -5', 30000), '');
+  const limpio = (t) => t.replace(/com\.whider\.app/g, 'whider').replace(/\d\d-\d\d (\d\d:\d\d:\d\d\.\d+)/g, '$1').replace(/\(\s*\d+\)/g, '').replace(/\s*\n\s*/g, ' ¦ ').replace(/ +/g, ' ');
+  return (reinicio + 'sucesos: ' + (limpio(sucesos) || '(ninguno)') + ' · registro: ' + (limpio(registro) || '(nada)')).slice(0, 1800);
 }
 /** Recién instalada, Android puede rehacer la pantalla de la app (y con ella su página) justo después de abrirla: se mira la nueva */
 async function lista() {
@@ -453,7 +461,7 @@ const partes = {
     const ajustes = () => /com\.android\.settings/.test(quiza(() => sh('dumpsys window | grep mCurrentFocus'), ''));
     for (const [donde, regla] of [['donde empieza el título', /^Radio$/], ['en el texto', /El plazo ha terminado/]]) {
       tecla(INICIO);
-      sh("cmd notification post -S bigtext -t Radio -c activity 'intent:#Intent;action=android.settings.SETTINGS;end' control 'El plazo ha terminado y sigue pendiente'");
+      sh("su shell cmd notification post -S bigtext -t Radio -c activity 'intent:#Intent;action=android.settings.SETTINGS;end' control 'El plazo ha terminado y sigue pendiente'");
       sh('cmd statusbar expand-notifications');
       await sleep(1500);
       const n = await pulsa(regla, 8000), si = await hasta(ajustes, 6000);
@@ -462,6 +470,29 @@ const partes = {
       quiza(() => sh('cmd statusbar collapse; am force-stop com.android.settings'));
       await sleep(1500);
     }
+  },
+
+  /** Un experimento, solo si se pide: instalar WHIDER y abrirla por primera vez, muchas veces. ¿Sigue abierta y es la misma pantalla? */
+  async primera() {
+    let cerradas = 0, rehechas = 0;
+    const veces = 14;
+    for (let i = 1; i <= veces; i++) {
+      instala(i % 2 ? 'real' : 'web', true);
+      sh('logcat -b all -c');
+      sh('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ' + PKG + '/.MainActivity');
+      await conecta();
+      await cumple(() => !!(window.Whider && window.Whider.State && document.documentElement.classList.contains('ready')), 30000);
+      const era = pid();
+      // Como en las demás partes: se cambia el idioma y se vuelve a cargar la página
+      if (i % 3) quiza(() => web.evalua(() => { localStorage.setItem('whider.lang', 'es'); location.reload(); }).catch(() => {}));
+      await sleep(9000);
+      const es = quiza(pid, ''), sigue = es === era && delante();
+      if (!sigue) cerradas++;
+      else if (!web.abierta()) rehechas++;
+      if (!sigue || !web.abierta()) dato('vez ' + i + ': ' + (sigue ? 'sigue abierta, con la pantalla rehecha' : 'era ' + era + ' y es ' + (es || '(ninguno)') + ', delante ' + quiza(() => sh('dumpsys window | grep mCurrentFocus'), '')) + ' · ' + quienCierra(14));
+    }
+    dato('instalada y abierta ' + veces + ' veces: se ha cerrado ' + cerradas + ' y Android ha rehecho su pantalla ' + rehechas);
+    ok(!cerradas, 'recién instalada, WHIDER sigue abierta', cerradas);
   },
 
   async anterior() {
@@ -681,11 +712,18 @@ const partes = {
   async antiguo() {
     const api = Number(sh('getprop ro.build.version.sdk'));
     const enEspanol = async () => {
-      if (await E(() => window.Whider.I18n.lang === 'es')) return;
-      dato('el teléfono no está en español: se pone WHIDER en español');
-      await E(() => { localStorage.setItem('whider.lang', 'es'); location.reload(); });
-      await sleep(1500);
-      await lista();
+      for (let i = 0; i < 3; i++) {
+        try {
+          if (await E(() => window.Whider.I18n.lang === 'es')) return;
+          if (!i) dato('el teléfono no está en español: se pone WHIDER en español');
+          await E(() => { localStorage.setItem('whider.lang', 'es'); location.reload(); });
+        } catch (e) {
+          if (web.abierta()) throw e;
+          dato('mientras se le ponía el idioma: ' + quienCierra());
+        }
+        await sleep(1500);
+        await lista();
+      }
     };
     // La que se descarga la gente: la pantalla para entrar
     instala('real', true);
@@ -829,6 +867,9 @@ const partes = {
     ok(await hasta(delante, 10000), 'y al tocarlo se abre WHIDER');
     await conecta();
     await lista();
+    // Va a Inicio en cuanto carga (Android se lo pide cada 0,6 s hasta que contesta): lo que se abriera antes se cerraría
+    await sleep(2500);
+    ok(await cumple(() => document.querySelector('.screen.active').id === 'screen-home', 6000), 'en Inicio');
 
     await quitaPanel();
     await cierra();
@@ -1973,7 +2014,7 @@ async function arranca() {
   await arranca();
   dato('Android ' + sh('getprop ro.build.version.release') + ' (API ' + sh('getprop ro.build.version.sdk') + ') · ' + sh('getprop ro.product.model') + ' · ' + sh('getprop persist.sys.locale') + ' · ' + sh('wm size').replace(/.*: /, '') + ' · WebView ' + (quiza(() => sh('dumpsys webviewupdate | grep "Current WebView"').match(/[\d.]{8,}/)[0], '?')));
   for (const nombre of Object.keys(partes)) {
-    if (SOLO.length ? !SOLO.includes(nombre) : /^(antiguo|titulo)$/.test(nombre)) continue;
+    if (SOLO.length ? !SOLO.includes(nombre) : /^(antiguo|titulo|primera)$/.test(nombre)) continue;
     parteActual = nombre;
     const t0 = Date.now();
     apunta('== ' + nombre);
