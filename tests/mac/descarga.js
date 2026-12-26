@@ -173,6 +173,9 @@ function nombres() {
 
   // Pide la contraseña de quien administra el Mac: aquí, la de una cuenta hecha para la prueba
   const creada = orden('sudo', ['sysadminctl', '-addUser', CUENTA, '-password', CLAVE, '-admin']).texto;
+  // Creada así, vale para entrar, pero esa pregunta la rechaza («ODErrorCredentialsMethodNotSupported»): la contraseña no queda
+  // guardada como la de las cuentas normales hasta que se le pone otra vez
+  const puesta = orden('sudo', ['dscl', '.', '-passwd', '/Users/' + CUENTA, CLAVE]).texto;
   const quien = (c) => {
     const t = orden('dscl', ['.', '-read', '/Users/' + c, 'GeneratedUID', 'AuthenticationAuthority']).texto;
     return [
@@ -184,7 +187,7 @@ function nombres() {
   visto(
     'Las cuentas',
     [
-      creada.split('\n').slice(-2).join(' '),
+      creada.split('\n').slice(-2).join(' ') + ' · ' + puesta,
       'vale: ' + orden('dscl', ['.', '-authonly', CUENTA, CLAVE], 20).bien,
       quien(CUENTA),
       quien(os.userInfo().username)

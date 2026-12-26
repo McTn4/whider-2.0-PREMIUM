@@ -160,6 +160,23 @@ module.exports = async function recorrido(n, ok, o) {
   );
   await cabe('Inicio');
   await foto('1-inicio', /Nada por hacer hoy/i);
+  // Se recoge según lo que ocupan sus letras: si se midió antes de que llegaran, al medirla otra vez cambia
+  const barra = await n.js(() => {
+    const t = document.querySelector('#topbar');
+    const mide = () => {
+      const izq = t.querySelector('.tb-nav').getBoundingClientRect(),
+        der = t.querySelector('.tb-tools').getBoundingClientRect();
+      return { ancho: innerWidth, como: t.className, hueco: Math.round(der.left - izq.right) };
+    };
+    const antes = mide();
+    window.Whider.Topbar.fit();
+    return { antes, despues: mide() };
+  });
+  ok(
+    barra.antes.como === barra.despues.como && barra.antes.hueco >= 24,
+    'la barra de arriba se recoge según el ancho que ocupan sus letras (' + JSON.stringify(barra.antes) + ')',
+    barra
+  );
 
   /* ---------- Tareas ---------- */
   const campo = '#screen-home .composer input';
