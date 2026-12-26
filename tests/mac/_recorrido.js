@@ -132,6 +132,30 @@ module.exports = async function recorrido(n, ok, o) {
   );
   await n.clic('header.top .btn.primary');
   await lista();
+  // Lo que mide cada parte de la barra de arriba cada vez que se dibuja y al llegar la letra
+  await n.js(() => {
+    const t = document.querySelector('#topbar'),
+      partes = '.tb-brand, .tb-nav, .tb-search, .tb-new, .tb-me';
+    window.barra = [];
+    window.mideBarra = (que) =>
+      window.barra.push(
+        [
+          que,
+          Math.round(performance.now()),
+          t.className.replace('topbar', ''),
+          [...t.querySelectorAll(partes)].map((e) => Math.round(e.getBoundingClientRect().width * 10) / 10).join('/'),
+          innerWidth,
+          [...document.fonts].map((f) => f.status).join('+')
+        ].join(' ')
+      );
+    new MutationObserver(() => window.mideBarra('dibuja')).observe(t, {
+      childList: true,
+      attributes: true,
+      attributeFilter: ['class']
+    });
+    ['loading', 'loadingdone'].forEach((e) => document.fonts.addEventListener(e, () => window.mideBarra(e)));
+    window.mideBarra('empieza');
+  });
   ok(await cumple(() => window.Whider.Onboarding.isOpen()), '«Abrir» lleva a la app y sale la presentación');
   const pasos = [];
   for (let i = 0; i < 6 && (await n.js(() => window.Whider.Onboarding.isOpen())); i++) {
@@ -169,14 +193,16 @@ module.exports = async function recorrido(n, ok, o) {
       return { ancho: innerWidth, como: t.className, hueco: Math.round(der.left - izq.right) };
     };
     const antes = mide();
+    if (window.mideBarra) window.mideBarra('al mirarla');
     window.Whider.Topbar.fit();
-    return { antes, despues: mide() };
+    return { antes, despues: mide(), diario: window.barra };
   });
   ok(
     barra.antes.como === barra.despues.como && barra.antes.hueco >= 24,
     'la barra de arriba se recoge según el ancho que ocupan sus letras (' + JSON.stringify(barra.antes) + ')',
-    barra
+    { antes: barra.antes, despues: barra.despues }
   );
+  visto('La barra de arriba', barra.diario.join('\n'));
 
   /* ---------- Tareas ---------- */
   const campo = '#screen-home .composer input';
