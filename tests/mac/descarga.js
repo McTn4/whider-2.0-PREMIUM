@@ -171,10 +171,15 @@ function nombres() {
     return fin('');
   }
 
-  // Pide la contraseña de quien administra el Mac: aquí, la de una cuenta hecha para la prueba
-  const hecha = orden('sudo', ['sysadminctl', '-addUser', CUENTA, '-password', CLAVE, '-admin']).texto;
-  if (!orden('dscl', ['.', '-authonly', CUENTA, CLAVE]).bien)
-    console.log('     la cuenta de la prueba no vale: ' + hecha);
+  // Pide la contraseña de quien usa el Mac. En los de GitHub no se sabe cuál es: se le pone una. Si no se deja, se hace una
+  // cuenta de administración para la prueba
+  const YO = os.userInfo().username;
+  const vale = (quien) => orden('dscl', ['.', '-authonly', quien, CLAVE], 20).bien;
+  const cuentas = [orden('sudo', ['dscl', '.', '-passwd', '/Users/' + YO, CLAVE]).texto];
+  if (!vale(YO)) cuentas.push(orden('sudo', ['sysadminctl', '-resetPasswordFor', YO, '-newPassword', CLAVE]).texto);
+  const mia = vale(YO);
+  if (!mia) cuentas.push(orden('sudo', ['sysadminctl', '-addUser', CUENTA, '-password', CLAVE, '-admin']).texto);
+  visto('La cuenta', JSON.stringify({ quien: mia ? YO : CUENTA, vale: mia || vale(CUENTA), cuentas }));
   pulsa(boton);
   // Lo pregunta otra vez, con «Trasladar a la papelera» destacado: hay que volver a pulsar «Abrir igualmente»
   const CONTRASENA = /(?<!Login )password(?!s)/i; // «Login Password» y «AutoFill & Passwords» están en la lista de la izquierda
@@ -190,25 +195,45 @@ function nombres() {
     foto('pide la contraseña', png);
   }
   if (CONTRASENA.test(texto(l))) {
-    // El cursor está en la contraseña, y encima el nombre de la cuenta en uso: se cambia por la de la prueba. Si lo sigue
-    // preguntando (una tecla que no llegó), se escribe otra vez, como haría cualquiera
-    for (let i = 0; i < 4 && !abierta(); i++) {
-      const nombre = i && l.find((x) => x.t.trim() === CUENTA);
-      if (nombre) pulsa(nombre);
-      else teclea('key code 48 using shift down');
-      for (const t of ['keystroke "a" using command down', 'keystroke "' + CUENTA + '"', 'key code 48']) {
-        await sleep(i * 500);
+    // El cursor está en la contraseña y encima sale el nombre de quien usa el Mac: si es otra cuenta, se cambia
+    if (!mia)
+      for (const t of [
+        'key code 48 using shift down',
+        'keystroke "a" using command down',
+        'keystroke "' + CUENTA + '"',
+        'key code 48'
+      ])
         teclea(t);
-      }
-      await sleep(i * 500);
-      for (const t of ['keystroke "' + CLAVE + '"', 'key code 36']) teclea(t);
-      for (let k = 0; k < 20 && !abierta(); k++) await sleep(1000);
-      l = mira();
-      if (!CONTRASENA.test(texto(l))) break;
-      visto('La contraseña, intento ' + (i + 1), texto(l));
+    teclea('keystroke "' + CLAVE + '"');
+    await sleep(500);
+    teclea('key code 36');
+    for (let i = 0; i < 20 && !abierta(); i++) await sleep(1000);
+    l = mira();
+    const aceptar = !abierta() && CONTRASENA.test(texto(l)) && l.find((x) => /^ok$/i.test(x.t.trim()));
+    if (aceptar) {
+      visto('Con Intro no se va', texto(l));
+      pulsa(aceptar);
     }
   }
   for (let i = 0; i < 60 && !abierta(); i++) await sleep(1000);
+  if (!abierta())
+    visto(
+      'Lo que dice macOS',
+      orden('log', [
+        'show',
+        '--last',
+        '4m',
+        '--style',
+        'compact',
+        '--predicate',
+        'process IN {"authd", "SecurityAgent", "authorizationhost", "coreauthd", "syspolicyd", "CoreServicesUIAgent", "opendirectoryd"}'
+      ])
+        .texto.split('\n')
+        .filter((x) => /fail|den[iy]|error|reject|prueba|runner|WHIDER|assess/i.test(x))
+        .slice(-24)
+        .map((x) => x.slice(0, 260))
+        .join('\n')
+    );
   await sleep(8000);
   l = mira();
   visto('6. Después', texto(l));
