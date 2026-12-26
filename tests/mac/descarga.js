@@ -4,11 +4,12 @@
  * La app no lleva la firma de pago de Apple, así que macOS no la abre hasta que se permite en Ajustes del Sistema →
  * Privacidad y seguridad. Hace lo mismo que esa persona, mirando la pantalla y pulsando en ella:
  *  - la abre y comprueba que macOS la frena con ese aviso, y no con «está dañada», que no deja abrirla de ningún modo;
- *  - la permite en Ajustes del Sistema y comprueba que se abre (en los Mac con Intel de GitHub, «Ajustes del Sistema» no
- *    enseña su ventana: ahí se le quita la marca de descargada y se comprueba que la versión para Intel funciona);
+ *  - la permite en Ajustes del Sistema hasta donde se puede: macOS pide la contraseña del Mac, y en los de GitHub no se sabe
+ *    (la pregunta solo admite una cuenta con «SecureToken», y la única que lo tiene es la suya). En los Mac con Intel de
+ *    GitHub, «Ajustes del Sistema» ni siquiera enseña su ventana;
+ *  - le quita la marca de descargada, que es lo que hace permitirla, y comprueba que la app de ese Mac se abre;
  *  - comprueba que la portada llama a cada sitio como lo llama macOS, en español y en inglés.
  *
- * Solo para un Mac de usar y tirar (los de GitHub): si hace falta, le quita la contraseña a ese permiso.
  * Uso: node tests/mac/descarga.js <WHIDER-mac-….dmg>
  */
 'use strict';
@@ -19,7 +20,6 @@ const { preparar, orden, pantalla, sleep, TMP } = require('./_mac');
 
 const DMG = path.resolve(process.argv[2] || '');
 const APP = '/Applications/WHIDER.app';
-const CLAVE = 'whider-prueba';
 const { ok, visto, foto, fin, roto } = preparar('WHIDER descargada en un Mac');
 const abierta = () => orden('pgrep', ['-f', APP + '/Contents/MacOS/WHIDER']).bien;
 
@@ -55,6 +55,10 @@ function nombres() {
       n[idioma].length >= 3 && n[idioma].every((t) => portada.includes(t)),
       'la portada en «' + idioma + '» usa los nombres de macOS (' + n[idioma].join(', ') + ')',
       n[idioma].filter((t) => !portada.includes(t))
+    );
+    ok(
+      (idioma === 'es' ? /la contraseña del Mac/ : /your Mac password/).test(portada),
+      'y avisa de que pide la contraseña del Mac'
     );
   }
 }
@@ -102,6 +106,28 @@ function nombres() {
   else teclea('key code 53');
   await sleep(1500);
 
+  const tipo = os.arch() === 'arm64' ? 'Apple Silicon' : 'Intel';
+  /** Sin la marca de descargada, macOS ya no pregunta: así se ve que la app de este Mac funciona */
+  const sinMarca = async (hasta) => {
+    orden('killall', ['System Settings']);
+    orden('xattr', ['-dr', 'com.apple.quarantine', APP]);
+    orden('open', [APP]);
+    l = await espera(/Continuar|Continue/, 90);
+    visto('Sin la marca de descargada', texto(l));
+    const bien = abierta() && /WHIDER/.test(texto(l)) && /Continuar|Continue/.test(texto(l));
+    if (!ok(bien, 'la app para ' + tipo + ' se abre y enseña su bienvenida', texto(l).slice(0, 600)))
+      foto('al final', png);
+    return fin(
+      'macOS ' +
+        version +
+        ': la frena con el aviso que se puede permitir. ' +
+        hasta +
+        '. La app para ' +
+        tipo +
+        ' se abre'
+    );
+  };
+
   /* ---------- Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente ---------- */
   const LISTA = /Appearance|Bluetooth|Accessibility|Notifications|Wallpaper/;
   const ventanas = () =>
@@ -128,26 +154,8 @@ function nombres() {
     await sleep(1200);
     l = mira();
   }
-  if (!LISTA.test(texto(l)) && os.arch() === 'x64') {
-    orden('killall', ['System Settings']);
-    orden('xattr', ['-dr', 'com.apple.quarantine', APP]);
-    orden('open', [APP]);
-    l = await espera(/Continuar|Continue/, 90);
-    visto('3. Sin la marca de descargada', texto(l));
-    if (
-      !ok(
-        abierta() && /WHIDER/.test(texto(l)) && /Continuar|Continue/.test(texto(l)),
-        'la app para Intel se abre y enseña su bienvenida',
-        texto(l).slice(0, 600)
-      )
-    )
-      foto('al final', png);
-    return fin(
-      'macOS ' +
-        version +
-        ': la frena con el aviso que se puede permitir. Este Mac no enseña Ajustes del Sistema: permitirla se comprueba en los otros. La app para Intel se abre'
-    );
-  }
+  if (!LISTA.test(texto(l)) && os.arch() === 'x64')
+    return sinMarca('Este Mac no enseña Ajustes del Sistema: permitirla se comprueba en los otros');
   if (!ok(!!apartado(), 'en Ajustes del Sistema está «Privacy & Security»', texto(l).slice(0, 900))) {
     foto('ajustes', png);
     return fin('');
@@ -170,119 +178,31 @@ function nombres() {
     return fin('');
   }
 
-  /*
-   * Al pulsarlo lo pregunta otra vez, con «Trasladar a la papelera» destacado: hay que volver a pulsar «Abrir igualmente». Y pide
-   * el nombre y la contraseña de quien administra el Mac. En los de GitHub no se sabe la de su cuenta, y la de una cuenta recién
-   * creada no la admite esa pregunta: si sale, se cancela, se le dice a macOS que ese permiso no necesita contraseña y se
-   * vuelve a pulsar.
-   */
-  const CONTRASENA = /(?<!Login )password(?!s)/i; // «Login Password» y «AutoFill & Passwords» están en la lista de la izquierda
-  const permite = async (vez) => {
-    const b = mira().find((x) => /Open Anyway/i.test(x.t));
-    if (!b) return;
-    pulsa(b);
-    l = await espera(/Move to (Trash|Bin)/i, 40);
-    visto(vez + '4. Al pulsarlo', texto(l));
-    const papelera = l.find((x) => /Move to (Trash|Bin)/i.test(x.t));
-    if (!papelera) return;
-    const lejos = (x) => Math.abs(x.y - papelera.y) + Math.abs(x.x - papelera.x);
-    pulsa(l.filter((x) => /Open Anyway/i.test(x.t)).sort((a, b) => lejos(a) - lejos(b))[0]);
-    for (let i = 0; i < 40 && !abierta(); i++) {
-      l = mira();
-      if (CONTRASENA.test(texto(l))) break;
-      await sleep(1000);
-    }
-    visto(vez + '5. Al confirmarlo', texto(l));
-  };
-  await permite('');
-  /** Lo que se sabe de cómo guarda macOS la contraseña de una cuenta */
-  const guarda = (c) =>
-    c +
-    ': ' +
-    orden('sudo', ['dscl', '.', '-read', '/Users/' + c, 'AuthenticationAuthority'])
-      .texto.replace(/\s+/g, ' ')
-      .slice(0, 400) +
-    ' · vale: ' +
-    orden('dscl', ['.', '-authonly', c, CLAVE], 20).bien;
-  const sudo = (...a) => orden('sudo', a).texto;
-  const cuentas = {
-    // La de siempre
-    prueba1: (c) => sudo('sysadminctl', '-addUser', c, '-password', CLAVE, '-admin'),
-    // La misma, y se dice dónde está su contraseña
-    prueba2: (c) => {
-      sudo('sysadminctl', '-addUser', c, '-password', CLAVE, '-admin');
-      return sudo(
-        'dscl',
-        '.',
-        '-append',
-        '/Users/' + c,
-        'AuthenticationAuthority',
-        ';ShadowHash;HASHLIST:<SALTED-SHA512-PBKDF2,SRP-RFC5054-4096-SHA512-PBKDF2>'
-      );
-    },
-    // Hecha a mano
-    prueba3: (c) => {
-      const u = '/Users/' + c;
-      sudo('dscl', '.', '-create', u);
-      for (const [k, v] of [
-        ['UserShell', '/bin/zsh'],
-        ['RealName', c],
-        ['UniqueID', '733'],
-        ['PrimaryGroupID', '20'],
-        ['NFSHomeDirectory', u]
-      ])
-        sudo('dscl', '.', '-create', u, k, v);
-      return (
-        sudo('dscl', '.', '-passwd', u, CLAVE) + sudo('dscl', '.', '-append', '/Groups/admin', 'GroupMembership', c)
-      );
-    }
-  };
-  for (const c of Object.keys(cuentas)) {
-    if (abierta() || !CONTRASENA.test(texto(l))) break;
-    const dice = cuentas[c](c);
-    visto('Cuenta ' + c, dice + '\n' + guarda(c) + '\n' + guarda(os.userInfo().username));
-    for (const t of [
-      'keystroke "a" using command down',
-      'keystroke "' + c + '"',
-      'key code 48',
-      'keystroke "' + CLAVE + '"',
-      'key code 36'
-    ]) {
-      teclea(t);
-      await sleep(700);
-    }
-    for (let i = 0; i < 12 && !abierta(); i++) await sleep(1000);
-    l = mira();
-    visto(
-      'Con ' + c + ': ' + (abierta() ? 'se abre' : 'no se abre'),
-      texto(l).slice(0, 500) +
-        '\n' +
-        orden('log', [
-          'show',
-          '--last',
-          '40s',
-          '--info',
-          '--debug',
-          '--style',
-          'compact',
-          '--predicate',
-          'process == "opendirectoryd" AND category == "auth"'
-        ])
-          .texto.split('\n')
-          .slice(-8)
-          .map((x) => x.slice(11, 330))
-          .join('\n')
-    );
+  // Al pulsarlo lo pregunta otra vez, con «Trasladar a la papelera» destacado: hay que volver a pulsar «Abrir igualmente»
+  pulsa(boton);
+  l = await espera(/Move to (Trash|Bin)/i, 40);
+  visto('4. Al pulsarlo', texto(l));
+  const papelera = l.find((x) => /Move to (Trash|Bin)/i.test(x.t));
+  if (!ok(!!papelera, 'al pulsarlo, macOS lo pregunta otra vez', texto(l).slice(0, 900))) {
+    foto('ajustes', png);
+    return fin('');
   }
-  for (let i = 0; i < 60 && !abierta(); i++) await sleep(1000);
-  await sleep(8000);
-  l = mira();
-  visto('6. Después', texto(l));
-  if (!ok(abierta(), 'permitida ahí, WHIDER se abre', texto(l).slice(0, 600))) foto('al final', png);
-  ok(/WHIDER/.test(texto(l)) && /Continuar|Continue/.test(texto(l)), 'y enseña su bienvenida', texto(l).slice(0, 600));
-  return fin(
-    'macOS ' +
-      version +
-      ': la frena con el aviso que se puede permitir; en Privacidad y seguridad → «Open Anyway» se permite, y se abre'
+  const lejos = (x) => Math.abs(x.y - papelera.y) + Math.abs(x.x - papelera.x);
+  pulsa(l.filter((x) => /Open Anyway/i.test(x.t)).sort((a, b) => lejos(a) - lejos(b))[0]);
+  // Y pide el nombre y la contraseña de quien administra el Mac
+  l = await espera(/administrator|Enter (your|the) password/i, 40);
+  visto('5. Al confirmarlo', texto(l));
+  if (
+    !ok(
+      /password to allow|to allow this/i.test(texto(l)),
+      'y pide la contraseña del Mac para permitirla, como dice la portada',
+      texto(l).slice(0, 900)
+    )
+  )
+    foto('al confirmarlo', png);
+  teclea('key code 53');
+  await sleep(2000);
+  return sinMarca(
+    'En Privacidad y seguridad → «Open Anyway» se permite con la contraseña del Mac (aquí no se sabe: hasta ahí llega la prueba)'
   );
 })().catch(roto);

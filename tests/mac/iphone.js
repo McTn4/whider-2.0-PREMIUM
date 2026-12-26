@@ -334,6 +334,7 @@ async function instala() {
   }
   const compra = prueba('test9Safari', 'en Safari, sin instalarla, ni su barra ni el teclado tapan las de WHIDER');
   prueba('test9Mensaje', 'manteniendo pulsado un mensaje de un chat sale su menú, y se puede elegir en él');
+  prueba('test9Campos', 'en Safari, al tocar un campo con la letra pequeña la página no se amplía');
   if (prueba('test9Guardar', 'en Safari, la copia se descarga'))
     copiaGuardada('descargada en Safari', compra && 'Comprar pan');
   prueba('test9Invitacion', 'en Safari, el enlace de una invitación abre WHIDER');
@@ -341,6 +342,11 @@ async function instala() {
   for (let i = 0; i < 40 && (await responde(WEB)); i++) await sleep(250);
   if (hayIcono) prueba('test5SinConexion', 'sin conexión se abre igual, con la tarea y la página');
 
+  const ampliada = toques
+    .lee(TOQUES)
+    .split('\n')
+    .filter((l) => / ampliada /.test(l));
+  ok(!ampliada.length, 'en todo el recorrido, el iPhone no amplía la página', ampliada.slice(0, 6).join('\n'));
   apunta.kill();
   // Entera caben justo sus avisos: lo que había en cada pantalla, solo si se piden unas pruebas
   cuenta(

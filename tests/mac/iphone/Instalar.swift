@@ -910,6 +910,25 @@ final class Instalar: XCTestCase {
     }
   }
 
+  /// Con letra de menos de 16 puntos en un campo, Safari amplía la página al tocarlo y la deja así. La página, con los campos de
+  /// WHIDER de letra más pequeña, la pone la prueba (tests/mac/_toques.js)
+  func test9Campos() throws {
+    app = safari
+    safari.launch()
+    for campo in ["Celda", "Código", "Buscar en la base de datos"] {
+      safari.open(URL(string: direccion("WEB") + "?como=campos")!)
+      sinConsejo(3)
+      guard let x = escrito(campo, 60) else { guarda("falta", safari); return XCTFail("no se ve «\(campo)»") }
+      pausa(2)
+      pulsa(x, safari)
+      if !hayTeclado() { XCTFail("al tocar «\(campo)» no sale el teclado") }
+      pausa(2)
+      nota("al tocar «\(campo)»: " + vista().texto)
+      XCTAssertFalse(vista().texto.contains("ampliada"), "al tocar «\(campo)», Safari amplía la página")
+      guarda("47-" + String(campo.prefix(6)), safari)
+    }
+  }
+
   // MARK: - Entrar con la cuenta
 
   /// La web de esta prueba usa las cuentas de los emuladores de Firebase; ya hay una, y su ventana la ofrece

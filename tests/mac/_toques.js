@@ -17,14 +17,15 @@ const PUERTO = 8653;
 /**
  * Va dentro de la página. Con ?sin=sonido o ?sin=historial se le quita a la app lo que hace en el primer toque; con ?como=chat
  * se le pone un campo al final de la pantalla y un botón que lleva a él, como al responder en un chat (que necesita una cuenta);
- * con ?como=mensajes, un chat con sus mensajes
+ * con ?como=mensajes, un chat con sus mensajes; con ?como=campos, una página del Cuaderno con los campos de letra más pequeña
  */
 function apunta(puerto, conversa) {
   const con = new URLSearchParams(location.search),
     sin = con.get('sin'),
-    mensajes = con.get('como') === 'mensajes';
-  // (sin la bienvenida, que si es lo primero que se abre en Safari taparía el chat)
-  if (mensajes && !/"onboarded":true/.test(localStorage.getItem('whider.meta.v1') || ''))
+    como = con.get('como'),
+    mensajes = como === 'mensajes';
+  // (sin la bienvenida, que si es lo primero que se abre en Safari taparía el chat o la página)
+  if ((mensajes || como === 'campos') && !/"onboarded":true/.test(localStorage.getItem('whider.meta.v1') || ''))
     localStorage.setItem(
       'whider.meta.v1',
       JSON.stringify({ onboarded: true, createdAt: Date.now(), firstSteps: { hidden: true } })
@@ -82,7 +83,9 @@ function apunta(puerto, conversa) {
   });
   oye('touchstart touchend touchcancel click contextmenu popstate pagehide focusin focusout', (e, t) => {
     if (t === 'click') T.clics++;
-    di(t + cual(e.target));
+    // Con letra de menos de 16 puntos, Safari amplía la página al poner el cursor (y lo que se ve encoge: «ampliada»)
+    const letra = t === 'focusin' ? parseFloat(getComputedStyle(e.target).fontSize) : 16;
+    di(t + cual(e.target) + (letra < 16 ? ' · letra de ' + letra : ''));
   });
   oye('keydown keyup', (e, t) => {
     if (e.key.length > 1 && (t === 'keydown' || e.key === 'Shift'))
@@ -126,7 +129,8 @@ function apunta(puerto, conversa) {
         (alto - v.height > 120 ? 'teclado sí' : 'teclado no') +
         ` · ventana ${innerHeight} (${alto}) · se ve ${Math.round(v.height)} desde ${Math.round(v.offsetTop)}` +
         ` · página ${Math.round(scrollY)} · barra ${donde('.kb-bar.show')} · menú ${donde('.bk-menu')}` +
-        ` · abajo ${donde('.dock')}`;
+        ` · abajo ${donde('.dock')}` +
+        (v.scale > 1.01 ? ` · ampliada ${v.scale.toFixed(2)}` : '');
     if (x !== vista) di('vista ' + por + ' · ' + (vista = x));
   };
   v.addEventListener('resize', () => mide('resize'));
@@ -144,6 +148,20 @@ function apunta(puerto, conversa) {
     b.textContent = 'Responder';
     b.onclick = () => /** @type {any} */ (window).Whider.U.focusLater(campo, 30);
   };
+  const campos = () => {
+    const { Pages: P, Router, Notes } = /** @type {any} */ (window).Whider,
+      libros = P.create({ title: 'Libros', kind: 'db' }),
+      pagina = P.create({
+        title: 'Campos',
+        blocks: [
+          P.block('table', '', { rows: [['Celda', 'Otra']] }),
+          P.block('code', 'Código'),
+          P.block('db', '', { ref: libros.id })
+        ]
+      });
+    Router.go('notes');
+    Notes.openPage(pagina.id);
+  };
   // La página, parada: nada de lo que se toque llega hasta que sigue (si no se ve, es normal)
   let antes = performance.now();
   setInterval(() => {
@@ -155,7 +173,8 @@ function apunta(puerto, conversa) {
     if (cargando && document.readyState !== 'loading' && (!carga || carga.classList.contains('hide'))) {
       cargando = false;
       di('se va la pantalla de carga');
-      if (con.get('como') === 'chat') chat();
+      if (como === 'chat') chat();
+      if (como === 'campos') campos();
       if (mensajes)
         conversa([
           { by: 'otra', text: '¿Compras tú el pan?' },
