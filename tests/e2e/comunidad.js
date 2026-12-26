@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const { APP } = require('./_util');
 const { simular, entrar } = require('./_cuentas');
-const { doc } = require('./_nube');
+const { doc, todo } = require('./_nube');
 const base = process.argv[2] || APP, OUT = process.argv[3];
 const EMU = 'http://127.0.0.1:9099', PROJECT = 'demo-whider';
 const cfg = {
@@ -43,7 +43,12 @@ async function register(p, name, email) {
   // A (ordenador): cuenta, comunidad y su enlace (todo gratis)
   const A = await device(browser, { width: 1360, height: 860 });
   await register(A, 'Lucía Martín', 'lucia@ejemplo.com');
-  await A.evaluate(() => Whider.People.enable()); await sleep(1500);
+  await A.evaluate(() => Whider.Router.go('friends')); await sleep(700);
+  ok('A: antes de activar Personas se dice que se aceptan las normas de uso', /Al activar, aceptas las normas de uso\./.test(await A.innerText('.fr-hero')));
+  await A.click('.fr-hero .link-btn'); await sleep(500);
+  ok('A: …y se pueden leer ahí mismo, sin activarla', /No está permitido/.test(await A.innerText('.sheet-root .legal')) && !(await A.evaluate(() => Whider.State.social.enabled)));
+  await A.click('.sheet-root button:text-is("OK")'); await sleep(500);
+  await A.click('.fr-hero .btn.primary'); await sleep(1500);
   const link = await A.evaluate(() => Whider.Invite.personLink('work'));
   ok('A: enlace de invitación', /^https:\/\/whider-red\.vercel\.app\/i\/\?c=WH-[A-Z0-9]{6}&k=/.test(link || ''), link);
   const q = link.split('?')[1];
@@ -158,6 +163,12 @@ async function register(p, name, email) {
   await A.evaluate(id => Whider.Chat.openChat({ team: id }), sid); await sleep(2000);
   await A.evaluate(() => Whider.Chat.send(Whider.State.ui.chat, { text: 'Bienvenido al equipo' })); await sleep(1200);
   await B.evaluate(() => Whider.People.poll(true)); await sleep(2500);
+  // Con el chat abierto, la ventana del ordenador se estrecha: la conversación la ocupa entera
+  await A.setViewportSize({ width: 390, height: 860 }); await sleep(900);
+  const estrecho = await A.evaluate(() => { const c = document.querySelector('#screen-chats .ct-conv'); return { ancho: Math.round(c.getBoundingClientRect().width), lista: !!document.querySelector('#screen-chats .ct-list'), dice: /Bienvenido al equipo/.test(c.innerText), volver: !!c.querySelector('.nav-btn.back') }; });
+  await A.setViewportSize({ width: 1360, height: 860 }); await sleep(900);
+  const ancho = await A.evaluate(() => { const c = document.querySelector('#screen-chats .ct-conv'); return { lista: !!document.querySelector('#screen-chats .ct-shell .ct-list'), dice: /Bienvenido al equipo/.test(c.innerText) }; });
+  ok('A: al estrechar la ventana, el chat abierto la ocupa entera, y al ensancharla vuelve la lista', estrecho.ancho === 390 && !estrecho.lista && estrecho.dice && estrecho.volver && ancho.lista && ancho.dice, { estrecho, ancho });
   ok('B: mensaje del chat del equipo', await B.evaluate(id => { const c = Whider.Chat.get('tm_' + id); return !!c && c.last && c.last.text === 'Bienvenido al equipo'; }, sid));
 
   // Páginas del equipo: A crea, B ve y edita, A recibe el cambio
@@ -218,6 +229,20 @@ async function register(p, name, email) {
   ok('B: dentro del equipo con el enlace', await B.evaluate(id => !!Whider.State.social.spaces[id] && Object.keys((Whider.People.team(id) || {}).members || {}).length === 2, sid2));
   const badKey = await B.evaluate(id => { const F = Whider.Auth.sdk(), db = Whider.Auth.db(); return F.updateDoc(F.doc(db, 'spaces', id), { ['members.intruso']: 'x' }).then(() => 'permitido', e => e.code); }, sid2);
   ok('reglas: no se puede meter a otros en un equipo', badKey === 'permission-denied', badKey);
+  // Con el enlace puede entrar quien no es contacto tuyo: sale con su inicial (salía un «?») y, tocando su nombre, se le puede denunciar o bloquear
+  await A.evaluate(id => Whider.People.addToTeam(id, [{ uid: 'otracuenta', name: 'Carla' }]), sid2); await sleep(800);
+  await B.evaluate(() => { document.querySelectorAll('.toast').forEach(t => t.remove()); Whider.Router.go('friends'); }); await sleep(600);
+  const iniciales = s => B.evaluate(x => [...document.querySelectorAll(x)].map(e => e.innerText.trim()).sort().join(''), s);
+  await B.click('.pp-tabs button:has-text("Equipos")'); await waitFor(B, id => 'otracuenta' in ((Whider.People.team(id) || {}).members || {}), sid2, 8000); await sleep(400);
+  const enTarjeta = await iniciales('.pp-team:has(strong:first-child) .pp-team-avs .av');
+  await B.click('.pp-team:has-text("Marketing")'); await sleep(900);
+  ok('B: en un equipo, quien no es contacto suyo sale con su inicial', await iniciales('.space-sheet .pp-member .av') === 'CCL' && !enTarjeta.includes('?'), { ventana: await iniciales('.space-sheet .pp-member .av'), tarjetas: enTarjeta });
+  await B.click('.space-sheet button.pp-member:has-text("Lucía Martín")'); await sleep(400);
+  const opciones = await B.evaluate(() => [...document.querySelectorAll('.menu .menu-item')].map(x => x.textContent.trim()).join());
+  await B.click('.menu >> text=Denunciar…'); await B.click('text=Otro motivo'); await sleep(1200);
+  const denuncia = (await todo('')).filter(d => d.p.startsWith('reports/') && d.t.includes('equipo ' + sid2));
+  ok('B: en un equipo, tocar a alguien deja denunciarle o bloquearle (y a uno mismo, no)', opciones === 'Denunciar…,Bloquear' && denuncia.length === 1 && !(await B.$('.space-sheet button.pp-member:has-text("Tú")')), { opciones, denuncias: denuncia.length });
+  await B.evaluate(() => { let n = 0; while (Whider.Sheet.isOpen() && n++ < 5) Whider.Sheet.closeTop(); }); await sleep(600);
   if (OUT) { await A.evaluate(() => Whider.Router.go('friends')); await sleep(1200); await A.screenshot({ path: OUT + '/d-people.png' }); }
 
   // A dos equipos seguidos, sin que B abra la app entre medias: le llegan los dos

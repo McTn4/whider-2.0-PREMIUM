@@ -77,6 +77,16 @@ const ok = (n, c, e) => { if (!c) fails++; console.log((c ? 'OK   ' : 'FAIL ') +
   ok('a quien la comparte se le dice que las fotos, los archivos y las subpáginas no van', await hasta(async () => /Las fotos, los archivos y las subpáginas no van en la copia/.test(await dice(A)), 6000));
   await equipo(B); await B.waitForSelector('.ct-card');
   ok('la otra persona ve que es una copia para su Cuaderno', /Viaje a Lisboa Copia para tu Cuaderno Guardar copia/.test(await boton(B, 'Viaje a Lisboa')), await boton(B, 'Viaje a Lisboa'));
+  // En un móvil estrecho el botón va debajo: al lado, el título se quedaba en una columna de tres letras y la tarjeta se salía del mensaje
+  const pantalla = B.viewportSize(), medidas = [];
+  for (const w of [390, 360, 320]) {
+    await B.setViewportSize({ width: w, height: 844 }); await sleep(400);
+    medidas.push(await tarjeta(B, 'Viaje a Lisboa').evaluate((m, ancho) => { const c = m.querySelector('.ct-card'), t = c.querySelector('b'), g = m.querySelector('.ct-bubble').getBoundingClientRect(), r = c.getBoundingClientRect();
+      return { ancho, lineas: Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight)), fuera: Math.round(Math.max(0, r.right - g.right, r.left < g.left ? g.left - r.left : 0)), cortado: [...c.querySelectorAll('*')].some(x => x.clientWidth && x.tagName !== 'BUTTON' && x.scrollWidth > x.clientWidth + 1) }; }, w));
+  }
+  await B.setViewportSize(pantalla);
+  await sleep(300);
+  ok('la tarjeta se lee entera en un móvil estrecho y no se sale de su mensaje', medidas.every(m => m.lineas === 1 && !m.fuera && !m.cortado), medidas);
   const suya = await abre(B, 'Viaje a Lisboa'), llega = await bloques(B, suya);
   const fecha = await A.evaluate(() => Whider.U.fmtShort('2026-12-31'));
   const espera = [

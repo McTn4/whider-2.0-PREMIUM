@@ -137,7 +137,7 @@ window.Whider = window.Whider || {};
         timeChip.appendChild(ti);
         chips.appendChild(timeChip);
         chips.appendChild(chip(l ? W.Lists.icon(l) : 'list', l ? l.name : W.t('Sin categoría'), !!l, function (b) {
-          W.Menu.open(b, [{ value: '', label: W.t('Sin lista'), on: !l }].concat(st.lists.map(function (x) { return { value: x.id, label: x.name, on: x.id === listId }; })))
+          W.Menu.open(b, [{ value: '', label: W.t('Sin categoría'), on: !l }].concat(st.lists.map(function (x) { return { value: x.id, label: x.name, on: x.id === listId }; })))
             .then(function (v) { if (v !== undefined) { manual.listId = v || null; drawChips(); } });
         }));
         var prio = W.Editor.PRIO_OPTS.filter(function (o) { return o.value === hl; })[0] || W.Editor.PRIO_OPTS[0];

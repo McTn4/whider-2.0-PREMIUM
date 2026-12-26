@@ -27,7 +27,7 @@ window.Whider = window.Whider || {};
   /** Resumen legible: «Trabajo · Urgente · Esta semana» */
   function describe(f) {
     var st = S(), parts = [];
-    if (f.lists.length) parts.push(f.lists.map(function (id) { var l = st.getList(id); return l ? l.name : null; }).filter(Boolean).join(', ') || W.t('Sin lista'));
+    if (f.lists.length) parts.push(f.lists.map(function (id) { var l = st.getList(id); return l ? l.name : null; }).filter(Boolean).join(', ') || W.t('Sin categoría'));
     if (f.priorities.length) parts.push(f.priorities.map(function (p) { return labelOf(PRIOS, p); }).join(', '));
     if (f.when !== 'any') parts.push(labelOf(WHEN, f.when));
     if (f.text) parts.push('«' + f.text + '»');
@@ -71,7 +71,7 @@ window.Whider = window.Whider || {};
     text.addEventListener('input', U.debounce(refresh, 120));
     [name, text].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (name.value.trim()) save(); } }); });
 
-    var listOpts = st.lists.map(function (l) { return { value: l.id, label: l.name, icon: 'list' }; }).concat([{ value: '', label: W.t('Sin lista') }]);
+    var listOpts = st.lists.map(function (l) { return { value: l.id, label: l.name, icon: 'list' }; }).concat([{ value: '', label: W.t('Sin categoría') }]);
     var when = W.UI.cell({ icon: 'calendar', title: W.t('Fecha'), value: labelOf(WHEN, d.when), onTap: function (e, node) {
       W.Menu.choose(node.querySelector('.cell-value'), { value: d.when, options: WHEN }).then(function (v) {
         if (v === undefined) return; d.when = v; node.querySelector('.cell-value span').textContent = labelOf(WHEN, v); refresh();
@@ -88,7 +88,7 @@ window.Whider = window.Whider || {};
     };
     var body = [
       U.el('div.group', [U.el('label.cell', [name])]),
-      W.UI.section({ header: W.t('Listas'), items: U.el('div.group', [U.el('div.cell.col', [multi(listOpts, d.lists, refresh)])]), footer: W.t('Sin elegir ninguna, cuentan todas.') }),
+      W.UI.section({ header: W.t('Categorías'), items: U.el('div.group', [U.el('div.cell.col', [multi(listOpts, d.lists, refresh)])]), footer: W.t('Sin elegir ninguna, cuentan todas.') }),
       W.UI.section({ header: W.t('Prioridad'), items: U.el('div.group', [U.el('div.cell.col', [multi(PRIOS.map(function (p) { return Object.assign({ prio: p.value === 'none' ? null : p.value }, p); }), d.priorities, refresh)])]) }),
       W.UI.section({ header: W.t('Fecha y texto'), items: [when, U.el('label.cell', [text])] }),
       W.UI.section({ header: W.t('Estado'), items: U.el('div', [status]) }),

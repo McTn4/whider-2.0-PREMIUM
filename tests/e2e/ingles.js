@@ -114,6 +114,17 @@ const leerHojas = (p, sel) => p.evaluate((selector) => {
       await p.evaluate(() => { let n = 0; while (Whider.Sheet.isOpen() && n++ < 10) Whider.Sheet.closeTop(); });
       await sleep(450);
     }
+    // Ajustes → Privacidad: las normas de uso, y la política completa, en inglés (abría la página en español)
+    await p.evaluate(() => { window.__abre = []; Whider.U.openExternal = (u) => window.__abre.push(u); Whider.Settings.open('privacy'); });
+    await sleep(500);
+    await p.click('.sheet-root .cell:has-text("Full privacy policy")');
+    ok(await p.evaluate(() => /\/privacy\/$/.test(window.__abre[0])), donde + ': la política de privacidad completa se abre en inglés', await p.evaluate(() => window.__abre));
+    await p.click('.sheet-root .cell:has-text("Terms of use")');
+    await sleep(600);
+    const normas = await leerHojas(p);
+    ok(normas.join(' ').includes('Harassment') && !normas.filter((l) => ESPANOL.test(l)).length, donde + ': las normas de uso sin textos en español', normas.filter((l) => ESPANOL.test(l)));
+    await p.evaluate(() => { let n = 0; while (Whider.Sheet.isOpen() && n++ < 10) Whider.Sheet.closeTop(); });
+    await sleep(450);
     // La presentación (para qué la usas): cada paso, en inglés
     await p.evaluate(() => Whider.Onboarding.start());
     await sleep(500);

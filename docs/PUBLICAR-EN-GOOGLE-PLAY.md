@@ -40,7 +40,9 @@ GitHub lo compila solo con cada cambio de la app, o a mano: **Actions → Compil
 ## 4. Play Console
 
 1. Crea la cuenta de desarrollador en [play.google.com/console](https://play.google.com/console) (pago único de 25 USD y verificación de identidad).
-2. **Crear app**: nombre «WHIDER», idioma español (España), tipo *App*, *Gratis*.
+2. **Crear app**: nombre «WHIDER», idioma español (España), tipo *App*, *Gratis*. Hazlo en cuanto tengas la cuenta, aunque
+   aún no vayas a publicar: así `com.whider.app` queda [registrada a tu nombre](https://developer.android.com/developer-verification/guides/google-play-console).
+   Si Play Console dijera que ese nombre ya se usa con otra clave, es la del APK de GitHub (ver el apartado 7).
 3. **Prueba cerrada obligatoria (cuentas personales nuevas):** Google exige una prueba cerrada con al menos 12 personas durante 14 días seguidos antes de poder publicar en producción. Crea la pista *Prueba cerrada*, sube ahí el AAB e invita a esas personas por correo o con una lista de Google Groups.
 4. Sube `whider-play.aab` a la pista elegida. La primera vez, acepta la **Firma de apps de Google Play**.
    - **Quien ya tenga el APK de GitHub (tú incluido) tiene que desinstalarlo antes de instalar la de Google Play.** Las
@@ -61,7 +63,14 @@ GitHub lo compila solo con cada cambio de la app, o a mano: **Actions → Compil
      - Datos recogidos: *Información personal* → nombre y dirección de correo; *Fotos* → foto de perfil (opcional); *Mensajes* → mensajes de los chats; *Archivos y documentos* → adjuntos del Cuaderno; *Actividad en la app* → contenido generado por el usuario (tareas y páginas del Cuaderno) y, si alguien escribe desde Ayuda → «Enviar comentarios», ese texto (opcional); *Información y rendimiento de la app* → registros de fallos (opcional: solo si se activa «Enviar informes de errores» en Ajustes → Privacidad; van sin nombre ni cuenta).
      - Finalidad: *Funcionalidad de la app* y *Gestión de la cuenta*. No se comparten con terceros (Firebase es proveedor de servicios, no cuenta como compartir).
      - Cifrados en tránsito: sí. Se pueden eliminar: sí.
-     - **Eliminación de la cuenta**: dentro de la app (toca tu foto, después tu nombre → Eliminar la cuenta) y en la web: `https://whider-red.vercel.app/app#cuenta`.
+     - **Eliminación de la cuenta**: dentro de la app (toca tu foto, después tu nombre → Eliminar la cuenta) y en la web: `https://whider-red.vercel.app/privacidad/#eliminar` (explica los pasos y
+       lleva a la cuenta, como pide Google).
+   - **Contenido de los usuarios** (chats, equipos y perfiles): Google exige que se acepten unas
+     [normas](https://support.google.com/googleplay/android-developer/answer/9876937) antes de poder escribir a otras
+     personas, y que se pueda denunciar y bloquear desde la app. WHIDER lo cumple: las normas se aceptan al entrar y al
+     activar Personas, y están en `https://whider-red.vercel.app/normas/` (en inglés, `/terms/`) y en *Ajustes →
+     Privacidad*. **Léelas antes de publicar**: dicen que revisas las denuncias y que cierras la cuenta de quien no las
+     cumpla. Cómo se hace: [SEGURIDAD.md](SEGURIDAD.md#moderación-denuncias).
    - **Clasificación de contenido**: rellena el cuestionario (app de productividad; tiene chats entre usuarios, así que marca que permite la interacción entre usuarios).
    - **Público objetivo**: mayores de 14 años (la política lo indica así).
 6. **Ficha de Play Store**: los textos (nombre, descripción breve y completa), el icono de 512 × 512, el gráfico de funciones de 1024 × 500, ocho capturas del móvil de 1080 × 1920 y cuatro de tablet de 2560 × 1440, en español y en inglés, están listos en [`docs/play/`](play/FICHA.md), con el orden de las capturas y una lista de comprobación antes de enviarla a revisión. El **correo de contacto del desarrollador** que pongas aquí es el que la política de privacidad indica para consultas.
@@ -88,6 +97,18 @@ clave de Google, distinta de la de los APK de pruebas. Copia sus huellas de **Pl
 ## 6. Actualizaciones
 
 El número de versión se cambia en un solo sitio (`node tools/version.js 2.3.4`, ver [PUBLICAR-UNA-VERSION.md](PUBLICAR-UNA-VERSION.md)), que calcula el `versionCode` de [`android/app/build.gradle`](../android/app/build.gradle) para que siempre suba: MAYOR·1.000.000 + MENOR·10.000 + PARCHE·100 + (beta 31-59 · rc 61-89 · estable 99). La 1.0 era `1000`; la 1.1.0 es `1010099`; la 2.2.2, `2020299`. Lo que enseña Google Play es el `versionName`: el número público («1.0» para la 2.3.3 y sus correcciones; ver [PUBLICAR-UNA-VERSION.md](PUBLICAR-UNA-VERSION.md#número-público-whider-10)). Cada versión publicada deja el AAB firmado en los artefactos de su ejecución (**Actions → Publicar versión → Android**) para subirlo a Play Console; las versiones de prueba (`-beta.N`) pueden ir a la pista de prueba cerrada.
+
+## 7. El APK de GitHub, cuando WHIDER esté en Google Play
+
+Cada publicación de GitHub lleva también `WHIDER-android.apk`, para probar. Va firmado con una clave de pruebas que está en
+este repositorio (`android/app/whider-debug.keystore`), que es público: cualquiera podría firmar con ella otro APK, y Android
+lo aceptaría como una actualización si alguien lo instala a mano. A la app de Google Play no le afecta: la firma Google con
+otra clave. Además, desde 2027 Android irá [limitando en todos los países](https://developer.android.com/developer-verification)
+la instalación de apps sin registrar. Cuando la ficha esté publicada:
+
+1. Pon su enlace en `play` ([`sitio/descargas.js`](../sitio/descargas.js); apartado 5) y deja de repartir el APK.
+2. Pide a quien lo tenga que mire que pone «Sincronizado» (*Ajustes → Cuenta*), que lo desinstale y que instale la de Google Play.
+3. Quita de Firebase la huella SHA‑1 de la clave de pruebas: desde ese APK ya no se podrá entrar con Google.
 
 ## Lo técnico ya resuelto en la 1.0
 

@@ -21,7 +21,7 @@ window.Whider.Screens = window.Whider.Screens || {};
   function dayLabel(ts) { var d = U.ymd(new Date(ts)), td = U.today(); return d === td ? W.t('Hoy') : d === U.addDays(td, -1) ? W.t('Ayer') : U.cap(U.fmtDay(d)); }
   function avatarFor(c, size) {
     if (c.type === 'team') return U.el('span.av.av-team', { style: { '--s': size + 'px' } }, [U.el('span.av-in', [U.icon((S().social.spaces[c.sid] || {}).icon || 'team')])]);
-    return W.Avatar.small(C().other(c), size);
+    return W.Avatar.small(C().other(c), size, { name: C().title(c) });
   }
   function statusText(c) {
     if (c.type === 'team') { var n = (c.memberIds || []).length; return U.plural(n, 'miembro', 'miembros'); }
@@ -114,7 +114,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     body.appendChild(meta);
     var reacts = m.react ? Object.keys(m.react).reduce(function (acc, k) { acc[m.react[k]] = (acc[m.react[k]] || 0) + 1; return acc; }, {}) : null;
     var row = U.el('div.ct-msg' + (mine ? '.mine' : '') + (grouped ? '.grouped' : ''), { attrs: { 'data-mid': m.id } }, [
-      !mine && c.type === 'team' ? (grouped ? U.el('span.ct-av-gap') : W.Avatar.small(m.by, 30)) : null,
+      !mine && c.type === 'team' ? (grouped ? U.el('span.ct-av-gap') : W.Avatar.small(m.by, 30, { name: m.name })) : null,
       U.el('div.ct-col', [body, reacts && Object.keys(reacts).length ? U.el('div.ct-reacts', Object.keys(reacts).map(function (k) {
         var r = C().REACTIONS.filter(function (x) { return x.id === k; })[0]; if (!r) return null;
         var mineR = m.react[C().me()] === k;
@@ -320,7 +320,7 @@ window.Whider.Screens = window.Whider.Screens || {};
   var headEl = null;
   function buildHead(c) {
     return U.el('div.ct-head', [
-      desk() ? null : U.el('button.nav-btn.back', { on: { click: function () { openChat(null); } } }, [U.icon('back'), U.el('span', { text: W.t('Chats') })]),
+      desk() ? null : U.el('button.nav-btn.back', { attrs: { 'aria-label': W.t('Chats') }, on: { click: function () { openChat(null); } } }, [U.icon('back'), U.el('span', { text: W.t('Chats') })]),
       avatarFor(c, 38),
       U.el('div.ct-head-t', [U.el('strong', { text: C().title(c) }), U.el('small', { text: statusText(c) })]),
       c.type === 'team' ? U.el('button.nav-icon', { attrs: { 'aria-label': W.t('Ver el equipo'), title: W.t('Ver el equipo') }, on: { click: function () { W.State.ui.peopleTab = 'teams'; W.State.ui.team = c.sid; W.Router.go('friends'); } } }, [U.icon('team')]) : null,
@@ -407,7 +407,8 @@ window.Whider.Screens = window.Whider.Screens || {};
         if (full) C().refreshList();
         return;
       }
-      if (full || !root.querySelector('.ct-conv')) {
+      // `.mobile`: al estrechar la ventana, la conversación abierta seguía al lado de la lista, casi sin sitio
+      if (full || !root.querySelector('.ct-conv.mobile')) {
         U.clear(root);
         listEl = null;
         convEl = U.el('section.ct-conv.mobile');

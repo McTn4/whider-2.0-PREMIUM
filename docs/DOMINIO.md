@@ -41,7 +41,7 @@ dominio se van con él); se volvió a añadir, sin redirección. Dos reglas:
    página `/entrar/`). En
    *Templates*, el dominio de los correos (con sus registros SPF y DKIM).
 4. **La app** (lo hace el desarrollo): la dirección base de los enlaces (`links.base` en
-   [`js/config.js`](../js/config.js)) y las páginas que la repiten (`sitio/`, `i/index.html`, `privacidad/`, `privacy/`,
+   [`js/config.js`](../js/config.js)) y las páginas que la repiten (`sitio/`, `i/index.html`, `privacidad/`, `privacy/`, `normas/`, `terms/`,
    `js/core/invite.js`, `js/screens/settings.js`, `storage-cors.json`, `tools/version.js`).
 5. **Android**: el dominio de los enlaces que abren la app (`android:host` en
    [`AndroidManifest.xml`](../android/app/src/main/AndroidManifest.xml) y `MainActivity.java`) y

@@ -219,7 +219,8 @@ Se abre `http://localhost:8080` y la consola muestra también la dirección para
 | `/descargar` | Lleva a la sección de descarga de la portada (también desde **Ajustes → Descargar la app** en la web). |
 | `/i/…` | Invitaciones: abren la app o la web y ofrecen las mismas descargas. |
 | `/privacidad/` | Política de privacidad; «Eliminar mi cuenta» abre `/app#cuenta`. |
-| `/en/` y `/privacy/` | La portada y la política de privacidad en inglés ([`sitio/en/index.html`](sitio/en/index.html), [`privacy/index.html`](privacy/index.html)). |
+| `/normas/` | Normas de uso de los chats, los equipos y los perfiles (las exige Google Play). Las mismas que en Ajustes → Privacidad. |
+| `/en/`, `/privacy/` y `/terms/` | La portada, la política de privacidad y las normas de uso en inglés ([`sitio/en/index.html`](sitio/en/index.html), [`privacy/index.html`](privacy/index.html), [`terms/index.html`](terms/index.html)). |
 | `/api/calendario` | Trae un calendario `.ics` para los calendarios suscritos ([`api/calendario.js`](api/calendario.js)), sin guardarlo, solo de direcciones públicas y con límites de tamaño, tiempo y uso. |
 | `/mcp` | El **conector de Claude** ([`api/mcp.js`](api/mcp.js)): Claude ve y gestiona tus tareas. Ver [WHIDER en Claude](#-whider-en-claude). |
 | `/conectar/` y `/oauth/…` | La página donde das permiso a Claude con tu cuenta de WHIDER y el inicio de sesión del conector ([`api/oauth.js`](api/oauth.js)). |
@@ -285,6 +286,7 @@ npm start
 ├── sitio/                  # La web: portada (index.html), enlaces de descarga (descargas.js) y capturas (img/)
 ├── i/index.html            # Página de las invitaciones (enlaces y QR): abre la app o la web, o enseña a descargarla
 ├── privacidad/index.html   # Política de privacidad pública (la que pide Google Play) y cómo eliminar la cuenta
+├── normas/index.html       # Normas de uso públicas; en inglés, terms/index.html
 ├── .well-known/            # assetlinks.json: los enlaces de invitación abren la app de Android (App Links)
 ├── css/
 │   ├── tokens.css          # Colores (y los de la importancia), Inter, radios de esquina, tamaños y movimiento
@@ -445,6 +447,6 @@ La primera versión preparada para **Google Play**. La numeración empieza de nu
 - **Nueva identidad visual**: **Outfit** en los títulos y las cifras grandes y **Onest** en el resto del texto, una **colección de iconos propia** (rejilla de 24, trazo único, contenedores de esquinas curvadas) y la misma forma curvada en toda la interfaz: casillas, botones, campos, tarjetas, hojas, el botón central y el dock. «Más» pasa a ser un índice en lista y el contenido arranca siempre a la misma distancia de la cabecera.
 - **Accesibilidad**: textos secundarios con contraste AA, nombres accesibles coherentes, calendarios y gráficos bien descritos para lectores de pantalla y zoom permitido en la web. Auditoría con axe-core: 0 incumplimientos de WCAG 2.1 A/AA en 25 vistas de móvil y ordenador.
 - **Android**: Android 16 (API 36), de borde a borde, gesto Atrás predictivo, tamaño de letra del sistema la primera vez, recordatorios compatibles con las reglas de Android 15+, acceso a archivos del WebView cerrado en instalaciones nuevas y paquete AAB para Google Play compilado en GitHub (firmado con tu clave de subida desde los secretos del repositorio).
-- **Privacidad**: política pública en `/privacidad/` y eliminación de la cuenta desde la web (`/app#cuenta`), como pide Google Play.
+- **Privacidad y normas de uso**: política pública en `/privacidad/`, normas en `/normas/` (se aceptan al entrar y al activar Personas) y eliminación de la cuenta desde la web (`/app#cuenta`), como pide Google Play.
 - **Web**: portada nueva en `/` con la descarga para cada dispositivo (ordenador: Windows, macOS y Linux; móvil: Google Play, próximamente) y la app en el navegador en `/app`.
 - **Limpieza**: fuera el servidor de pagos (`pagos/` y `api/`), la regla `entitlements` de Firestore, ~90 reglas de estilo y 12 funciones sin uso, restos de la gamificación en la sincronización y la copia antigua de la web que se guardaba dentro del proyecto Android.

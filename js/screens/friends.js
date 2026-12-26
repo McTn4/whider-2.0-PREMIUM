@@ -28,7 +28,7 @@ window.Whider.Screens = window.Whider.Screens || {};
         U.el('span', { text: f.pending ? W.t('Esperando su confirmación…') : (work ? W.t('Trabajo') : W.t('Amigo')) + (p.updatedAt ? ' · ' + W.t('Activo {when}', { when: U.fmtRel(p.updatedAt - Date.now()) }) : '') })
       ]),
       U.el('div.pp-acts', [
-        U.el('button.btn.sm.primary', { on: { click: function () { W.Chat.openChat({ uid: f.uid }); } } }, [U.icon('chat', 'sm'), W.t('Chat')]),
+        U.el('button.btn.sm.primary', { attrs: { 'aria-label': W.t('Chat') }, on: { click: function () { W.Chat.openChat({ uid: f.uid }); } } }, [U.icon('chat', 'sm'), U.el('span', { text: W.t('Chat') })]),
         U.el('button.nav-icon', { attrs: { 'aria-label': W.t('Más opciones'), title: W.t('Más opciones') }, on: { click: function (e) { contactMenu(f, name, e.currentTarget); } } }, [U.icon('dots')])
       ])
     ]);
@@ -37,7 +37,7 @@ window.Whider.Screens = window.Whider.Screens || {};
   /** Un chat reciente (como en la lista de chats) */
   function chatRow(c) {
     var C = W.Chat, un = C.unread(c);
-    var av = c.type === 'team' ? U.el('span.av.av-team', { style: { '--s': '44px' } }, [U.el('span.av-in', [U.icon((S().social.spaces[c.sid] || {}).icon || 'team')])]) : W.Avatar.small(C.other(c), 44);
+    var av = c.type === 'team' ? U.el('span.av.av-team', { style: { '--s': '44px' } }, [U.el('span.av-in', [U.icon((S().social.spaces[c.sid] || {}).icon || 'team')])]) : W.Avatar.small(C.other(c), 44, { name: C.title(c) });
     var last = c.last ? (c.last.by === C.me() ? W.t('Tú: {text}', { text: c.last.text }) : c.type === 'team' ? (c.last.name || '').split(' ')[0] + ': ' + c.last.text : c.last.text) : W.t('Empieza la conversación');
     return U.el('button.pp-chat' + (un ? '.unread' : ''), { attrs: { type: 'button' }, on: { click: function () { C.openChat(c.id); } } }, [
       av, U.el('span.pp-chat-main', [U.el('b', { text: C.title(c) }), U.el('small', { text: last })]), un ? U.el('i.ct-dot', { attrs: { 'aria-label': W.t('Sin leer') } }) : null
@@ -71,7 +71,18 @@ window.Whider.Screens = window.Whider.Screens || {};
       U.el('span.cell-row', [U.el('button.btn.xs.soft', { text: W.t('Rechazar'), on: { click: function () { PE().answer(k, false); } } }),
         U.el('button.btn.xs.primary', { text: W.t('Aceptar'), on: { click: function (e) {
           W.Menu.open(e.currentTarget, [{ value: 'friend', label: W.t('Aceptar como amigo'), icon: 'heart', on: kind === 'friend' }, { value: 'work', label: W.t('Aceptar como trabajo'), icon: 'briefcase', on: kind === 'work' }]).then(function (v) { if (v) PE().answer(k, true, v); });
-        } } })])]);
+        } } })]),
+      U.el('button.nav-icon', { attrs: { 'aria-label': W.t('Más opciones'), title: W.t('Más opciones') }, on: { click: function (e) { personMenu(k, r.name || '', 'solicitud', e.currentTarget); } } }, [U.icon('dots')])]);
+  }
+  /** Quien no es contacto tuyo (te envía una solicitud, está en tu equipo): también se le puede denunciar o bloquear */
+  function personMenu(who, name, where, anchor) {
+    W.Menu.open(anchor, [
+      { value: 'report', label: W.t('Denunciar…'), icon: 'flag' },
+      PE().isBlocked(who) ? null : { value: 'block', label: W.t('Bloquear'), icon: 'hand', destructive: true }
+    ].filter(Boolean), { title: name || W.t('Alguien') }).then(function (v) {
+      if (v === 'report') PE().reportSheet({ who: who, name: name, where: where });
+      else if (v === 'block') PE().blockConfirm(who, name);
+    });
   }
   /* ---------- Equipos ---------- */
   function teamCard(t) {
@@ -80,7 +91,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     return U.el('button.pp-team', { attrs: { type: 'button' }, on: { click: function () { teamSheet(t.id); } } }, [
       U.el('span.pp-team-ic', [U.icon(t.icon || 'team')]),
       U.el('span.pp-team-main', [U.el('strong', { text: t.name }), U.el('small', { text: (n != null ? U.plural(n, 'miembro', 'miembros') : W.t('Equipo')) + ' · ' + U.plural(pages, 'página', 'páginas') })]),
-      d ? U.el('span.pp-team-avs', Object.keys(d.members || {}).slice(0, 4).map(function (k) { return W.Avatar.small(k, 26); })) : null,
+      d ? U.el('span.pp-team-avs', Object.keys(d.members || {}).slice(0, 4).map(function (k) { return W.Avatar.small(k, 26, { name: d.members[k] }); })) : null,
       U.icon('chev', 'chev')
     ]);
   }
@@ -128,7 +139,9 @@ window.Whider.Screens = window.Whider.Screens || {};
       }
       var names = d.members || {};
       host.appendChild(U.el('div.pp-members', Object.keys(names).map(function (k) {
-        return U.el('span.pp-member', [W.Avatar.small(k, 34), U.el('span', { text: k === me ? W.t('Tú') : names[k] }), k === d.owner ? U.icon('crown', 'xs') : null]);
+        var inside = [W.Avatar.small(k, 34, { name: names[k] }), U.el('span', { text: k === me ? W.t('Tú') : names[k] }), k === d.owner ? U.icon('crown', 'xs') : null];
+        return k === me ? U.el('span.pp-member', inside)
+          : U.el('button.pp-member', { attrs: { type: 'button', title: W.t('Más opciones') }, on: { click: function (e) { personMenu(k, names[k], 'equipo ' + id, e.currentTarget); } } }, inside);
       })));
       host.appendChild(U.el('div.pp-team-acts', [
         U.el('button.btn.sm.primary', { on: { click: function () { s.close(); W.Chat.openChat({ team: id }); } } }, [U.icon('chat', 'sm'), W.t('Chat del equipo')]),
@@ -207,7 +220,8 @@ window.Whider.Screens = window.Whider.Screens || {};
       if (!st.social.enabled) {
         content.push(U.el('div.group.card.fr-hero', [U.el('span.es-art', [U.icon('users')]), U.el('strong', { text: W.t('Trabaja con otras personas') }),
           U.el('p', { text: W.t('Chatea, crea equipos y comparte tareas y páginas. Tus contactos solo ven tu nombre y tu foto; nunca tus tareas ni tu Cuaderno (salvo lo que compartas).') }),
-          U.el('button.btn.primary', { on: { click: function (e) { e.currentTarget.disabled = true; PE().enable().then(function () { W.Router.refresh(); PE().poll(true); }).catch(function () { W.Router.refresh(); }); } } }, [U.icon('users', 'sm'), W.t('Activar')])]));
+          U.el('button.btn.primary', { on: { click: function (e) { e.currentTarget.disabled = true; PE().enable().then(function () { W.Router.refresh(); PE().poll(true); }).catch(function () { W.Router.refresh(); }); } } }, [U.icon('users', 'sm'), W.t('Activar')]),
+          U.el('p.auth-legal', W.tp('Al activar, aceptas las {rules}.', { rules: W.Legal.rules() }))]));
         W.UI.mount(root, head, content); return;
       }
       if (b && b.soft) content.push(U.el('div.group', [W.UI.cell({ icon: 'cloud', title: b.title, sub: b.text, onTap: function () { PE().poll(true); } })]));

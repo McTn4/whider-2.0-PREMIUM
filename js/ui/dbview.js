@@ -39,10 +39,12 @@ window.Whider = window.Whider || {};
     updated: [['before', W.t('antes de')], ['after', W.t('después de')]]
   };
 
+  /** Una etiqueta; el texto va aparte para que, si no cabe, termine en «…» */
+  function tag(cls, text) { return U.el('span.dbv-chip' + cls, [U.el('span', { text: text })]); }
   function chip(p, id) {
     var o = (p.opts || []).filter(function (x) { return x.id === id; })[0];
     if (!o) return null;
-    return U.el('span.dbv-chip.t' + (o.tone || 0) + (p.type === 'status' ? '.status' : ''), { text: o.name });
+    return tag('.t' + (o.tone || 0) + (p.type === 'status' ? '.status' : ''), o.name);
   }
   function visibleProps(db, view) { return db.props.filter(function (p) { return p.id === 'title' || (view.hide || []).indexOf(p.id) < 0; }); }
 
@@ -136,7 +138,7 @@ window.Whider = window.Whider || {};
     if (p.type === 'select' || p.type === 'status') return chip(p, v) || U.el('span.dbv-none');
     if (p.type === 'multi') return U.el('span.dbv-chips', (Array.isArray(v) ? v : []).map(function (x) { return chip(p, x); }).filter(Boolean));
     if (p.type === 'url' && v) return U.el('a.dbv-url', { attrs: { href: /^https?:/.test(v) ? v : 'https://' + v, target: '_blank', rel: 'noopener noreferrer' }, text: String(v).replace(/^https?:\/\/(www\.)?/, ''), on: { click: function (e) { e.stopPropagation(); } } });
-    if (p.type === 'person' && v) return U.el('span.dbv-person', [W.Avatar ? W.Avatar.small(v === 'me' ? null : v, 18) : U.icon('user', 'xs'), U.el('span', { text: P().personName(v, row.team) })]);
+    if (p.type === 'person' && v) return U.el('span.dbv-person', [W.Avatar ? W.Avatar.small(v === 'me' ? null : v, 18, { name: P().personName(v, row.team) }) : U.icon('user', 'xs'), U.el('span', { text: P().personName(v, row.team) })]);
     if (p.type === 'date' && v) return U.el('span.dbv-date' + (v < U.today() ? '.late' : v === U.today() ? '.today' : ''), { text: U.fmtShort(v) });
     return U.el('span.dbv-txt', { text: P().propText(row, p) });
   }
@@ -180,9 +182,22 @@ window.Whider = window.Whider || {};
   }
 
   /* ---------- Vistas ---------- */
+  /**
+   * Lo que mide como mínimo cada columna de la tabla. Depende de lo que tiene, con un tope, y no toca a las demás: una nota larga
+   * las hacía enormes a todas y había que desplazarse varias pantallas para ver la siguiente. `foot`: la fila de totales
+   */
+  function colWidths(ctx, props, foot) {
+    var all = P().rows(ctx.id), k = Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1);
+    return props.map(function (p, i) {
+      if (p.type === 'check') return 90;
+      var n = all.reduce(function (max, r) { return Math.max(max, P().propText(r, p).length); }, Math.max(p.name.length + 2, foot ? foot.children[i].textContent.length : 0));
+      if (p.type === 'title') return W.Layout.desktop ? Math.round((n > 34 ? 420 : 300) * k) : 240;
+      return Math.round((n > 16 ? 240 : 150) * k);
+    });
+  }
   function tableView(ctx) {
     var db = ctx.db, view = ctx.view, props = visibleProps(db, view), rows = ctx.rows;
-    var table = U.el('div.dbv-table', { attrs: { role: 'table' }, style: { gridTemplateColumns: props.map(function (p) { return p.type === 'title' ? 'minmax(240px, 2fr)' : p.type === 'check' ? '90px' : 'minmax(150px, 1fr)'; }).join(' ') + (ctx.ro ? '' : ' 44px') } });
+    var table = U.el('div.dbv-table', { attrs: { role: 'table' } });
     var head = U.el('div.dbv-tr.head', { attrs: { role: 'row' } }, props.map(function (p) {
       return U.el('button.dbv-th', { attrs: { type: 'button', role: 'columnheader' }, on: { click: function (e) { propMenu(ctx, p, e.currentTarget); } } }, [U.icon(P().PROPS[p.type].icon, 'xs'), U.el('span', { text: p.name })]);
     }).concat(ctx.ro ? [] : [U.el('button.dbv-th.add', { attrs: { type: 'button', 'aria-label': W.t('Añadir propiedad'), title: W.t('Añadir propiedad') }, on: { click: function (e) { addProp(ctx, e.currentTarget); } } }, [U.icon('plus', 'sm')])]));
@@ -206,6 +221,9 @@ window.Whider = window.Whider || {};
     });
     var foot = totalsRow(ctx, props, rows);
     if (foot) table.appendChild(foot);
+    var widths = colWidths(ctx, props, foot);
+    table.style.gridTemplateColumns = props.map(function (p, i) { return p.type === 'check' ? '90px' : 'minmax(' + widths[i] + 'px, ' + (p.type === 'title' ? 2 : 1) + 'fr)'; }).join(' ') + (ctx.ro ? '' : ' 44px');
+    table.style.minWidth = widths.reduce(function (a, b) { return a + b; }, ctx.ro ? 0 : 44) + 'px';
     var wrap = U.el('div.dbv-scroll', [table]);
     if (!ctx.ro) wrap.appendChild(U.el('button.dbv-new-row', { attrs: { type: 'button' }, on: { click: function () { newRow(ctx, {}); } } }, [U.icon('plus', 'sm'), W.t('Nueva')]));
     if (rows.length) wrap.appendChild(U.el('div.dbv-count', { text: U.plural(rows.length, 'fila', 'filas') }));
@@ -232,7 +250,7 @@ window.Whider = window.Whider || {};
     groups.forEach(function (g) {
       if (g.id === null && !g.rows.length && gp.type !== 'check') return;
       var col = U.el('div.dbv-col', { attrs: { 'data-g': g.id === null ? '' : String(g.id) } });
-      col.appendChild(U.el('div.dbv-col-h', [gp.type === 'check' ? U.el('span.dbv-chip', { text: g.name }) : (g.id ? chip(gp, g.id) : U.el('span.dbv-chip.t0', { text: g.name })), U.el('small', { text: String(g.rows.length) })]));
+      col.appendChild(U.el('div.dbv-col-h', [gp.type === 'check' ? tag('', g.name) : (g.id ? chip(gp, g.id) : tag('.t0', g.name)), U.el('small', { text: String(g.rows.length) })]));
       g.rows.forEach(function (r) {
         var card = U.el('div.dbv-card', { attrs: { tabindex: '0', draggable: ctx.ro ? 'false' : 'true', 'data-id': r.id } }, [
           U.el('strong', [U.icon(r.icon || 'page', 'xs'), U.el('span', { text: r.title || W.t('Sin título') })]),

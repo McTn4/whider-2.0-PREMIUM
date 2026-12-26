@@ -2,7 +2,8 @@
 // con coma o con punto, lo que no es un número no borra lo que había, una celda se puede vaciar, los filtros entienden
 // decimales y tildes, y cambiar el tipo de una propiedad no estropea los números. Y los menús: cambiar el tipo o quitar una
 // opción pregunta si algo se perdería, mover una tarjeta solo cambia lo que tiene que cambiar, una fila nueva se ve siempre, los
-// filtros por fecha de creación, las fotos de la galería y el calendario (en inglés y con la semana en domingo).
+// filtros por fecha de creación, las fotos de la galería, el calendario (en inglés y con la semana en domingo), la lista, que
+// enseña el nombre entero de cada fila también en un móvil, y los textos largos, que ni ensanchan la tabla ni se salen de su sitio.
 const { chromium } = require('playwright');
 const path = require('path');
 const { APP, FX, fixtures } = require('./_util');
@@ -199,8 +200,58 @@ const aviso = (p) => p.evaluate(() => [...document.querySelectorAll('.toast:not(
     ok(!p.errs.length, 'en domingo, sin errores', p.errs);
     await ctx.close();
   };
+  const lista = async () => {
+    const { ctx, p } = await abrir(b, 'es');
+    await p.evaluate(() => {
+      const P = Whider.Pages, op = (id, name, group) => ({ id, name, tone: 1, group });
+      const db = P.create({ title: 'Pisos', kind: 'db', db: { views: [{ id: 'v_l', name: 'Lista', type: 'list' }], props: [{ id: 'title', name: 'Nombre', type: 'title' }, { id: 'p_e', name: 'Estado', type: 'status', opts: [op('o_a', 'En curso', 'doing')] },
+        { id: 'p_f', name: 'Fecha', type: 'date' }, { id: 'p_t', name: 'Etiquetas', type: 'multi', opts: [op('o_c', 'Centro'), op('o_d', 'Barato')] }, { id: 'p_p', name: 'Precio', type: 'number', fmt: 'euro' }] } });
+      const r = P.create({ title: 'Avenida del Puerto', parent: db.id, kind: 'row' });
+      P.setProp(r.id, 'p_e', 'o_a'); P.setProp(r.id, 'p_f', '2026-12-28'); P.setProp(r.id, 'p_t', ['o_c', 'o_d']); P.setProp(r.id, 'p_p', 702);
+      P.create({ title: 'Un nombre muy largo que no cabe entero en la línea de un móvil ni haciendo sitio', parent: db.id, kind: 'row' });
+      Whider.Notes.openPage(db.id);
+    });
+    const filas = () => p.evaluate(() => [...document.querySelectorAll('.dbv-li')].map((e) => {
+      const t = e.querySelector('.dbv-li-t'), d = e.querySelector('.dbv-li-props'), f = e.getBoundingClientRect(), a = t.getBoundingClientRect(), c = d.getBoundingClientRect();
+      return { entero: t.scrollWidth <= t.clientWidth + 1, debajo: !!c.width && c.top >= a.bottom - 1, dentro: a.right <= f.right && (!c.width || c.right <= f.right), alto: Math.round(f.height) };
+    }));
+    for (const [w, debajo] of [[1280, false], [390, true], [320, true]]) {
+      await p.setViewportSize({ width: w, height: 800 }); await sleep(700);
+      const f = await filas();
+      ok(f.length === 2 && f[0].entero && f[0].debajo === debajo && f.every((x) => x.dentro) && f[1].alto <= 42, 'lista a ' + w + ' px: el nombre se lee entero y las propiedades van ' + (debajo ? 'debajo' : 'al lado'), f);
+    }
+    ok(!p.errs.length, 'lista: sin errores', p.errs);
+    await ctx.close();
+  };
+  /* ---------- Una nota, un enlace y unas etiquetas largas: ni ensanchan toda la tabla ni se salen de su tarjeta ---------- */
+  const largas = async () => {
+    const { ctx, p } = await abrir(b, 'es');
+    await p.evaluate(() => {
+      const P = Whider.Pages, op = (id, name, group) => ({ id, name, tone: 1, group });
+      const db = P.create({ title: 'Pisos', kind: 'db', db: { views: [['v_t', 'Tabla', 'table'], ['v_b', 'Tablero', 'board'], ['v_g', 'Galería', 'gallery'], ['v_l', 'Lista', 'list']].map(([id, name, type]) => ({ id, name, type })), props: [{ id: 'title', name: 'Nombre', type: 'title' },
+        { id: 'p_u', name: 'Enlace', type: 'url' }, { id: 'p_t', name: 'Etiquetas', type: 'multi', opts: [op('o_c', 'Muy cerca del centro de la ciudad'), op('o_d', 'Barato'), op('o_g', 'Con ascensor')] }, { id: 'p_n', name: 'Notas', type: 'text' },
+        { id: 'p_e', name: 'Estado', type: 'status', opts: [op('o_a', 'Pendiente de llamar a la agencia', 'todo')] }, { id: 'p_f', name: 'Fecha', type: 'date' }] } });
+      const r = P.create({ title: 'Avenida del Puerto', parent: db.id, kind: 'row' }), v = { p_u: 'https://ejemplo.com/pisos/avenidadelpuertoterceraplantaizquierda24', p_t: ['o_c', 'o_d', 'o_g'], p_n: 'Mucha luz. '.repeat(170) + 'x'.repeat(90), p_e: 'o_a', p_f: '2026-12-28' };
+      Object.keys(v).forEach((k) => P.setProp(r.id, k, v[k])); window.dbLarga = db.id; window.filaLarga = r.id;
+    });
+    // Lo que asoma por la derecha de su tarjeta, de su fila o de la ficha
+    const fuera = () => p.evaluate(() => [...document.querySelectorAll('.dbv *, .dbv-rowprops *')].filter((e) => { const c = e.closest('.dbv-card, .dbv-li, .dbv-g, .dbv-rp, .dbv-col-h'), r = e.getBoundingClientRect(); return c && c !== e && r.width && r.right > c.getBoundingClientRect().right + 1.5; }).map((e) => e.className + ' ' + e.textContent.slice(0, 20)));
+    for (const w of [1280, 390, 320]) {
+      await p.setViewportSize({ width: w, height: 800 }); await p.evaluate(() => Whider.Notes.openPage(window.dbLarga)); await sleep(600);
+      const mal = [];
+      const altas = [];
+      for (const v of ['Tablero', 'Galería', 'Lista', 'Tabla']) { await p.locator('.dbv-tab', { hasText: v }).last().click(); await sleep(250); if (await p.locator('.menu').count()) { await p.keyboard.press('Escape'); await sleep(200); } mal.push(...(await fuera()).map((x) => v + ': ' + x)); altas.push(await p.evaluate(() => { const e = document.querySelector('.dbv-card-props, .dbv-li-props'); return e ? Math.round(e.getBoundingClientRect().height) : 0; })); }
+      const cols = await p.evaluate(() => { const s = document.querySelector('.dbv-scroll').getBoundingClientRect(); return [...document.querySelectorAll('.dbv-th:not(.add)')].map((e) => { const r = e.getBoundingClientRect(); return { n: e.textContent, ancho: Math.round(r.width), alaVista: Math.round(Math.min(r.right, s.right) - r.left) }; }); });
+      ok(cols.length === 6 && cols[0].ancho <= 300 && cols.slice(1).every((c) => c.ancho <= 240) && cols[5].ancho === 150 && cols[1].alaVista >= 30, 'tabla a ' + w + ' px: una nota de 1.960 letras solo ensancha su columna, y con un tope', cols);
+      await p.evaluate(() => Whider.Notes.openPage(window.filaLarga)); await sleep(500); mal.push(...(await fuera()).map((x) => 'ficha: ' + x));
+      ok(!mal.length, 'a ' + w + ' px, en el tablero, la galería, la lista y la ficha no se sale nada', mal);
+      ok(altas.every((a) => a < 330), 'y la nota larga no hace enorme su tarjeta: se ven cuatro líneas', altas);
+    }
+    ok(!p.errs.length, 'textos largos: sin errores', p.errs);
+    await ctx.close();
+  };
   await fixtures(b);
-  await Promise.all([es().then(en), cambios().then(domingo), menus()]);
+  await Promise.all([es().then(en).then(lista), cambios().then(domingo), menus(), largas()]);
 
   await b.close();
   console.log(fails ? 'FALLOS: ' + fails : 'TODO BIEN');

@@ -338,7 +338,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       var list = P().trash();
       if (!list.length) { host.appendChild(W.UI.empty('trash', W.t('La papelera está vacía'), W.t('Lo que borres del Cuaderno se queda aquí hasta que lo vacíes.'), null, true)); return; }
       host.appendChild(W.UI.section({ header: U.plural(list.length, 'página', 'páginas'), items: list.map(function (m) {
-        return U.el('div.cell', [W.UI.cellIcon(m.icon || 'page'), U.el('span.cell-main', [U.el('span.cell-title', { text: P().title(m) }), U.el('span.cell-sub', { text: W.t('Borrada {when}', { when: U.fmtRel(m.trash - Date.now()) }) })]),
+        return U.el('div.cell.pg-trashed', [W.UI.cellIcon(m.icon || 'page'), U.el('span.cell-main', [U.el('span.cell-title', { text: P().title(m) }), U.el('span.cell-sub', { text: W.t('Borrada {when}', { when: U.fmtRel(m.trash - Date.now()) }) })]),
           U.el('span.cell-row', [U.el('button.btn.xs.soft', { text: W.t('Recuperar'), on: { click: function () { P().restore(m.id); draw(); drawTree(); } } }),
             U.el('button.btn.xs.ghost', { text: W.t('Borrar'), on: { click: function () { W.Sheet.confirm({ title: W.t('¿Borrar «{name}» para siempre?', { name: P().title(m) }), ok: W.t('Borrar'), danger: true }).then(function (ok) { if (ok) { P().destroy(m.id); draw(); drawTree(); } }); } } })])]);
       }) }));
@@ -401,7 +401,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       U.el('button.nav-icon' + (m.fav ? '.on' : ''), { attrs: { 'aria-label': m.fav ? W.t('Quitar de favoritas') : W.t('Añadir a favoritas'), title: W.t('Favorita') }, on: { click: function () { P().update(id, { fav: !m.fav }); drawPane(); drawTree(); } } }, [U.icon(m.fav ? 'star-fill' : 'star')]),
       U.el('button.nav-icon', { attrs: { 'aria-label': W.t('Más opciones'), title: W.t('Más opciones') }, on: { click: function (e) { pageMenu(id, e.currentTarget); } } }, [U.icon('dots')])
     ]);
-    var top = U.el('div.pg-top', [desk() ? crumbs : U.el('button.nav-btn.back', { on: { click: function () { closePage(); } } }, [U.icon('back'), U.el('span', { text: P().above(m) ? P().title(P().above(m)).slice(0, 14) : W.t('Cuaderno') })]), actions]);
+    var top = U.el('div.pg-top', [desk() ? crumbs : U.el('button.nav-btn.back', { on: { click: function () { closePage(); } } }, [U.icon('back'), U.el('span', { text: P().above(m) ? P().title(P().above(m)) : W.t('Cuaderno') })]), actions]);
     paneEl.appendChild(top);
     var sheet = U.el('article.pg-sheet');
     if (m.cover) sheet.appendChild(U.el('div.pg-cover.cv-' + m.cover, [ro ? null : U.el('button.btn.xs.soft.pg-cover-btn', { text: W.t('Cambiar portada'), on: { click: function () { coverSheet(id); } } })]));
@@ -833,7 +833,8 @@ window.Whider.Screens = window.Whider.Screens || {};
         homeMobile(root);
         return;
       }
-      if (full || !root.querySelector('.pg-pane') || !cur || cur.id !== id) {
+      // `.pg-mobile`: al estrechar la ventana, la página abierta seguía al lado del árbol, casi sin sitio
+      if (full || !root.querySelector('.pg-mobile') || !cur || cur.id !== id) {
         closeEditor();
         U.clear(root);
         treeEl = null;

@@ -29,6 +29,8 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? 'OK   ' : 'FAIL ') + m
     await p.evaluate(() => Whider.Settings.open('privacy')); await sleep(700);
     await p.click('.sheet-root .cell:has-text("Política de privacidad completa")'); await sleep(300);
     ok(await p.evaluate(() => window.__opened[0] === 'https://whider-red.vercel.app/privacidad/'), 'Ajustes → Privacidad abre la política completa en el navegador', await p.evaluate(() => window.__opened));
+    await p.click('.sheet-root .cell:has-text("Normas de uso")'); await sleep(600);
+    ok(await p.evaluate(() => /No está permitido[\s\S]*Qué hacemos/.test(document.querySelector('.sheet-root').innerText)), 'Ajustes → Privacidad → Normas de uso las enseña');
     ok(await p.evaluate(() => { Whider.U.openExternal('javascript:alert(1)'); return window.__opened.length === 1; }), 'openExternal rechaza lo que no es http(s)');
     await p.evaluate(() => { while (Whider.Sheet.closeTop()); }); await sleep(400);
     // Selector de hora en «Nueva tarea»: etiqueta con campo (no un campo dentro de un botón)
@@ -40,13 +42,18 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? 'OK   ' : 'FAIL ') + m
     ok(errs.length === 0, 'sin errores (Android simulado)', errs);
     await ctx.close();
   }
-  /* 2. Página de privacidad pública */
+  /* 2. Páginas públicas de privacidad y de normas de uso */
   {
     const p = await b.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     await p.goto(BASE + 'privacidad/'); await sleep(600);
     const t = await p.evaluate(() => ({ h1: document.querySelector('h1').textContent, del: document.querySelector('a.btn').getAttribute('href'), txt: document.body.innerText }));
     ok(t.h1 === 'Política de privacidad' && t.del === '../app#cuenta' && /Eliminar la cuenta/.test(t.txt) && /Firebase/.test(t.txt) && !/Premium|Stripe/i.test(t.txt), 'política de privacidad pública con eliminación de cuenta', t.h1 + ' · ' + t.del);
-    ok(errs.length === 0, 'privacidad sin errores', errs);
+    for (const [u, h1, vuelta] of [['normas/', 'Normas de uso', '../privacidad/'], ['terms/', 'Terms of use', '../privacy/']]) {
+      await p.goto(BASE + u); await sleep(400);
+      const n = await p.evaluate(() => ({ h1: document.querySelector('h1').textContent, puntos: document.querySelectorAll('li').length, enlaces: [...document.querySelectorAll('a')].map(a => a.getAttribute('href')) }));
+      ok(n.h1 === h1 && n.puntos === 10 && n.enlaces.includes(vuelta), '/' + u + ': normas de uso públicas, con enlace a la privacidad', n);
+    }
+    ok(errs.length === 0, 'privacidad y normas sin errores', errs);
     await p.close();
   }
   /* 3. #cuenta: tras iniciar sesión se abre Ajustes → Cuenta (eliminar la cuenta sin la app) */

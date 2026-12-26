@@ -2,7 +2,7 @@
 // cambiado cuando los demás ya lo tenían. Nada se pierde ni se queda a medias, y lo que no ha podido ser se dice.
 const { chromium } = require('playwright');
 const { simular, entrar } = require('./_cuentas');
-const { EMU, PROJECT, RUTA, sleep, vacia, doc, hasta, comoGoogle } = require('./_nube');
+const { EMU, PROJECT, RUTA, sleep, vacia, doc, todo, hasta, comoGoogle } = require('./_nube');
 const APP = 'http://127.0.0.1:8642/app';
 const cfg = { firebase: { apiKey: 'demo-key', authDomain: 'demo-whider.firebaseapp.com', projectId: PROJECT, appId: '1:1:web:1' }, googleWebClientId: 'x', requireAccount: true,
   emulator: { auth: EMU, firestoreHost: '127.0.0.1', firestorePort: 8085 } };
@@ -95,6 +95,19 @@ const ok = (n, c, e) => { if (!c) fails++; console.log((c ? 'OK   ' : 'FAIL ') +
     await pedir(C, A); await C.evaluate(u => Whider.People.block(u, 'Ana'), A.uid); await A.evaluate(() => Whider.People.poll(true)); await A.waitForSelector('.pp-req');
     await dice(A); await A.click('.pp-req .btn.primary'); await A.click('text=Aceptar como amigo'); await hasta(async () => !(await A.$('.pp-req')), 8000);
     const d3 = await dice(A); ok('aceptar a quien te ha bloqueado después: se dice, se quita y Personas sigue ahí', /Ya no se puede conectar/.test(d3) && /Tu código/.test(await pantalla(A)) && !(await A.evaluate(() => Whider.People.contacts().length)), d3);
+    // Quien la envía puede ser alguien desconocido: también se le puede denunciar y bloquear. En un móvil estrecho cabe todo
+    await A.evaluate(u => Whider.People.unblock(u), C.uid); await C.evaluate(u => Whider.People.unblock(u), A.uid); await hasta(async () => !(await bloqueo(C, A)), 8000);
+    await pedir(C, A); await A.evaluate(() => Whider.People.poll(true)); await A.waitForSelector('.pp-req'); await A.setViewportSize({ width: 320, height: 700 }); await sleep(400);
+    const fila = await A.evaluate(() => {
+      const r = document.querySelector('.pp-req'), m = r.querySelector('.cell-main').getBoundingClientRect(), t = r.querySelector('.cell-sub').getBoundingClientRect();
+      return { ancho: Math.round(m.width), encima: [...r.querySelectorAll('button')].some(b => { const x = b.getBoundingClientRect(); return x.right > innerWidth || (x.left < t.right && x.right > t.left && x.top < t.bottom && x.bottom > t.top); }) };
+    });
+    ok('una solicitud en un móvil de 320 px: el nombre se lee y ningún botón queda encima', fila.ancho > 120 && !fila.encima, fila);
+    await dice(A); await A.click('.pp-req [aria-label="Más opciones"]'); await A.click('.menu >> text=Denunciar…'); await A.click('text=Spam o publicidad');
+    ok('denunciar a quien envía una solicitud: queda registrada', await hasta(async () => (await todo('')).some(d => d.p.startsWith('reports/') && d.t.includes(C.uid) && /spam/.test(d.t) && /solicitud/.test(d.t)), 8000) && /La denuncia queda registrada/.test(await dice(A)));
+    await A.click('.pp-req [aria-label="Más opciones"]'); await A.click('.menu >> text=Bloquear'); await A.click('.alert-layer .btn.danger-fill');
+    ok('…y bloquearle: la solicitud se quita y no puede enviar más', await hasta(async () => !(await A.$('.pp-req')) && !!(await bloqueo(A, C)), 8000));
+    await dice(C); await pedir(C, A); await sleep(400); const d4 = await dice(C); ok('…al volver a intentarlo no le deja', /No se le puede enviar una solicitud/.test(d4) && !(await A.$('.pp-req')), d4);
     await Promise.all([A, C].map(p => p.context().close()));
   };
 
@@ -134,7 +147,7 @@ const ok = (n, c, e) => { if (!c) fails++; console.log((c ? 'OK   ' : 'FAIL ') +
     const sid = await equipo(A, 'Casa'), [persona, equipoLink] = await A.evaluate(id => [Whider.Invite.personLink('friend'), Whider.People.teamLink(id)], sid);
     const abre = l => B.evaluate(x => { Whider.Invite.open(Whider.Invite.parse(x)); }, l), sigue = async t => !!(await B.$(`.invite-sheet .btn.primary:enabled:has-text("${t}")`));
     await red(B, false); await abre(persona); await B.waitForSelector('.invite-sheet'); await dice(B); await B.click('.invite-sheet .btn.primary'); await sleep(1500);
-    const d = await dice(B); ok('aceptar una invitación sin conexión: lo dice y se puede repetir ahí mismo', /No se pudo conectar/.test(d) && await sigue('Conectar'), d);
+    const d = await dice(B); ok('aceptar una invitación sin conexión: lo dice y se puede repetir ahí mismo', /No se pudo conectar|Sin conexión/.test(d) && await sigue('Conectar'), d);
     await red(B, true); await sleep(300); await B.click('.invite-sheet .btn.primary');
     ok('…y al volver, ya está', await hasta(async () => !(await B.$('.invite-sheet')) && (await B.evaluate(() => Whider.People.contacts().length)) === 1, 9000));
     await red(B, false); await abre(equipoLink); await B.waitForSelector('.invite-sheet'); await dice(B); await B.click('.invite-sheet .btn.primary'); await sleep(1500);

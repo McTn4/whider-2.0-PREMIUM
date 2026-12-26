@@ -19,7 +19,7 @@ html[data-layout="desktop"] .pp-top { grid-template-columns: 1.4fr 1fr; align-it
 .pp-me { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
 .pp-me-av { flex: none; border-radius: 50%; }
 .pp-me-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.pp-me-main strong { font-size: var(--fs-title3); font-weight: 800; letter-spacing: -.02em; }
+.pp-me-main strong { font-size: var(--fs-title3); font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .pp-me-main small { color: var(--t3); font-size: var(--fs-sub); letter-spacing: 0; }
 .pp-me-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .pp-add { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 14px 16px; }
@@ -42,10 +42,19 @@ html[data-layout="desktop"] .pp-top { grid-template-columns: 1.4fr 1fr; align-it
 .pp-av { position: relative; flex: none; }
 .pp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .pp-main strong { font-size: var(--fs-body); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pp-main > span { color: var(--t3); font-size: var(--fs-sub); letter-spacing: 0; }
+.pp-main > span { color: var(--t3); font-size: var(--fs-sub); letter-spacing: 0; overflow-wrap: anywhere; }
 .pp-acts { display: flex; align-items: center; gap: 4px; }
 .pp-acts .btn.primary { background: var(--t1); color: var(--bg); }
+/* Pantallas muy estrechas (o con la letra más grande): el nombre necesita ese sitio más que la palabra del botón */
+@media (max-width: 359px) { .pp-acts .btn.primary span, .ct-head .back span { display: none; } }
+@media (max-width: 379px) { html[data-text="xl"] .pp-acts .btn.primary span, html[data-text="xl"] .ct-head .back span { display: none; } }
 .pp-req .av { margin-right: 4px; }
+.pp-req .nav-icon { flex: none; margin-right: -8px; }
+/* En el móvil, los botones van debajo: al lado no caben el nombre ni lo que pide */
+@media (max-width: 559px) {
+  .pp-req { flex-wrap: wrap; row-gap: 6px; }
+  .pp-req .cell-row { order: 1; width: 100%; padding: 0 0 6px 58px; }
+}
 .pp-teams { display: flex; flex-direction: column; }
 .pp-team { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 10px 2px; text-align: left; transition: background-color .15s; }
 .pp-team + .pp-team::before { content: ''; position: absolute; top: 0; right: 0; left: 58px; height: 0; border-top: var(--hair) solid var(--sep); }
@@ -55,16 +64,19 @@ html[data-layout="desktop"] .pp-top { grid-template-columns: 1.4fr 1fr; align-it
 .pp-team.new strong { color: var(--link); }
 .pp-team-ic .ic { width: 22px; height: 22px; }
 .pp-team-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.pp-team-main strong { font-weight: 700; }
+.pp-team-main strong { font-weight: 700; overflow-wrap: anywhere; }
 .pp-team-main small { color: var(--t3); font-size: var(--fs-sub); letter-spacing: 0; }
 .pp-team-avs { display: flex; }
 .pp-team-avs .av { margin-left: -8px; box-shadow: 0 0 0 2px var(--bg); }
 .pp-members { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
-.pp-member { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px 0 4px; border-radius: 99px; background: var(--fill-3); font-size: var(--fs-sub); }
-.pp-member .ic { width: 13px; height: 13px; color: var(--imp-3); }
+.pp-member { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: 40px; padding: 0 12px 0 4px; border-radius: 99px; background: var(--fill-3); font-size: var(--fs-sub); }
+.pp-member .av + span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-member .ic { flex: none; width: 13px; height: 13px; color: var(--imp-3); }
+button.pp-member { transition: background-color .15s; }
+button.pp-member:active { background: var(--fill-2); }
 .pp-team-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .pp-foot { margin: 22px 0 8px; text-align: center; }
-@media (hover: hover) and (pointer: fine) { .pp-chat:hover, .pp-team:hover { background: var(--hover-bg); } }
+@media (hover: hover) and (pointer: fine) { .pp-chat:hover, .pp-team:hover { background: var(--hover-bg); } button.pp-member:hover { background: var(--fill-2); } }
 
 /* ---------- Invitación, QR y escáner ---------- */
 .inv-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 8px 0 14px; }
@@ -79,7 +91,7 @@ html[data-layout="desktop"] .pp-top { grid-template-columns: 1.4fr 1fr; align-it
 .qr-card small { color: #555; }
 .qr-box { position: relative; width: 248px; max-width: 100%; aspect-ratio: 1; }
 .qr-svg { display: block; width: 100%; height: 100%; }
-.qr-center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 21%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: #FFF; box-shadow: 0 0 0 3px #FFF; }
+.qr-center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 21%; height: 21%; display: grid; place-items: center; border-radius: 50%; background: #FFF; box-shadow: 0 0 0 3px #FFF; }
 .qr-center .av { --s: 100% !important; width: 100%; height: 100%; }
 .qr-team { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 50%; background: #000; color: #FFF; }
 .qr-team .ic { width: 55%; height: 55%; }
@@ -150,7 +162,7 @@ html[data-layout="desktop"] .pp-top { grid-template-columns: 1.4fr 1fr; align-it
 .ct-msg:not(.mine):not(.grouped) .ct-bubble { border-bottom-left-radius: 6px; }
 .ct-msg.mine:not(.grouped) .ct-bubble { border-bottom-right-radius: 6px; }
 .ct-bubble.deleted { opacity: .55; }
-.ct-author { font-size: var(--fs-cap); font-weight: 700; color: var(--t2); }
+.ct-author { font-size: var(--fs-cap); font-weight: 700; color: var(--t2); overflow-wrap: anywhere; }
 .ct-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
 .ct-text.muted { font-style: italic; color: var(--t3); }
 .ct-bubble.mine .ct-text.muted { color: var(--inv-t2); }
@@ -158,13 +170,17 @@ html[data-layout="desktop"] .pp-top { grid-template-columns: 1.4fr 1fr; align-it
 .ct-bubble.mine .ct-meta { color: var(--inv-t3); }
 .ct-meta .ic { width: 12px; height: 12px; }
 .ct-quote { display: flex; flex-direction: column; align-items: stretch; text-align: left; padding: 6px 10px; border-radius: 10px; border-left: 3px solid currentColor; background: rgba(127, 127, 127, .14); font-size: var(--fs-foot); max-width: 280px; }
+.ct-quote b { overflow-wrap: anywhere; }
 .ct-quote span { opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ct-card { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: rgba(127, 127, 127, .14); min-width: 220px; }
+/* Si no caben al lado, el botón pasa debajo: el título no se queda en una columna de tres letras */
+.ct-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px; border-radius: 12px; background: rgba(127, 127, 127, .14); min-width: 220px; }
+@media (max-width: 559px) { .ct-card { min-width: 150px; } }
 .ct-card-ic { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: rgba(127, 127, 127, .2); flex: none; }
 .ct-card-ic .ic { width: 18px; height: 18px; }
-.ct-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ct-card-main { flex: 999 1 5rem; min-width: 0; display: flex; flex-direction: column; }
+.ct-card > .btn { flex: 1 0 auto; }
 .ct-card-main b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
-.ct-card-main small { opacity: .7; font-size: var(--fs-cap); }
+.ct-card-main small { opacity: .7; font-size: var(--fs-cap); overflow-wrap: anywhere; }
 .ct-bubble.mine .btn.soft { background: rgba(var(--on-accent-rgb), .1); color: var(--on-accent); }
 .ct-cheer { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .ct-reacts { display: flex; gap: 4px; margin-top: -4px; padding: 0 6px; position: relative; z-index: 1; }
@@ -175,6 +191,7 @@ html[data-layout="desktop"] .pp-top { grid-template-columns: 1.4fr 1fr; align-it
 .ct-compose { padding: 8px 12px calc(10px + var(--safe-b)); border-top: .5px solid var(--line); background: var(--bg); }
 .ct-replybar { display: flex; align-items: center; gap: 10px; padding: 6px 8px 8px; color: var(--t2); }
 .ct-replybar span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ct-replybar b { overflow-wrap: anywhere; }
 .ct-replybar small { color: var(--t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ct-compose-row { display: flex; align-items: flex-end; gap: 8px; }
 .ct-input { flex: 1; min-width: 0; resize: none; min-height: 42px; max-height: 160px; padding: 10px 14px; border-radius: 21px; border: 0; background: var(--fill-3); box-shadow: inset 0 0 0 .5px var(--line-2); color: var(--t1); font: inherit; line-height: 1.4; outline: none; }
@@ -229,4 +246,32 @@ html[data-layout="mobile"] body.chat-open[data-screen="chats"] .dock { display: 
   .ct-input { max-height: 62px; }
   body .kb-bar { padding-top: 2px; padding-bottom: 2px; }
   body.kb-editing .screen { scroll-padding-top: 4px; }
+}
+
+/*
+ * ---------- Vistas web de Android que no se han actualizado (antes de Chromium 84) ----------
+ * No existe el hueco (gap) en una fila o en una columna: lo mismo, con márgenes, como en css/components.css.
+ */
+@supports not ((inset: 0) or (appearance: none)) {
+  .ct-meta > :not(:last-child), .ct-react > :not(:last-child) { margin-right: 3px; }
+  .pp-acts > :not(:last-child), .ct-reacts > :not(:last-child) { margin-right: 4px; }
+  .ct-row-top > :not(:last-child), .ct-cheer > :not(:last-child) { margin-right: 6px; }
+  .pp-member > :not(:last-child), .qr-acts > :not(:last-child), .ct-row-sub > :not(:last-child), .ct-msg > :not(:last-child),
+  .ct-compose-row > :not(:last-child), .space-add > :not(:last-child) { margin-right: 8px; }
+  .ct-card > :not(:last-child), .ct-replybar > :not(:last-child) { margin-right: 10px; }
+  .ct-card { padding-bottom: 0; }
+  .ct-card > * { margin-bottom: 8px; }
+  .pp-chat > :not(:last-child), .pp-card > :not(:last-child), .pp-team > :not(:last-child), .ct-row > :not(:last-child),
+  .ct-head > :not(:last-child), .hm-msg > :not(:last-child), .hm-page > :not(:last-child) { margin-right: 12px; }
+  .pp-me > :not(:last-child) { margin-right: 14px; }
+  .pp-req > .av { margin-right: 18px; }
+  .pp-me-main > :not(:last-child), .ct-row-main > :not(:last-child) { margin-bottom: 2px; }
+  .ct-bubble > :not(:last-child) { margin-bottom: 4px; }
+  .qr-card > :not(:last-child), .ct-hello > :not(:last-child), .pg-loading > :not(:last-child) { margin-bottom: 6px; }
+  .fr-hero > :not(:last-child), .pp-add > :not(:last-child), .inv-hero > :not(:last-child), .ct-empty > :not(:last-child), .ct-none > :not(:last-child) { margin-bottom: 8px; }
+  /* Lo que pasa a otra línea */
+  .pp-me-acts > * { margin: 0 6px 6px 0; }
+  .pp-members > *, .pp-team-acts > * { margin: 0 8px 8px 0; }
+  .pp-req .cell-row { padding-top: 6px; }
+  .pp-top { grid-gap: 12px; }
 }

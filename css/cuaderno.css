@@ -159,6 +159,10 @@ html[data-layout="mobile"] .pg-tool { height: 34px; padding: 0 12px; color: var(
 .pg-strip { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 12px; scroll-snap-type: x mandatory; }
 .pg-strip > * { flex: 0 0 168px; scroll-snap-align: start; }
 .pg-tpls { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 2px; }
+/* Papelera: en el móvil, los botones van debajo. A su lado, el nombre se quedaba en una columna de pocas letras */
+.pg-trashed { flex-wrap: wrap; row-gap: 10px; }
+.pg-trashed > .cell-main { flex: 1 1 11rem; }
+.pg-trashed > .cell-row { margin-left: auto; }
 .pg-tpl { display: grid; grid-template-columns: 38px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left; padding: 12px; border-radius: var(--r-cell); background: transparent; border: 1px solid var(--line); transition: border-color .15s, background-color .15s; }
 .pg-tpl:hover { background: var(--fill-3); border-color: rgba(var(--ink-rgb), .2); }
 .pg-tpl-ic { grid-row: 1 / 3; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: var(--fill-2); color: var(--t1); }
@@ -475,13 +479,15 @@ html[data-layout="mobile"] .dbv-search { flex: 1 1 0; width: 0; min-width: 0; }
 .dbv-search { width: 130px; height: 30px; padding: 0 10px; border-radius: 8px; background: var(--fill-3); border: 0; color: var(--t1); font: inherit; font-size: var(--fs-sub); outline: none; }
 .dbv-search:focus { background: var(--fill-2); }
 .dbv-scroll { overflow-x: auto; }
-.dbv-table { display: grid; min-width: 100%; width: max-content; font-size: var(--fs-sub); }
+.dbv-table { display: grid; width: 100%; font-size: var(--fs-sub); }
 .dbv-tr { display: contents; }
 .dbv-th, .dbv-td { display: flex; align-items: center; gap: 0; min-width: 0; padding: 0 10px; height: 38px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dbv-tr > :last-child { border-right: 0; }
-.dbv-td > .dbv-txt, .dbv-td > .dbv-row-t { overflow: hidden; text-overflow: ellipsis; }
+.dbv-td > .dbv-txt, .dbv-td > .dbv-row-t, .dbv-td > .dbv-url, .dbv-td > .dbv-person > :last-child { overflow: hidden; text-overflow: ellipsis; }
+.dbv-td > .dbv-person { min-width: 0; }
 .dbv-th { color: var(--t3); font-weight: 550; text-align: left; font-size: var(--fs-foot); }
 .dbv-th .ic { width: 13px; height: 13px; margin-right: 6px; vertical-align: -2px; }
+.dbv-th > span { overflow: hidden; text-overflow: ellipsis; }
 .dbv-th:hover { background: var(--fill-3); color: var(--t1); }
 .dbv-th.add { justify-content: center; padding: 0; }
 .dbv-td { cursor: pointer; color: var(--t1); }
@@ -503,14 +509,20 @@ html[data-layout="mobile"] .dbv-search { flex: 1 1 0; width: 0; min-width: 0; }
 .dbv-td.foot.num { justify-content: flex-end; font-variant-numeric: tabular-nums; cursor: pointer; }
 .dbv-td.foot.num small { color: var(--t3); font-size: var(--fs-cap); }
 .dbv-td.foot.pad { cursor: default; }
-.dbv-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; font-size: var(--fs-cap); font-weight: 600; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.dbv-chip.status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: currentColor; opacity: .8; }
+.dbv-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; font-size: var(--fs-cap); font-weight: 600; white-space: nowrap; max-width: 100%; overflow: hidden; }
+.dbv-chip > span { overflow: hidden; text-overflow: ellipsis; }
+.dbv-chip.status::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: currentColor; opacity: .8; }
 .dbv-chip.t0 { background: rgba(var(--ink-rgb), .07); color: var(--t2); }
 .dbv-chip.t1 { background: rgba(var(--ink-rgb), .12); color: var(--tag-t1); }
 .dbv-chip.t2 { background: rgba(var(--ink-rgb), .2); color: var(--tag-t2); }
 .dbv-chip.t3 { background: rgba(var(--ink-rgb), .32); color: var(--accent); }
 .dbv-chip.t4 { background: var(--t1); color: var(--on-accent); }
 .dbv-chips { display: inline-flex; gap: 4px; flex-wrap: nowrap; }
+/* Fuera de la tabla, las etiquetas que no caben siguen en la línea de abajo, y un enlace o una palabra muy larga se parte */
+.dbv-card-props .dbv-chips, .dbv-li-props .dbv-chips, .dbv-rp-v .dbv-chips { flex-wrap: wrap; min-width: 0; }
+.dbv-card-props, .dbv-li-props, .dbv-rp-v { overflow-wrap: anywhere; }
+/* En una tarjeta o en la lista, lo primero de una nota larga: entera se lee al abrir la fila */
+.dbv-card-props > .dbv-txt, .dbv-card-props > .dbv-url, .dbv-li-props > .dbv-txt, .dbv-li-props > .dbv-url { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
 .dbv-check { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--t3); vertical-align: middle; }
 .dbv-check svg { width: 13px; height: 13px; fill: none; stroke: var(--on-accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
 .dbv-check.on { background: var(--t1); box-shadow: none; }
@@ -529,7 +541,7 @@ html[data-layout="mobile"] .dbv-search { flex: 1 1 0; width: 0; min-width: 0; }
 /* Columnas flexibles: tres caben enteras en el ancho de la página; si hay más, el tablero se desplaza */
 .dbv-col { flex: 1 0 200px; max-width: 300px; min-width: 0; padding: 8px; border-radius: 14px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); transition: background .15s; }
 .dbv-col.drop { background: var(--fill-2); }
-.dbv-col-h { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 8px; }
+.dbv-col-h { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 4px 8px; }
 .dbv-col-h small { color: var(--t3); font-size: var(--fs-cap); }
 .dbv-card { padding: 10px 12px; margin-bottom: 8px; border-radius: 11px; background: var(--s1); box-shadow: var(--sh-card), inset 0 0 0 1px var(--line); cursor: pointer; transition: transform .12s, box-shadow .12s; }
 .dbv-card:hover { transform: translateY(-1px); box-shadow: var(--sh-float), inset 0 0 0 1px var(--line-2); }
@@ -542,10 +554,12 @@ html[data-layout="mobile"] .dbv-search { flex: 1 1 0; width: 0; min-width: 0; }
 .dbv-col-add:hover { background: var(--fill-3); color: var(--t1); }
 .dbv-col-add .ic { width: 14px; height: 14px; }
 .dbv-list { display: flex; flex-direction: column; }
-.dbv-li { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; border-radius: 6px; }
+/* Si el nombre y las propiedades no caben en una línea, las propiedades van debajo */
+.dbv-li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 40px; padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; border-radius: 6px; }
 .dbv-li:hover { background: var(--fill-3); }
-.dbv-li-t { flex: 1; min-width: 0; font-weight: 600; font-size: var(--fs-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dbv-li-props { display: flex; gap: 6px; align-items: center; font-size: var(--fs-cap); color: var(--t2); }
+.dbv-li-t { flex: 1 1 auto; max-width: calc(100% - 34px); font-weight: 600; font-size: var(--fs-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbv-li-props:empty { display: none; }
+.dbv-li-props { display: flex; flex-wrap: wrap; gap: 4px 6px; max-width: calc(100% - 34px); margin-left: 34px; align-items: center; font-size: var(--fs-cap); color: var(--t2); }
 .dbv-cal-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .dbv-cal-nav strong { min-width: 140px; text-align: center; text-transform: capitalize; }
 .dbv-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-left: 1px solid var(--line); border-top: 1px solid var(--line); }
@@ -561,7 +575,8 @@ html[data-layout="mobile"] .dbv-search { flex: 1 1 0; width: 0; min-width: 0; }
 html[data-layout="mobile"] .dbv-cal-d { min-height: 64px; }
 html[data-layout="mobile"] .dbv-cal-i { padding: 2px 4px; font-size: 10px; }
 .dbv-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
-.dbv-g { display: flex; flex-direction: column; text-align: left; border-radius: 14px; background: var(--s1); box-shadow: var(--sh-card), inset 0 0 0 1px var(--line); overflow: hidden; }
+/* align-items: en los navegadores de hace un tiempo (y en la vista web de Android 13 y 14 de fábrica) un botón no estira lo de dentro */
+.dbv-g { display: flex; flex-direction: column; align-items: stretch; text-align: left; border-radius: 14px; background: var(--s1); box-shadow: var(--sh-card), inset 0 0 0 1px var(--line); overflow: hidden; }
 .dbv-g:hover { box-shadow: var(--sh-float), inset 0 0 0 1px var(--line-2); }
 .dbv-g-cover { height: 120px; display: grid; place-items: center; overflow: hidden; color: var(--t3); }
 .dbv-g-cover img { width: 100%; height: 100%; object-fit: cover; }
@@ -572,9 +587,10 @@ html[data-layout="mobile"] .dbv-cal-i { padding: 2px 4px; font-size: 10px; }
 .dbv-rowprops { display: flex; flex-direction: column; gap: 2px; margin: 0 0 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .dbv-rp { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: center; min-height: 36px; }
 html[data-layout="mobile"] .dbv-rp { grid-template-columns: 120px minmax(0, 1fr); }
-.dbv-rp-k { display: flex; align-items: center; gap: 8px; color: var(--t3); font-size: var(--fs-sub); }
+.dbv-rp-k { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 6px; color: var(--t3); font-size: var(--fs-sub); }
+.dbv-rp-k > span { min-width: 0; overflow-wrap: anywhere; }
 .dbv-rp-k .ic { width: 15px; height: 15px; }
-.dbv-rp-v { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; border-radius: 8px; text-align: left; font-size: var(--fs-sub); }
+.dbv-rp-v { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 8px; border-radius: 8px; text-align: left; font-size: var(--fs-sub); }
 .dbv-rp-v:hover { background: var(--fill-3); }
 .dbv-rp-empty { color: var(--t3); }
 .dbv-rp-add { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; margin-top: 4px; border-radius: 8px; color: var(--t3); font-size: var(--fs-sub); }
@@ -666,4 +682,25 @@ html[data-layout="mobile"] .bk-find { left: max(12px, var(--safe-l)); right: max
   .bk-callout-ic::before { content: ''; position: absolute; top: -9px; right: -9px; bottom: -9px; left: -9px; }
   .bk-lang::before { content: ''; position: absolute; top: -6px; right: -4px; bottom: -8px; left: -4px; }
   .bk-copy::before { content: ''; position: absolute; top: -6px; right: -8px; bottom: -8px; left: -8px; }
+}
+
+/*
+ * ---------- Vistas web de Android que no se han actualizado (antes de Chromium 84) ----------
+ * No existe el hueco (gap) en una fila o en una columna: lo mismo, con márgenes, como en css/components.css.
+ */
+@supports not ((inset: 0) or (appearance: none)) {
+  .dbv-tabs > :not(:last-child) { margin-right: 2px; }
+  .bk-task-when > .ic, .dbv-tools > :not(:last-child), .dbv-chips > :not(:last-child) { margin-right: 4px; }
+  .dbv-tab > :not(:last-child), .dbv-person > :not(:last-child), .dbv-card strong > :not(:last-child), .dbv-rp-v > :not(:last-child),
+  .dbv-td.foot > :not(:last-child), .dbv-col-h > :not(:last-child), .dbv-new-row > .ic, .dbv-col-add > .ic, .dbv-rp-add > .ic { margin-right: 6px; }
+  .bk-ag-head > :not(:last-child), .dbv-cal-nav > :not(:last-child), .dbv-rp-k > :not(:last-child) { margin-right: 8px; }
+  .bk-ag-row > :not(:last-child), .dbv-head > :not(:last-child) { margin-right: 10px; }
+  .bk-bookmark > :not(:last-child), .bk-att-empty > :not(:last-child), .dbv-board > :not(:last-child) { margin-right: 12px; }
+  .dbv-li > .dbv-row-ic { margin-right: 14px; }
+  .dbv-rowprops > :not(:last-child) { margin-bottom: 2px; }
+  .dbv-cal-d > :not(:last-child) { margin-bottom: 3px; }
+  /* Lo que pasa a otra línea */
+  .dbv-bar > .dbv-tabs, .bk-att-empty > .bk-att-empty-t, .pg-trashed > .cell-main { margin-bottom: 8px; }
+  .dbv-card-props > *, .dbv-li-props > *, .bk-att-empty-acts > * { margin: 0 6px 4px 0; }
+  .dbv-card-props .dbv-chip, .dbv-li-props .dbv-chip, .dbv-rp-v .dbv-chip { margin-top: 2px; margin-bottom: 2px; }
 }

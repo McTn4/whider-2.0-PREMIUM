@@ -24,7 +24,7 @@ window.Whider = window.Whider || {};
     [W.t('No me llegan los avisos'), W.t('Comprueba que WHIDER tiene permiso para notificar (Ajustes → Avisos). En Android, activa los avisos a la hora exacta para que no se retrasen. En la web llegan mientras WHIDER está abierta y, en el móvil, mientras está en pantalla; en el iPhone, además, hay que añadirla a la pantalla de inicio.')],
     [W.t('¿Cómo traigo mis tareas de otra app?'), W.t('Ajustes → Datos → Importar desde otras apps: Todoist, Google Tasks, Notion, calendarios (.ics) o cualquier hoja de cálculo (CSV). Verás una vista previa y podrás deshacerlo durante un día.')],
     [W.t('¿Cómo guardo una copia de seguridad?'), W.t('Tus datos ya están en tu cuenta. Si además quieres un archivo: Ajustes → Datos → Guardar una copia. En el ordenador y desde Android 10 también puedes activar una copia automática cada día.')],
-    [W.t('¿Cómo bloqueo o denuncio a alguien?'), W.t('Desde sus opciones en Personas o en un chat: «Denunciar…» o «Bloquear». Las personas bloqueadas están en Ajustes → Privacidad.')],
+    [W.t('¿Cómo bloqueo o denuncio a alguien?'), W.t('Desde sus opciones en Personas o en un chat: «Denunciar…» o «Bloquear». Las personas bloqueadas y las normas de uso están en Ajustes → Privacidad.')],
     [W.t('¿Cómo elimino mi cuenta?'), W.t('Toca tu foto y después tu nombre: «Eliminar la cuenta», al final. Se borran tus datos de la nube. También puedes hacerlo desde la web, en /app#cuenta.')],
     [W.t('¿WHIDER es gratis?'), W.t('Sí. Todas las funciones, sin anuncios ni compras dentro de la app.')]
   ];

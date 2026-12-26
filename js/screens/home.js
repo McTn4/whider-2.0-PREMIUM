@@ -104,7 +104,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     if (!unread.length && !reqs) return null;
     var rows = unread.map(function (c) {
       return U.el('button.hm-msg', { attrs: { type: 'button' }, on: { click: function () { W.Chat.openChat(c.id); } } }, [
-        c.type === 'team' ? U.el('span.av.av-team', { style: { '--s': '34px' } }, [U.el('span.av-in', [U.icon('team')])]) : W.Avatar.small(W.Chat.other(c), 34),
+        c.type === 'team' ? U.el('span.av.av-team', { style: { '--s': '34px' } }, [U.el('span.av-in', [U.icon('team')])]) : W.Avatar.small(W.Chat.other(c), 34, { name: W.Chat.title(c) }),
         U.el('span.hm-main', [U.el('b', { text: W.Chat.title(c) }), U.el('small', { text: (c.last && c.last.text) || '' })]), U.el('i.ct-dot')]);
     });
     if (reqs) rows.push(U.el('button.hm-msg', { attrs: { type: 'button' }, on: { click: function () { W.Router.go('friends'); } } }, [U.el('span.hm-ic', [U.icon('users')]),

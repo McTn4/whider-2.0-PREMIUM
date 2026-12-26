@@ -38,14 +38,14 @@ window.Whider = window.Whider || {};
     p = p || {};
     return p.avatar === 'photo' && p.photo ? photo(p.photo, size, p.name, o) : initial(p.name, size, o);
   }
-  /** Un contacto por su cuenta (o tú, con null o «me») */
+  /** Alguien por su cuenta (o tú, con null o «me»). `o.name`: cómo se llama, por si no es contacto tuyo */
   function small(uid, size, o) {
     var my = W.Auth && W.Auth.user ? W.Auth.user.uid : null;
     if (!uid || uid === 'me' || uid === my) return me(size, o);
     var p = W.People && W.People.profile ? W.People.profile(uid) : null;
     if (p) return forProfile(p, size, o);
     var f = S().social && S().social.friends[uid];
-    return initial(f ? f.name : '?', size, o);
+    return initial((f && f.name) || (o && o.name) || '?', size, o);
   }
 
   W.Avatar = { mode: mode, initial: initial, photo: photo, me: me, forProfile: forProfile, small: small };

@@ -101,7 +101,7 @@ async function abrir(p, url) {
   t = await abrir(p, WEB + '/app?title=Compartido');
   ok(t >= 0 && t < 3000, 'y sin conexión (' + t + ' ms)');
   // Las demás páginas: están guardadas las que abre la app y la de las invitaciones; con el resto, se va a la app
-  for (const [u, suyo] of [['/privacidad/', /Política de privacidad/], ['/privacy/', /Privacy policy/], ['/i/?c=WH-ABC123&k=x&t=f&n=Ana', /Ana te invita/]]) {
+  for (const [u, suyo] of [['/privacidad/', /Política de privacidad/], ['/privacy/', /Privacy policy/], ['/normas/', /Normas de uso/], ['/terms/', /Terms of use/], ['/i/?c=WH-ABC123&k=x&t=f&n=Ana', /Ana te invita/]]) {
     const visto = await p.goto(WEB + u).then(() => p.evaluate(() => document.body.innerText), (e) => e.message);
     ok(suyo.test(visto), 'sin conexión se abre ' + u, visto.slice(0, 120));
   }

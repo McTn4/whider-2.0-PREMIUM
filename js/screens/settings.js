@@ -202,7 +202,7 @@ window.Whider = window.Whider || {};
    * Tiene la misma forma que W.Sheet.navigator (push, pop, refresh, close, depth) para que las páginas sirvan igual.
    */
   function deskSettings(first, onClose) {
-    var entries = [], q = '';
+    var entries = [];
     var idxEl = U.el('div.st-index');
     var head = U.el('div.st-head'), body = U.el('div.st-body');
     var closeBtn = U.el('button.circle-btn', { attrs: { type: 'button', 'aria-label': W.t('Cerrar') }, on: { click: function () { nav.close(); } } }, [U.icon('close')]);
@@ -220,6 +220,7 @@ window.Whider = window.Whider || {};
       refresh: function () { W.UI.keepCaret(s.el, function () { render(0); }); },
       close: function () { s.close(); },
       depth: function () { return entries.length; },
+      pages: function () { return entries.map(function (e) { return e.page; }); },
       /** Un apartado del índice: la columna derecha empieza de cero con él */
       open: function (page) { var back = W.UI.trail(); entries = [{ page: page }]; render(0, true); back(); }
     };
@@ -233,7 +234,7 @@ window.Whider = window.Whider || {};
     }
     function drawIndex() {
       U.clear(idxEl);
-      var words = q.trim();
+      var words = searchQ.trim();
       if (words) {
         var hits = search(words);
         idxEl.appendChild(hits.length ? U.el('div.st-group', hits.map(navItem)) : U.el('p.st-none', { text: W.t('No hay ajustes con «{q}»', { q: words }) }));
@@ -261,7 +262,7 @@ window.Whider = window.Whider || {};
       body.scrollTop = keep;
       drawIndex();
     }
-    var box = searchBox('', function (v) { q = v; drawIndex(); }, function () { var h = search(q); if (h.length) openItem(h[0], nav, idxEl.querySelector('.st-item')); });
+    var box = searchBox(searchQ, function (v) { searchQ = v; drawIndex(); }, function () { var h = search(searchQ); if (h.length) openItem(h[0], nav, idxEl.querySelector('.st-item')); });
     var s = W.Sheet.open({
       title: W.t('Ajustes'), className: 'settings-desk', full: true, trail: null, onClose: onClose,
       body: [U.el('div.st-split', [
@@ -827,17 +828,20 @@ window.Whider = window.Whider || {};
     };
   }
 
+  function rulesPage() { return { title: W.t('Normas de uso'), body: [U.el('div.legal', { html: W.RULES_HTML })] }; }
+
   function privacyPage(nav) {
     var base = ((window.WHIDER_CONFIG || {}).links || {}).base || 'https://whider-red.vercel.app';
     var nBlocked = W.People ? Object.keys(W.People.blocked()).length : 0;
     return {
       title: W.t('Privacidad'),
       body: [
-        W.UI.group([W.UI.cell({ icon: 'hand', title: W.t('Personas bloqueadas'), value: nBlocked ? String(nBlocked) : W.t('Nadie'), onTap: function () { nav.push(blockedPage); } })]),
+        W.UI.group([W.UI.cell({ icon: 'hand', title: W.t('Personas bloqueadas'), value: nBlocked ? String(nBlocked) : W.t('Nadie'), onTap: function () { nav.push(blockedPage); } }),
+          W.UI.cell({ icon: 'shield', title: W.t('Normas de uso'), sub: W.t('Qué no se puede escribir ni compartir'), onTap: function () { nav.push(rulesPage); } })]),
         W.UI.section({ items: [toggleCell({ icon: 'alert', title: W.t('Enviar informes de errores'), value: W.Errors.enabled(), onChange: function (v) { W.Errors.setEnabled(v); nav.refresh(); } })],
           footer: W.t('Si algo falla, WHIDER envía qué falló, la versión y el sistema, sin tu nombre ni tu cuenta y nunca tus tareas ni tu Cuaderno. Necesita cuenta. Apagado, los errores solo se guardan en este dispositivo (Ajustes → Ayuda).') }),
         U.el('div.legal', { html: W.PRIVACY_HTML }),
-        W.UI.group([W.UI.cell({ icon: 'external', title: W.t('Política de privacidad completa'), sub: W.t('Qué datos se guardan, para qué y tus derechos'), onTap: function () { U.openExternal(base + '/privacidad/'); } })])
+        W.UI.group([W.UI.cell({ icon: 'external', title: W.t('Política de privacidad completa'), sub: W.t('Qué datos se guardan, para qué y tus derechos'), onTap: function () { U.openExternal(base + (W.I18n.lang === 'en' ? '/privacy/' : '/privacidad/')); } })])
       ]
     };
   }
@@ -956,6 +960,38 @@ window.Whider = window.Whider || {};
     W.t('<p><b>Contraseñas.</b> WHIDER nunca ve ni guarda tu contraseña: la gestiona Firebase Authentication de forma cifrada.</p>')
   ].filter(Boolean).join('');
 
+  // Las normas de uso: las mismas que en la web (/normas/ y /terms/; lo comprueba tests/unit/normas.test.js). Google Play
+  // exige aceptarlas antes de poder escribir a otras personas: se dicen al entrar y al activar Personas
+  W.RULES_HTML = [
+    W.t('<p>Estas normas valen para todo lo que otras personas pueden ver en WHIDER: tu perfil, los chats, los equipos y las páginas que compartes. Al usar WHIDER, las aceptas.</p>'),
+    W.t('<p><b>No está permitido</b> escribir, enviar ni compartir:</p>'),
+    W.t('<p><b>Acoso:</b> insultos, amenazas, intimidación o seguir escribiendo a quien te ha pedido que pares.</p>'),
+    W.t('<p><b>Odio:</b> atacar a personas o grupos por su origen, raza, religión, sexo, género, orientación sexual, discapacidad o edad.</p>'),
+    W.t('<p><b>Contenido sexual:</b> pornografía, propuestas sexuales no deseadas o imágenes íntimas de alguien sin su permiso.</p>'),
+    W.t('<p><b>Daño a menores:</b> cualquier contenido que sexualice, explote o ponga en peligro a menores. Cerramos la cuenta y avisamos a las autoridades.</p>'),
+    W.t('<p><b>Violencia:</b> imágenes crueles, apoyo al terrorismo o animar a alguien a hacerse daño o a hacérselo a otros.</p>'),
+    W.t('<p><b>Actividades ilegales:</b> vender drogas, armas u otros productos prohibidos, o explicar cómo cometer un delito.</p>'),
+    W.t('<p><b>Engaños:</b> hacerte pasar por otra persona, estafas, y enlaces o archivos peligrosos.</p>'),
+    W.t('<p><b>Spam:</b> publicidad o mensajes repetidos que nadie ha pedido.</p>'),
+    W.t('<p><b>Datos de otras personas:</b> su dirección, su teléfono, sus documentos o sus fotos privadas, sin su permiso.</p>'),
+    W.t('<p><b>Contenido de otros:</b> textos, imágenes o archivos que no tienes derecho a compartir.</p>'),
+    W.t('<p><b>Si alguien no las cumple.</b> Mantén pulsado su mensaje (con el ratón, clic derecho) y elige «Denunciar el mensaje…». Para denunciar o bloquear a una persona, abre sus opciones en Personas o en su chat.</p>'),
+    W.t('<p><b>Qué hacemos.</b> Revisamos las denuncias. Si algo incumple estas normas, podemos borrarlo y cerrar la cuenta de quien lo envió. En los casos graves, avisamos a las autoridades.</p>'),
+    W.t('<p><b>Tu contenido.</b> Lo que escribes sigue siendo tuyo, y respondes de lo que compartes con otras personas. Tus tareas y tu Cuaderno solo los ves tú, salvo lo que compartas.</p>'),
+    W.t('<p><b>Edad.</b> WHIDER no está dirigida a menores de 14 años.</p>')
+  ].join('');
+
+  /** Un enlace dentro de una frase («…aceptas las normas de uso»): se lee encima, sin salir de la pantalla */
+  function legalLink(text, title, html) {
+    return U.el('button.link-btn', { text: text, attrs: { type: 'button' }, on: { click: function () {
+      var sh = W.Sheet.open({ title: title, trail: { text: 'OK', bold: true, onTap: function () { sh.close(); } }, body: [U.el('div.legal', { html: html })] });
+    } } });
+  }
+  W.Legal = {
+    rules: function () { return legalLink(W.t('normas de uso'), W.t('Normas de uso'), W.RULES_HTML); },
+    privacy: function () { return legalLink(W.t('política de privacidad'), W.t('Privacidad'), W.PRIVACY_HTML); }
+  };
+
   /* ---------- Idioma ---------- */
   var LANGS = { es: 'Español', en: 'English' };
   /** Cambiar el idioma vuelve a abrir la app (los textos se preparan al cargarla); los datos no cambian */
@@ -993,4 +1029,15 @@ window.Whider = window.Whider || {};
     chooseLang: chooseLang,
     langName: function () { return LANGS[W.I18n.lang] || 'Español'; }
   };
+
+  // Una ventana que se estrecha o una tableta que se gira con los ajustes abiertos: siguen en la misma página, con la forma del
+  // nuevo ancho. Si hay otra ventana encima se dejan como están: en ella puede haber algo a medio escribir
+  W.Layout.onChange(function (desk) {
+    if (!current || !W.Sheet.isTop(current.sheet)) return;
+    var pages = current.pages().filter(function (p) { return p !== rootPage; }), words = searchQ;
+    current.close();
+    searchQ = words;
+    var nav = W.Settings.open();
+    pages.forEach(function (p, i) { if (desk && !i) nav.open(p); else nav.push(p); });
+  });
 })(window.Whider);

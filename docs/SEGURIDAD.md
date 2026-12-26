@@ -63,12 +63,20 @@ Vercel y volver a publicar. Las pruebas: `tests/unit/claude-oauth.test.js`, `cla
 
 ## Moderación: denuncias
 
-Las denuncias quedan en Firestore → colección `reports` (quién denuncia, a quién, el motivo, dónde y un
-extracto). Revísalas desde la consola de Firebase. Para actuar:
+Las [normas de uso](../normas/index.html) dicen qué no está permitido y prometen revisar lo que se denuncia; Google Play
+también lo exige. Las denuncias quedan en Firestore → colección `reports` (quién denuncia, `by`; a quién, `who`; el motivo,
+`reason`; dónde, `where`, y un extracto, `excerpt`). No llega ningún aviso: **míralas al menos una vez por semana**. Para
+actuar, desde la consola de Firebase:
 
-1. Si alguien incumple las normas, desactiva su cuenta en Authentication → Usuarios → «Inhabilitar cuenta».
-2. Si hace falta, borra su perfil (`profiles/{uid}`) y su código (`codes/…`).
-3. Responde a quien denunció si dejó un modo de contacto.
+1. **Borrar un mensaje para todos.** `where` dice dónde está: «chat `dm_…` · mensaje `m_…`» es el documento
+   `chats/dm_…/msgs/m_…`. No lo borres (seguiría en los dispositivos que ya lo tienen): deja `text` vacío, añade `del`
+   (booleano) con `true` y, si tiene `ref`, quítalo. Después, en el documento del chat (`chats/dm_…`), pon en el mapa
+   `changes` (créalo si no está) un campo con el nombre del mensaje (`m_…`) y la hora de ahora en milisegundos, como número
+   (la da `Date.now()` en la consola del navegador). Si era el último mensaje, vacía también `last.text`.
+2. **Cerrar la cuenta**: Authentication → Usuarios → «Inhabilitar cuenta». Si tiene WHIDER abierta, sale sola en una hora
+   como mucho, y ya no puede volver a entrar («Esta cuenta está desactivada»).
+3. Si hace falta, borra su perfil (`profiles/{uid}`) y su código (`codes/…`).
+4. Responde a quien denunció si dejó un modo de contacto.
 
 ## Límites de uso y App Check
 

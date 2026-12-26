@@ -32,6 +32,49 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
   comprueba que sigue ahí; eliminar la cuenta borra también ese documento. Pruebas: `tests/e2e/claude-ajustes.js`
   (grupo `nube`, también que en la 1.0 no aparece) y las unitarias `claude-oauth` y `claude-mcp`.
 
+## [2.3.7] · 2026-12-26
+
+WHIDER 1.0 estrena sus normas de uso: qué no está permitido al escribir o compartir algo con otras personas, y qué pasa
+si alguien no las cumple.
+
+### Seguridad
+
+- **Normas de uso**: dicen qué no se puede escribir ni compartir en los chats, en los equipos y en tu perfil, y qué se
+  hace con lo que se denuncia. Se aceptan al entrar con tu cuenta y al activar Personas, y las tienes siempre en
+  Ajustes → Privacidad.
+- **Denunciar o bloquear a quien no conoces**: también a quien te envía una solicitud, desde «⋯», y a quien está en uno
+  de tus equipos, tocando su nombre.
+
+### Correcciones
+
+- **Las solicitudes, en el móvil**, se leen enteras: el nombre salía partido en trozos y debajo de los botones.
+- **Con WHIDER en inglés**, la política de privacidad completa se abre en inglés.
+- **En el móvil, la vista «Lista» de una base de datos** enseña el nombre de cada fila: con varias propiedades se quedaba
+  en una letra. Ahora las propiedades van debajo.
+- **Bases de datos con textos largos**: en la tabla, una nota larga ya no ensancha todas las columnas; hacía falta
+  desplazarse varias pantallas para ver la segunda. Y en el tablero, la galería y la ficha, las etiquetas y los enlaces ya no
+  se salen de su sitio.
+- **En la galería**, la portada ocupa toda la tarjeta también en móviles que no han actualizado su navegador.
+- **Una página o una tarea compartida en un chat** se lee entera en el móvil, con su botón debajo. El título se quedaba en
+  una columna de tres letras.
+- **Con la letra más grande en un móvil pequeño** caben las cuatro opciones de prioridad de una tarea y el nombre del chat.
+  La última opción quedaba cortada.
+- **La papelera del Cuaderno** deja sitio al nombre de cada página en el móvil: sus botones quedan debajo.
+- **Un enlace o un nombre largo sin espacios** ya no se sale de los avisos, de los menús ni de las horas del calendario.
+- **El editor de filtros y «Nueva tarea»** dicen «Categorías» y «Sin categoría», como el resto de la app.
+- **En los equipos y en sus chats**, quien no es contacto tuyo sale con su inicial, no con un «?».
+- **Al estrechar la ventana o girar una tableta** con una página del Cuaderno, un chat o los ajustes abiertos, la pantalla se
+  adapta. Se quedaba a medias, casi sin sitio para lo que estabas viendo.
+
+### Para desarrolladores
+
+- Las normas están en la app (`W.RULES_HTML`, en `js/screens/settings.js`, con su inglés en `js/i18n/en.js`) y en la web
+  (`normas/` y `terms/`). Tienen que decir lo mismo: lo comprueba `tests/unit/normas.test.js`.
+- Cómo se revisan las denuncias, cómo se borra un mensaje para todos y cómo se cierra una cuenta está en
+  [docs/SEGURIDAD.md](docs/SEGURIDAD.md#moderación-denuncias).
+- `W.Legal.rules()` y `W.Legal.privacy()` dan el enlace que abre cada texto dentro de la app, para ponerlo en una frase
+  con `W.tp`.
+
 ## [2.3.6] · 2026-12-26
 
 Más correcciones para WHIDER 1.0, casi todas en el Cuaderno: duplicar páginas, buscar, las bases de datos, los cambios a

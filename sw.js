@@ -7,13 +7,15 @@
  *  - Solo se guardan direcciones sin «?»: las que llevan datos (un texto compartido, un código de acceso) no se quedan
  *    aquí. Tampoco lo que el servidor marca como «no-store».
  */
-var CACHE_NAME = 'whider-v1.1-13';
+var CACHE_NAME = 'whider-v1.1-14';
 var ASSETS = [
   './app',
   './entrar/',
   './i/',
   './privacidad/',
   './privacy/',
+  './normas/',
+  './terms/',
   './sitio/descargas.js',
   './sitio/volver.js',
   './manifest.json',

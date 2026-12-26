@@ -47,7 +47,7 @@ const path = p => new URL(p.url()).pathname;
   ({ c, p, errs } = await fresh(devices['iPhone 15']));
   await c.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true }));
   await p.goto(BASE + '/app'); await sleep(1500);
-  for (const [url, nombre] of [['/#descargar', 'Volver a WHIDER'], ['/privacidad/', 'Volver a WHIDER'], ['/en/', 'Back to WHIDER'], ['/privacy/', 'Back to WHIDER']]) {
+  for (const [url, nombre] of [['/#descargar', 'Volver a WHIDER'], ['/privacidad/', 'Volver a WHIDER'], ['/en/', 'Back to WHIDER'], ['/privacy/', 'Back to WHIDER'], ['/normas/', 'Volver a WHIDER'], ['/terms/', 'Back to WHIDER']]) {
     const [w] = await Promise.all([c.waitForEvent('page'), p.evaluate((u) => { window.open(u, '_blank', 'noopener'); }, BASE + url)]);
     const boton = w.getByRole('button', { name: nombre });
     const sale = await boton.waitFor({ timeout: 4000 }).then(() => true, () => false);

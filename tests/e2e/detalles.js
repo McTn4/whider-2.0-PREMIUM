@@ -1,7 +1,8 @@
 // Detalles que se notan al usar WHIDER cada día: buscar sin tildes (completadas y Cuaderno), duplicar una tarea mensual
 // del día 31, el aviso al mover una tarea de día en la semana del ordenador, avisos que no tapan la pantalla, sitio para
 // el dedo en lo pequeño, lo que se comparte con WHIDER mientras se presenta la app, dónde se desbloquean las notificaciones,
-// la barra que sale al elegir varias tareas en una ventana estrecha y las filas de botones con ratón.
+// la barra que sale al elegir varias tareas en una ventana estrecha, las filas de botones con ratón, lo que hay abierto al
+// cambiar el ancho de la ventana y los móviles muy estrechos con la letra más grande.
 const { chromium, devices } = require('playwright');
 const { APP } = require('./_util');
 
@@ -244,7 +245,64 @@ const MOVIL = { ...devices['Pixel 7'] }, PC = { viewport: { width: 1280, height:
     await ctx.close();
   };
 
-  await Promise.all([buscar(), semana(), movil(), compartir(), bloqueadas(), seleccion(), filas(), encima()]);
+  /* ---------- 9. Al cambiar el ancho de la ventana (o girar una tableta), lo que está abierto se adapta ---------- */
+  const ancho = async () => {
+    const { ctx, p } = await abrir(b, PC);
+    const mide = async (w) => { await p.setViewportSize({ width: w, height: 800 }); await sleep(900); };
+    const pagina = () => p.evaluate(() => ({ ancho: Math.round(document.querySelector('#screen-notes .pg-pane').getBoundingClientRect().width), arbol: !!document.querySelector('#screen-notes .pg-tree'), texto: document.querySelector('#screen-notes .bk-editor').innerText.trim() }));
+    await p.evaluate(() => { const P = Whider.Pages, m = P.create({ title: 'Notas' }); P.setBlocks(m.id, [P.block('p', 'Escrito antes')]); Whider.Notes.openPage(m.id); });
+    await p.locator('#screen-notes .bk-editor [contenteditable="true"]').first().click(); await p.keyboard.press('End'); await p.keyboard.type(' y justo ahora');
+    await mide(390); const estrecha = await pagina(); await mide(1280); const otra = await pagina();
+    ok(estrecha.ancho === 390 && !estrecha.arbol && estrecha.texto === 'Escrito antes y justo ahora', 'al estrechar la ventana, la página abierta del Cuaderno la ocupa entera y no pierde lo que se estaba escribiendo', estrecha);
+    ok(otra.arbol && otra.ancho > 900 && otra.texto === estrecha.texto, 'y al ensancharla vuelve a estar al lado del árbol', otra);
+    const ajustes = () => p.evaluate(() => { const s = document.querySelectorAll('.sheet-layer.open .sheet'), h = s.length === 1 && (s[0].querySelector('.st-title') || s[0].querySelector('.sheet-head h3')), e = [...document.querySelectorAll('.sheet-layer.open .sheet *')].filter(x => x.getBoundingClientRect().right > innerWidth + 1); return { ventanas: s.length, columnas: !!document.querySelector('.sheet-layer.open .settings-desk'), titulo: h && h.textContent, atras: !!document.querySelector('.sheet-layer.open .nav-btn.back'), fuera: e.length }; });
+    await p.evaluate(() => Whider.Settings.open('privacy')); await sleep(600); await p.click('.sheet-layer.open .cell:has-text("Personas bloqueadas")'); await sleep(500);
+    await mide(390); const a1 = await ajustes(); await mide(1280); const a2 = await ajustes();
+    ok(a1.ventanas === 1 && !a1.columnas && a1.titulo === 'Personas bloqueadas' && a1.atras && !a1.fuera, 'Ajustes sigue en la misma página, con la forma del móvil', a1);
+    ok(a2.ventanas === 1 && a2.columnas && a2.titulo === 'Personas bloqueadas' && a2.atras && !a2.fuera, 'y otra vez con dos columnas al ensancharla', a2);
+    await p.keyboard.press('Escape'); await sleep(300); await p.keyboard.press('Escape'); await sleep(700);
+    ok(!(await p.evaluate(() => Whider.Settings.isOpen() || Whider.Sheet.isOpen())), 'y se cierra como siempre');
+    await p.evaluate(() => Whider.Settings.open()); await sleep(500); const busca = '.sheet-layer.open .st-search input'; await p.fill(busca, 'idioma');
+    const hallado = async () => [await p.inputValue(busca), await p.evaluate(() => [...document.querySelectorAll('.sheet-layer.open .st-index .st-item-t, .sheet-layer.open .st-results .cell-title')].map((e) => e.textContent).join())];
+    await mide(390); const b1 = await hallado(); await mide(1280); const b2 = await hallado();
+    ok(b1.join('|') === 'idioma|Idioma' && b2.join('|') === 'idioma|Idioma', 'lo que se busca en los ajustes tampoco se pierde', { b1, b2 });
+    await p.keyboard.press('Escape'); await sleep(600); await p.evaluate(() => Whider.Settings.open()); await sleep(500);
+    ok((await p.inputValue(busca)) === '', 'y al volver a abrirlos el buscador está vacío');
+    ok(!p.errs.length, 'cambiar el ancho: sin errores', p.errs);
+    await ctx.close();
+  };
+
+  /* ---------- 10. Un móvil muy estrecho (o con todo ampliado) y la letra más grande: nada cortado ---------- */
+  const estrecho = async () => {
+    const enlace = 'https://ejemplo.com/articulos/' + 'a'.repeat(90);
+    for (const [w, letra] of [[320, 'xl'], [320, 'l'], [360, 'xl'], [360, 'm']]) {
+      const { ctx, p } = await abrir(b, { ...MOVIL, viewport: { width: w, height: 780 } }), donde = w + ' px, letra «' + letra + '»: ';
+      await p.evaluate(([l, e]) => { const W = Whider, h = W.U.today(); W.State.setSetting('textSize', l); W.State.addTask({ text: 'Leer ' + e, date: h, time: '10:00' }); W.State.ui.calView = 'month'; W.Router.go('calendar'); W.Router.refresh(); }, [letra, enlace]);
+      await sleep(500);
+      /** Cuánto se sale lo de dentro (o su texto) de la caja */
+      const fuera = (caja, dentro) => p.evaluate(([c, d]) => { const g = document.querySelector(c).getBoundingClientRect(), x = [...document.querySelectorAll(c + ' ' + d)]; return x.length ? Math.round(Math.max(...x.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return Math.max(e.getBoundingClientRect().right, r.getBoundingClientRect().right) - g.right; }))) : 999; }, [caja, dentro]);
+      const mes = await fuera('#screen-calendar .cal', '.cal-num');
+      await p.evaluate(() => { Whider.State.ui.calView = 'week'; Whider.Router.refresh(); }); await sleep(500);
+      const hora = await fuera('#screen-calendar .blk', 'b');
+      await p.evaluate(() => { Whider.Router.go('tasks'); Whider.Editor.open(Whider.State.tasks[0].id); }); await sleep(600);
+      const importancia = await fuera('.sheet-layer.open .group:has(.prio-row)', '.prio-opt');
+      ok(mes <= 0 && hora <= 0 && importancia <= 0, donde + 'el mes, una tarea con un enlace largo y las cuatro opciones de importancia caben enteros', { mes, hora, importancia });
+      await p.keyboard.press('Escape'); await sleep(600);
+      await p.evaluate((e) => { Whider.State.addList('MWMWMWMWMWMWMWMWMWMWMWMW', 'iris'); Whider.QuickAdd.open(); Whider.Toast.show({ text: 'Página «' + e + '» en la papelera' }); }, enlace); await sleep(500);
+      const aviso = await p.evaluate(() => { const r = document.querySelector('.toast').getBoundingClientRect(); return Math.round(Math.max(r.right - innerWidth, -r.left)); });
+      await p.locator('.sheet-layer.open .chip:has-text("Sin categoría")').click(); await sleep(400);
+      const menu = await fuera('.menu', '.mi-label'), vacia = await p.locator('.menu .mi-label').first().innerText();
+      ok(aviso <= 0 && menu <= 0 && vacia === 'Sin categoría', donde + 'un aviso con un enlace largo y una categoría de un solo nombre larguísimo no se salen', { aviso, menu, vacia });
+      await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await sleep(600);
+      await p.evaluate(() => { const m = Whider.Pages.create({ title: 'Presupuesto de la reforma' }); Whider.Pages.remove(m.id); Whider.Router.go('notes'); }); await sleep(500);
+      await p.locator('.screen.active button:has-text("Papelera")').last().click(); await sleep(500);
+      const papelera = await p.evaluate(() => { const c = [...document.querySelectorAll('.sheet-layer.open .cell')].find(x => /Presupuesto/.test(x.textContent)), g = c.getBoundingClientRect(), t = c.querySelector('.cell-title').getBoundingClientRect(), b = [...c.querySelectorAll('.btn')].map(x => x.getBoundingClientRect()); return { nombre: Math.round(100 * t.width / g.width), dentro: b.length === 2 && b.every(r => r.left >= g.left && r.right <= g.right && r.bottom <= g.bottom) }; });
+      ok(papelera.nombre >= 55 && papelera.dentro, donde + 'en la papelera, el nombre de la página tiene sitio y sus botones quedan debajo', papelera);
+      ok(!p.errs.length, donde + 'sin errores', p.errs); await ctx.close();
+    }
+  };
+
+  await Promise.all([buscar(), semana(), movil(), compartir(), bloqueadas(), seleccion(), filas(), encima(), ancho(), estrecho()]);
   await b.close();
   console.log(fails ? 'FALLOS: ' + fails : 'TODO BIEN');
   process.exit(fails ? 1 : 0);

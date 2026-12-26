@@ -25,10 +25,6 @@ window.Whider = window.Whider || {};
     return U.el('label.cell', [input].concat(extra || []));
   }
 
-  function privacy() {
-    var sh = W.Sheet.open({ title: W.t('Privacidad'), trail: { text: 'OK', bold: true, onTap: function () { sh.close(); } }, body: [U.el('div.legal', { html: W.PRIVACY_HTML })] });
-  }
-
   function forgot(prefill) {
     W.Sheet.prompt({ title: W.t('Recuperar contraseña'), text: W.t('Te enviaremos un enlace para crear una nueva contraseña.'), value: prefill || '', placeholder: W.t('tu@empresa.com'), maxLength: 120, ok: W.t('Enviar enlace') })
       .then(function (email) {
@@ -143,7 +139,7 @@ window.Whider = window.Whider || {};
       insideApp(),
       U.el('div.auth-providers', buttons),
       errorBox,
-      U.el('p.auth-legal', W.tp('Al continuar, aceptas la {link}.', { link: U.el('button.link-btn', { text: W.t('política de privacidad'), attrs: { type: 'button' }, on: { click: privacy } }) })),
+      U.el('p.auth-legal', W.tp('Al continuar, aceptas las {rules} y la {privacy}.', { rules: W.Legal.rules(), privacy: W.Legal.privacy() })),
       U.el('button.link-btn.muted.auth-guest', { text: W.t('¿Tu cuenta es de correo y contraseña?'), on: { click: function () { mode = 'email'; render(); } } })
     ]);
   }

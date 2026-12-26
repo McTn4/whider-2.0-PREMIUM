@@ -180,6 +180,8 @@ Las imágenes para redes sociales (carrusel, historias y la que sale al comparti
 - [ ] Contenido de la app: política de privacidad, acceso a la app (una cuenta de Google solo para los revisores:
       sin ella no pueden entrar), anuncios (no), seguridad de los datos, clasificación de contenido (interacción
       entre usuarios: sí, por los chats) y público objetivo (+14).
+- [ ] Normas de uso leídas (`/normas/` y `/terms/`): prometen que revisas las denuncias (Firebase → Firestore → `reports`,
+      al menos una vez por semana; ver [SEGURIDAD.md](../SEGURIDAD.md#moderación-denuncias)).
 - [ ] Huella SHA-1 de la firma de Google en Firebase **antes** de enviar a revisión: si no, «Continuar con Google»
       falla en la versión de la tienda y los revisores no pueden entrar.
 - [ ] El acceso con Google, «En producción» (Google Cloud → Google Auth Platform → Público): en «Prueba» solo entran

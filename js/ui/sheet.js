@@ -111,6 +111,8 @@ window.Whider = window.Whider || {};
     },
 
     isOpen: function () { return stack.length > 0 || (W.Menu && W.Menu.isOpen()); },
+    /** true si es la ventana de encima (no hay otra abierta desde ella) */
+    isTop: function (s) { return stack[stack.length - 1] === s; },
     /** Atrás: menú → página anterior de la hoja → hoja/alerta superior */
     closeTop: function () {
       if (W.Menu && W.Menu.close()) return true;
@@ -136,7 +138,8 @@ window.Whider = window.Whider || {};
         pop: function () { if (entries.length < 2) return false; entries.pop(); render(-1); entries[entries.length - 1].trail(); return true; },
         refresh: function () { W.UI.keepCaret(s.body, function () { render(0); }); },
         close: function () { s.close(); },
-        depth: function () { return entries.length; }
+        depth: function () { return entries.length; },
+        pages: function () { return entries.map(function (e) { return e.page; }); }
       };
       function render(dir) {
         var e = entries[entries.length - 1];

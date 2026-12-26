@@ -85,7 +85,17 @@ async function afterAuth(p) {
     'al abrir: solo Google, Microsoft y Apple',
     scr.btns
   );
-  ok(!/sin cuenta|Crear cuenta/i.test(scr.text) && /política de privacidad/.test(scr.text), 'sin «Continuar sin cuenta» ni «Crear cuenta», con la política de privacidad');
+  ok(!/sin cuenta|Crear cuenta/i.test(scr.text) && /Al continuar, aceptas las normas de uso y la política de privacidad/.test(scr.text), 'sin «Continuar sin cuenta» ni «Crear cuenta»; se dice que se aceptan las normas de uso y la privacidad');
+  // Google Play exige aceptarlas antes de poder escribir a otras personas: se leen sin salir de esta pantalla
+  for (const [enlace, suyo] of [['normas de uso', /No está permitido[\s\S]*Acoso[\s\S]*Denunciar el mensaje…/], ['política de privacidad', /Qué guardamos/]]) {
+    await A.click(`#authRoot .auth-legal .link-btn:text-is("${enlace}")`);
+    await sleep(600);
+    const leido = await A.evaluate(() => (document.querySelector('.sheet-root .legal') || { textContent: '' }).textContent);
+    ok(suyo.test(leido), 'antes de entrar se leen: ' + enlace, leido.slice(0, 90));
+    await A.click('.sheet-root button:text-is("OK")');
+    await sleep(600);
+  }
+  ok(await A.evaluate(() => Whider.AuthScreen.isOpen() && !Whider.Sheet.isOpen()), 'y al cerrarlas se sigue en la pantalla de acceso');
   ok(await A.evaluate(() => (Whider.App.handleBack(), Whider.AuthScreen.isOpen())), 'Atrás no deja usar la app sin cuenta');
   // Si se cierra la ventana del proveedor, no pasa nada (ni error)
   await A.click('#authRoot .provider-btn.apple');

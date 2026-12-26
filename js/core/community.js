@@ -556,10 +556,10 @@ window.Whider = window.Whider || {};
     });
   }
   function blockConfirm(who, name) {
-    return W.Sheet.confirm({ title: name ? W.t('¿Bloquear a {name}?', { name: name }) : W.t('¿Bloquear?'), text: W.t('No podrá enviarte solicitudes, ánimos ni mensajes en vuestro chat, y sale de tus contactos. No se le avisa. Puedes desbloquearlo en Ajustes → Privacidad.'), ok: W.t('Bloquear'), danger: true })
+    return W.Sheet.confirm({ title: name ? W.t('¿Bloquear a {name}?', { name: name }) : W.t('¿Bloquear?'), text: W.t('No podrá enviarte solicitudes, ánimos ni mensajes en vuestro chat, y sale de tus contactos. No se le avisa. Puedes deshacerlo en Ajustes → Privacidad.'), ok: W.t('Bloquear'), danger: true })
       .then(function (ok) {
         if (!ok) return false;
-        return block(who, name).then(function () { W.Toast.show({ text: W.t('{name} está bloqueada', { name: name || W.t('La persona') }), icon: 'hand' }); return true; })
+        return block(who, name).then(function () { W.Toast.show({ text: W.t('Has bloqueado a {name}', { name: name || W.t('esta persona') }), icon: 'hand' }); return true; })
           .catch(function () { W.Toast.show({ text: W.t('Bloqueada en este dispositivo; se guardará en la nube al volver la conexión'), icon: 'hand' }); return true; });
       });
   }
