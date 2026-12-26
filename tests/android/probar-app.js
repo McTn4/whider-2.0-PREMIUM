@@ -453,48 +453,6 @@ const cortes = {
 
 /* ---------- Las partes ---------- */
 const partes = {
-  /**
-   * Un experimento, solo si se pide: tocar un aviso que no es de WHIDER (lo pone el propio Android y abre sus ajustes) donde empieza
-   * su título y en su texto. Desde Android 12, unos milímetros a cada lado del principio del título no hacen nada
-   */
-  async titulo() {
-    const ajustes = () => /com\.android\.settings/.test(quiza(() => sh('dumpsys window | grep mCurrentFocus'), ''));
-    for (const [donde, regla] of [['donde empieza el título', /^Radio$/], ['en el texto', /El plazo ha terminado/]]) {
-      tecla(INICIO);
-      const dice = quiza(() => sh("su system cmd notification post -S bigtext -t Radio -c activity 'intent:#Intent;action=android.settings.SETTINGS;end' control 'El plazo ha terminado y sigue pendiente' 2>&1; echo salida $?"), '(no contesta)');
-      sh('cmd statusbar expand-notifications');
-      await sleep(1500);
-      const n = await pulsa(regla, 8000), si = await hasta(ajustes, 6000);
-      dato('un aviso de Android, tocado ' + donde + ' (' + (n ? n.x + ',' + n.y : 'no se ve; al ponerlo, Android dice: ' + dice.replace(/\s+/g, ' ').slice(0, 500)) + '): ' + (si ? 'se abre' : 'no se abre'));
-      captura('titulo-' + (si ? 'si' : 'no'));
-      quiza(() => sh('cmd statusbar collapse; am force-stop com.android.settings'));
-      await sleep(1500);
-    }
-  },
-
-  /** Un experimento, solo si se pide: instalar WHIDER y abrirla por primera vez, muchas veces. ¿Sigue abierta y es la misma pantalla? */
-  async primera() {
-    let cerradas = 0, rehechas = 0;
-    const veces = 14;
-    for (let i = 1; i <= veces; i++) {
-      instala(i % 2 ? 'real' : 'web', true);
-      sh('logcat -b all -c');
-      sh('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ' + PKG + '/.MainActivity');
-      await conecta();
-      await cumple(() => !!(window.Whider && window.Whider.State && document.documentElement.classList.contains('ready')), 30000);
-      const era = pid();
-      // Como en las demás partes: se cambia el idioma y se vuelve a cargar la página
-      if (i % 3) quiza(() => web.evalua(() => { localStorage.setItem('whider.lang', 'es'); location.reload(); }).catch(() => {}));
-      await sleep(9000);
-      const es = quiza(pid, ''), sigue = es === era && delante();
-      if (!sigue) cerradas++;
-      else if (!web.abierta()) rehechas++;
-      if (!sigue || !web.abierta()) dato('vez ' + i + ': ' + (sigue ? 'sigue abierta, con la pantalla rehecha' : 'era ' + era + ' y es ' + (es || '(ninguno)') + ', delante ' + quiza(() => sh('dumpsys window | grep mCurrentFocus'), '')) + ' · ' + quienCierra(14));
-    }
-    dato('instalada y abierta ' + veces + ' veces: se ha cerrado ' + cerradas + ' y Android ha rehecho su pantalla ' + rehechas);
-    ok(!cerradas, 'recién instalada, WHIDER sigue abierta', cerradas);
-  },
-
   async anterior() {
     // La versión publicada, con datos, y encima la nueva: como le pasará a quien ya la tiene
     instala('anterior', true);
@@ -862,7 +820,7 @@ const partes = {
     await sleep(1500);
     captura('antiguo-7-aviso');
     ok(await hasta(() => nodos().some((n) => n.texto === 'Radio'), 8000), 'el aviso se ve en el teléfono', seVe());
-    // En su texto: el principio del título no lo atiende Android 12 o posterior, sea el aviso de quien sea (parte «titulo»)
+    // En su texto: desde Android 12, un toque donde empieza el título no lo abre, lo pliega
     await pulsa(/El plazo ha terminado/, 4000);
     ok(await hasta(delante, 10000), 'y al tocarlo se abre WHIDER');
     await conecta();
@@ -921,102 +879,6 @@ const partes = {
       }
     }
     ok(estaban.length >= 4 && !(await estan(...estaban)).length, 'y siguen todas las anteriores', estaban);
-  },
-
-  /**
-   * Los servicios de Google Play se reinician: se actualizan solos cada poco, y también recién encendido el teléfono. WHIDER tiene
-   * que seguir abierta. (Hasta la 2.3.6, Android la cerraba si le pillaba pidiéndoles una fuente de emojis que no usa)
-   */
-  async servicios() {
-    const GMS = 'com.google.android.gms';
-    const abrela = async (cual, segundos) => {
-      sh('am force-stop ' + PKG + '; am force-stop ' + GMS + '; logcat -b all -c');
-      await sleep(1500);
-      // Se reinician sin parar mientras la app se abre: lo que tarde en pedirles algo, le pilla
-      const cae = 'for i in $(seq ' + segundos * 3 + '); do kill -9 $(pidof ' + GMS + ' ' + GMS + '.persistent ' + GMS + '.ui) 2>/dev/null; sleep 0.3; done';
-      sh('am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ' + PKG + '/.MainActivity');
-      const era = await hasta(pid, 10000, 100);
-      sh(cae, 120000);
-      await sleep(1500);
-      const sigue = pid() === era && delante();
-      const de = quiza(() => sh('dumpsys activity providers | awk \'/ContentProviderRecord/{r=$0} /whider/ && /->/{print r " " $0}\' | grep -v "com.whider.app/androidx"'), '');
-      dato(cual + ': ' + (sigue ? 'sigue abierta' : 'se ha cerrado · ' + quienCierra(6)) + (de ? ' · depende de: ' + de.replace(/\s+/g, ' ').slice(0, 500) : ''));
-      return sigue;
-    };
-    // El visor de páginas de Android, que solo tiene una vista web, en las mismas condiciones: no cuenta
-    const VISOR = 'com.android.htmlviewer';
-    const visor = () => quiza(() => sh('pidof ' + VISOR), '');
-    for (let i = 0; i < 3; i++) {
-      sh('am force-stop ' + VISOR + '; am force-stop ' + GMS + '; logcat -b all -c');
-      await sleep(1500);
-      quiza(() => sh('am start -n ' + VISOR + '/.HTMLViewerActivity -a android.intent.action.VIEW -t text/html -d "data:text/html,hola"'));
-      const era = await hasta(visor, 10000, 100);
-      sh('for i in $(seq 30); do kill -9 $(pidof ' + GMS + ' ' + GMS + '.persistent ' + GMS + '.ui) 2>/dev/null; sleep 0.3; done', 120000);
-      await sleep(1500);
-      const muerte = quiza(() => sh('logcat -d -b events -v time | grep ' + VISOR + ' | grep -E "am_kill|am_proc_died" | head -2'), '').replace(/\s+/g, ' ');
-      dato('el visor de Android: ' + (era && visor() === era ? 'sigue abierto' : 'se ha cerrado · ' + muerte));
-    }
-    // La publicada, para comparar: no cuenta
-    if (fs.existsSync(path.join(APKS, 'anterior.apk')) || fs.existsSync(path.join(APKS, 'anterior'))) {
-      instala('anterior', true);
-      await abrela('la publicada', 10);
-      await abrela('la publicada, otra vez', 10);
-    }
-    let cerradas = 0;
-    // Los trozos de Google Play son los de un Android 16; en los demás, el APK entero
-    for (const cual of [Number(sh('getprop ro.build.version.sdk')) >= 36 ? 'nueva' : 'web', 'real']) {
-      instala(cual, true);
-      for (let i = 0; i < 2; i++) if (!(await abrela('la nueva (' + cual + ')', 10))) cerradas++;
-    }
-    ok(!cerradas, 'WHIDER sigue abierta aunque se reinicien los servicios de Google Play', cerradas);
-    instalada = '';
-    web = null;
-  },
-
-  /**
-   * Quién pide algo a los servicios de Google Play al abrir la app: se paran (sin cerrarlos), y el hilo que espera su respuesta
-   * enseña desde dónde lo pidió. Al cerrarlos de verdad, Android cierra también a quien dependa de ellos. Se compara con el
-   * visor de páginas de Android (com.android.htmlviewer), que solo tiene una vista web
-   */
-  async quienpide() {
-    const GMS = 'com.google.android.gms';
-    const VISOR = 'com.android.htmlviewer';
-    const suPid = (paquete) => quiza(() => sh('pidof ' + paquete), '').split(' ')[0];
-    const mira = async (cual, paquete, abre) => {
-      sh('am force-stop ' + PKG + '; am force-stop ' + VISOR + '; logcat -b all -c; rm -f /data/anr/*');
-      await sleep(1500);
-      const servicios = quiza(() => sh('pidof ' + GMS + '.persistent'), '');
-      sh('kill -STOP ' + servicios + ' 2>/dev/null; true');
-      sh(abre);
-      await sleep(7000);
-      const era = suPid(paquete);
-      const depende = quiza(() => sh('dumpsys activity providers | awk \'/ContentProviderRecord/{r=$0} /-> / && /' + paquete + '/{print r " " $0}\' | grep -v androidx'), '');
-      sh('kill -3 ' + era + '; sleep 2');
-      const volcado = quiza(() => sh('cat /data/anr/trace_* 2>/dev/null', 30000), '');
-      const hilos = volcado.split(/\n(?=")/).filter((h) => /^"/.test(h) && /ContentResolver|acquireProvider|FontsContract|FontProvider|FontLookup|emoji2/.test(h));
-      sh('kill -9 ' + servicios + ' 2>/dev/null; true');
-      await sleep(4000);
-      const sigue = !!era && suPid(paquete) === era;
-      const motivo = sigue ? '' : quiza(() => sh('logcat -d -b events -v time | grep ' + paquete + ' | grep am_kill | tail -2'), '').replace(/\s+/g, ' ');
-      dato(cual + ' (servicios ' + servicios + ', app ' + era + '): al cerrar los servicios, ' + (sigue ? 'sigue abierta' : 'se cierra · ' + motivo) +
-        ' · depende de: ' + (depende.replace(/\s+/g, ' ').slice(0, 420) || '(nada)') +
-        ' · hilos que esperan: ' + (hilos.map((h) => h.split('\n').filter((l) => /^"|^ {2}(at|native)/.test(l)).slice(0, 34).map((l) => l.trim().replace(/\(.*?\)$/, '')).join(' < ')).join(' ¦¦ ').slice(0, 3200) || '(ninguno; volcado de ' + volcado.length + ' letras)'));
-    };
-    const WHIDER = 'am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ' + PKG + '/.MainActivity';
-    const pagina = (html) => 'am start -n ' + VISOR + '/.HTMLViewerActivity -a android.intent.action.VIEW -t text/html -d "data:text/html;charset=utf-8,' + html + '"';
-    dato('el visor de páginas de Android: ' + (quiza(() => sh('pm list packages ' + VISOR), '') || 'no está').replace(/\s+/g, ' '));
-    const visor = async (cual, html) => { try { await mira(cual, VISOR, pagina(html)); } catch (e) { dato(cual + ': no se ha podido (' + String(e.message).replace(/\s+/g, ' ').slice(0, 300) + ')'); } };
-    await visor('una página sin emojis en el visor de Android', 'hola');
-    await visor('una página con un emoji en el visor de Android', 'hola%20%F0%9F%98%80');
-    await visor('la misma, otra vez', 'hola%20%F0%9F%98%80');
-    for (const cual of ['anterior', 'web']) {
-      instala(cual, true);
-      const trozo = quiza(() => sh('unzip -p $(pm path ' + PKG + ' | head -1 | cut -d: -f2) AndroidManifest.xml | tr -d "\\000" | grep -c EmojiCompatInitializer'), '?');
-      dato(cual + ': su manifiesto ' + (/^[1-9]/.test(trozo) ? 'tiene' : 'no tiene') + ' EmojiCompatInitializer (' + trozo + ')');
-      await mira(cual === 'web' ? 'la nueva' : 'la publicada', PKG, WHIDER);
-    }
-    instalada = '';
-    web = null;
   },
 
   async avisos() {
@@ -2110,7 +1972,7 @@ async function arranca() {
   await arranca();
   dato('Android ' + sh('getprop ro.build.version.release') + ' (API ' + sh('getprop ro.build.version.sdk') + ') · ' + sh('getprop ro.product.model') + ' · ' + sh('getprop persist.sys.locale') + ' · ' + sh('wm size').replace(/.*: /, '') + ' · WebView ' + (quiza(() => sh('dumpsys webviewupdate | grep "Current WebView"').match(/[\d.]{8,}/)[0], '?')));
   for (const nombre of Object.keys(partes)) {
-    if (SOLO.length ? !SOLO.includes(nombre) : /^(antiguo|titulo|primera|quienpide)$/.test(nombre)) continue;
+    if (SOLO.length ? !SOLO.includes(nombre) : nombre === 'antiguo') continue;
     parteActual = nombre;
     const t0 = Date.now();
     apunta('== ' + nombre);

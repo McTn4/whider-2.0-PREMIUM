@@ -105,7 +105,10 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
 - `tests/android/`: la app instalada en un Android 16 de verdad (un emulador), con toques, el teclado y las pantallas del
   sistema: permisos, avisos con la app cerrada, widget, cortes a la fuerza, la actualización desde la versión anterior y
   un reinicio. Se ejecuta en GitHub (**Actions → Probar en Android**), al cambiar `android/` o a mano, entera o por partes;
-  tarda una media hora y no bloquea la publicación.
+  tarda una media hora y no bloquea la publicación. Si falla en un Android 13 o 14 porque la app se ha cerrado sola y el fallo
+  dice «depends on provider com.google.android.gms/.fonts.provider.FontsProvider», no es WHIDER: la vista web con la que salieron
+  (109 y 113) pide una fuente al arrancar, y si los servicios de Google Play se reinician justo entonces, Android cierra la app.
+  Le pasa a cualquiera con una vista web, también al visor de páginas del propio Android; con la 124 o posterior, a ninguna.
 - `tests/mac/`: WHIDER en los aparatos de Apple. En el Safari de verdad, el del Mac y el del iPhone (con el simulador de
   Apple); en el iPhone, instalada con los pasos de su guía y usada desde su icono; y la app de Mac recién descargada, con
   los pasos de la portada. En un Mac con chip de Apple, esos pasos terminan en la contraseña del Mac, que en los de GitHub
