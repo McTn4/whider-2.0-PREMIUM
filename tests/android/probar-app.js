@@ -219,7 +219,8 @@ async function conecta() {
   if (!bien) {
     captura('sin-pagina');
     const foco = quiza(() => sh('dumpsys window | grep mCurrentFocus'), '');
-    throw new Error('la app no enseña su página · ' + falta + ' · delante: ' + foco + ' · en pantalla: ' + seVe());
+    const cierre = quiza(() => sh('logcat -d -v time | grep -E "Force stopping|Killing|has died|WIN DEATH" | grep ' + PKG + ' | tail -4', 30000), '').replace(/\s+/g, ' ').slice(0, 700);
+    throw new Error('la app no enseña su página · ' + falta + ' · la ha cerrado: ' + (cierre || '(nadie)') + ' · delante: ' + foco + ' · en pantalla: ' + seVe());
   }
   const suya = web;
   const n = errores.push([]) - 1;
@@ -444,6 +445,25 @@ const cortes = {
 
 /* ---------- Las partes ---------- */
 const partes = {
+  /**
+   * Un experimento, solo si se pide: tocar un aviso que no es de WHIDER (lo pone el propio Android y abre sus ajustes) donde empieza
+   * su título y en su texto. Desde Android 12, unos milímetros a cada lado del principio del título no hacen nada
+   */
+  async titulo() {
+    const ajustes = () => /com\.android\.settings/.test(quiza(() => sh('dumpsys window | grep mCurrentFocus'), ''));
+    for (const [donde, regla] of [['donde empieza el título', /^Radio$/], ['en el texto', /El plazo ha terminado/]]) {
+      tecla(INICIO);
+      sh("cmd notification post -S bigtext -t Radio -c activity 'intent:#Intent;action=android.settings.SETTINGS;end' control 'El plazo ha terminado y sigue pendiente'");
+      sh('cmd statusbar expand-notifications');
+      await sleep(1500);
+      const n = await pulsa(regla, 8000), si = await hasta(ajustes, 6000);
+      dato('un aviso de Android, tocado ' + donde + ' (' + (n ? n.x + ',' + n.y : 'no se ve: ' + seVe()) + '): ' + (si ? 'se abre' : 'no se abre'));
+      captura('titulo-' + (si ? 'si' : 'no'));
+      quiza(() => sh('cmd statusbar collapse; am force-stop com.android.settings'));
+      await sleep(1500);
+    }
+  },
+
   async anterior() {
     // La versión publicada, con datos, y encima la nueva: como le pasará a quien ya la tiene
     instala('anterior', true);
@@ -803,11 +823,10 @@ const partes = {
     sh('cmd statusbar expand-notifications');
     await sleep(1500);
     captura('antiguo-7-aviso');
-    const aviso = await pulsa(/Radio/, 8000);
-    ok(aviso, 'el aviso se ve en el teléfono', seVe());
-    const alPrimero = await hasta(delante, 10000);
-    if (!alPrimero && aviso) await porQueNoSeAbre(aviso);
-    ok(alPrimero, 'y al tocarlo se abre WHIDER');
+    ok(await hasta(() => nodos().some((n) => n.texto === 'Radio'), 8000), 'el aviso se ve en el teléfono', seVe());
+    // En su texto: el principio del título no lo atiende Android 12 o posterior, sea el aviso de quien sea (parte «titulo»)
+    await pulsa(/El plazo ha terminado/, 4000);
+    ok(await hasta(delante, 10000), 'y al tocarlo se abre WHIDER');
     await conecta();
     await lista();
 
@@ -1821,7 +1840,10 @@ async function menuDeUnMensaje() {
   ok(await cumple(() => /Compras tú el pan/.test(document.querySelector('.ct-compose-host').innerText), 4000), 'y se puede elegir «Responder»');
   // Con más mensajes de los que caben: al abrir el chat y con el teclado fuera se ve el último, por encima del campo
   // (sin la respuesta a medias: al volver al chat, el campo la recuperaría con el teclado fuera)
+  await hasta(teclado, 5000);
+  await sleep(700);
   await toca('.ct-replybar button');
+  ok(await cumple(() => !document.querySelector('.ct-replybar'), 4000), 'y con su ✕ se deja de responder');
   await E(() => { document.activeElement.blur(); window.Whider.Router.go('home'); });
   const foco = () => E(() => { const e = document.activeElement; return [e.tagName, e.className, 'alto ' + innerHeight, document.querySelector('.screen.active').id, document.querySelector('.ct-replybar') ? 'con la respuesta a medias' : 'sin respuesta'].join(' · '); });
   if (!(await hasta(() => !teclado(), 6000))) dato('en Inicio el teclado sigue fuera: ' + (await foco()));
@@ -1878,22 +1900,6 @@ function margen(id) {
   const hora = sh('date -d @' + Math.round(a.at / 1000) + ' +%H:%M:%S');
   const puesta = alarmas().find((x) => x.hora === hora);
   return puesta ? (puesta.margen === '0' ? 'nada (hora exacta)' : 'hasta ' + puesta.margen.replace(/^\+/, '').replace(/0s0ms$|0ms$/, '')) : 'sin alarma';
-}
-/** Se ha tocado un aviso y la app no se abre: dónde ha caído el toque, qué ha hecho Android con él y si se abre tocando en otro sitio */
-async function porQueNoSeAbre(n) {
-  const corta = (t, m) => String(t).split('\n').map((x) => x.trim().replace(/\s+/g, ' ').slice(0, 260)).filter(Boolean).join(' ¦ ').slice(0, m || 1800);
-  dato('tocado en ' + n.x + ',' + n.y + ': ' + JSON.stringify(n));
-  dato('todo lo que encaja: ' + JSON.stringify(nodos().filter((x) => /Radio/.test(x.texto + x.desc + x.id)).map((x) => [x.texto, x.desc, x.id, x.x1, x.y1, x.x2, x.y2])));
-  dato('lo que le ha llegado al teléfono: ' + corta(quiza(() => sh('dumpsys input | grep -E "MotionEvent" | tail -4'), '(nada)')));
-  dato('lo que apunta la barra de avisos: ' + corta(quiza(() => sh('dumpsys activity service com.android.systemui/.SystemUIService NotifInteractionLog | tail -14', 40000), '(nada)')));
-  dato('el registro: ' + corta(quiza(() => sh('logcat -d -v time | grep -E "ActivityTaskManager|ActivityStarter|PendingIntent|Falsing|NotificationClick|Background activity" | tail -12', 30000), '(nada)'), 2600));
-  const sitios = [['otra vez en el título', () => pulsa(/Radio/, 4000)], ['en el texto', () => pulsa(/El plazo ha terminado/, 4000)], ['en el centro del aviso', () => { sh('input tap 540 ' + (n.y + 20)); return sleep(900); }]];
-  for (const [donde, tocalo] of sitios) {
-    await tocalo();
-    const si = await hasta(delante, 8000);
-    dato('tocando ' + donde + ': ' + (si ? 'se abre' : 'no se abre'));
-    if (si) return;
-  }
 }
 /** Por qué no ha salido un aviso (undefined si ha salido: preguntarle al teléfono puede fallar, y entonces no hace falta) */
 const diagnostico = (id, tarde) => tarde !== null ? undefined : JSON.stringify({
@@ -1967,7 +1973,7 @@ async function arranca() {
   await arranca();
   dato('Android ' + sh('getprop ro.build.version.release') + ' (API ' + sh('getprop ro.build.version.sdk') + ') · ' + sh('getprop ro.product.model') + ' · ' + sh('getprop persist.sys.locale') + ' · ' + sh('wm size').replace(/.*: /, '') + ' · WebView ' + (quiza(() => sh('dumpsys webviewupdate | grep "Current WebView"').match(/[\d.]{8,}/)[0], '?')));
   for (const nombre of Object.keys(partes)) {
-    if (SOLO.length ? !SOLO.includes(nombre) : nombre === 'antiguo') continue;
+    if (SOLO.length ? !SOLO.includes(nombre) : /^(antiguo|titulo)$/.test(nombre)) continue;
     parteActual = nombre;
     const t0 = Date.now();
     apunta('== ' + nombre);
