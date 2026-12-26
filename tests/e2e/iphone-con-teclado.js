@@ -185,8 +185,68 @@ async function ventanas(p, donde, ordenador) {
   await sleep(500);
 }
 
+/**
+ * El iPhone amplía la página al tocar un campo con la letra de menos de 16 px, y la deja así. Ninguno baja de ahí, tampoco con el
+ * texto pequeño (el de Ajustes o el de una página)
+ */
+const CAMPOS = [
+  ['Inicio', '.composer input', (p) => p.evaluate(() => Whider.Router.go('home'))],
+  ['Tareas', '.search input', (p) => p.evaluate(() => Whider.Router.go('tasks'))],
+  ['el mes', '.cal-new input', (p) => p.evaluate(() => { Whider.State.ui.calView = 'month'; Whider.Router.go('calendar'); })],
+  ['el día por horas', '.cal-new.slot input', async (p) => {
+    await p.evaluate(() => { Whider.State.ui.calView = 'day'; Whider.Router.refresh(); });
+    await p.locator('#screen-calendar .hours').click({ position: { x: 200, y: 200 } });
+  }],
+  ['los ajustes', '.st-search-input', (p) => p.evaluate(() => Whider.Settings.open())],
+  ['«Nueva tarea»', '.qa-input ¦ .overlay-input', (p) => p.evaluate(() => Whider.QuickAdd.open())],
+  ['la ficha de una tarea', '.cell-input.title ¦ .cell-input.note ¦ .overlay-input', (p) => p.evaluate(() => Whider.Editor.open(null, { date: Whider.U.today(), time: '10:00' }))],
+  ['una página', '.pg-title ¦ .bk-p .bk-text ¦ .bk-cell ¦ .bk-codetext ¦ figcaption ¦ .bk-bm-t ¦ .bk-task-input ¦ .dbv-title ¦ .dbv-search', (p) => p.evaluate(() => { Whider.Router.go('notes'); Whider.Notes.openPage(window.pagina); })],
+  ['la misma página, con «Texto pequeño»', '.pg-pane.small .bk-p .bk-text ¦ .bk-cell ¦ .bk-codetext', (p) => p.evaluate(() => Whider.Notes.openPage(window.pequena))],
+  ['«Buscar en la página»', '.bk-find-q', async (p) => {
+    await p.tap('#screen-notes [aria-label="Más opciones"]');
+    await p.locator('.menu .menu-item', { hasText: 'Buscar en la página' }).first().tap();
+  }],
+  ['un chat', '.ct-input', (p) => p.evaluate(chatSinNube, [{ by: 'otra', text: 'Hola' }])]
+];
+async function letra(b) {
+  const { ctx, p } = await abrir(b, 390, 812, 403);
+  await p.evaluate(() => {
+    const P = Whider.Pages, libros = P.create({ title: 'Libros', kind: 'db' });
+    const foto = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const bloques = () => [P.block('p', 'Texto'), P.block('table', '', { rows: [['1', '2'], ['=A1+B1', '']] }), P.block('code', 'x = 1'), P.block('img', 'Pie', { src: foto }),
+      P.block('bookmark', 'Sitio', { url: 'https://example.com/a' }), P.block('task', ''), P.block('db', '', { ref: libros.id })];
+    window.pagina = P.create({ title: 'Todo', blocks: bloques() }).id;
+    window.pequena = P.create({ title: 'Pequeña', blocks: bloques(), opts: { small: true } }).id;
+  });
+  for (const [talla, como] of [['m', 'normal'], ['s', 'pequeño']]) {
+    await p.evaluate((t) => Whider.State.setSetting('textSize', t), talla);
+    const malos = [], faltan = [];
+    for (const [donde, css, abre] of CAMPOS) {
+      await abre(p);
+      await sleep(700);
+      const r = await p.evaluate((css) => {
+        const se = (e) => e.offsetWidth > 0, px = (e) => parseFloat(getComputedStyle(e).fontSize);
+        // Una celda con una fórmula cambia de letra al ponerle el cursor
+        const f = /** @type {any} */ ([...document.querySelectorAll('.bk-cell.calc')].find(se)), malos = [];
+        if (f) { f.focus(); if (px(f) < 16) malos.push('la fórmula ' + px(f)); f.blur(); }
+        document.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), textarea, select, [contenteditable="true"]').forEach((e) => { if (se(e) && px(e) < 16) malos.push((e.getAttribute('aria-label') || e.className) + ' ' + px(e)); });
+        return { malos, faltan: css.split(' ¦ ').filter((c) => ![...document.querySelectorAll(c)].some(se)) };
+      }, css);
+      malos.push(...r.malos.map((x) => donde + ': ' + x));
+      faltan.push(...r.faltan.map((x) => donde + ': ' + x));
+      await p.evaluate(() => { while (Whider.Sheet.closeTop()); });
+      await sleep(250);
+    }
+    ok(!faltan.length, 'con el texto ' + como + ', están todos los campos que se miran', faltan);
+    ok(!malos.length, 'con el texto ' + como + ', ningún campo tiene la letra de menos de 16 px: al tocarlo, el iPhone no amplía la página', malos);
+  }
+  ok(!p.errs.length, 'sin errores al recorrer los campos', p.errs);
+  await ctx.close();
+}
+
 (async () => {
   const b = await chromium.launch();
+  await letra(b);
   const { ctx, p } = await abrir(b, 402, 812, 403);
   await ventanas(p, 'De pie');
 

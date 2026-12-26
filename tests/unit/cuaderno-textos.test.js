@@ -6,6 +6,7 @@ const { cargar } = require('./_cargar');
 const W = cargar(['js/core/i18n.js', 'js/core/util.js', 'js/core/schema.js', 'js/core/store.js', 'js/core/pages.js']);
 const P = W.Pages;
 const plano = (x) => JSON.parse(JSON.stringify(x));
+const igual = (a, b) => assert.deepEqual(plano(a), plano(b));
 const breve = (list) =>
   plano(list.map((b) => b.t + (b.i ? '+' + b.i : '') + ': ' + (b.rows ? b.rows.length + ' filas' : b.x || '')));
 
@@ -192,4 +193,113 @@ test('lo que llega de otra persona se limpia: ni archivos, ni páginas, ni tarea
     'h1: Grande',
     'h3: Pequeño'
   ]);
+});
+
+test('la búsqueda encuentra lo que se lee: tablas, enlaces y el nombre de las opciones, no su código', () => {
+  const db = P.newDb('Proyectos');
+  P.create({ title: 'Web', parent: db.id, props: { p_estado: 'o_todo', p_fecha: '2027-03-05' } });
+  P.create({ title: 'Vídeo', parent: db.id, props: { p_estado: 'o_doing' } });
+  const precio = P.addProp(db.id, 'number', 'Precio');
+  P.create({ title: 'Libro', parent: db.id, props: { [precio]: 1250 } });
+  P.create({
+    title: 'Cuentas',
+    blocks: [
+      P.block('table', '', {
+        rows: [
+          ['Concepto', 'Precio'],
+          ['Bocadillo de tortilla', '4,50'],
+          ['Total', '=SUMA(B2:B2)']
+        ]
+      }),
+      P.block('bookmark', '', { url: 'https://example.com/recetario' })
+    ]
+  });
+  const sale = (q) =>
+    P.search(q)
+      .map((r) => r.page.title)
+      .join(', ');
+  assert.equal(sale('TORTILLA'), 'Cuentas');
+  assert.match(P.search('tortilla')[0].hit, /Bocadillo de tortilla 4,50/);
+  assert.equal(sale('4,50'), 'Cuentas');
+  assert.equal(sale('recetario'), 'Cuentas');
+  assert.equal(sale('suma'), '', 'una fórmula no es texto');
+  assert.equal(sale('sin empezar'), 'Web');
+  assert.equal(sale('en curso'), 'Vídeo');
+  assert.equal(sale('todo'), '', 'el código de una opción no se ve');
+  assert.equal(sale('1250'), 'Libro');
+  assert.equal(sale('2027-03'), 'Web');
+});
+
+test('lo que dos dispositivos cambian a la vez no deja páginas sin sitio, y vaciar la papelera no se lleva lo que sigue vivo', () => {
+  const nombres = (l) => l.map((m) => m.title).sort();
+  const cima = () => nombres(P.children(null, null)).filter((t) => /^(Equis|Ygriega|Zeta|Nueva|Vieja)/.test(t));
+  const x = P.create({ title: 'Equis' });
+  const y = P.create({ title: 'Ygriega' });
+  P.create({ title: 'Zeta', parent: y.id });
+  // Aquí, Equis dentro de Ygriega; en el otro, Ygriega dentro de Equis: se contienen la una a la otra
+  P.move(x.id, y.id);
+  P.get(y.id).parent = x.id;
+  assert.equal(cima().length, 1);
+  const arriba = P.children(null, null).find((m) => m.id === x.id || m.id === y.id);
+  const dentro = arriba.id === x.id ? y : x;
+  assert.ok(nombres(P.children(arriba.id)).includes(P.get(dentro.id).title));
+  assert.ok(!P.children(dentro.id).some((m) => m.id === arriba.id));
+  igual(
+    P.path(dentro.id).map((m) => m.id),
+    [arriba.id, dentro.id]
+  );
+  // Lo que se borra con cada una es lo que se ve dentro de ella, y al moverla no arrastra a la otra
+  assert.ok(!P.descendants(dentro.id).some((m) => m.id === arriba.id));
+  P.move(dentro.id, null);
+  assert.equal(cima().length, 2);
+  // Con muchos niveles, mover la última no saca de su sitio a ninguna de las de en medio
+  const niveles = [P.create({ title: 'Nivel 0' })];
+  for (let i = 1; i < 30; i++) niveles.push(P.create({ title: 'Nivel ' + i, parent: niveles[i - 1].id }));
+  P.move(niveles[29].id, null);
+  igual(
+    niveles.map((m) => m.parent),
+    niveles.map((m, i) => (i && i < 29 ? niveles[i - 1].id : null))
+  );
+  // Aquí se borra una página mientras en el otro se le añade otra dentro
+  const v = P.create({ title: 'Vieja' });
+  const w = P.create({ title: 'Vieja, dentro', parent: v.id });
+  P.remove(v.id);
+  const n = P.create({ title: 'Nueva' });
+  P.get(n.id).parent = v.id;
+  assert.ok(cima().includes('Nueva'));
+  assert.equal(P.above(P.get(n.id)), null);
+  P.emptyTrash();
+  assert.ok(!P.get(v.id) && !P.get(w.id));
+  assert.ok(P.get(n.id) && cima().includes('Nueva'));
+});
+
+test('la copia de una página enlaza a sus propias páginas y bases de datos, no a las de la original', () => {
+  const m = P.create({ title: 'Viaje' });
+  const db = P.newDb('Gastos', m.id, {});
+  P.addRow(db.id, { p_estado: 'o_done' }, 'Hotel');
+  const ruta = P.create({ title: 'Ruta', parent: m.id, blocks: [P.block('p', 'Día uno')] });
+  const fuera = P.create({ title: 'De fuera' });
+  P.setBlocks(m.id, [
+    P.block('db', '', { ref: db.id }),
+    P.block('page', '', { ref: ruta.id }),
+    P.block('page', '', { ref: fuera.id })
+  ]);
+  const c = P.duplicate(m.id);
+  assert.equal(c.title, 'Viaje (copia)');
+  igual(
+    P.children(c.id).map((h) => h.title),
+    ['Gastos', 'Ruta']
+  );
+  const refs = P.content(c.id).blocks.map((b) => b.ref);
+  igual(
+    refs.slice(0, 2).map((r) => P.get(r).parent),
+    [c.id, c.id]
+  );
+  assert.equal(refs[2], fuera.id);
+  igual(
+    P.rows(refs[0]).map((r) => [r.title, r.props.p_estado]),
+    [['Hotel', 'o_done']]
+  );
+  P.rows(refs[0]).forEach((r) => P.remove(r.id));
+  assert.equal(P.rows(db.id).length, 1);
 });

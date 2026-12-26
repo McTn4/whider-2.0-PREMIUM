@@ -1,9 +1,36 @@
 // Generado por tools/version.js desde package.json y CHANGELOG.md: no lo edites a mano.
 // Para cambiar la versión: node tools/version.js 1.2.3 (y su entrada en CHANGELOG.md).
 window.Whider = window.Whider || {};
-window.Whider.VERSION = "2.3.5";
+window.Whider.VERSION = "2.3.6";
 window.Whider.PUBLIC_VERSION = "1.0";
 window.Whider.RELEASES = [
+ {
+  "v": "2.3.6",
+  "p": "1.0",
+  "date": "2026-12-26",
+  "summary": "Más correcciones para WHIDER 1.0, casi todas en el Cuaderno: duplicar páginas, buscar, las bases de datos, los cambios a la vez en dos dispositivos y escribir en el iPhone.",
+  "groups": [
+   {
+    "t": "Correcciones",
+    "items": [
+     "**Al duplicar una página**, la copia lleva sus propias subpáginas y bases de datos. Antes enseñaba las de la original, y lo que cambiabas o borrabas en la copia se cambiaba o se borraba también en ella.",
+     "**Si cambias el Cuaderno en dos dispositivos a la vez**, ninguna página se queda sin sitio. Podía pasar al mover dos páginas, cada una dentro de la otra, o al añadir una dentro de otra que se estaba borrando. Y vaciar la papelera ya no se lleva lo que añadiste desde otro dispositivo.",
+     "**Buscar** encuentra también lo escrito en las tablas del Cuaderno y las opciones de tus bases de datos, como «En curso». Dentro de una página te lleva hasta la palabra, reemplaza también en las tablas y, en el móvil, su campo ya no se encoge.",
+     "**Al cambiar el tipo de una columna o quitar una opción** en una base de datos, WHIDER pregunta antes si algo se va a perder, y en cuántas filas. Lo que se puede pasar al tipo nuevo, se pasa. Antes se borraba sin decir nada.",
+     "**Al mover una tarjeta del tablero** que tiene varias opciones, solo cambia la de su columna. Antes se borraban las demás.",
+     "**«Persona», en las bases de datos de un equipo**, enseña a todos a quien has puesto. Si te ponías tú, cada persona del equipo se veía a sí misma.",
+     "**Los filtros de las bases de datos** por «Creada» y «Editada» ya funcionan. Y si añades una fila que el filtro no deja ver, se abre: antes parecía que no se había creado.",
+     "**Más detalles de las bases de datos**: la galería enseña también las fotos añadidas desde el dispositivo, el calendario empieza la semana el día que dicen tus ajustes y, al ordenar, las tildes no cuentan y las filas vacías van al final.",
+     "**Al convertir un texto en subpágina o en tarea** no se pierde nada: lo que no cabe en el título, y los enlaces, se quedan en la página.",
+     "**En el iPhone**, la página ya no se amplía al tocar un campo de letra pequeña, como las notas de una tarea, una celda de una tabla o un código.",
+     "**Al salir del Cuaderno** se cierran «Buscar en la página», la selección y la barra de formato, que se quedaban encima de Inicio, Tareas y Calendario. En el móvil, Atrás las cierra antes de salir de la página.",
+     "**Si el navegador traduce WHIDER**, lo que tienes escrito en el Cuaderno ya no se cambia por su traducción al seguir escribiendo: los títulos, los párrafos y las tablas se quedan en tu idioma.",
+     "**Con «Reducir movimiento»**, los menús «/» y «@» del Cuaderno ya no tapan en el móvil la línea que escribes, y la barra de arriba del ordenador se ajusta bien al ancho de la ventana.",
+     "**El nombre de una base de datos** que has puesto en una página se guarda mientras lo escribes. Antes se perdía si cerrabas WHIDER sin salir de él."
+    ]
+   }
+  ]
+ },
  {
   "v": "2.3.5",
   "p": "1.0",

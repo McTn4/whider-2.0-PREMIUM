@@ -200,8 +200,14 @@ function nombres() {
     )
   )
     foto('al confirmarlo', png);
-  teclea('key code 53');
-  await sleep(2000);
+  // Se cancela con su botón: Esc solo la cierra si tiene el foco, y encima de WHIDER no la dejaría ver
+  for (let i = 0; i < 4 && /to allow this|password/i.test(texto(l)); i++) {
+    const cancelar = l.find((x) => /^Cancel$/i.test(x.t.trim()));
+    if (cancelar) pulsa(cancelar);
+    else teclea('key code 53');
+    await sleep(2500);
+    l = mira();
+  }
   return sinMarca(
     'En Privacidad y seguridad → «Open Anyway» se permite con la contraseña del Mac (aquí no se sabe: hasta ahí llega la prueba)'
   );

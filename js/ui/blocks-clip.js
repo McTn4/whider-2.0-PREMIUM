@@ -535,7 +535,7 @@ window.Whider = window.Whider || {};
 
     /* ---------- Buscar y reemplazar ---------- */
     var hits = [], hitAt = -1, HL = !!(window.CSS && CSS.highlights && window.Highlight);
-    function searchable() { return U.$$('.bk-text', root).filter(function (e) { var bel = e.closest('.bk'); return bel && bel.parentNode === root && !bel.classList.contains('bk-hidden') && !e.closest('.bk-db'); }); }
+    function searchable() { return U.$$('.bk-text, .bk-cell', root).filter(function (e) { var bel = e.closest('.bk'); return bel && bel.parentNode === root && !bel.classList.contains('bk-hidden') && !e.closest('.bk-db'); }); }
     /** Los textos de un bloque, sin las menciones (no se buscan ni se reemplazan) */
     function nodesOf(el) { return C.textNodes(el).filter(function (n) { return !C.inMention(n); }); }
     function findAll(q, caseOn) {
@@ -609,12 +609,19 @@ window.Whider = window.Whider || {};
       q.focus(); q.select();
       if (q.value) run(0);
     }
+    /** Lleva a lo encontrado, entre la barra y el teclado: al texto, no a su bloque (un párrafo largo o una tabla no caben enteros) */
     function reveal() {
-      var h = hits[hitAt]; if (!h) return;
+      var h = hits[hitAt]; if (!h || !finder) return;
       paintHits();
-      var rect = W.Layout.rect(h.range), v = W.Layout.viewport(), e = h.el.closest('.bk');
-      if (e && (rect.top < v.top + 120 || rect.bottom > v.bottom - 80)) { room(v.keyboard ? v.below + 80 + 'px' : ''); e.scrollIntoView({ block: 'center' }); }
-      if (finder) finder.querySelector('.bk-find-n').textContent = W.t('{i} de {n}', { i: hitAt + 1, n: hits.length });
+      finder.querySelector('.bk-find-n').textContent = W.t('{i} de {n}', { i: hitAt + 1, n: hits.length });
+      // Una tabla ancha se desplaza de lado por dentro
+      var side = h.el.closest('.bk-tscroll');
+      if (side) {
+        var c = h.el.getBoundingClientRect(), s = side.getBoundingClientRect();
+        side.scrollLeft += c.left < s.left ? c.left - s.left : Math.max(0, c.right - s.right);
+      }
+      var r = W.Layout.rect(h.range), v = W.Layout.viewport(), top = W.Layout.rect(finder).bottom + 8, sc = U.scroller(root);
+      if (sc && (r.top < top || r.bottom > v.bottom - 80)) { room(v.keyboard ? v.below + 80 + 'px' : ''); sc.scrollTop += (r.top + r.bottom - top - v.bottom) / 2; }
     }
     function go(dir) { if (!hits.length) return; hitAt = (hitAt + dir + hits.length) % hits.length; reveal(); }
     function replace(every) {
@@ -623,18 +630,23 @@ window.Whider = window.Whider || {};
       finder._run(hitAt);
       if (!hits.length) return;
       var by = finder.querySelector('.bk-find-r').value;
-      var todo = every ? hits.slice() : [hits[hitAt]];
+      // El resultado de una fórmula no se reemplaza: lo que se cambia es la fórmula
+      var todo = (every ? hits.slice() : [hits[hitAt]]).filter(function (h) { return !h.el.classList.contains('calc'); });
+      if (!todo.length) { go(1); return; }
       ed.structural();
       // De atrás adelante, para que los rangos que quedan sigan valiendo
       todo.reverse().forEach(function (h) { h.range.deleteContents(); h.range.insertNode(document.createTextNode(by)); });
-      var touched = [];
+      var touched = [], tables = [];
       todo.forEach(function (h) { if (touched.indexOf(h.el) < 0) touched.push(h.el); });
       touched.forEach(function (el) {
         el.normalize();
         var bel = el.closest('.bk'), b = bel && bel._b; if (!b) return;
+        if (el.classList.contains('bk-cell')) { b.rows[el.getAttribute('data-r')][el.getAttribute('data-c')] = C.html(el); if (tables.indexOf(b) < 0) tables.push(b); return; }
         b.x = b.t === 'code' ? P().escape(el.textContent) : C.html(el);
         el.classList.toggle('is-empty', C.isEmpty(el));
       });
+      // Las cuentas de la tabla, con lo nuevo
+      tables.forEach(ed.refreshBlock);
       ed.save();
       var back = ed.lastStep();
       W.Toast.show({ text: todo.length === 1 ? W.t('1 cambio') : W.t('{n} cambios', { n: todo.length }), icon: 'check', duration: 1500, action: { label: W.t('Deshacer'), fn: function () { back(); if (finder) finder._run(hitAt); } } });
@@ -672,6 +684,8 @@ window.Whider = window.Whider || {};
       find: find,
       /** Hay algo copiado en el Cuaderno (para mostrar «Pegar debajo») */
       hasCopy: function () { return !!last && Date.now() - last.at < 36e5; },
+      /** Fuera la selección y el buscador (al ir a otra sección o con Atrás). Devuelve si había algo */
+      leave: function () { var any = picked.length > 0 || !!finder; clear(true); closeFind(false); return any; },
       destroy: function () {
         clear(true); closeFind(false);
         if (bar && bar.parentNode) bar.parentNode.removeChild(bar);

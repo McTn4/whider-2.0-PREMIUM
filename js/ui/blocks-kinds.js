@@ -107,7 +107,7 @@ window.Whider = window.Whider || {};
             } } })
           ])]);
       }
-      var cap = U.el('figcaption.bk-text', { attrs: { contenteditable: ro ? 'false' : 'true', 'data-ph': W.t('Añade un pie de foto') } });
+      var cap = U.el('figcaption.bk-text', { attrs: { contenteditable: ro ? 'false' : 'true', translate: ro ? null : 'no', 'data-ph': W.t('Añade un pie de foto') } });
       cap.innerHTML = b.x || '';
       var alt = P().plain(b.x || '') || b.n || W.t('Imagen');
       if (!b.f) return U.el('figure.bk-img', { style: { width: (b.w || 100) + '%' } }, [U.el('img', { attrs: { src: b.src, alt: alt, loading: 'lazy', draggable: 'false' } }), cap]);
@@ -275,7 +275,7 @@ window.Whider = window.Whider || {};
         return U.el('div.bk-taskrow.new', [U.icon('link'), input]);
       }
       var host; try { host = new URL(b.url).hostname.replace(/^www\./, ''); } catch (x) { host = b.url; }
-      var titleEl = U.el('span.bk-bm-t.bk-text', { attrs: { contenteditable: ro ? 'false' : 'true', 'data-ph': host } });
+      var titleEl = U.el('span.bk-bm-t.bk-text', { attrs: { contenteditable: ro ? 'false' : 'true', translate: ro ? null : 'no', 'data-ph': host } });
       titleEl.innerHTML = b.x || '';
       return U.el('div.bk-bookmark', [U.el('span.bk-bm-ic', [U.icon('link')]), U.el('span.bk-bm-main', [titleEl, U.el('a.bk-bm-url', { attrs: { href: b.url, target: '_blank', rel: 'noopener noreferrer' }, text: b.url })])]);
     }
@@ -341,7 +341,7 @@ window.Whider = window.Whider || {};
           var tr = U.el('tr');
           row.forEach(function (raw, ci) {
             var ref = T.refName(ri, ci);
-            var cell = U.el('div.bk-cell', { attrs: { contenteditable: ro ? 'false' : 'true', 'data-r': ri, 'data-c': ci, 'data-ref': ref, role: 'textbox', 'aria-label': W.t('Celda {ref}', { ref: ref }) } });
+            var cell = U.el('div.bk-cell', { attrs: { contenteditable: ro ? 'false' : 'true', translate: ro ? null : 'no', 'data-r': ri, 'data-c': ci, 'data-ref': ref, role: 'textbox', 'aria-label': W.t('Celda {ref}', { ref: ref }) } });
             tr.appendChild(U.el(ri === 0 && b.head ? 'th' : 'td', [cell]));
             paint(cell, false);
           });

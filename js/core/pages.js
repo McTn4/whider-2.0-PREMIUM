@@ -838,18 +838,36 @@ window.Whider = window.Whider || {};
     });
   }
   function isRow(m) { var p = m && m.parent ? meta(m.parent) : null; return !!(p && p.kind === 'db'); }
+  /**
+   * La página madre, o null si no tiene o ya no existe. Si dos dispositivos mueven a la vez una página dentro de la otra,
+   * se contienen en círculo: la de id menor (la misma en todos) pasa al nivel de arriba y se siguen viendo las dos.
+   */
+  function up(m) {
+    var p = m.parent ? meta(m.parent) : null, first = m.id, seen = {};
+    for (var x = p; x && !seen[x.id]; x = x.parent ? meta(x.parent) : null) {
+      if (x === m) return first === m.id ? null : p;
+      seen[x.id] = 1;
+      if (x.id < first) first = x.id;
+    }
+    return p;
+  }
+  /** Las páginas de dentro; sin `parent`, las del nivel de arriba, con las que se quedaron sin madre (otro dispositivo la borró) */
   function children(parent, team) {
-    return all().filter(function (m) { return m.parent === (parent || null) && (team === undefined || (m.team || null) === (team || null)); })
-      .sort(function (a, b) { return a.order - b.order || a.cat - b.cat; });
+    return all().filter(function (m) {
+      if (team !== undefined && (m.team || null) !== (team || null)) return false;
+      if (parent) return m.parent === parent && !!up(m);
+      var p = up(m);
+      return !p || !!p.trash;
+    }).sort(function (a, b) { return a.order - b.order || a.cat - b.cat; });
   }
   function path(id) {
-    var out = [], m = meta(id), guard = 0;
-    while (m && guard++ < 20) { out.unshift(m); m = m.parent ? meta(m.parent) : null; }
+    var out = [], m = meta(id);
+    while (m && out.length < 20) { out.unshift(m); m = up(m); }
     return out;
   }
   function title(m) { m = typeof m === 'string' ? meta(m) : m; return m ? (m.title || (m.kind === 'db' ? W.t('Base de datos sin título') : W.t('Sin título'))) : W.t('Página'); }
   function descendants(id) {
-    var out = [], walk = function (pid) { all({}).concat(all({ trash: true })).forEach(function (m) { if (m.parent === pid && out.indexOf(m) < 0) { out.push(m); walk(m.id); } }); };
+    var out = [], walk = function (pid) { all({}).concat(all({ trash: true })).forEach(function (m) { if (m.parent === pid && up(m) && out.indexOf(m) < 0) { out.push(m); walk(m.id); } }); };
     walk(id);
     return out;
   }
@@ -862,7 +880,13 @@ window.Whider = window.Whider || {};
     if (p.type === 'title') return row.title || '';
     if (p.type === 'created') return row.cat;
     if (p.type === 'updated') return Math.max(row.at, row.cv || 0);
-    return row.props[p.id];
+    var v = row.props[p.id], known = function (id) { return (p.opts || []).some(function (o) { return o.id === id; }); };
+    // Una opción que ya no existe (se ha quitado de la lista) no se ve en ningún sitio: tampoco cuenta como un valor
+    if (p.type === 'select' || p.type === 'status') return known(v) ? v : null;
+    if (p.type === 'multi') return (Array.isArray(v) ? v : []).filter(known);
+    // En una página de equipo, «me» (así se guardaba hasta la 2.3.5) sería cada uno para sí mismo: se lee como quien creó la fila
+    if (p.type === 'person' && v === 'me' && row.team) return row.by || v;
+    return v;
   }
   function propText(row, p) {
     var v = propValue(row, p);
@@ -874,7 +898,7 @@ window.Whider = window.Whider || {};
       case 'check': return v ? W.t('Sí') : W.t('No');
       case 'number': return fmtNumber(v, p.fmt);
       case 'created': case 'updated': return U.fmtShort(U.ymd(new Date(v)));
-      case 'person': return personName(v);
+      case 'person': return personName(v, row.team);
       default: return String(v);
     }
   }
@@ -883,34 +907,44 @@ window.Whider = window.Whider || {};
     var s = v.toLocaleString(W.I18n.locale, { maximumFractionDigits: 2 });
     return fmt === 'euro' ? s + ' €' : fmt === 'percent' ? s + ' %' : s;
   }
-  function personName(v) {
+  function isMe(v) { return v === 'me' || (!!v && v === me()); }
+  /** El nombre de alguien: tú, un contacto o, en las páginas de un equipo, quien esté en él */
+  function personName(v, team) {
     if (!v) return '';
-    if (v === 'me' || v === me()) return myName() || W.t('Yo');
-    var f = W.State.social && W.State.social.friends[v];
-    return f ? f.name || W.t('Contacto') : W.t('Persona');
+    if (isMe(v)) return myName() || W.t('Yo');
+    var f = W.State.social && W.State.social.friends[v], t = team && W.People ? W.People.team(team) : null;
+    return (f && f.name) || (t && t.members && t.members[v]) || (f ? W.t('Contacto') : W.t('Persona'));
   }
   /** Para buscar sin fijarse en mayúsculas ni tildes: «reunion» encuentra «Reunión» */
   function fold(s) { return W.Parse && W.Parse.fold ? W.Parse.fold(String(s == null ? '' : s)) : String(s == null ? '' : s).toLowerCase(); }
-  function cmp(a, b) { if (a == null || a === '') return b == null || b === '' ? 0 : 1; if (b == null || b === '') return -1; return a < b ? -1 : a > b ? 1 : 0; }
+  var collator = null;
+  /** Cuál va antes: los textos, como en las tablas (sin fijarse en tildes ni mayúsculas, y «10» después de «9») */
+  function cmp(a, b) {
+    if (typeof a !== 'string' || typeof b !== 'string') return a < b ? -1 : a > b ? 1 : 0;
+    if (!collator) collator = new Intl.Collator(W.I18n.lang, { numeric: true, sensitivity: 'base' });
+    return collator.compare(a, b);
+  }
   function sortKey(row, p) {
     var v = propValue(row, p);
     if (p.type === 'select' || p.type === 'status') { var i = (p.opts || []).map(function (o) { return o.id; }).indexOf(v); return i < 0 ? null : i; }
-    if (p.type === 'multi') return (Array.isArray(v) ? v : []).length ? optName(p, v[0]).toLowerCase() : null;
+    if (p.type === 'multi') return v.length ? optName(p, v[0]) : null;
     if (p.type === 'check') return v ? 0 : 1;
-    if (typeof v === 'string') return v.toLowerCase();
-    return v;
+    if (p.type === 'person') return personName(v, row.team) || null;
+    return v === '' ? null : v;
   }
   function matches(row, f, db) {
     var p = null; for (var i = 0; i < db.props.length; i++) if (db.props[i].id === f.p) p = db.props[i];
     if (!p) return true;
     var v = propValue(row, p), empty = v == null || v === '' || (Array.isArray(v) && !v.length);
+    // «Creada» y «Editada» son un instante; los filtros hablan de días
+    if (p.type === 'created' || p.type === 'updated') v = U.ymd(new Date(v));
     switch (f.op) {
       case 'empty': return empty;
       case 'notempty': return !empty;
       case 'checked': return !!v;
       case 'unchecked': return !v;
-      case 'is': return p.type === 'multi' ? (Array.isArray(v) && v.indexOf(f.v) >= 0) : v === f.v;
-      case 'not': return p.type === 'multi' ? !(Array.isArray(v) && v.indexOf(f.v) >= 0) : v !== f.v;
+      case 'is': return p.type === 'multi' ? v.indexOf(f.v) >= 0 : v === f.v || (p.type === 'person' && isMe(v) && isMe(f.v));
+      case 'not': return p.type === 'multi' ? v.indexOf(f.v) < 0 : v !== f.v;
       case 'contains': return fold(propText(row, p)).indexOf(fold(f.v)) >= 0;
       case 'before': return typeof v === 'string' && f.v && v < f.v;
       case 'after': return typeof v === 'string' && f.v && v > f.v;
@@ -930,7 +964,12 @@ window.Whider = window.Whider || {};
     if (q) { q = fold(q); list = list.filter(function (r) { return db.props.some(function (p) { return fold(propText(r, p)).indexOf(q) >= 0; }); }); }
     var sorts = view && view.sort && view.sort.length ? view.sort : [];
     if (sorts.length) list.sort(function (a, b) {
-      for (var i = 0; i < sorts.length; i++) { var p = getProp(dbId, sorts[i].p); if (!p) continue; var c = cmp(sortKey(a, p), sortKey(b, p)); if (c) return c * sorts[i].d; }
+      for (var i = 0; i < sorts.length; i++) {
+        var p = getProp(dbId, sorts[i].p); if (!p) continue;
+        var x = sortKey(a, p), y = sortKey(b, p), c = x == null || y == null ? 0 : cmp(x, y);
+        if ((x == null) !== (y == null)) return x == null ? 1 : -1; // las vacías, al final, como en las tablas
+        if (c) return c * sorts[i].d;
+      }
       return a.order - b.order;
     });
     return list;
@@ -947,7 +986,7 @@ window.Whider = window.Whider || {};
     out = (p.opts || []).map(function (o) { return { id: o.id, name: o.name, tone: o.tone, rows: [] }; });
     var none = { id: null, name: W.t('Sin {name}', { name: W.I18n.lang === 'en' ? p.name : p.name.toLowerCase() }), rows: [] };
     list.forEach(function (r) {
-      var v = r.props[p.id], key = p.type === 'multi' ? (Array.isArray(v) && v[0]) : v;
+      var v = propValue(r, p), key = p.type === 'multi' ? v[0] : v;
       var g = out.filter(function (x) { return x.id === key; })[0];
       (g || none).rows.push(r);
     });
@@ -1016,7 +1055,7 @@ window.Whider = window.Whider || {};
       ] };
     } },
     { id: 'weekly', name: W.t('Plan semanal'), icon: 'calendar', desc: W.t('Un desplegable por día con sus tareas'), build: function () {
-      var ws = W.State.settings.weekStart || 1, td = U.today(), start = U.addDays(td, -((U.weekday(td) - ws + 7) % 7)), out = [block('callout', W.t('Prioridad de la semana:') + ' ', { ic: 'flag' })];
+      var ws = W.State.settings.weekStart === 0 ? 0 : 1, td = U.today(), start = U.addDays(td, -((U.weekday(td) - ws + 7) % 7)), out = [block('callout', W.t('Prioridad de la semana:') + ' ', { ic: 'flag' })];
       for (var i = 0; i < 7; i++) { var d = U.addDays(start, i); out.push(block('toggle', '<b>' + U.cap(U.fmtDay(d)) + '</b>')); out.push(block('todo', '', { i: 1 })); }
       return { title: W.t('Semana del {date}', { date: U.fmtShort(start) }), icon: 'calendar', blocks: out };
     } },
@@ -1077,6 +1116,21 @@ window.Whider = window.Whider || {};
     return n;
   }
 
+  /* ---------- Búsqueda ---------- */
+  /** Lo que se lee en un bloque: su texto, el nombre del archivo, la dirección del enlace y las celdas (las fórmulas, no) */
+  function readable(b) {
+    var cells = (b.rows || []).map(function (r) { return r.filter(function (c) { return !/^\s*=/.test(c); }).join(' '); }).join(' ');
+    return [plain(b.x), b.n, b.url, plain(cells)].filter(Boolean).join(' ').trim();
+  }
+  /** ¿Se lee eso en alguna columna de esta fila? Por el nombre de la opción, no por su código; números y fechas, también como se guardan */
+  function inColumns(row, q) {
+    var db = row.parent && meta(row.parent);
+    return !!(db && db.db) && db.db.props.some(function (p) {
+      if (/^(title|check|created|updated)$/.test(p.type)) return false;
+      return fold(propText(row, p) + (/^(number|date)$/.test(p.type) && row.props[p.id] != null ? ' ' + row.props[p.id] : '')).indexOf(q) >= 0;
+    });
+  }
+
   /* ---------- API ---------- */
   var Pages = {
     BLOCKS: BLOCKS, PROPS: PROPS, VIEWS: VIEWS, COVERS: COVERS, ICONS: ICONS, TEMPLATES: TEMPLATES, MAX: MAX,
@@ -1090,14 +1144,16 @@ window.Whider = window.Whider || {};
     index: function () { return idx; },
     checkTabs: checkTabs,
 
+    /** La página madre, si se puede abrir (existe y no está en la papelera) → su id o null */
+    above: function (m) { var p = m ? up(m) : null; return p && !p.trash ? p.id : null; },
     get: meta, content: content, title: title, all: all, children: children, path: path, isRow: isRow, descendants: descendants,
     count: function () { return all().filter(function (m) { return !isRow(m); }).length; },
     favorites: function () { return all().filter(function (m) { return m.fav; }).sort(function (a, b) { return a.order - b.order; }); },
     recent: function (n) { return all().filter(function (m) { return !isRow(m); }).sort(function (a, b) { return Math.max(b.at, b.cv) - Math.max(a.at, a.cv); }).slice(0, n || 8); },
-    trash: function () { return all({ trash: true }).filter(function (m) { var p = m.parent ? meta(m.parent) : null; return !p || !p.trash; }).sort(function (a, b) { return b.trash - a.trash; }); },
+    trash: function () { return all({ trash: true }).filter(function (m) { var p = up(m); return !p || !p.trash; }).sort(function (a, b) { return b.trash - a.trash; }); },
     backlinks: function (id) { return all().filter(function (m) { return m.id !== id && m.links.indexOf(id) >= 0 && m.parent !== id; }); },
 
-    /** Búsqueda en títulos y en todo el texto de las páginas */
+    /** Búsqueda en títulos, en todo el texto de las páginas (también en las tablas) y en las columnas de las bases de datos */
     search: function (q, max) {
       q = fold(q).trim();
       if (!q) return [];
@@ -1107,10 +1163,10 @@ window.Whider = window.Whider || {};
         if (!score) {
           var c = content(m.id);
           for (var i = 0; i < c.blocks.length; i++) {
-            var bl = c.blocks[i], p = (plain(bl.x || '') + (bl.n ? ' ' + bl.n : '')).trim(), k = fold(p).indexOf(q);
+            var p = readable(c.blocks[i]), k = fold(p).indexOf(q);
             if (k >= 0) { score = 30; hit = (k > 30 ? '…' : '') + p.slice(Math.max(0, k - 30), k + 70); break; }
           }
-          if (!score && m.props) Object.keys(m.props).forEach(function (pk) { if (!score && fold(m.props[pk]).indexOf(q) >= 0) score = 20; });
+          if (!score && inColumns(m, q)) score = 20;
         }
         if (score) out.push({ page: m, score: score + (m.fav ? 5 : 0), hit: hit });
       });
@@ -1237,6 +1293,9 @@ window.Whider = window.Whider || {};
     move: function (id, parent, beforeId) {
       var m = meta(id); if (!m) return;
       if (parent && (parent === id || path(parent).some(function (p) { return p.id === id; }))) return;
+      // Si se contenían en círculo, la que se veía arriba se queda arriba (si no, pasaría a estar dentro de esta)
+      var top = path(id)[0];
+      if (top !== m && meta(top.parent) && !up(top)) Pages.update(top.id, { parent: null }, { reason: 'move' });
       var team = parent ? meta(parent).team : m.team;
       var sib = children(parent, team).filter(function (x) { return x.id !== id; });
       var order;
@@ -1308,26 +1367,39 @@ window.Whider = window.Whider || {};
       });
       saveIndex(); emit('restore');
     },
-    /** Borrado definitivo (desde la papelera) */
+    /** Borrado definitivo (desde la papelera). Lo que otro dispositivo le añadió dentro y no está en la papelera, se queda */
     destroy: function (id) {
-      var ids = [id].concat(descendants(id).map(function (x) { return x.id; })), ts = Date.now();
+      var page = meta(id), ids = [id], ts = Date.now();
+      var walk = function (pid) {
+        all({ trash: true }).concat(page && page.trash ? [] : all()).forEach(function (x) { if (x.parent === pid && up(x) && ids.indexOf(x.id) < 0) { ids.push(x.id); walk(x.id); } });
+      };
+      walk(id);
       ids.forEach(function (x) { var m = meta(x); if (W.PageSync && m) W.PageSync.removed(m); Pages.forget(x, ts); });
       saveIndex(); emit('destroy', id);
     },
     emptyTrash: function () { Pages.trash().forEach(function (m) { Pages.destroy(m.id); }); },
     duplicate: function (id, parent) {
       var m = meta(id); if (!m) return null;
-      var c = content(id);
-      var copy = Pages.create({ title: W.t('{name} (copia)', { name: m.title || W.t('Sin título') }), parent: parent !== undefined ? parent : m.parent, kind: m.kind, icon: m.icon, cover: m.cover, db: m.db, props: m.props, team: m.team, opts: m.opts,
-        blocks: c.blocks.map(function (b) { return Object.assign({}, b, { id: newId('b') }); }), order: m.order + 0.01 });
-      if (m.kind === 'db') rows(id).forEach(function (r) { Pages.duplicate(r.id, copy.id); });
-      children(id).filter(function (ch) { return m.kind !== 'db'; }).forEach(function (ch) { Pages.duplicate(ch.id, copy.id); });
-      return copy;
+      // Primero, los nombres nuevos de todo lo que tiene dentro: lo que enlazaba a una subpágina o a una base de datos suya, enlaza a su copia
+      var tree = [m], ids = {};
+      for (var i = 0; i < tree.length; i++) { ids[tree[i].id] = newId('pg'); tree = tree.concat(children(tree[i].id).filter(function (x) { return !ids[x.id]; })); }
+      var link = function (html) { return html.replace(/(data-page=")([A-Za-z0-9_-]+)/g, function (all, pre, pid) { return pre + (ids[pid] || pid); }); };
+      return tree.map(function (x, n) {
+        return Pages.create({ id: ids[x.id], title: n ? x.title : W.t('{name} (copia)', { name: m.title || W.t('Sin título') }), parent: n ? ids[x.parent] : parent !== undefined ? parent : m.parent,
+          kind: x.kind, icon: x.icon, cover: x.cover, db: x.db, props: x.props, team: x.team, opts: x.opts, order: n ? x.order : m.order + 0.01,
+          blocks: content(x.id).blocks.map(function (b) {
+            var c = Object.assign({}, b, { id: newId('b') });
+            if (c.ref) c.ref = ids[c.ref] || c.ref;
+            if (c.x) c.x = link(c.x);
+            if (c.rows) c.rows = c.rows.map(function (r) { return r.map(link); });
+            return c;
+          }) });
+      })[0];
     },
     newDb: newDb,
 
     /* Bases de datos */
-    rows: rows, getProp: getProp, propValue: propValue, propText: propText, optName: optName, viewRows: viewRows, groups: groups, fmtNumber: fmtNumber, personName: personName,
+    rows: rows, getProp: getProp, propValue: propValue, propText: propText, optName: optName, viewRows: viewRows, groups: groups, fmtNumber: fmtNumber, personName: personName, isMe: isMe,
     addRow: function (dbId, props, title) {
       var m = meta(dbId); if (!m) return null;
       return Pages.create({ parent: dbId, title: title || '', props: props || {}, team: m.team });

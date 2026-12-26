@@ -107,10 +107,11 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   un reinicio. Se ejecuta en GitHub (**Actions → Probar en Android**), al cambiar `android/` o a mano, entera o por partes;
   tarda una media hora y no bloquea la publicación.
 - `tests/mac/`: WHIDER en los aparatos de Apple. En el Safari de verdad, el del Mac y el del iPhone (con el simulador de
-  Apple); en el iPhone, instalada con los pasos de su guía y usada desde su icono; y la app de Mac recién descargada,
-  permitida en Ajustes del Sistema como dice la portada. Se ejecuta en GitHub (**Actions → Probar en Mac y iPhone**) al
-  publicar una versión o a mano, entera o por partes y con otro iOS si se elige; con la casilla marcada, deja fotos en la
-  página de la ejecución.
+  Apple); en el iPhone, instalada con los pasos de su guía y usada desde su icono; y la app de Mac recién descargada, con
+  los pasos de la portada. En un Mac con chip de Apple, esos pasos terminan en la contraseña del Mac, que en los de GitHub
+  no se sabe: la prueba comprueba que macOS la pide y abre la app quitándole la marca de descargada. Se ejecuta en GitHub
+  (**Actions → Probar en Mac y iPhone**) al publicar una versión o a mano, entera o por partes y con otro iOS si se elige;
+  con la casilla marcada, deja fotos en la página de la ejecución.
 - `tools/comprobar-acceso.js` (**Actions → Comprobar el acceso**): pregunta a Google, Microsoft y Apple si aceptan las
   direcciones desde las que se entra en WHIDER, sin cuenta ni claves. Sirve al cambiar de dominio
   ([CONFIGURAR-CUENTAS.md](CONFIGURAR-CUENTAS.md)).

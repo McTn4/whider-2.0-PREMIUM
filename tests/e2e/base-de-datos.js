@@ -1,8 +1,11 @@
 // Bases de datos del Cuaderno, celda a celda: los números con decimales no cambian al abrirlos y guardarlos, se escriben
 // con coma o con punto, lo que no es un número no borra lo que había, una celda se puede vaciar, los filtros entienden
-// decimales y tildes, y cambiar el tipo de una propiedad no estropea los números.
+// decimales y tildes, y cambiar el tipo de una propiedad no estropea los números. Y los menús: cambiar el tipo o quitar una
+// opción pregunta si algo se perdería, mover una tarjeta solo cambia lo que tiene que cambiar, una fila nueva se ve siempre, los
+// filtros por fecha de creación, las fotos de la galería y el calendario (en inglés y con la semana en domingo).
 const { chromium } = require('playwright');
-const { APP } = require('./_util');
+const path = require('path');
+const { APP, FX, fixtures } = require('./_util');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -99,7 +102,105 @@ const aviso = (p) => p.evaluate(() => [...document.querySelectorAll('.toast:not(
     ok(!p.errs.length, 'en inglés, sin errores', p.errs);
     await ctx.close();
   };
-  await Promise.all([es(), en()]);
+  /** Espera a que algo se cumpla (o no, y se dice) */
+  const hasta = async (p, f, x) => { try { await p.waitForFunction(f, x, { timeout: 5000 }); return true; } catch (e) { return false; } };
+  const elige = async (p, t) => { await p.locator('.menu .menu-item', { hasText: t }).last().click(); await sleep(250); };
+  const columna = async (p, n) => { await p.locator('.dbv-th', { hasText: n }).first().click(); await sleep(250); };
+  const aTipo = async (p, n, tipo) => { await columna(p, n); await elige(p, 'Cambiar el tipo'); await elige(p, new RegExp('^\\s*' + tipo + '\\s*$')); await sleep(300); };
+  const pregunta = (p) => p.evaluate(() => { const a = document.querySelector('.alert-layer.open .alert'); return a ? a.innerText.replace(/\s+/g, ' ') : ''; });
+  const responde = async (p, si) => { await p.locator('.alert-layer.open .btn' + (si ? '.danger-fill' : '.ghost')).click(); await sleep(450); };
+  const filasQue = (p) => p.evaluate(() => [...document.querySelectorAll('.dbv-tr:not(.head):not(.foot) .dbv-row-t')].map((e) => e.innerText.trim()).join(' | '));
+  const pisos = (p) => p.evaluate(() => {
+    const P = Whider.Pages, db = P.newDb('Pisos', null, {});
+    const [nota, zonas, quien, visto, creada] = [['text', 'Nota'], ['multi', 'Zonas'], ['person', 'Quién'], ['check', 'Visto'], ['created', 'Creada']].map(([t, n]) => P.addProp(db.id, t, n));
+    const [centro, norte, playa] = ['Centro', 'Norte', 'Playa'].map((n) => P.addOption(db.id, zonas, n));
+    const f = [['Calle Mayor', { [nota]: 'Tiene mucha luz y el casero pide dos meses de fianza', [zonas]: [centro, playa], [quien]: 'me', [visto]: true, p_estado: 'o_doing' }],
+      ['Calle Luna', { [nota]: '750 €', [zonas]: [norte], [visto]: false, p_estado: 'o_todo' }], ['Plaza', { [nota]: 'Sin ascensor', p_estado: 'o_doing' }]].map(([t, x]) => P.addRow(db.id, x, t).id);
+    Whider.Notes.openPage(db.id);
+    return { id: db.id, nota, zonas, quien, visto, creada, centro, norte, playa, f };
+  });
+  const columnaDe = (p, d, k) => p.evaluate(([x, y]) => Whider.Pages.rows(x).map((r) => { const v = r.props[y]; return v === undefined ? null : v; }), [d.id, k]);
+
+  const cambios = async () => {
+    const { ctx, p } = await abrir(b, 'es');
+    await p.evaluate(() => Whider.State.setSetting('profile.name', 'Ana')).catch(() => {});
+    const d = await pisos(p), nota = await columnaDe(p, d, d.nota); await sleep(500);
+    await aTipo(p, 'Nota', 'Número');
+    ok(/¿Cambiar «Nota» a número\? Lo que hay en 2 filas no se puede pasar a este tipo/.test(await pregunta(p)), 'de texto a número: si algo se perdería, se pregunta antes y se dice en cuántas filas', await pregunta(p));
+    await responde(p, false);
+    ok(JSON.stringify(await columnaDe(p, d, d.nota)) === JSON.stringify(nota) && await p.evaluate((x) => Whider.Pages.getProp(x.id, x.nota).type, d) === 'text', 'al cancelar, todo sigue como estaba', await columnaDe(p, d, d.nota));
+    await aTipo(p, 'Nota', 'Número'); await responde(p, true);
+    ok((await columnaDe(p, d, d.nota)).join('|') === '|750|', 'al aceptar, «750 €» es 750', await columnaDe(p, d, d.nota));
+    // Lo que cabe entero no pregunta, y se guarda lo que se lee (no los códigos de dentro)
+    await aTipo(p, 'Visto', 'Texto');
+    ok(!(await pregunta(p)) && (await columnaDe(p, d, d.visto)).join() === 'Sí,No,No', 'de casilla a texto: «Sí» y «No»', await columnaDe(p, d, d.visto));
+    const yo = await p.evaluate(() => Whider.Pages.personName('me'));
+    await aTipo(p, 'Quién', 'Texto');
+    ok((await columnaDe(p, d, d.quien))[0] === yo, 'de persona a texto: su nombre', [yo, await columnaDe(p, d, d.quien)]);
+    await aTipo(p, 'Quién', 'Persona');
+    ok(!(await pregunta(p)) && (await columnaDe(p, d, d.quien))[0] === 'me', 'y otra vez a persona', await columnaDe(p, d, d.quien));
+    // Los filtros que ya no tienen sentido se van con el tipo: si no, la vista se queda vacía
+    await p.evaluate((x) => Whider.Pages.setDb(x.id, (y) => { y.views[0].filter = [{ p: 'p_estado', op: 'is', v: 'o_doing' }]; }), d); await sleep(300);
+    const con = await filasQue(p);
+    await aTipo(p, 'Estado', 'Texto');
+    ok(con === 'Calle Mayor | Plaza' && await filasQue(p) === 'Calle Mayor | Calle Luna | Plaza' && await p.evaluate((x) => Whider.Pages.get(x.id).db.views.every((v) => !v.filter.length && !v.group), d), 'una vista filtrada por «Estado» no se queda vacía al pasar «Estado» a texto', [con, await filasQue(p)]);
+    ok(!p.errs.length, 'cambiar de tipo: sin errores', p.errs);
+    await ctx.close();
+  };
+  const menus = async () => {
+    const { ctx, p } = await abrir(b, 'es');
+    const d = await pisos(p); await sleep(500);
+    // Quitar una opción que está en uso
+    const quita = async () => { await columna(p, 'Estado'); await elige(p, 'Editar las opciones'); await sleep(350); await p.locator('.sheet-layer.open .cell', { hasText: 'En curso' }).locator('.circle-btn').click(); await sleep(350); };
+    const usan = () => p.evaluate((x) => Whider.Pages.rows(x.id).filter((r) => r.props.p_estado === 'o_doing').length, d);
+    await p.evaluate((x) => Whider.Pages.setDb(x.id, (y) => { y.views[0].filter = [{ p: 'p_estado', op: 'is', v: 'o_doing' }]; }), d); await sleep(300);
+    await quita();
+    ok(/¿Quitar «En curso»\? Se quitará también de 2 filas/.test(await pregunta(p)), 'quitar una opción en uso: se pregunta', await pregunta(p));
+    await responde(p, false);
+    ok(await usan() === 2 && await p.locator('.sheet-layer.open .cell', { hasText: 'En curso' }).count() === 1, 'al cancelar, sigue');
+    await p.locator('.sheet-layer.open .cell', { hasText: 'En curso' }).locator('.circle-btn').click(); await sleep(350); await responde(p, true);
+    await p.keyboard.press('Escape'); await sleep(500);
+    ok(await usan() === 0 && await filasQue(p) === 'Calle Mayor | Calle Luna | Plaza', 'al aceptar, se quita también de las filas y de los filtros (la vista no se queda vacía)', [await usan(), await filasQue(p)]);
+    // Tablero por una columna de varias opciones
+    await p.evaluate((x) => Whider.Pages.setDb(x.id, (y) => { y.views[1].group = x.zonas; }), d);
+    await p.locator('.dbv-tab', { hasText: 'Tablero' }).click(); await sleep(350);
+    await p.locator('.dbv-card', { hasText: 'Calle Mayor' }).click({ button: 'right' }); await sleep(250); await elige(p, 'Mover a «Norte»');
+    ok(JSON.stringify((await columnaDe(p, d, d.zonas))[0]) === JSON.stringify([d.norte, d.playa]), 'mover una tarjeta de «Centro» a «Norte» no le quita «Playa»', (await columnaDe(p, d, d.zonas))[0]);
+    await p.locator('.dbv-card', { hasText: 'Calle Mayor' }).dragTo(p.locator('.dbv-col[data-g="' + d.playa + '"]')).catch(() => {}); await sleep(400);
+    const z = (await columnaDe(p, d, d.zonas))[0]; ok(z.length === 1 && z[0] === d.playa, 'y arrastrada a «Playa», que ya tenía, queda una sola vez', z);
+    // Un filtro por la fecha de creación, con el campo de fecha
+    await p.locator('.dbv-tab', { hasText: 'Tabla' }).click(); await sleep(350);
+    await columna(p, 'Creada'); await elige(p, 'Filtrar por esta propiedad'); await sleep(500); await elige(p, 'antes de');
+    await p.locator('.sheet-layer.open input[type="date"]').fill('2030-01-01'); await p.locator('.sheet-layer.open .btn.primary').last().click(); await sleep(500); await p.keyboard.press('Escape'); await sleep(500);
+    ok(await filasQue(p) === 'Calle Mayor | Calle Luna | Plaza', '«Creada antes de 2030»: salen todas', await filasQue(p));
+    // Una fila nueva que el filtro no deja ver se abre: si no, parecería que «Nueva» no hace nada
+    await p.evaluate((x) => { Whider.Pages.setDb(x.id, (y) => { y.views[0].filter = [{ p: x.nota, op: 'contains', v: 'luz' }]; }); }, d); await sleep(300);
+    await p.locator('.dbv-tools .btn.primary').click();
+    ok(await hasta(p, (x) => { const m = Whider.Pages.rows(x.id); return m.length === 4 && Whider.State.ui.page === m[3].id && document.activeElement && document.activeElement.classList.contains('pg-title'); }, d), '«Nueva» con un filtro que no la deja ver: se abre para ponerle nombre', await p.evaluate(() => [Whider.State.ui.page, document.activeElement && document.activeElement.className]));
+    // La galería enseña las fotos añadidas desde el dispositivo
+    await p.evaluate((x) => { Whider.Notes.openPage(x.f[0]); }, d); await sleep(500);
+    const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.evaluate(() => { const P = Whider.Pages, id = Whider.State.ui.page; P.setBlocks(id, [P.block('img', '')]); Whider.Notes.openPage(null); Whider.Notes.openPage(id); setTimeout(() => document.querySelector('.pg-pane .bk-att-empty .btn').click(), 500); })]);
+    await fc.setFiles([path.join(FX, 'grande.jpg')]);
+    await hasta(p, (x) => Whider.Pages.content(x.f[0]).blocks.some((y) => y.t === 'img' && y.f), d);
+    await p.evaluate((x) => { Whider.Pages.setDb(x.id, (y) => { y.views.push({ id: 'v_fotos', name: 'Fotos', type: 'gallery' }); }); Whider.Notes.openPage(x.id); }, d); await sleep(400);
+    await p.locator('.dbv-tab', { hasText: 'Fotos' }).click();
+    ok(await hasta(p, () => { const g = [...document.querySelectorAll('.dbv-g:not(.add)')], i = g[0] && g[0].querySelector('.dbv-g-cover img'); return g.length === 4 && i && i.naturalWidth > 0 && !g[1].querySelector('img'); }), 'la galería enseña la foto de la fila que tiene una', await p.evaluate(() => [...document.querySelectorAll('.dbv-g-cover')].map((g) => g.className + (g.querySelector('img') ? ' foto' : ''))));
+    ok(!p.errs.length, 'menús: sin errores', p.errs);
+    await ctx.close();
+  };
+  const domingo = async () => {
+    const { ctx, p } = await abrir(b, 'en');
+    await p.evaluate(() => { Whider.State.setSetting('weekStart', 0); const P = Whider.Pages, db = P.newDb('Flats', null, {}); Whider.Notes.openPage(db.id); }); await sleep(500);
+    await p.locator('.dbv-tab', { hasText: 'Calendar' }).click(); await sleep(400);
+    const cal = await p.evaluate(() => [[...document.querySelectorAll('.dbv-cal-h')].map((e) => e.innerText).join(''), new Date(document.querySelector('.dbv-cal-d').getAttribute('data-d') + 'T12:00').getDay()]);
+    ok(cal.join() === 'SMTWTFS,0', 'en inglés y con la semana en domingo, el calendario de una base de datos también', cal);
+    const plan = await p.evaluate(() => { const P = Whider.Pages, m = P.create({ template: 'weekly' }); return P.plain(P.content(m.id).blocks.filter((x) => x.t === 'toggle')[0].x); });
+    ok(/^Sun/.test(plan), 'y el plan semanal', plan);
+    ok(!p.errs.length, 'en domingo, sin errores', p.errs);
+    await ctx.close();
+  };
+  await fixtures(b);
+  await Promise.all([es().then(en), cambios().then(domingo), menus()]);
 
   await b.close();
   console.log(fails ? 'FALLOS: ' + fails : 'TODO BIEN');

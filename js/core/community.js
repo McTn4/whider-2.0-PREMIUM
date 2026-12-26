@@ -594,6 +594,13 @@ window.Whider = window.Whider || {};
     invite: invite, renewInvites: renewInvites,
     teams: function () { var sp = S().social.spaces; return Object.keys(sp).filter(function (k) { return !sp[k].left; }).map(function (k) { return { id: k, name: sp[k].name, icon: sp[k].icon || 'team' }; }); },
     team: function (id) { return teamData[id] || null; },
+    /** El documento de un equipo, tal y como le llega al Cuaderno (que lo escucha): así se sabe quién está en él sin pedirlo otra vez */
+    seen: function (id, d) {
+      var had = teamData[id];
+      if (!d || !d.members || (had && (had.updatedAt || 0) > (d.updatedAt || 0))) return;
+      teamData[id] = d;
+      if (!had || JSON.stringify(had.members) !== JSON.stringify(d.members)) emit('team');
+    },
     deleteRemote: deleteRemote, idle: idle, resume: resume,
     loadTeam: loadTeam, loadTeams: loadTeams, editTeam: editTeam, createTeam: createTeam, addToTeam: addToTeam, leaveTeam: leaveTeam, joinTeam: joinTeam, teamLink: teamLink, renewTeamLink: renewTeamLink, teamMembers: teamMembers,
     init: function () {

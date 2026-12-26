@@ -224,6 +224,23 @@ async function abrir(b, opts, seed) {
     await p.setViewportSize({ width: 1440, height: 900 });
     await sleep(400);
     ok((await medir()).hueco >= 16, 'al volver a 1440 px, todo en su sitio');
+    // Se mide nada más cambiarla: sin animaciones tiene que salir lo mismo cada vez que se dibuja
+    await p.evaluate(() => Whider.State.setSetting('reduceMotion', true));
+    const justas = [];
+    for (let ancho = 1100; ancho <= 1200; ancho += 8) {
+      await p.setViewportSize({ width: ancho, height: 800 });
+      await sleep(100);
+      const veces = [];
+      for (let i = 0; i < 3; i++) {
+        await p.evaluate(() => new Promise((r) => { Whider.Topbar.refresh(); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 20))); }));
+        veces.push(await medir());
+      }
+      if (veces.some((v) => v.hueco < 24 || v.clases !== veces[0].clases)) justas.push(ancho + ': ' + veces.map((v) => v.hueco).join(', '));
+    }
+    ok(!justas.length, 'con «Reducir movimiento», la barra se recoge igual cada vez que se dibuja', justas);
+    await p.evaluate(() => Whider.State.setSetting('reduceMotion', false));
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await sleep(400);
     // Tareas: un panel con las vistas, las categorías y los filtros, al lado de la lista
     await p.evaluate(() => { Whider.State.addList('Trabajo', null, 'briefcase'); Whider.Router.go('tasks'); });
     await sleep(500);

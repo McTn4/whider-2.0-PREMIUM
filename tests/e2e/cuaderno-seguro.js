@@ -1,6 +1,6 @@
 // El contenido del Cuaderno que llega de fuera (la nube, una página de equipo, una copia de seguridad) no puede ejecutar
 // nada: se limpia en cada tipo de bloque y, si algo se escapara, la política de seguridad de la página lo para. Y el
-// formato de siempre (negrita, enlaces, código…) sigue igual.
+// formato de siempre (negrita, enlaces, código…) sigue igual. Tampoco lo cambia el navegador si traduce la página.
 const { chromium } = require('playwright');
 const { APP } = require('./_util');
 
@@ -100,6 +100,31 @@ const BUENO = '<b>negrita</b> <i>cursiva</i> <u>subrayado</u> <s>tachado</s> <co
   await sleep(700);
   const visto = await p.evaluate(() => { const t = document.querySelector('#screen-notes .bk .bk-text'); return { b: !!t.querySelector('b,strong'), a: (t.querySelector('a') || {}).href, code: !!t.querySelector('code'), txt: t.innerText }; });
   ok(['negrita', 'cursiva', 'subrayado', 'tachado', 'código', 'enlace'].every((w) => r.x.includes(w) && r.celda.includes(w)) && visto.b && visto.code && visto.a === 'https://example.com/a?b=1&c=2' && /3 < 5 & 7/.test(visto.txt), 'la negrita, los enlaces y el código se conservan', { r, visto });
+
+  /* 6. Si el navegador traduce la página, lo que se escribe no guarda la traducción encima de lo tuyo */
+  const mias = await p.evaluate(() => {
+    const P = Whider.Pages, db = P.create({ title: 'My books', kind: 'db' });
+    const m = P.create({ title: 'My notes', blocks: [P.block('p', 'The cell is alive'), P.block('todo', 'Read it'), P.block('table', '', { rows: [['Term', 'Meaning'], ['cell', 'unit']] }),
+      P.block('bookmark', 'A good site', { url: 'https://example.com/a' }), P.block('img', 'A photo', { src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }), P.block('db', '', { ref: db.id })] });
+    Whider.Notes.openPage(m.id);
+    return { pagina: m.id, base: db.id };
+  });
+  await sleep(900);
+  // Lo mismo que hace el traductor de Chrome: cada texto pasa a <font><font>traducción</font></font>, menos los campos y lo que pide no traducirse
+  const traducidos = await p.evaluate(() => {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), l = [];
+    while (w.nextNode()) l.push(w.currentNode);
+    const si = l.filter((t) => t.data.trim() && !t.parentElement.closest('script,style,textarea,input,code,svg,[translate="no"],.notranslate'));
+    si.forEach((t) => { const f = document.createElement('font'), g = document.createElement('font'); f.appendChild(g); g.textContent = 'TRADUCIDO ' + t.data; t.replaceWith(f); });
+    return si.length;
+  });
+  const campos = p.locator('#screen-notes [contenteditable="true"]:visible'), cuantos = await campos.count();
+  for (let i = 0; i < cuantos; i++) { await campos.nth(i).click(); await p.keyboard.press('End'); await p.keyboard.type('-' + i + '-'); await sleep(60); }
+  await p.keyboard.press('Escape');
+  await sleep(1200);
+  const guardado = await p.evaluate((m) => JSON.stringify([Whider.Pages.get(m.pagina).title, Whider.Pages.get(m.base).title, Whider.Pages.content(m.pagina).blocks]), mias);
+  ok(traducidos > 20 && cuantos >= 10 && [...Array(cuantos).keys()].every((i) => guardado.includes('-' + i + '-')), 'con la página traducida se escribe en el título, los párrafos, las tablas, los pies de foto…', { traducidos, cuantos, guardado });
+  ok(!guardado.includes('TRADUCIDO'), 'y lo que ya había se guarda como lo escribiste, sin traducir', guardado);
   ok(!errs.length, 'sin errores', errs);
 
   await b.close();

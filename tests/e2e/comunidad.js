@@ -174,6 +174,40 @@ async function register(p, name, email) {
   const both = await Promise.all([A, B].map(p => p.evaluate(id => Whider.Pages.content(id).blocks.map(b => Whider.Pages.plain(b.x || '')), pid)));
   ok('cambios a la vez de los dos se conservan', both.every(t => t.indexOf('Presupuesto (Carlos)') >= 0 && t.indexOf('Notas iniciales y calendario') >= 0), both);
 
+  // «Persona» en una base de datos del equipo: los dos ven a quien se ha puesto (cada uno se veía a sí mismo). «me» es lo que
+  // guardaban las versiones anteriores: era quien creó la fila
+  const bd = await A.evaluate(id => {
+    const P = Whider.Pages, m = P.newDb('Reparto', null, { team: id }), q = P.addProp(m.id, 'person', 'Quién');
+    P.addRow(m.id, {}, 'Informe'); P.addRow(m.id, {}, 'Diseño'); P.addRow(m.id, { [q]: 'me' }, 'Antigua');
+    Whider.Router.go('notes'); Whider.Notes.openPage(m.id);
+    return { id: m.id, q, col: P.get(m.id).db.props.findIndex(p => p.id === q) };
+  }, sid);
+  await sleep(900);
+  const pone = async (fila, quien) => {
+    await A.locator('.dbv-tr:not(.head):not(.foot)', { hasText: fila }).locator('.dbv-td').nth(bd.col).click(); await sleep(350);
+    const salen = await A.locator('.menu .menu-item').allInnerTexts();
+    await A.locator('.menu .menu-item', { hasText: quien }).click(); await sleep(350);
+    return salen.map(t => t.trim());
+  };
+  const salen = await pone('Informe', 'Carlos Pérez'); await pone('Diseño', 'Lucía Martín');
+  ok('A: en «Persona» salen los del equipo', salen.join() === 'Lucía Martín (tú),Carlos Pérez', salen);
+  await A.evaluate(() => Whider.PageSync.now()); await sleep(2500);
+  await B.evaluate(() => Whider.PageSync.now());
+  const quienes = (p, f) => p.evaluate(([d, x]) => {
+    const P = Whider.Pages, m = P.get(d.id); if (!m) return null;
+    return P.viewRows(d.id, { filter: x ? [{ p: d.q, op: 'is', v: 'me' }] : [], sort: [] }).map(r => r.title + ': ' + P.propText(r, P.getProp(d.id, d.q)));
+  }, [bd, f]);
+  const bien = 'Informe: Carlos Pérez,Diseño: Lucía Martín,Antigua: Lucía Martín';
+  await waitFor(B, d => Whider.Pages.rows(d.id).length === 3, bd, 15000); await sleep(800);
+  const leen = [await quienes(A), await quienes(B)];
+  ok('los dos ven a la misma persona en cada fila', leen.every(l => (l || []).join() === bien), leen);
+  const mios = [await quienes(A, true), await quienes(B, true)];
+  ok('y el filtro «es yo» da a cada uno las suyas', mios[0].join() === 'Diseño: Lucía Martín,Antigua: Lucía Martín' && mios[1].join() === 'Informe: Carlos Pérez', mios);
+  await B.evaluate(d => { Whider.Router.go('notes'); Whider.Notes.openPage(d.id); }, bd); await sleep(1200);
+  const enB = await B.evaluate(() => [...document.querySelectorAll('.dbv-tr:not(.head) .dbv-person > span:last-child')].map(e => e.innerText.trim()));
+  ok('B: y así salen en la tabla', enB.join() === 'Carlos Pérez,Lucía Martín,Lucía Martín', enB);
+  await A.evaluate(() => Whider.Router.go('friends')); await B.evaluate(() => Whider.Router.go('friends')); await sleep(600);
+
   // Enlace del equipo: un equipo nuevo de A sin miembros; B entra con el enlace
   const sid2 = await A.evaluate(() => Whider.People.createTeam('Marketing', [])); await sleep(800);
   const tlink = await A.evaluate(id => Whider.People.teamLink(id), sid2);

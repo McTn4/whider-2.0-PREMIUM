@@ -211,13 +211,17 @@ html[data-density="compact"] { --gap: 18px; --cell-py: 9px; --row-h: 2.5rem; }
   html[data-text="m"] { font-size: 15px; }
 }
 
-/* Animaciones reducidas (ajuste propio o preferencia del sistema) */
+/*
+ * Animaciones reducidas (ajuste propio o preferencia del sistema). Las transiciones se quitan, no se acortan: con una duración
+ * cualquiera, por breve que sea, todo cambio pasa por una, y lo que se mide o se desplaza justo después (la barra de arriba, los
+ * menús del Cuaderno) cuenta todavía con el valor de antes.
+ */
 html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after {
   animation-duration: .01ms !important; animation-iteration-count: 1 !important;
-  transition-duration: .01ms !important; scroll-behavior: auto !important;
+  transition: none !important; scroll-behavior: auto !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
 
 /* Móviles de mucha densidad: dos puntos de la pantalla */

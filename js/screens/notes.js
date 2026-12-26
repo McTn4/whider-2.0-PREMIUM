@@ -167,10 +167,10 @@ window.Whider.Screens = window.Whider.Screens || {};
   function slug(t) { return (W.Parse.fold(t || 'pagina').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pagina').slice(0, 60); }
   function trash(id) {
     var m = P().get(id); if (!m) return;
-    var parent = m.parent;
+    var parent = P().above(m);
     P().remove(id);
     W.Toast.show({ text: W.t('«{name}» está en la papelera', { name: P().title(m) }), icon: 'trash', action: { label: W.t('Deshacer'), fn: function () { P().restore(id); open(id); } } });
-    if (ui().page === id || P().path(ui().page || '').some(function (x) { return x.id === id; })) open(parent && P().get(parent) && !P().get(parent).trash ? parent : null);
+    if (ui().page === id || P().path(ui().page || '').some(function (x) { return x.id === id; })) open(parent);
   }
   function printPage(id) {
     document.body.classList.add('printing-page');
@@ -191,7 +191,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       });
     };
     walk(null, 0, m.team || null);
-    W.Sheet.choose({ title: W.t('Mover «{name}» a', { name: P().title(m) }), options: opts, value: m.parent || '__root' }).then(function (v) {
+    W.Sheet.choose({ title: W.t('Mover «{name}» a', { name: P().title(m) }), options: opts, value: P().above(m) || '__root' }).then(function (v) {
       if (!v) return;
       P().move(id, v === '__root' ? null : v);
       if (v !== '__root') ui().treeOpen[v] = true;
@@ -263,7 +263,7 @@ window.Whider.Screens = window.Whider.Screens || {};
         item.classList.remove('drop-before', 'drop-in');
         if (!id || id === m.id) return;
         e.preventDefault();
-        if (before) P().move(id, m.parent, m.id);
+        if (before) P().move(id, P().above(m), m.id);
         else if (m.kind !== 'db') { P().move(id, m.id); ui().treeOpen[m.id] = true; }
         drawTree();
       });
@@ -298,7 +298,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       var res = P().search(q, 40);
       treeEl.appendChild(section(W.t('Resultados ({n})', { n: res.length }), res.length ? res.map(function (r) {
         return U.el('button.pt-res', { attrs: { type: 'button' }, on: { click: function () { open(r.page.id); } } }, [U.el('span.pt-ic', [U.icon(r.page.icon || (r.page.kind === 'db' ? 'database' : 'page'))]),
-          U.el('span.pt-res-main', [U.el('b', { text: P().title(r.page) }), r.hit ? U.el('small', { text: r.hit }) : r.page.parent ? U.el('small', { text: W.t('En {name}', { name: P().title(r.page.parent) }) }) : null])]);
+          U.el('span.pt-res-main', [U.el('b', { text: P().title(r.page) }), r.hit ? U.el('small', { text: r.hit }) : P().above(r.page) ? U.el('small', { text: W.t('En {name}', { name: P().title(P().above(r.page)) }) }) : null])]);
       }) : [U.el('div.pt-none', { text: W.t('No hay nada con «{q}»', { q: q }) })]));
       return;
     }
@@ -365,6 +365,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     if (flushTitle) flushTitle();
     // Solo lo pendiente de guardar (lo escrito en el último medio segundo): si no, no se toca la página
     if (cur && cur.editor) cur.editor.flush();
+    if (W.DbView) W.DbView.flush();
     // El índice (el título y la marca de que hay algo por subir) también, ya: si no, el cambio se quedaba solo aquí
     if (P().flush) P().flush();
     if (W.State && W.State.storage && W.State.storage.flush) W.State.storage.flush();
@@ -400,13 +401,13 @@ window.Whider.Screens = window.Whider.Screens || {};
       U.el('button.nav-icon' + (m.fav ? '.on' : ''), { attrs: { 'aria-label': m.fav ? W.t('Quitar de favoritas') : W.t('Añadir a favoritas'), title: W.t('Favorita') }, on: { click: function () { P().update(id, { fav: !m.fav }); drawPane(); drawTree(); } } }, [U.icon(m.fav ? 'star-fill' : 'star')]),
       U.el('button.nav-icon', { attrs: { 'aria-label': W.t('Más opciones'), title: W.t('Más opciones') }, on: { click: function (e) { pageMenu(id, e.currentTarget); } } }, [U.icon('dots')])
     ]);
-    var top = U.el('div.pg-top', [desk() ? crumbs : U.el('button.nav-btn.back', { on: { click: function () { closePage(); } } }, [U.icon('back'), U.el('span', { text: m.parent ? P().title(m.parent).slice(0, 14) : W.t('Cuaderno') })]), actions]);
+    var top = U.el('div.pg-top', [desk() ? crumbs : U.el('button.nav-btn.back', { on: { click: function () { closePage(); } } }, [U.icon('back'), U.el('span', { text: P().above(m) ? P().title(P().above(m)).slice(0, 14) : W.t('Cuaderno') })]), actions]);
     paneEl.appendChild(top);
     var sheet = U.el('article.pg-sheet');
     if (m.cover) sheet.appendChild(U.el('div.pg-cover.cv-' + m.cover, [ro ? null : U.el('button.btn.xs.soft.pg-cover-btn', { text: W.t('Cambiar portada'), on: { click: function () { coverSheet(id); } } })]));
     var head = U.el('header.pg-head' + (m.cover ? '.has-cover' : ''));
     var tool = function (icon, label, fn, hint) { return U.el('button.pg-tool', { attrs: { type: 'button', title: hint || label }, on: { click: fn } }, [U.icon(icon, 'sm'), U.el('span', { text: label })]); };
-    var title = U.el('h1.pg-title', { attrs: { contenteditable: ro ? 'false' : 'true', 'data-ph': m.kind === 'db' ? W.t('Base de datos sin título') : W.t('Sin título'), spellcheck: S().settings.notebook.spell !== false ? 'true' : 'false', role: 'textbox', 'aria-label': W.t('Título de la página') } });
+    var title = U.el('h1.pg-title', { attrs: { contenteditable: ro ? 'false' : 'true', translate: ro ? null : 'no', 'data-ph': m.kind === 'db' ? W.t('Base de datos sin título') : W.t('Sin título'), spellcheck: S().settings.notebook.spell !== false ? 'true' : 'false', role: 'textbox', 'aria-label': W.t('Título de la página') } });
     title.textContent = m.title || '';
     // Solo se guarda si se ha escrito aquí: si no, entrar y salir del título desharía el que le ha puesto otro dispositivo
     var typed = false;
@@ -541,8 +542,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     paneEl.scrollTop = y;
   }
   function closePage() {
-    var id = openId(), m = id ? P().get(id) : null;
-    open(m && m.parent && P().get(m.parent) && !P().get(m.parent).trash ? m.parent : null);
+    open(P().above(P().get(openId())));
   }
 
   /* ---------- Portada (sin página abierta) ---------- */
@@ -601,7 +601,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       U.clear(list);
       var q = input.value.trim(); if (!q) return;
       var res = P().search(q, 30);
-      list.appendChild(res.length ? W.UI.group(res.map(function (r) { return W.UI.cell({ icon: r.page.icon || 'page', title: P().title(r.page), sub: r.hit || (r.page.parent ? W.t('En {name}', { name: P().title(r.page.parent) }) : ''), onTap: function () { s.close(); open(r.page.id); } }); })) : U.el('p.hint', { text: W.t('Nada con «{q}»', { q: q }) }));
+      list.appendChild(res.length ? W.UI.group(res.map(function (r) { return W.UI.cell({ icon: r.page.icon || 'page', title: P().title(r.page), sub: r.hit || (P().above(r.page) ? W.t('En {name}', { name: P().title(P().above(r.page)) }) : ''), onTap: function () { s.close(); open(r.page.id); } }); })) : U.el('p.hint', { text: W.t('Nada con «{q}»', { q: q }) }));
     };
     input.addEventListener('input', U.debounce(draw, 150));
     var s = W.Sheet.open({ title: W.t('Buscar'), full: true, body: [U.el('div.group', [U.el('label.cell', [input])]), list] });
@@ -772,11 +772,14 @@ window.Whider.Screens = window.Whider.Screens || {};
   }
   function hideKb() { if (kbBar) kbBar.classList.remove('show'); document.body.classList.remove('kb-editing'); }
 
+  function leave() { return !!(cur && cur.editor && cur.editor.leave()); }
+
   /* ---------- Pantalla ---------- */
   W.Screens.notes = {
     title: W.t('Cuaderno'),
-    /** Atrás en el móvil: de la página a su página madre o a la portada del Cuaderno */
-    back: function () { if (!desk() && openId()) { closePage(); return true; } return false; },
+    /** Atrás: primero, lo que flote sobre la página (con Esc, se encarga ella); en el móvil, a su página madre o a la portada del Cuaderno */
+    back: function (opts) { if (!(opts && opts.keyboard) && leave()) return true; if (!desk() && openId()) { closePage(); return true; } return false; },
+    leave: leave,
     reset: function () { if (!desk() && openId()) { open(null); return true; } return false; },
     render: function (root, full) {
       screenRoot = root;

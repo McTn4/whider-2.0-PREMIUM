@@ -176,7 +176,7 @@ window.Whider = window.Whider || {};
     if (W.AuthScreen.isOpen()) return W.AuthScreen.back();
     if (W.Onboarding.isOpen()) return W.Onboarding.back();
     var cur = W.Screens[S.activeScreen];
-    if (cur && cur.back && cur.back()) return true;
+    if (cur && cur.back && cur.back(opts)) return true;
     if (opts && opts.keyboard && W.Layout.desktop) return false;
     var start = S.settings.startScreen || 'home';
     if (S.activeScreen !== start) { W.Router.go(start); return true; }

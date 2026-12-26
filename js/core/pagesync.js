@@ -523,6 +523,7 @@ window.Whider = window.Whider || {};
         if (!active || uid !== u) return;
         if (!team && !snap.exists() && known()) { W.Sync.vanished('pages'); return; }
         if (!team && snap.exists()) W.Sync.back('pages');
+        if (team && snap.exists() && W.People) W.People.seen(team, snap.data());
         remoteIdx[sk] = idxFp(team, snap.exists() ? snap.data() : null);
         clearTimeout(checkT);
         checkT = setTimeout(checkScopes, 250);

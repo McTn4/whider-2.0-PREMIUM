@@ -639,8 +639,25 @@ html[data-layout="mobile"] .bk-find { left: max(12px, var(--safe-l)); right: max
 .bk-find-btn .ic { width: 16px; height: 16px; }
 .bk-find-rep .btn { flex: none; }
 .bk-find-rep[hidden] { display: none; }
+/* En un móvil de pie no cabe todo en una línea: arriba, el campo y la ✕; debajo, la cuenta y los demás botones */
+@media (max-width: 480px) {
+  .bk-find-row:first-child { flex-wrap: wrap; }
+  .bk-find-row:first-child > .bk-find-q { flex: 1 1 calc(100% - 70px); }
+  .bk-find-row:first-child > .bk-find-n { order: 2; flex: 1; padding-left: 8px; text-align: left; }
+  .bk-find-row:first-child > .bk-find-case, .bk-find-row:first-child > .bk-find-btn { order: 2; width: 40px; }
+  .bk-find-row:first-child > .bk-find-btn:last-child { order: 1; width: 32px; }
+}
 ::highlight(whider-find) { background-color: color-mix(in srgb, var(--yellow) 38%, transparent); }
 ::highlight(whider-find-on) { background-color: var(--orange); color: var(--bg); }
+
+/* iPhone: lo que se escribe, a 16 px como poco, para que Safari no amplíe la página al tocarlo (components.css) */
+.ios[data-layout="mobile"] .bk-editor { font-size: max(16px, 1.0625rem); }
+.ios[data-layout="mobile"] .pg-pane.small .bk-editor { font-size: max(16px, .9rem); }
+.ios[data-layout="mobile"] .bk-table { font-size: max(16px, .94em); }
+.ios[data-layout="mobile"] .bk-table .bk-cell:focus { font-size: max(16px, 1em); }
+.ios[data-layout="mobile"] .bk-codetext { font-size: max(16px, .86em); }
+.ios[data-layout="mobile"] .bk-task-input { font-size: max(16px, .95em); }
+.ios[data-layout="mobile"] .bk-img figcaption { font-size: max(16px, var(--fs-sub)); }
 
 /* Pantallas táctiles: más sitio para el dedo en lo pequeño, sin cambiar cómo se ve */
 @media (pointer: coarse) {

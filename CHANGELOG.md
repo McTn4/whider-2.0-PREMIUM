@@ -32,6 +32,61 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
   comprueba que sigue ahí; eliminar la cuenta borra también ese documento. Pruebas: `tests/e2e/claude-ajustes.js`
   (grupo `nube`, también que en la 1.0 no aparece) y las unitarias `claude-oauth` y `claude-mcp`.
 
+## [2.3.6] · 2026-12-26
+
+Más correcciones para WHIDER 1.0, casi todas en el Cuaderno: duplicar páginas, buscar, las bases de datos, los cambios a
+la vez en dos dispositivos y escribir en el iPhone.
+
+### Correcciones
+
+- **Al duplicar una página**, la copia lleva sus propias subpáginas y bases de datos. Antes enseñaba las de la
+  original, y lo que cambiabas o borrabas en la copia se cambiaba o se borraba también en ella.
+- **Si cambias el Cuaderno en dos dispositivos a la vez**, ninguna página se queda sin sitio. Podía pasar al mover dos
+  páginas, cada una dentro de la otra, o al añadir una dentro de otra que se estaba borrando. Y vaciar la papelera ya
+  no se lleva lo que añadiste desde otro dispositivo.
+- **Buscar** encuentra también lo escrito en las tablas del Cuaderno y las opciones de tus bases de datos, como «En
+  curso». Dentro de una página te lleva hasta la palabra, reemplaza también en las tablas y, en el móvil, su campo ya
+  no se encoge.
+- **Al cambiar el tipo de una columna o quitar una opción** en una base de datos, WHIDER pregunta antes si algo se va
+  a perder, y en cuántas filas. Lo que se puede pasar al tipo nuevo, se pasa. Antes se borraba sin decir nada.
+- **Al mover una tarjeta del tablero** que tiene varias opciones, solo cambia la de su columna. Antes se borraban las
+  demás.
+- **«Persona», en las bases de datos de un equipo**, enseña a todos a quien has puesto. Si te ponías tú, cada persona
+  del equipo se veía a sí misma.
+- **Los filtros de las bases de datos** por «Creada» y «Editada» ya funcionan. Y si añades una fila que el filtro no
+  deja ver, se abre: antes parecía que no se había creado.
+- **Más detalles de las bases de datos**: la galería enseña también las fotos añadidas desde el dispositivo, el
+  calendario empieza la semana el día que dicen tus ajustes y, al ordenar, las tildes no cuentan y las filas vacías
+  van al final.
+- **Al convertir un texto en subpágina o en tarea** no se pierde nada: lo que no cabe en el título, y los enlaces, se
+  quedan en la página.
+- **En el iPhone**, la página ya no se amplía al tocar un campo de letra pequeña, como las notas de una tarea, una
+  celda de una tabla o un código.
+- **Al salir del Cuaderno** se cierran «Buscar en la página», la selección y la barra de formato, que se quedaban
+  encima de Inicio, Tareas y Calendario. En el móvil, Atrás las cierra antes de salir de la página.
+- **Si el navegador traduce WHIDER**, lo que tienes escrito en el Cuaderno ya no se cambia por su traducción al seguir
+  escribiendo: los títulos, los párrafos y las tablas se quedan en tu idioma.
+- **Con «Reducir movimiento»**, los menús «/» y «@» del Cuaderno ya no tapan en el móvil la línea que escribes, y la
+  barra de arriba del ordenador se ajusta bien al ancho de la ventana.
+- **El nombre de una base de datos** que has puesto en una página se guarda mientras lo escribes. Antes se perdía si
+  cerrabas WHIDER sin salir de él.
+
+### Para desarrolladores
+
+- La página madre se pide con `Pages.above(m)`, no con `m.parent`: puede no existir ya, estar en la papelera o contenerse
+  en círculo si dos dispositivos las movieron a la vez.
+- En una base de datos, lo que hay en una celda se lee con `Pages.propValue(fila, propiedad)`, no con `fila.props`: no
+  cuenta las opciones que ya no existen y, en un equipo, el «yo» (`me`) de versiones anteriores es quien creó la fila.
+  Ahora, en un equipo, «yo» se guarda con el identificador de la cuenta.
+- Una pantalla puede tener `leave()`: `Router.go` la llama al cambiar de sección, para cerrar lo que flote encima.
+- En el iPhone, un campo con letra de menos de 16 px amplía la página al tocarlo: las medidas mínimas están en
+  `css/components.css` y `css/cuaderno.css` (`.ios[data-layout="mobile"]`), y `iphone-con-teclado` repasa los campos
+  de toda la app.
+- Los campos `contenteditable` del Cuaderno llevan `translate="no"`: el traductor del navegador cambia el texto de la
+  página, y al escribir se guardaría la traducción. Un campo editable nuevo lo necesita también.
+- Con el movimiento reducido, `css/tokens.css` quita las transiciones (`transition: none`) en lugar de dejarlas casi a
+  cero: con 0,01 ms, lo que se medía justo después de un cambio aún tenía la medida anterior.
+
 ## [2.3.5] · 2026-12-25
 
 Los últimos detalles de WHIDER 1.0: el iPhone, los chats y los equipos, el Cuaderno, lo que pasa cuando falla la conexión

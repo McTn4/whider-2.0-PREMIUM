@@ -334,6 +334,7 @@ final class Instalar: XCTestCase {
       }
       nota("botones junto a la dirección: " + menus.map { $0.label }.joined(separator: ", "))
       for b in menus + menus {
+        sinConsejo(2) // o justo ahora: el toque solo lo quitaría a él
         b.tap()
         if ve(safari, "Compartir", 8) != nil { break }
         guarda("1-menu-equivocado", safari)

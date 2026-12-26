@@ -246,6 +246,27 @@ const textoEnPantalla = (p) => p.evaluate(() => Array.from(document.querySelecto
     'y se avisa de la que no se ha podido guardar (también en Errores recientes)', await A.evaluate(() => Whider.Errors.list().map((e) => e.msg)));
   ok(await A.evaluate((x) => !!Whider.Pages.get(x) && Whider.Pages.content(x).blocks.length === 60 && !!(Whider.Pages.dirty()[x] & 2), enorme), 'la página enorme sigue entera en el ordenador, pendiente de subir');
 
+  /* 12. Cambios a la vez que dejarían páginas sin sitio: dos páginas, cada una dentro de la otra, y una nueva dentro de otra que se borra */
+  const trio = await A.evaluate(() => ['Equis', 'Ygriega', 'Proyecto viejo'].map((t) => Whider.Pages.create({ title: t }).id));
+  ok(await waitFor(B, (l) => l.every((x) => Whider.Pages.get(x)), trio, 20000), 'tres páginas nuevas llegan al móvil');
+  const [, idea] = await Promise.all([
+    A.evaluate(([x, y, z]) => { Whider.Pages.move(x, y); Whider.Pages.remove(z); }, trio),
+    B.evaluate(([x, y, z]) => { Whider.Pages.move(y, x); return Whider.Pages.create({ title: 'Idea de última hora', parent: z }).id; }, trio)
+  ]);
+  const juntos = ([x, y, z, n]) => { const P = Whider.Pages; return !!P.get(n) && !!P.get(z).trash && P.get(x).parent === y && P.get(y).parent === x; };
+  ok(await waitFor(A, juntos, trio.concat(idea), 20000) && await waitFor(B, juntos, trio.concat(idea), 20000), 'los cambios de los dos llegan a los dos');
+  const arbol = (p) => p.evaluate(async ([x, y]) => {
+    Whider.State.ui.treeOpen = Object.assign({}, Whider.State.ui.treeOpen, { [x]: true, [y]: true });
+    Whider.Router.go('home'); Whider.Router.go('notes');
+    await new Promise((r) => setTimeout(r, 500));
+    return Whider.Pages.children(null, null).map((m) => m.title).concat(Whider.Pages.children(x).concat(Whider.Pages.children(y)).map((m) => '· ' + m.title));
+  }, trio);
+  const enA = await arbol(A), enB = await arbol(B), sitio = (l) => l.filter((t) => /Equis|Ygriega|última hora/.test(t)).sort().join();
+  ok(sitio(enA) === sitio(enB) && /^(Equis,Idea de última hora,· Ygriega|Idea de última hora,Ygriega,· Equis)$/.test(sitio(enA)), 'y ninguna página se queda sin sitio: se ven las dos, y la nueva, igual en los dos', { A: sitio(enA), B: sitio(enB) });
+  ok(await A.evaluate(() => /Idea de última hora/.test(document.querySelector('.pg-tree').textContent) && /Equis/.test(document.querySelector('.pg-tree').textContent) && /Ygriega/.test(document.querySelector('.pg-tree').textContent)), 'también en el árbol del ordenador');
+  await A.evaluate(() => Whider.Pages.emptyTrash());
+  ok(await waitFor(B, (z) => !Whider.Pages.get(z), trio[2], 20000) && await B.evaluate((n) => !!Whider.Pages.get(n), idea) && await A.evaluate((n) => !!Whider.Pages.get(n), idea), 'vaciar la papelera no se lleva la que se añadió dentro');
+
   const errs = A.errs.concat(B.errs);
   ok(!errs.length, 'sin errores en la página', errs.slice(0, 5));
   await b.close();

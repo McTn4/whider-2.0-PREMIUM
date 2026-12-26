@@ -63,6 +63,18 @@ window.Whider = window.Whider || {};
     ctx.redraw();
   }
 
+  /* ---------- Personas ---------- */
+  /** Cómo se guarda «yo»: en un equipo, con tu identificador (con «me», cada uno se vería a sí mismo) */
+  function selfId(dbId) { var m = P().get(dbId), u = W.Auth && W.Auth.user; return m && m.team && u ? u.uid : 'me'; }
+  /** A quién se puede poner, sin contarte a ti: quien está en el equipo de la base de datos y tus contactos */
+  function others(dbId) {
+    var m = P().get(dbId), seen = {};
+    return (m && m.team && W.People ? W.People.teamMembers(m.team) : []).concat(W.State.friends ? W.State.friends() : []).filter(function (f) {
+      if (seen[f.uid] || P().isMe(f.uid)) return false;
+      seen[f.uid] = 1; return true;
+    }).map(function (f) { return { value: f.uid, label: f.name || W.t('Contacto') }; });
+  }
+
   /* ---------- Editores de celdas ---------- */
   function editValue(rowId, p, anchor, done) {
     var row = P().get(rowId); if (!row) return;
@@ -88,7 +100,7 @@ window.Whider = window.Whider || {};
       return;
     }
     if (p.type === 'person') {
-      var people = [{ value: 'me', label: W.t('{name} (tú)', { name: W.State.displayName() || W.t('Yo') }), icon: 'user', on: v === 'me' }].concat((W.State.friends ? W.State.friends() : []).map(function (f) { return { value: f.uid, label: f.name || W.t('Contacto'), icon: 'user', on: v === f.uid }; }));
+      var people = [{ value: selfId(dbId), label: W.t('{name} (tú)', { name: W.State.displayName() || W.t('Yo') }), icon: 'user', on: P().isMe(v) }].concat(others(dbId).map(function (f) { f.icon = 'user'; f.on = v === f.value; return f; }));
       if (v) people.push({ value: '__clear', label: W.t('Quitar'), icon: 'close', gap: true });
       W.Menu.open(anchor, people, { title: p.name }).then(function (x) { if (!x) return; P().setProp(rowId, p.id, x === '__clear' ? null : x); finish(); });
       return;
@@ -124,7 +136,7 @@ window.Whider = window.Whider || {};
     if (p.type === 'select' || p.type === 'status') return chip(p, v) || U.el('span.dbv-none');
     if (p.type === 'multi') return U.el('span.dbv-chips', (Array.isArray(v) ? v : []).map(function (x) { return chip(p, x); }).filter(Boolean));
     if (p.type === 'url' && v) return U.el('a.dbv-url', { attrs: { href: /^https?:/.test(v) ? v : 'https://' + v, target: '_blank', rel: 'noopener noreferrer' }, text: String(v).replace(/^https?:\/\/(www\.)?/, ''), on: { click: function (e) { e.stopPropagation(); } } });
-    if (p.type === 'person' && v) return U.el('span.dbv-person', [W.Avatar ? W.Avatar.small(v === 'me' ? null : v, 18) : U.icon('user', 'xs'), U.el('span', { text: P().personName(v) })]);
+    if (p.type === 'person' && v) return U.el('span.dbv-person', [W.Avatar ? W.Avatar.small(v === 'me' ? null : v, 18) : U.icon('user', 'xs'), U.el('span', { text: P().personName(v, row.team) })]);
     if (p.type === 'date' && v) return U.el('span.dbv-date' + (v < U.today() ? '.late' : v === U.today() ? '.today' : ''), { text: U.fmtShort(v) });
     return U.el('span.dbv-txt', { text: P().propText(row, p) });
   }
@@ -199,6 +211,12 @@ window.Whider = window.Whider || {};
     if (rows.length) wrap.appendChild(U.el('div.dbv-count', { text: U.plural(rows.length, 'fila', 'filas') }));
     return wrap;
   }
+  /** Pasa una fila a otra columna del tablero. Si admite varias opciones, cambia la de la columna en la que está; las demás se quedan */
+  function moveTo(rowId, gp, to) {
+    var row = P().get(rowId); if (!row) return;
+    var rest = gp.type === 'multi' ? P().propValue(row, gp).slice(1).filter(function (o) { return o !== to; }) : null;
+    P().setProp(rowId, gp.id, to === null ? null : rest ? [to].concat(rest) : to);
+  }
   function boardView(ctx) {
     var db = ctx.db, view = ctx.view;
     var gp = view.group ? P().getProp(ctx.id, view.group) : null;
@@ -237,7 +255,7 @@ window.Whider = window.Whider || {};
           col.classList.remove('drop');
           var id = e.dataTransfer.getData(CARD); if (!id) return;
           e.preventDefault();
-          P().setProp(id, gp.id, g.id === null ? null : gp.type === 'multi' ? [g.id] : g.id);
+          moveTo(id, gp, g.id);
           W.Audio.select(); ctx.redraw();
         });
       }
@@ -266,13 +284,12 @@ window.Whider = window.Whider || {};
       ctx.ro ? null : U.el('button.btn.sm.soft', { text: W.t('Añadir «Fecha»'), on: { click: function () { newProp(ctx.id, 'date', W.t('Fecha')); ctx.redraw(); } } })]);
     var month = ctx.state.month || U.today().slice(0, 7);
     var y = +month.slice(0, 4), m = +month.slice(5, 7) - 1;
-    var first = new Date(y, m, 1), ws = W.State.settings.weekStart || 1;
+    var first = new Date(y, m, 1), ws = W.State.settings.weekStart === 0 ? 0 : 1;
     var start = U.addDays(U.ymd(first), -((first.getDay() - ws + 7) % 7));
     var byDay = {};
     ctx.rows.forEach(function (r) { var d = r.props[dp.id]; if (typeof d === 'string') (byDay[d] = byDay[d] || []).push(r); });
     var grid = U.el('div.dbv-cal');
-    var names = ['L', 'M', 'X', 'J', 'V', 'S', 'D']; if (ws === 0) names = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
-    names.forEach(function (n) { grid.appendChild(U.el('div.dbv-cal-h', { text: n })); });
+    for (var k = 0; k < 7; k++) grid.appendChild(U.el('div.dbv-cal-h', { text: U.WEEKDAYS_LETTER[(k + ws) % 7] }));
     for (var i = 0; i < 42; i++) {
       var d = U.addDays(start, i), inMonth = +d.slice(5, 7) - 1 === m;
       var items = byDay[d] || [];
@@ -291,12 +308,25 @@ window.Whider = window.Whider || {};
     ]);
     return U.el('div', [nav, grid]);
   }
+  /** La primera foto de la fila. Las añadidas desde un dispositivo están en W.Files: mientras se traen (o si no se puede), su icono */
+  function coverOf(r) {
+    var b = P().content(r.id).blocks.filter(function (x) { return x.t === 'img' && (x.f || x.src); })[0];
+    var box = U.el('div.dbv-g-cover.cv-' + (r.cover || 'paper'), [U.icon(r.icon || 'page')]);
+    var show = function (src) { U.clear(box); box.className = 'dbv-g-cover'; box.appendChild(U.el('img', { attrs: { src: src, alt: '', loading: 'lazy' } })); };
+    if (!b) return box;
+    var src = b.f ? W.Files.peekUrl(b.f) : b.src;
+    if (src) { show(src); return box; }
+    var load = function () { W.Files.url(b.f, W.Files.scopeOf(r.id)).then(show, function () { /* se queda el icono */ }); };
+    // Solo las que se van viendo: una galería larga no descarga todas sus fotos de golpe
+    if (!window.IntersectionObserver) { load(); return box; }
+    var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); load(); } }, { rootMargin: '200px' });
+    io.observe(box);
+    return box;
+  }
   function galleryView(ctx) {
     var props = visibleProps(ctx.db, ctx.view).filter(function (p) { return p.id !== 'title'; }).slice(0, 3);
     var grid = U.el('div.dbv-gallery', ctx.rows.map(function (r) {
-      var img = P().content(r.id).blocks.filter(function (b) { return b.t === 'img' && b.src; })[0];
-      var cover = img ? U.el('div.dbv-g-cover', [U.el('img', { attrs: { src: img.src, alt: '', loading: 'lazy' } })]) : U.el('div.dbv-g-cover.cv-' + (r.cover || 'paper'), [U.icon(r.icon || 'page')]);
-      var card = U.el('button.dbv-g', { attrs: { type: 'button' } }, [cover, U.el('strong', { text: r.title || W.t('Sin título') }),
+      var card = U.el('button.dbv-g', { attrs: { type: 'button' } }, [coverOf(r), U.el('strong', { text: r.title || W.t('Sin título') }),
         U.el('div.dbv-card-props', props.map(function (p) { var v = P().propValue(r, p); return v == null || v === '' || (Array.isArray(v) && !v.length) ? null : cellContent(r, p); }))]);
       card.addEventListener('click', function () { ctx.open(r.id); });
       if (!ctx.ro) card.addEventListener('contextmenu', function (e) { e.preventDefault(); rowMenu(ctx, r, card); });
@@ -309,12 +339,16 @@ window.Whider = window.Whider || {};
   /* ---------- Acciones ---------- */
   function newRow(ctx, props) {
     // Los filtros de la vista se respetan en la fila nueva (para que no desaparezca)
-    (ctx.view.filter || []).forEach(function (f) { if (f.op === 'is' && f.v != null && props[f.p] === undefined) { var p = P().getProp(ctx.id, f.p); if (p) props[f.p] = p.type === 'multi' ? [f.v] : f.v; } if (f.op === 'checked') props[f.p] = true; });
+    (ctx.view.filter || []).forEach(function (f) { if (f.op === 'is' && f.v != null && props[f.p] === undefined) { var p = P().getProp(ctx.id, f.p); if (p) props[f.p] = p.type === 'multi' ? [f.v] : p.type === 'person' && P().isMe(f.v) ? selfId(ctx.id) : f.v; } if (f.op === 'checked') props[f.p] = true; });
     var r = P().addRow(ctx.id, props, '');
     W.Audio.select();
     if (W.Layout.desktop && ctx.view.type === 'table') {
       ctx.redraw();
-      setTimeout(function () { var title = P().getProp(ctx.id, 'title'); var td = ctx.el.querySelector('.dbv-tr[data-id="' + r.id + '"] .dbv-td.title'); if (td && title) editValue(r.id, title, td, ctx.redraw); }, 40);
+      setTimeout(function () {
+        var title = P().getProp(ctx.id, 'title'), td = ctx.el.querySelector('.dbv-tr[data-id="' + r.id + '"] .dbv-td.title');
+        // Si con los filtros o con lo que se busca no sale en la tabla, se abre: si no, parecería que no se ha creado
+        if (td && title) editValue(r.id, title, td, ctx.redraw); else if (ctx.el.isConnected && P().get(r.id)) ctx.open(r.id, { focusTitle: true });
+      }, 40);
     } else ctx.open(r.id, { focusTitle: true });
   }
   function rowMenu(ctx, r, anchor, gp, groups) {
@@ -326,7 +360,7 @@ window.Whider = window.Whider || {};
       if (v === 'open') ctx.open(r.id);
       else if (v === 'dup') { P().duplicate(r.id); ctx.redraw(); }
       else if (v === 'del') { P().remove(r.id); W.Toast.show({ text: W.t('Fila en la papelera'), icon: 'trash', action: { label: W.t('Deshacer'), fn: function () { P().restore(r.id); ctx.redraw(); } } }); ctx.redraw(); }
-      else if (v.indexOf('g:') === 0) { var gid = v.slice(2); var real = gp.type === 'check' ? gid === 'true' : gid; P().setProp(r.id, gp.id, gp.type === 'multi' ? [real] : real); ctx.redraw(); }
+      else if (v.indexOf('g:') === 0) { var gid = v.slice(2); moveTo(r.id, gp, gp.type === 'check' ? gid === 'true' : gid); ctx.redraw(); }
     });
   }
   function addProp(ctx, anchor) {
@@ -338,6 +372,82 @@ window.Whider = window.Whider || {};
         newProp(ctx.id, t, name);
         ctx.redraw();
       });
+    });
+  }
+  /* ---------- Cambiar el tipo de una propiedad o sus opciones ---------- */
+  /** Las filas de la base de datos, con las que están en la papelera (pueden volver) */
+  function everyRow(dbId) { return P().rows(dbId).concat(P().all({ trash: true }).filter(function (r) { return r.parent === dbId; })); }
+  /** Las vistas se quedan con lo que sigue valiendo para esa propiedad: sus filtros, las columnas del tablero y la fecha del calendario */
+  function tidyViews(d, id) {
+    var p = d.props.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+    var ops = (OPS[p.type] || []).map(function (o) { return o[0]; }), ids = isList(p.type) ? (p.opts || []).map(function (o) { return o.id; }) : [];
+    d.views.forEach(function (vw) {
+      vw.filter = (vw.filter || []).filter(function (f) { return f.p !== id || (ops.indexOf(f.op) >= 0 && ((f.op !== 'is' && f.op !== 'not') || ids.indexOf(f.v) >= 0)); });
+      if (vw.group === id && !isList(p.type) && p.type !== 'check') vw.group = null;
+      if (vw.date === id && p.type !== 'date') vw.date = null;
+    });
+  }
+  function isList(t) { return t === 'select' || t === 'status' || t === 'multi'; }
+  /** Lo que se lee en una celda, de forma que se pueda volver a leer: los números sin separar los miles y las fechas AAAA-MM-DD */
+  function asText(r, p) {
+    var v = P().propValue(r, p);
+    if (p.type === 'check') return v ? W.t('Sí') : W.t('No');
+    if (v == null || v === '') return '';
+    if (p.type === 'number') return numText(v);
+    if (p.type === 'created' || p.type === 'updated') return U.ymd(new Date(v));
+    return p.type === 'date' ? String(v) : P().propText(r, p);
+  }
+  /** Un valor, en otro tipo → { v, whole }: `whole` es falso si algo de lo escrito no cabe en él. En las listas, `v` son nombres */
+  function convert(dbId, p, t, r) {
+    var txt = asText(r, p).trim(), v = null, fold = W.Parse.fold, x = fold(txt);
+    // Una casilla sin marcar solo es «No» donde se puede escribir
+    if (!txt || (p.type === 'check' && !P().propValue(r, p) && t !== 'text' && t !== 'url' && !isList(t))) return { v: null, whole: true };
+    if (t === 'text' || t === 'url') return { v: txt, whole: true };
+    if (t === 'date') { v = /^\d{4}-\d{2}-\d{2}$/.test(txt) ? txt : null; return { v: v, whole: v != null }; }
+    // «750 €» o «3 h» son números; en «Tiene 3 habitaciones» se perdería el resto
+    if (t === 'number') { v = readNumber(txt); return { v: v, whole: v != null && /^\D{0,4}$/.test(txt.replace(/[-−]?\d[\d.,]*/, '').trim()) }; }
+    if (t === 'check') {
+      var yes = /^(si|yes|true|1)$/.test(x), no = /^(no|false|0)$/.test(x), o = p.type === 'status' ? p.opts.filter(function (y) { return y.id === P().propValue(r, p); })[0] : null;
+      return { v: o ? o.group === 'done' : !no, whole: yes || no };
+    }
+    if (t === 'person') {
+      if (x === fold(P().personName('me'))) v = selfId(dbId);
+      else others(dbId).forEach(function (f) { if (v == null && fold(f.label) === x) v = f.value; });
+      return { v: v, whole: v != null };
+    }
+    var parts = (t === 'multi' ? txt.split(',') : [txt]).map(function (s) { return s.trim(); }).filter(Boolean);
+    return { v: parts.map(function (s) { return s.slice(0, 40).trim(); }), whole: parts.every(function (s) { return s.length <= 40; }) };
+  }
+  /**
+   * Cambia el tipo de una propiedad y pasa al nuevo lo que hay en cada fila. Si en alguna se perdería algo (un texto que no es un
+   * número, un nombre de más de 40 letras en una opción…), antes lo dice y pregunta: no se puede deshacer.
+   */
+  function changeType(ctx, p, t) {
+    var label = P().PROPS[t].label, lost = P().rows(ctx.id).filter(function (r) { return !convert(ctx.id, p, t, r).whole; }).length;
+    var names = function () {
+      var out = (p.opts || []).map(function (o) { return o.name; });
+      if (isList(t)) everyRow(ctx.id).forEach(function (r) { (convert(ctx.id, p, t, r).v || []).forEach(function (n) { out.push(n); }); });
+      return out.filter(function (n, i) { return out.indexOf(n) === i; });
+    };
+    if (isList(t) && names().length > P().MAX.opts) { full(W.t('Hay más de {n} valores distintos: no caben como opciones', { n: P().MAX.opts })); return; }
+    var sure = lost ? W.Sheet.confirm({ title: W.t('¿Cambiar «{name}» a {type}?', { name: p.name, type: W.I18n.lang === 'en' ? label : label.toLowerCase() }),
+      text: W.t('Lo que hay en {rows} no se puede pasar a este tipo: se perderá, entero o en parte.', { rows: U.plural(lost, 'fila', 'filas') }), ok: W.t('Cambiar'), danger: true }) : Promise.resolve(true);
+    sure.then(function (ok) {
+      p = P().getProp(ctx.id, p.id); if (!ok || !p) return;
+      // (Se lee todo otra vez: mientras se preguntaba ha podido llegar un cambio)
+      var list = names(), to = everyRow(ctx.id).map(function (r) { return { id: r.id, had: r.props[p.id], v: convert(ctx.id, p, t, r).v }; });
+      P().setDb(ctx.id, function (d) { d.props.forEach(function (x) { if (x.id === p.id) { x.type = t; x.opts = x.opts || []; } }); tidyViews(d, p.id); });
+      var ids = list.map(function (n) {
+        if (!isList(t)) return null;
+        var hit = (P().getProp(ctx.id, p.id).opts || []).filter(function (o) { return o.name === n; })[0];
+        return hit ? hit.id : P().addOption(ctx.id, p.id, n);
+      });
+      to.forEach(function (x) {
+        var v = x.v;
+        if (v && isList(t)) { v = v.map(function (n) { return ids[list.indexOf(n)]; }).filter(Boolean); if (t !== 'multi') v = v[0] || null; }
+        if (x.had !== v && !(x.had == null && v == null)) P().setProp(x.id, p.id, v);
+      });
+      ctx.redraw();
     });
   }
   function propMenu(ctx, p, anchor) {
@@ -362,35 +472,7 @@ window.Whider = window.Whider || {};
       else if (v === 'type') {
         var types = ['text', 'number', 'select', 'multi', 'status', 'date', 'check', 'url', 'person'];
         W.Menu.open(anchor, types.map(function (t) { return { value: t, label: P().PROPS[t].label, icon: P().PROPS[t].icon, on: t === p.type }; }), { title: W.t('Tipo') }).then(function (t) {
-          if (!t || t === p.type) return;
-          // Convierte los valores que se puedan (texto ↔ opciones ↔ número)
-          var rows = P().rows(ctx.id), opts = (p.opts || []).slice(), text = function (r) {
-            var old = r.props[p.id];
-            return old == null ? '' : p.type === 'select' || p.type === 'status' ? P().optName(p, old) : p.type === 'multi' ? (old || []).map(function (o) { return P().optName(p, o); }).join(', ') : p.type === 'number' ? numText(old) : String(old);
-          };
-          // Cada valor distinto será una opción (su nombre, de 40 letras como mucho)
-          var namesOf = function (txt) { return (t === 'multi' ? txt.split(',') : [txt]).map(function (s) { return s.trim().slice(0, 40).trim(); }).filter(Boolean); };
-          if (t === 'select' || t === 'status' || t === 'multi') {
-            var all = {};
-            opts.forEach(function (o) { all[o.name] = 1; });
-            rows.forEach(function (r) { namesOf(text(r)).forEach(function (n) { all[n] = 1; }); });
-            if (Object.keys(all).length > P().MAX.opts) { full(W.t('Hay más de {n} valores distintos: no caben como opciones', { n: P().MAX.opts })); return; }
-          }
-          P().setDb(ctx.id, function (d) { d.props.forEach(function (x) { if (x.id === p.id) { x.type = t; x.opts = x.opts || []; } }); });
-          rows.forEach(function (r) {
-            var old = r.props[p.id]; if (old == null) return;
-            var txt = text(r), nv = null;
-            if (t === 'text' || t === 'url') nv = txt;
-            else if (t === 'number') nv = readNumber(txt);
-            else if (t === 'check') nv = !!old && txt !== 'No';
-            else if (t === 'date') nv = /^\d{4}-\d{2}-\d{2}$/.test(txt) ? txt : null;
-            else if (t === 'select' || t === 'status' || t === 'multi') {
-              var ids = namesOf(txt).map(function (nm) { var hit = (P().getProp(ctx.id, p.id).opts || []).filter(function (o) { return o.name === nm; })[0] || opts.filter(function (o) { return o.name === nm; })[0]; return hit ? hit.id : P().addOption(ctx.id, p.id, nm); });
-              nv = t === 'multi' ? ids : ids[0] || null;
-            }
-            P().setProp(r.id, p.id, nv);
-          });
-          ctx.redraw();
+          if (t && t !== p.type) changeType(ctx, p, t);
         });
       }
       else if (v === 'opts') optionsSheet(ctx, p);
@@ -403,6 +485,17 @@ window.Whider = window.Whider || {};
       });
     });
   }
+  /** Quita una opción: de la lista, de las filas que la tienen (antes, pregunta) y de los filtros que la buscan */
+  function dropOption(dbId, p, o) {
+    var has = function (r) { var v = r.props[p.id]; return Array.isArray(v) ? v.indexOf(o.id) >= 0 : v === o.id; };
+    var n = P().rows(dbId).filter(has).length;
+    var sure = n ? W.Sheet.confirm({ title: W.t('¿Quitar «{name}»?', { name: o.name }), text: W.t('Se quitará también de {rows}.', { rows: U.plural(n, 'fila', 'filas') }), ok: W.t('Quitar'), danger: true }) : Promise.resolve(true);
+    return sure.then(function (ok) {
+      if (!ok) return;
+      P().setDb(dbId, function (d) { d.props.forEach(function (x) { if (x.id === p.id) x.opts = (x.opts || []).filter(function (y) { return y.id !== o.id; }); }); tidyViews(d, p.id); });
+      everyRow(dbId).filter(has).forEach(function (r) { var v = r.props[p.id]; P().setProp(r.id, p.id, Array.isArray(v) ? v.filter(function (x) { return x !== o.id; }) : null); });
+    });
+  }
   function optionsSheet(ctx, p) {
     var host = U.el('div');
     var draw = function () {
@@ -412,7 +505,7 @@ window.Whider = window.Whider || {};
         return W.UI.cell({ lead: chip(cur, o.id), title: '', right: U.el('span.cell-row', [
           U.el('button.btn.xs.soft', { text: W.t('Tono'), on: { click: function (e) { W.Menu.open(e.currentTarget, TONES.map(function (t, i) { return { value: String(i), label: t, on: (o.tone || 0) === i }; })).then(function (t) { if (t == null) return; P().setDb(ctx.id, function (d) { d.props.forEach(function (x) { if (x.id === p.id) x.opts.forEach(function (y) { if (y.id === o.id) y.tone = +t; }); }); }); draw(); }); } } }),
           U.el('button.btn.xs.soft', { text: W.t('Nombre'), on: { click: function () { W.Sheet.prompt({ title: W.t('Nombre de la opción'), value: o.name, maxLength: 40, ok: W.t('Guardar') }).then(function (n) { if (!n) return; P().setDb(ctx.id, function (d) { d.props.forEach(function (x) { if (x.id === p.id) x.opts.forEach(function (y) { if (y.id === o.id) y.name = n; }); }); }); draw(); }); } } }),
-          U.el('button.circle-btn', { attrs: { 'aria-label': W.t('Quitar la opción') }, on: { click: function () { P().setDb(ctx.id, function (d) { d.props.forEach(function (x) { if (x.id === p.id) x.opts = x.opts.filter(function (y) { return y.id !== o.id; }); }); }); draw(); } } }, [U.icon('close')])
+          U.el('button.circle-btn', { attrs: { 'aria-label': W.t('Quitar la opción') }, on: { click: function () { dropOption(ctx.id, p, o).then(draw); } } }, [U.icon('close')])
         ]) });
       }).concat([W.UI.cell({ icon: 'plus', title: W.t('Nueva opción'), accent: true, chevron: false, onTap: function () { W.Sheet.prompt({ title: W.t('Nueva opción'), maxLength: 40, ok: W.t('Añadir') }).then(function (n) { if (n) { newOption(ctx.id, p.id, n); draw(); } }); } })]) }));
     };
@@ -432,7 +525,7 @@ window.Whider = window.Whider || {};
       var items = (view.filter || []).map(function (f, i) {
         var p = P().getProp(ctx.id, f.p); if (!p) return null;
         var op = (OPS[p.type] || []).filter(function (x) { return x[0] === f.op; })[0];
-        var val = f.v == null ? '' : p.opts ? P().optName(p, f.v) : p.type === 'person' ? P().personName(f.v) : typeof f.v === 'string' && /^\d{4}-/.test(f.v) ? U.fmtShort(f.v) : p.type === 'number' ? numText(f.v) : String(f.v);
+        var val = f.v == null ? '' : p.opts ? P().optName(p, f.v) : p.type === 'person' ? P().personName(f.v, m.team) : typeof f.v === 'string' && /^\d{4}-/.test(f.v) ? U.fmtShort(f.v) : p.type === 'number' ? numText(f.v) : String(f.v);
         return W.UI.cell({ icon: 'filter', title: p.name + ' ' + (op ? op[1] : f.op) + (val ? ' «' + val + '»' : ''), right: U.el('button.circle-btn', { attrs: { 'aria-label': W.t('Quitar el filtro') }, on: { click: function () { setView(ctx, function (vw) { vw.filter.splice(i, 1); }); draw(); } } }, [U.icon('close')]) });
       }).filter(Boolean);
       items.push(W.UI.cell({ icon: 'plus', title: W.t('Añadir un filtro'), accent: true, chevron: false, onTap: function (e, node) { pickFilter(ctx, node, null, draw); } }));
@@ -450,8 +543,8 @@ window.Whider = window.Whider || {};
         var add = function (v) { if ((ctx.view.filter || []).length >= 8) { full(W.t('Una vista admite {n} filtros como mucho', { n: 8 })); return; } setView(ctx, function (vw) { vw.filter = (vw.filter || []).concat([{ p: p.id, op: op, v: v }]); }); if (done) done(); };
         if (['empty', 'notempty', 'checked', 'unchecked', 'today', 'week', 'overdue'].indexOf(op) >= 0) { add(null); return; }
         if (p.opts) { W.Menu.open(anchor, p.opts.map(function (o) { return { value: o.id, label: o.name }; })).then(function (v) { if (v) add(v); }); return; }
-        if (p.type === 'person') { W.Menu.open(anchor, [{ value: 'me', label: W.t('Yo') }].concat(W.State.friends().map(function (f) { return { value: f.uid, label: f.name || W.t('Contacto') }; }))).then(function (v) { if (v) add(v); }); return; }
-        if (p.type === 'date' || p.type === 'created' || p.type === 'updated') { W.Sheet.prompt({ title: W.t('Fecha (AAAA-MM-DD)'), value: U.today(), maxLength: 10, ok: W.t('Añadir') }).then(function (v) { if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) add(v); }); return; }
+        if (p.type === 'person') { W.Menu.open(anchor, [{ value: 'me', label: W.t('Yo') }].concat(others(ctx.id))).then(function (v) { if (v) add(v); }); return; }
+        if (p.type === 'date' || p.type === 'created' || p.type === 'updated') { W.Sheet.prompt({ title: W.t('Fecha'), type: 'date', value: U.today(), ok: W.t('Añadir') }).then(function (v) { if (v) add(v); }); return; }
         W.Sheet.prompt({ title: W.t('Valor'), maxLength: 60, ok: W.t('Añadir') }).then(function (v) {
           if (!v) return;
           if (p.type !== 'number') { add(v); return; }
@@ -516,6 +609,8 @@ window.Whider = window.Whider || {};
 
   /* ---------- Componente ---------- */
   var states = {};
+  // Guarda el nombre que se está escribiendo en una base de datos insertada (si lo hay)
+  var flushTitle = null;
   /** render(dbId, { inline, view, readOnly, onOpenPage, onView }) → elemento que se repinta solo */
   function render(dbId, o) {
     o = o || {};
@@ -526,14 +621,17 @@ window.Whider = window.Whider || {};
       redraw: function () { draw(); } };
     // Llega un cambio (de aquí, de otro dispositivo o del equipo): se repinta sin cortar a quien busca; si se está
     // escribiendo el título, al salir de él
-    var behind = false;
-    var unsub = P().subscribe(function (r) {
-      if (!host.isConnected) { unsub(); return; }
-      if (!(r.props || r.create || r.schema || r.trash || r.restore || r.destroy || r.remote || r.index || r.meta || r.move)) return;
+    var behind = false, again = function () {
       var a = document.activeElement;
       if (a && a.classList.contains('dbv-title') && host.contains(a)) { behind = true; return; }
       W.UI.keepCaret(host, draw);
+    };
+    var unsub = P().subscribe(function (r) {
+      if (!host.isConnected) { unsub(); return; }
+      if (r.props || r.create || r.schema || r.trash || r.restore || r.destroy || r.remote || r.index || r.meta || r.move) again();
     });
+    // Los nombres de quienes están en el equipo llegan con él, quizá después de pintar la base de datos
+    var off = (P().get(dbId) || {}).team && W.People ? W.People.subscribe(function (r) { if (!host.isConnected) off(); else if (r === 'team') again(); }) : null;
     function draw() {
       var m = P().get(dbId);
       U.clear(host);
@@ -545,15 +643,21 @@ window.Whider = window.Whider || {};
       ctx.rows = P().viewRows(dbId, view, (st.q || '').trim());
       // Cabecera: título (en las insertadas), pestañas de vistas y herramientas
       if (o.inline) {
-        var title = U.el('div.dbv-title', { attrs: { contenteditable: ctx.ro ? 'false' : 'true', 'data-ph': W.t('Base de datos sin título'), spellcheck: 'false' }, text: m.title || '' });
+        var title = U.el('div.dbv-title', { attrs: { contenteditable: ctx.ro ? 'false' : 'true', translate: ctx.ro ? null : 'no', 'data-ph': W.t('Base de datos sin título'), spellcheck: 'false' }, text: m.title || '' });
         title.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); title.blur(); } e.stopPropagation(); });
-        var typed = false;
-        title.addEventListener('input', function () { typed = true; });
-        title.addEventListener('blur', function () {
-          var t = typed ? W.UI.titleText(title, P().MAX.title) : '';
+        var typed = false, timer = null;
+        // Como el título de una página: se guarda también mientras se escribe. Si solo se guardara al salir del campo, al cerrar
+        // la app sin tocar nada más se perdería
+        var syncTitle = function () {
+          clearTimeout(timer); flushTitle = null;
+          var now = P().get(dbId), t = typed && now ? W.UI.titleText(title, P().MAX.title) : '';
           // Solo si se ha escrito aquí: si no, desharía el nombre que le ha puesto otro dispositivo
-          if (typed && t !== (m.title || '')) P().update(dbId, { title: t }, { reason: 'title' });
+          if (typed && now && t !== (now.title || '')) P().update(dbId, { title: t }, { reason: 'title' });
           typed = false;
+        };
+        title.addEventListener('input', function () { typed = true; clearTimeout(timer); timer = setTimeout(syncTitle, 300); flushTitle = syncTitle; });
+        title.addEventListener('blur', function () {
+          syncTitle();
           if (behind) { behind = false; W.UI.afterPress(draw); }
         });
         host.appendChild(U.el('div.dbv-head', [U.el('span.dbv-head-ic', [U.icon(m.icon || 'database')]), title,
@@ -625,5 +729,5 @@ window.Whider = window.Whider || {};
     return host;
   }
 
-  W.DbView = { render: render, rowProps: rowProps, editValue: editValue, cellContent: cellContent };
+  W.DbView = { render: render, rowProps: rowProps, editValue: editValue, cellContent: cellContent, flush: function () { if (flushTitle) flushTitle(); } };
 })(window.Whider);

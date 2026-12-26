@@ -374,9 +374,10 @@ window.Whider = window.Whider || {};
     function roman(n) { var r = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x']; return r[(n - 1) % 10]; }
 
     function editable(b, cls, ph) {
+      // Donde se escribe, nunca se traduce: con la página traducida por el navegador, se guardaría la traducción encima de lo tuyo.
       // El corrector ortográfico se puede apagar (Ajustes → Cuaderno); en el código, nunca
       var spell = b.t !== 'code' && W.State.settings.notebook.spell !== false;
-      var t = U.el('div.bk-text' + (cls ? '.' + cls : ''), { attrs: { contenteditable: ro ? 'false' : 'true', 'data-ph': ph || (b.t === 'p' && W.Layout && !W.Layout.desktop ? PH_TOUCH : PH[b.t]) || '', spellcheck: spell ? 'true' : 'false', role: 'textbox', 'aria-multiline': 'true' } });
+      var t = U.el('div.bk-text' + (cls ? '.' + cls : ''), { attrs: { contenteditable: ro ? 'false' : 'true', translate: ro ? null : 'no', 'data-ph': ph || (b.t === 'p' && W.Layout && !W.Layout.desktop ? PH_TOUCH : PH[b.t]) || '', spellcheck: spell ? 'true' : 'false', role: 'textbox', 'aria-multiline': 'true' } });
       if (b.t === 'code') t.textContent = P().plain(b.x || ''); else t.innerHTML = b.x || '';
       return t;
     }
@@ -514,6 +515,18 @@ window.Whider = window.Whider || {};
       Array.prototype.splice.apply(blocks, [toIndex, 0].concat(group));
       renderAll();
       save();
+    }
+    /** ¿El texto lleva algo que se perdería al quedarse solo con las letras? (enlaces y menciones) */
+    function rich(b) { return /<a\b|class="mention"/.test(b.x || ''); }
+    /** El bloque pasa a ser una subpágina con ese título. Lo que no cabe en un título (más de una línea, enlaces, un texto largo) va dentro */
+    function toSubpage(b) {
+      var text = P().plain(b.x).trim(), title = text.split('\n')[0], whole = title === text && text.length <= P().MAX.title && b.t !== 'code' && !rich(b);
+      if (!whole && title.length > 80) title = title.slice(0, 80).replace(/\s+\S*$/, '') + '…';
+      structural();
+      var inside = Object.assign(JSON.parse(JSON.stringify(b)), { id: P().block('p').id });
+      delete inside.i;
+      var sp = P().create({ title: title, parent: pageId, blocks: whole ? [] : [inside] });
+      b.t = 'page'; b.ref = sp.id; b.x = ''; refreshBlock(b); save(true);
     }
     function duplicate(b) {
       structural();
@@ -781,7 +794,7 @@ window.Whider = window.Whider || {};
       var r = s.getRangeAt(0), anc = r.commonAncestorContainer;
       var host = (anc.nodeType === 1 ? anc : anc.parentNode);
       var t = host && host.closest ? host.closest('.bk-text') : null;
-      if (!t || !root.contains(t) || t.classList.contains('bk-codetext')) { hideToolbar(); return; }
+      if (!t || !root.contains(t) || !t.offsetWidth || t.classList.contains('bk-codetext')) { hideToolbar(); return; }
       if (!toolbar) {
         var btn = function (icon, label, run) { return U.el('button.bt-btn', { attrs: { type: 'button', 'aria-label': label, title: label }, on: { mousedown: function (e) { e.preventDefault(); }, click: function (e) { e.preventDefault(); run(e); } } }, [U.icon(icon)]); };
         toolbar = U.el('div.bk-toolbar', { attrs: { role: 'toolbar', 'aria-label': W.t('Formato del texto') } }, [
@@ -852,8 +865,12 @@ window.Whider = window.Whider || {};
         else if (v === 'down') { var end = i + 1 + childrenOf(b).length; if (end < blocks.length) { structural(); moveBlock(b, end + 1 + childrenOf(blocks[end]).length); } }
         else if (v === 'in') indent(b, 1);
         else if (v === 'out') indent(b, -1);
-        else if (v === 'task') { var text = P().plain(b.x).trim(); if (text) { var pr = W.Parse.task(text, { lists: W.State.lists }); var task = W.State.addTask({ text: pr.text || text, date: pr.date !== undefined ? pr.date : U.today(), time: pr.time || null, listId: pr.listId || null, highlight: pr.highlight || 'none', warn: W.State.settings.defaultWarn }); structural(); b.t = 'task'; b.ref = task.id; delete b.x; refreshBlock(b); save(); W.Toast.show({ text: W.t('Tarea creada'), icon: 'check', type: 'success' }); } }
-        else if (v === 'subpage') { var titleTxt = P().plain(b.x).trim(); structural(); var sp = P().create({ title: titleTxt, parent: pageId }); b.t = 'page'; b.ref = sp.id; b.x = ''; refreshBlock(b); save(true); }
+        else if (v === 'task') { var text = P().plain(b.x).trim(); if (text) { var pr = W.Parse.task(text, { lists: W.State.lists }); var task = W.State.addTask({ text: pr.text || text, date: pr.date !== undefined ? pr.date : U.today(), time: pr.time || null, listId: pr.listId || null, highlight: pr.highlight || 'none', warn: W.State.settings.defaultWarn }); structural();
+          // Lo que no cabe en una tarea (enlaces, menciones, un texto muy largo) se queda en la página, con la tarea debajo
+          if (rich(b) || (task.text !== (pr.text || text) && (task.notes || '').indexOf(pr.text || text) < 0)) insertAt(i + 1 + childrenOf(b).length, newBlock('task', '', { ref: task.id, i: b.i || 0 }));
+          else { b.t = 'task'; b.ref = task.id; delete b.x; refreshBlock(b); }
+          save(); W.Toast.show({ text: W.t('Tarea creada'), icon: 'check', type: 'success' }); } }
+        else if (v === 'subpage') toSubpage(b);
         else if (v === 'open') openAttachment(b);
         else if (v === 'dl') W.Files.download(fref(b), scope());
         else if (v === 'rename') W.Sheet.prompt({ title: W.t('Nombre del archivo'), value: b.n || '', maxLength: 120, ok: W.t('Guardar') }).then(function (n) { n = String(n || '').trim(); if (!n || n === b.n) return; structural(); b.n = n; refreshBlock(b); save(); });
@@ -1111,6 +1128,8 @@ window.Whider = window.Whider || {};
       refreshLinks: function () {
         blocks.forEach(function (b) { var a = b.t === 'page' && els[b.id] ? els[b.id].querySelector('.bk-pagelink') : null; if (a && a._key !== K.linkKey(b)) refreshBlock(b); });
       },
+      /** Fuera lo que flota sobre la página (menús, formato, selección, buscador): al ir a otra sección o con Atrás. Devuelve si había algo */
+      leave: function () { var any = !!M.active(); closeMenus(); hideToolbar(); return CL.leave() || any; },
       destroy: function () {
         if (destroyed) return;
         save(true);

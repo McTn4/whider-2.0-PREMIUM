@@ -268,6 +268,20 @@ async function comunes(p, escribe, movil) {
     await sleep(450);
     const filas = await p.evaluate(() => ({ busca: document.querySelector('.dbv-search').value, texto: document.querySelector('.dbv').innerText }));
     ok(filas.busca === 'caja fuerte' && /Caja fuerte/.test(filas.texto) && !/Cajas/.test(filas.texto), 'Bases de datos: buscar dos palabras con una pausa en medio', filas);
+    // El nombre de una base de datos insertada en una página: se guarda como el título de la página, aunque no se salga del campo
+    const base = await p.evaluate(() => {
+      const P = Whider.Pages, id = P.create({ title: 'Libros', kind: 'db' }).id;
+      Whider.Notes.openPage(P.create({ title: 'Lecturas', blocks: [P.block('db', '', { ref: id })] }).id);
+      return id;
+    });
+    await sleep(600);
+    await p.locator('.pg-pane .dbv-title').click();
+    await p.keyboard.press('End');
+    await p.keyboard.type(' leídos');
+    await p.reload();
+    await p.waitForFunction(() => window.Whider && Whider.Pages);
+    const nombre = await p.evaluate((i) => Whider.Pages.get(i).title, base);
+    ok(nombre === 'Libros leídos', 'el nombre de una base de datos insertada se guarda aunque se cierre WHIDER con el cursor en él', nombre);
     ok(!p.errs.length, 'cuaderno: sin errores', p.errs);
     await ctx.close();
   };

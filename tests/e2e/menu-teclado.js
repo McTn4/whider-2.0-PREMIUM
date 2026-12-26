@@ -5,9 +5,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++; };
 (async () => {
   const b = await chromium.launch();
-  // 1) Móvil con teclado (simulado: 300 px de teclado)
-  for (const dev of ['iPhone SE', 'Pixel 7']) {
-    const ctx = await b.newContext(Object.assign({}, devices[dev]));
+  // 1) Móvil con teclado (simulado: 300 px de teclado), también con «Reducir movimiento» en el móvil
+  for (const [movil, calma] of [['iPhone SE'], ['Pixel 7'], ['Pixel 7', true]]) {
+    const dev = movil + (calma ? ' con «Reducir movimiento»' : '');
+    const ctx = await b.newContext(Object.assign({}, devices[movil], { reducedMotion: calma ? 'reduce' : 'no-preference' }));
     await ctx.addInitScript(() => { window.WHIDER_CONFIG = { firebase: null }; localStorage.setItem('whider.meta.v1', JSON.stringify({ onboarded: true, createdAt: Date.now(), seenAchievements: [] })); });
     const p = await ctx.newPage();
     await p.goto(APP); await sleep(1500);

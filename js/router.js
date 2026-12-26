@@ -148,6 +148,8 @@ window.Whider = window.Whider || {};
       if (W.Menu && W.Menu.close) W.Menu.close();
       document.body.setAttribute('data-screen', id);
       if (W.Select) W.Select.clear(true);
+      // Y lo que la pantalla anterior tuviera flotando encima (en el Cuaderno, el buscador o la selección de bloques)
+      if (prev && prev !== id && W.Screens[prev].leave) W.Screens[prev].leave();
       W.State.activeScreen = id;
       U.$$('.screen').forEach(function (s) {
         var on = s === root;

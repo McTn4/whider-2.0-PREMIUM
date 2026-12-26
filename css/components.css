@@ -208,6 +208,12 @@ textarea.cell-input { resize: none; overflow: hidden; display: block; }
 .cell-input.note { font-size: var(--fs-sub); color: var(--t2); }
 input[type="date"], input[type="time"] { color-scheme: dark; }
 html[data-theme="light"] input[type="date"], html[data-theme="light"] input[type="time"] { color-scheme: light; }
+/*
+ * El iPhone amplía la página al tocar un campo con la letra de menos de 16 px, y la deja así: ahí ninguno baja de esa medida (los
+ * del Cuaderno, en cuaderno.css). No se limita la escala de la página porque hay quien la amplía con dos dedos para leer
+ */
+.ios[data-layout="mobile"] :is(input, textarea, select) { --fs-body: max(16px, 1rem); --fs-sub: max(16px, .875rem); --fs-foot: max(16px, .8125rem); }
+.ios[data-layout="mobile"] :is(.overlay-input, .ct-input) { font-size: max(16px, 1em); }
 .search { position: relative; margin: 2px 0 14px; }
 .search .ic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 1.125rem; height: 1.125rem; color: var(--t3); pointer-events: none; stroke-width: 2.1; }
 .search .input { min-height: 42px; padding: 9px 40px 9px 42px; border-radius: 999px; background: var(--fill-3); }

@@ -5,7 +5,8 @@
 //  - Pegar desde fuera con su forma: Google Docs (títulos, listas con niveles, negrita y cursiva), una hoja de cálculo
 //    (tabuladores) y Excel (HTML con tabla) → tabla; el código sangrado con tabuladores no es una tabla; Ctrl Mayús V
 //    pega solo el texto; pegar en medio de un párrafo lo parte.
-//  - El menú de cada bloque (copiar, cortar, pegar debajo, seleccionar varios), Ctrl F para buscar y reemplazar.
+//  - El menú de cada bloque (copiar, cortar, pegar debajo, seleccionar varios), Ctrl F para buscar y reemplazar (también en las
+//    tablas): lo encontrado se ve siempre, y al ir a otra sección no se queda nada del Cuaderno encima.
 //  - En el móvil: ⋮⋮ en la barra del teclado abre el menú del bloque; «Seleccionar varios» y tocar los demás.
 const { chromium } = require('playwright');
 const { APP } = require('./_util');
@@ -47,6 +48,24 @@ const pegar = (p, data) => p.evaluate((d) => {
   document.activeElement.dispatchEvent(ev);
   return ev.defaultPrevented;
 }, data);
+/** Una página con un párrafo más alto que la pantalla y una tabla que no cabe a lo ancho, con «perla» al principio y al final de cada cosa */
+const larga = (p) => p.evaluate(() => {
+  const P = Whider.Pages, m = P.create({ title: 'Larga', blocks: [P.block('p', 'perla ' + 'relleno para que no quepa en la pantalla. '.repeat(90) + 'perla'),
+    P.block('table', '', { rows: [['Cosa', 'Precio', 'Total', 'Tienda', 'Persona', 'Fecha', 'Notas'], ['perla', '5', '=B2*3', '', '', '', 'perla 15']] })] });
+  Whider.Router.go('notes'); Whider.Notes.openPage(m.id);
+  return m.id;
+});
+/** Pasa por todo lo encontrado: cuántos hay y cuáles no quedan a la vista, entre la barra y el final de la pantalla */
+const recorre = async (p) => {
+  const n = +(await p.locator('.bk-find-n').textContent()).split(' de ')[1], fuera = [];
+  for (let i = 1; i <= n; i++) {
+    const v = await p.evaluate(() => { const r = [...CSS.highlights.get('whider-find-on')][0].getBoundingClientRect(), f = document.querySelector('.bk-find').getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), ok: r.top >= f.bottom && r.bottom <= innerHeight - 20 && r.left >= 0 && r.right <= innerWidth }; });
+    if (!v.ok) fuera.push([i, v.x, v.y]);
+    await p.keyboard.press('Enter');
+    await sleep(250);
+  }
+  return { n, fuera };
+};
 /** Un párrafo nuevo al final (clic debajo del último bloque) */
 const alFinal = (p) => p.evaluate(() => document.querySelector('.pg-pane .bk-tail').click());
 
@@ -166,6 +185,35 @@ const alFinal = (p) => p.evaluate(() => document.querySelector('.pg-pane .bk-tai
   await p.keyboard.press('Escape');
   await sleep(200);
   ok(await p.evaluate(() => !document.querySelector('.bk-find')), 'Esc cierra la búsqueda');
+  await p.locator('.pg-pane .bk-text').first().click();
+  await p.keyboard.press('Control+f');
+  await sleep(200);
+  await p.locator('.topbar [data-go="home"]').first().click();
+  await sleep(500);
+  ok(await p.evaluate(() => Whider.State.activeScreen === 'home' && !document.querySelector('.bk-find')), 'al ir a otra sección, la búsqueda no se queda encima');
+  const l = await larga(p);
+  await sleep(700);
+  await p.locator('.pg-pane .bk-text').first().click();
+  await p.keyboard.press('Control+f');
+  await p.keyboard.type('perla');
+  await sleep(300);
+  let r = await recorre(p);
+  ok(r.n === 4 && !r.fuera.length, 'busca también en las tablas, y todo lo encontrado se ve (párrafo largo, tabla ancha)', r);
+  await p.locator('.bk-find-q').fill('5');
+  await sleep(200);
+  await p.locator('.bk-find-btn[aria-label="Reemplazar"]').click();
+  await p.locator('.bk-find-r').fill('6');
+  await p.locator('.bk-find-rep .btn', { hasText: 'Todos' }).click();
+  await sleep(700);
+  const fila = () => p.evaluate((x) => ({ guardado: Whider.Pages.content(x).blocks[1].rows[1].join('|'), cuenta: document.querySelector('.pg-pane .bk-cell[data-ref="C2"]').textContent }), l);
+  let f2 = await fila();
+  ok(f2.guardado === 'perla|6|=B2*3||||perla 16' && f2.cuenta === '18', 'reemplaza en las celdas, sin tocar las fórmulas, y las cuentas se rehacen', f2);
+  await p.locator('.toast button', { hasText: 'Deshacer' }).click();
+  await sleep(700);
+  f2 = await fila();
+  ok(f2.guardado === 'perla|5|=B2*3||||perla 15' && f2.cuenta === '15', '«Deshacer» devuelve la tabla como estaba', f2);
+  await p.evaluate((x) => Whider.Notes.openPage(x), id);
+  await sleep(700);
 
   /* 11. Copiar el contenido de la página desde su menú */
   await p.locator('.pg-pane .pg-acts .nav-icon[aria-label="Más opciones"]').click();
@@ -173,6 +221,26 @@ const alFinal = (p) => p.evaluate(() => document.querySelector('.pg-pane .bk-tai
   await p.locator('.menu [role="menuitem"]', { hasText: 'Copiar el contenido' }).click();
   await sleep(300);
   ok(/^## Ideas/.test(await p.evaluate(() => window.__clip['text/plain'] || '')), '«Copiar el contenido» copia la página entera');
+
+  /* 11 b. Duplicar la página desde su menú: la copia lleva sus propias subpáginas y bases de datos, no las de la original */
+  const viaje = await p.evaluate(() => {
+    const P = Whider.Pages, m = P.create({ title: 'Viaje' }), db = P.newDb('Gastos', m.id, {}), ruta = P.create({ title: 'Ruta', parent: m.id, blocks: [P.block('p', 'Día uno')] });
+    P.addRow(db.id, { p_estado: 'o_done' }, 'Hotel'); P.addRow(db.id, {}, 'Tren');
+    P.setBlocks(m.id, [P.block('p', 'Ver ' + P.mention('page', ruta.id, 'Ruta')), P.block('db', '', { ref: db.id }), P.block('page', '', { ref: ruta.id })]);
+    Whider.Notes.openPage(m.id);
+    return { m: m.id, db: db.id };
+  });
+  await sleep(700);
+  await p.locator('.pg-pane .pg-acts .nav-icon[aria-label="Más opciones"]').click();
+  await p.locator('.menu [role="menuitem"]', { hasText: /^Duplicar/ }).click();
+  await sleep(900);
+  const copia = await p.evaluate((v) => {
+    const P = Whider.Pages, c = P.get(Whider.State.ui.page), dentro = P.descendants(c.id).map((x) => x.id), bl = P.content(c.id).blocks;
+    return { titulo: c.title, hijas: P.children(c.id).map((x) => x.title).join(), filas: P.rows((bl.find((x) => x.t === 'db') || {}).ref || '').map((x) => x.title + ':' + (x.props.p_estado || '')).join(), enlaces: c.links.filter((x) => !dentro.includes(x)).length, otra: c.id !== v.m };
+  }, viaje);
+  ok(copia.otra && copia.titulo === 'Viaje (copia)' && copia.hijas === 'Gastos,Ruta' && copia.filas === 'Hotel:o_done,Tren:' && copia.enlaces === 0, 'la copia de una página enlaza a sus propias subpáginas y bases de datos, con los mismos nombres', copia);
+  await p.evaluate(() => { const P = Whider.Pages, db = P.content(Whider.State.ui.page).blocks.find((x) => x.t === 'db').ref; P.rows(db).forEach((r) => P.remove(r.id)); });
+  ok(await p.evaluate((v) => Whider.Pages.rows(v.db).length, viaje) === 2, 'y vaciar la tabla de la copia no toca la original');
 
   /* 12. En el móvil: ⋮⋮ en la barra del teclado, «Seleccionar varios» y tocar los demás */
   const { p: q } = await abrir(b, true);
@@ -194,6 +262,34 @@ const alFinal = (p) => p.evaluate(() => document.querySelector('.pg-pane .bk-tai
   await q.locator('.bk-selbar .bk-sb-x').tap();
   await sleep(200);
   ok(await elegidos(q) === 0, 'y ✕ termina la selección');
+  // Atrás: primero la selección; la página sigue abierta
+  const flota = () => q.evaluate(() => ({ en: Whider.State.activeScreen, pagina: !!document.querySelector('#screen-notes .pg-pane'), barra: !!document.querySelector('.bk-selbar.show, .bk-toolbar.show, .bk-find') }));
+  const elige = async () => { await q.locator('.pg-pane .bk-text').nth(1).tap(); await sleep(400); await opc.tap(); await sleep(400); await q.locator('.menu [role="menuitem"]', { hasText: 'Seleccionar varios' }).tap(); await sleep(400); };
+  await elige();
+  await q.evaluate(() => Whider.App.handleBack());
+  await sleep(400);
+  let f = await flota();
+  ok(await elegidos(q) === 0 && !f.barra && f.en === 'notes' && f.pagina, 'Atrás quita la selección sin salir de la página', f);
+  await elige();
+  await q.evaluate(() => Whider.Router.go('tasks'));
+  await sleep(500);
+  f = await flota();
+  ok(f.en === 'tasks' && !f.barra, 'y al ir a otra sección no se queda su barra encima', f);
+  // La búsqueda en un móvil estrecho
+  await q.setViewportSize({ width: 320, height: 640 });
+  await larga(q);
+  await sleep(700);
+  await q.locator('.pg-pane .pg-acts [aria-label="Más opciones"]').tap();
+  await q.locator('.menu [role="menuitem"]', { hasText: 'Buscar en la página' }).tap();
+  await sleep(400);
+  await q.keyboard.type('nada de esto');
+  await sleep(300);
+  const barra = await q.evaluate(() => { const c = document.querySelector('.bk-find').getBoundingClientRect(), campo = document.querySelector('.bk-find-q').offsetWidth; return { campo, salen: [...document.querySelectorAll('.bk-find-row:first-child > *')].filter((e) => { const x = e.getBoundingClientRect(); return x.right > c.right || x.bottom > c.bottom; }).length }; });
+  ok(barra.campo > 180 && !barra.salen, 'en un móvil estrecho, la búsqueda cabe entera y se lee lo que se escribe', barra);
+  await q.locator('.bk-find-q').fill('perla');
+  await sleep(300);
+  r = await recorre(q);
+  ok(r.n === 4 && !r.fuera.length, 'y lo encontrado se ve', r);
 
   const errs = p.errs.concat(q.errs);
   ok(!errs.length, 'sin errores en la consola', errs);
