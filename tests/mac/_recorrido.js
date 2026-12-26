@@ -148,6 +148,22 @@ module.exports = async function recorrido(n, ok, o) {
           [...document.fonts].map((f) => f.status).join('+')
         ].join(' ')
       );
+    // Lo que la propia app ve al medir
+    const mide = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      const r = mide.call(this);
+      if (this.className === 'tb-nav' || this.className === 'tb-tools') {
+        const marca = t.querySelector('.tb-brand');
+        window.barra.push(
+          ' ve ' +
+            [this.className, t.className.replace('topbar', ''), r.left.toFixed(1), r.right.toFixed(1)].join(' ') +
+            (marca
+              ? ' · marca hasta ' + mide.call(marca).right.toFixed(1) + ' + ' + getComputedStyle(marca).marginRight
+              : '')
+        );
+      }
+      return r;
+    };
     new MutationObserver(() => window.mideBarra('dibuja')).observe(t, {
       childList: true,
       attributes: true,
