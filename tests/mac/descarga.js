@@ -160,9 +160,14 @@ function nombres() {
     foto('ajustes', png);
     return fin('');
   }
-  const lado = apartado();
-  pulsa(lado);
-  l = await espera(/FileVault|Location Services|Lockdown|Allow applications|Open Anyway/i, 60);
+  // Si la lista aún se movía al pulsar, se abre el de al lado: se busca y se pulsa otra vez
+  const DENTRO = /FileVault|Location Services|Lockdown|Allow applications|Open Anyway/i;
+  let lado = apartado();
+  for (let i = 0; i < 3 && !DENTRO.test(texto(l)); i++) {
+    lado = apartado() || lado;
+    pulsa(lado);
+    l = await espera(DENTRO, 40);
+  }
   // El botón está al final del apartado, en la parte derecha de la ventana
   const [vx, vy, ancho, alto] = (/(\d+), (\d+), (\d+), (\d+)/.exec(ventanas()) || []).slice(1).map(Number);
   const derecha = ancho ? { x: vx + ancho * 0.65, y: vy + alto * 0.6 } : { x: lado.x + 420, y: lado.y - 60 };
