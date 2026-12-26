@@ -803,8 +803,11 @@ const partes = {
     sh('cmd statusbar expand-notifications');
     await sleep(1500);
     captura('antiguo-7-aviso');
-    ok(await pulsa(/Radio/, 8000), 'el aviso se ve en el teléfono', seVe());
-    ok(await hasta(delante, 10000), 'y al tocarlo se abre WHIDER');
+    const aviso = await pulsa(/Radio/, 8000);
+    ok(aviso, 'el aviso se ve en el teléfono', seVe());
+    const alPrimero = await hasta(delante, 10000);
+    if (!alPrimero && aviso) await porQueNoSeAbre(aviso);
+    ok(alPrimero, 'y al tocarlo se abre WHIDER');
     await conecta();
     await lista();
 
@@ -1820,7 +1823,8 @@ async function menuDeUnMensaje() {
   // (sin la respuesta a medias: al volver al chat, el campo la recuperaría con el teclado fuera)
   await toca('.ct-replybar button');
   await E(() => { document.activeElement.blur(); window.Whider.Router.go('home'); });
-  await hasta(() => !teclado(), 6000);
+  const foco = () => E(() => { const e = document.activeElement; return [e.tagName, e.className, 'alto ' + innerHeight, document.querySelector('.screen.active').id, document.querySelector('.ct-replybar') ? 'con la respuesta a medias' : 'sin respuesta'].join(' · '); });
+  if (!(await hasta(() => !teclado(), 6000))) dato('en Inicio el teclado sigue fuera: ' + (await foco()));
   await E(chatSinNube, Array.from({ length: 40 }, (_, i) => ({ by: i % 3 ? 'otra' : 'yo', text: 'Mensaje ' + (i + 1) })));
   const ultimo = () => E(() => {
     const l = document.querySelector('.ct-msgs').getBoundingClientRect(), c = document.querySelector('.ct-input').getBoundingClientRect();
@@ -1829,6 +1833,7 @@ async function menuDeUnMensaje() {
   });
   await sleep(1200);
   const al = await ultimo();
+  if (teclado()) dato('al abrir el chat de 40 mensajes el teclado está fuera: ' + (await foco()));
   await toca('.ct-input');
   await cumple((h) => innerHeight < h - 120, 8000, al.alto);
   await sleep(900);
@@ -1873,6 +1878,22 @@ function margen(id) {
   const hora = sh('date -d @' + Math.round(a.at / 1000) + ' +%H:%M:%S');
   const puesta = alarmas().find((x) => x.hora === hora);
   return puesta ? (puesta.margen === '0' ? 'nada (hora exacta)' : 'hasta ' + puesta.margen.replace(/^\+/, '').replace(/0s0ms$|0ms$/, '')) : 'sin alarma';
+}
+/** Se ha tocado un aviso y la app no se abre: dónde ha caído el toque, qué ha hecho Android con él y si se abre tocando en otro sitio */
+async function porQueNoSeAbre(n) {
+  const corta = (t, m) => String(t).split('\n').map((x) => x.trim().replace(/\s+/g, ' ').slice(0, 260)).filter(Boolean).join(' ¦ ').slice(0, m || 1800);
+  dato('tocado en ' + n.x + ',' + n.y + ': ' + JSON.stringify(n));
+  dato('todo lo que encaja: ' + JSON.stringify(nodos().filter((x) => /Radio/.test(x.texto + x.desc + x.id)).map((x) => [x.texto, x.desc, x.id, x.x1, x.y1, x.x2, x.y2])));
+  dato('lo que le ha llegado al teléfono: ' + corta(quiza(() => sh('dumpsys input | grep -E "MotionEvent" | tail -4'), '(nada)')));
+  dato('lo que apunta la barra de avisos: ' + corta(quiza(() => sh('dumpsys activity service com.android.systemui/.SystemUIService NotifInteractionLog | tail -14', 40000), '(nada)')));
+  dato('el registro: ' + corta(quiza(() => sh('logcat -d -v time | grep -E "ActivityTaskManager|ActivityStarter|PendingIntent|Falsing|NotificationClick|Background activity" | tail -12', 30000), '(nada)'), 2600));
+  const sitios = [['otra vez en el título', () => pulsa(/Radio/, 4000)], ['en el texto', () => pulsa(/El plazo ha terminado/, 4000)], ['en el centro del aviso', () => { sh('input tap 540 ' + (n.y + 20)); return sleep(900); }]];
+  for (const [donde, tocalo] of sitios) {
+    await tocalo();
+    const si = await hasta(delante, 8000);
+    dato('tocando ' + donde + ': ' + (si ? 'se abre' : 'no se abre'));
+    if (si) return;
+  }
 }
 /** Por qué no ha salido un aviso (undefined si ha salido: preguntarle al teléfono puede fallar, y entonces no hace falta) */
 const diagnostico = (id, tarde) => tarde !== null ? undefined : JSON.stringify({
