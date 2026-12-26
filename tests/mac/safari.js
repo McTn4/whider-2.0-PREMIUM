@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { preparar, orden, pantalla, sleep, TMP } = require('./_mac');
 const recorrido = require('./_recorrido');
+const raton = require('./_raton');
 
 const RAIZ = path.join(__dirname, '../..'),
   WEB = 'http://localhost:8650',
@@ -93,14 +94,15 @@ async function busca(css, t) {
 }
 const n = {
   js,
-  busca,
-  /** Pulsa en un elemento ya encontrado */
-  pulsa: (e) => s('POST', '/element/' + e + '/click', {}),
   abre: (r) => s('POST', '/url', { url: WEB + r }),
   recarga: () => s('POST', '/refresh', {}),
   async clic(css, t) {
     for (let i = 0; ; i++) {
       try {
+        // Si lo que ha encontrado se vuelve a dibujar justo antes de que lo pulse (medido: hasta 35 ms después), WebDriver no
+        // pulsa nada y no lo dice. WHIDER dibuja en cuanto algo cambia: se le deja terminar. A una persona no le pasa: su
+        // ratón pulsa en un punto de la pantalla, y eso se comprueba al final
+        await sleep(150);
         const e = await busca(css, t);
         await s('POST', '/element/' + e + '/click', {});
         return;
@@ -258,18 +260,7 @@ async function aviso(re) {
   let llega = true;
   try {
     await control();
-    if (process.env.PRUEBAS === 'clics')
-      await require('./_clics')(n, {
-        visto,
-        orden,
-        sleep,
-        foto: captura,
-        control: (html) => {
-          fs.writeFileSync(path.join(RAIZ, 'dist/dos-botones.html'), html);
-          return n.abre('/dos-botones.html');
-        }
-      });
-    else await recorrido(n, ok, { red, permiso, aviso, foto: captura, visto });
+    await recorrido(n, ok, { red, permiso, aviso, foto: captura, visto });
   } catch (e) {
     llega = false;
     ok(false, 'el recorrido llega al final', {
@@ -281,17 +272,21 @@ async function aviso(re) {
   const cap = v.capabilities;
   await s('DELETE', '').catch(() => {});
   driver.kill();
-  if (process.env.PRUEBAS === 'clics') {
-    orden('osascript', ['-e', 'quit app "Safari"']);
-    await sleep(3000);
-    const r = await require('./_raton')({ web: WEB, dist: path.join(RAIZ, 'dist'), ojos, veces: 150, foto: captura });
-    visto('Con el ratón de verdad', JSON.stringify(r));
-  }
+  // Y con el ratón de verdad, en un Safari normal
+  orden('osascript', ['-e', 'quit app "Safari"']);
+  await sleep(3000);
+  const r = await raton({ web: WEB, dist: path.join(RAIZ, 'dist'), ojos, veces: 60, foto: captura });
+  visto('Con el ratón de verdad', JSON.stringify(r));
+  ok(
+    ['abajo', 'arriba', 'clics', 'nueva'].every((k) => r.whider[k] === r.whider.dados),
+    'con el ratón, ningún clic en «Nueva tarea» se pierde aunque la barra de arriba se vuelva a dibujar mientras se pulsa',
+    r.whider
+  );
   web.kill();
   fin(
     'Safari ' +
       cap.browserVersion +
-      ': la portada, la presentación, tareas, calendario, Cuaderno y ajustes funcionan; al recargar sigue todo y se abre sin conexión' +
+      ': la portada, la presentación, tareas, calendario, Cuaderno y ajustes funcionan; al recargar sigue todo, se abre sin conexión y no se pierde ningún clic' +
       (seVe === 'nada' ? ' (este Mac no enseña lo que pinta Safari: el aspecto no se ha mirado)' : '')
   );
 })().catch(roto);
