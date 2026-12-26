@@ -461,7 +461,7 @@ const partes = {
     const ajustes = () => /com\.android\.settings/.test(quiza(() => sh('dumpsys window | grep mCurrentFocus'), ''));
     for (const [donde, regla] of [['donde empieza el título', /^Radio$/], ['en el texto', /El plazo ha terminado/]]) {
       tecla(INICIO);
-      const dice = quiza(() => sh("su shell cmd notification post -S bigtext -t Radio -c activity 'intent:#Intent;action=android.settings.SETTINGS;end' control 'El plazo ha terminado y sigue pendiente' 2>&1; echo salida $?"), '(no contesta)');
+      const dice = quiza(() => sh("su system cmd notification post -S bigtext -t Radio -c activity 'intent:#Intent;action=android.settings.SETTINGS;end' control 'El plazo ha terminado y sigue pendiente' 2>&1; echo salida $?"), '(no contesta)');
       sh('cmd statusbar expand-notifications');
       await sleep(1500);
       const n = await pulsa(regla, 8000), si = await hasta(ajustes, 6000);
