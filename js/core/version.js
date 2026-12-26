@@ -1,9 +1,24 @@
 // Generado por tools/version.js desde package.json y CHANGELOG.md: no lo edites a mano.
 // Para cambiar la versión: node tools/version.js 1.2.3 (y su entrada en CHANGELOG.md).
 window.Whider = window.Whider || {};
-window.Whider.VERSION = "2.3.8";
+window.Whider.VERSION = "2.3.9";
 window.Whider.PUBLIC_VERSION = "1.0";
 window.Whider.RELEASES = [
+ {
+  "v": "2.3.9",
+  "p": "1.0",
+  "date": "2026-12-26",
+  "summary": "Corrección de WHIDER 1.0 para el móvil: un toque vuelve a ser solo un toque, aunque justo entonces llegue algo nuevo.",
+  "groups": [
+   {
+    "t": "Correcciones",
+    "items": [
+     "**En el móvil, al tocar una tarea** justo cuando llega un cambio de otro dispositivo o de tu equipo, la tarea se abre y nada más. WHIDER se ponía además a elegir varias tareas, como si la hubieras mantenido pulsada.",
+     "**En un chat, si llega un mensaje mientras tocas otro** o deslizas para leer, ya no se abre solo su menú. Y si lo mantienes pulsado, el menú sale a su lado."
+    ]
+   }
+  ]
+ },
  {
   "v": "2.3.8",
   "p": "1.0",

@@ -3,6 +3,7 @@
 // levantarlo puede llegar además un clic. En todos, el menú de un mensaje sale una sola vez y sigue ahí al levantar el dedo, y una tarea
 // queda elegida. Los avisos los pone la prueba: este navegador no los manda cuando el dedo es de mentira. En el iPhone, donde el tiempo
 // lo cuenta WHIDER, vale aunque el dedo se mueva un poco o el móvil se atasque justo al pulsar; al deslizar para leer, no.
+// Y si mientras se toca llega un cambio y la pantalla se redibuja, un toque corto sigue siendo un toque: ni sale el menú ni se elige nada.
 const { chromium } = require('playwright');
 const { APP, sleep } = require('./_util');
 const { chatSinNube } = require('./_chat');
@@ -101,6 +102,35 @@ const SISTEMAS = {
       await caso('ni con un toque corto', false, async () => { await toca('touchStart'); await sleep(90); });
     }
 
+    // Llega un mensaje con el dedo puesto en otro
+    const llega = () => p.evaluate(() => {
+      const viejo = document.querySelector('[data-mid="m0"] .ct-bubble'), id = 'n' + Whider.Chat.messages().length;
+      Whider.Chat.messages().push({ id, by: 'otra', name: 'Contacto', kind: 'text', text: 'Y leche', at: Date.now() }); Whider.Router.refresh();
+      return new Promise((f) => setTimeout(() => f(!viejo.isConnected), 60));
+    });
+    const conDedo = async (dura, dy) => {
+      const l = p.locator('[data-mid="m0"] .ct-bubble');
+      await l.scrollIntoViewIfNeeded(); await sleep(200);
+      const c = await l.boundingBox(), x = Math.round(c.x + c.width / 2), y = Math.round(c.y + c.height / 2);
+      await dedo.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await sleep(40);
+      const redibujado = await llega();
+      for (let i = 1; dy && i < 8; i++) { await dedo.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + dy * i }] }); await sleep(20); }
+      await sleep(dura);
+      const sitio = await p.evaluate(() => { const m = document.querySelector('.menu-layer.open .menu'), o = document.querySelector('[data-mid="m0"] .ct-bubble'); return m && o ? Math.round(Math.min(Math.abs(m.getBoundingClientRect().top - o.getBoundingClientRect().bottom), Math.abs(m.getBoundingClientRect().bottom - o.getBoundingClientRect().top))) : null; });
+      await dedo.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(800);
+      const [veces, op] = await menu();
+      if (op.length) { await p.keyboard.press('Escape'); await sleep(400); }
+      return { redibujado, veces, op, sitio };
+    };
+    let r = await conDedo(40);
+    ok(r.redibujado && !r.veces, sistema + ': si llega un mensaje durante un toque corto, no sale ningún menú', r);
+    r = await conDedo(600, 9);
+    ok(r.redibujado && !r.veces, sistema + ': ni al deslizar para leer', r);
+    r = await conDedo(600);
+    ok(r.redibujado && r.veces === 1 && r.op.includes('Copiar') && r.sitio !== null && r.sitio < 12, sistema + ': y si se mantiene pulsado, sale junto al mensaje', r);
+
     if (alSoltar) {
       // Un portátil con pantalla táctil: la conversación se redibuja con el dedo puesto (llega un mensaje) y después se usa el ratón
       const l = p.locator('[data-mid="m0"] .ct-bubble'), c = await l.boundingBox(), x = Math.round(c.x + 20), y = Math.round(c.y + 12);
@@ -122,6 +152,29 @@ const SISTEMAS = {
 
     await p.evaluate(() => { ['Uno', 'Dos', 'Tres'].forEach((t) => Whider.State.addTask({ text: t, date: Whider.U.today() })); Whider.State.ui.chat = null; Whider.Router.go('tasks'); Whider.Screens.tasks.open({ type: 'smart', id: 'all' }); });
     await sleep(600);
+    // Se toca una tarea justo cuando llega un cambio de otro dispositivo: con un toque corto se abre, y nada más; al mantenerla, se elige
+    const conCambio = async (dura) => {
+      const d = await p.locator('.screen.active .task:has-text("Dos") .task-title').boundingBox();
+      await dedo.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: Math.round(d.x + 8), y: Math.round(d.y + d.height / 2) }] });
+      await sleep(40);
+      const rehecha = await p.evaluate(() => {
+        const S = Whider.State, antes = [...document.querySelectorAll('.screen.active .task')].find((e) => /Dos/.test(e.textContent)), s = JSON.parse(JSON.stringify(S.snapshot()));
+        const t = s.tasks.find((x) => /^Uno/.test(x.text)); t.text += ' más'; t.updatedAt = Date.now() + 1; S.applySnapshot(s, 'sync');
+        return new Promise((f) => setTimeout(() => f(!antes.isConnected), 60));
+      });
+      await sleep(dura);
+      await dedo.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(900);
+      const tras = await p.evaluate(() => { const v = document.querySelector('.sheet-layer.open textarea, .sheet-layer.open input'); return { eligiendo: Whider.Select.active(), cuantas: Whider.Select.count(), abierta: v ? v.value : '' }; });
+      await p.evaluate(() => { if (Whider.Select.active()) Whider.Select.clear(); });
+      if (tras.abierta) { await p.keyboard.press('Escape'); await sleep(500); }
+      return { rehecha, ...tras };
+    };
+    r = await conCambio(0);
+    ok(r.rehecha && !r.eligiendo && r.abierta === 'Dos', sistema + ': si llega un cambio al tocar una tarea, se abre y no se queda eligiendo varias', r);
+    r = await conCambio(600);
+    ok(r.rehecha && r.eligiendo && r.cuantas === 1 && !r.abierta, sistema + ': y si se mantiene pulsada, queda elegida', r);
+
     await mantiene('.screen.active .task:has-text("Dos")');
     ok((await p.evaluate(() => Whider.Select.count())) === 1 && !errs.length, sistema + ': una tarea queda elegida', [await p.evaluate(() => Whider.Select.count()), errs]);
     await ctx.close();

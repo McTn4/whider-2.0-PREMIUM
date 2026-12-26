@@ -359,15 +359,17 @@ window.Whider = window.Whider || {};
     });
 
     var moved = function (e) { return node._down && Math.abs(e.clientX - node._down[0]) + Math.abs(e.clientY - node._down[1]) > 12; };
-    var lp = null;
+    var lp = null, letGo = function () { clearTimeout(lp); lp = null; };
     body.addEventListener('pointerdown', function (e) {
       node._down = [e.clientX, e.clientY];
       // Pulsación larga con el dedo (en sistemas que no la avisan como menú contextual)
       clearTimeout(lp);
       if (e.pointerType === 'touch' && !W.Layout.desktop) lp = setTimeout(function () { if (!node.classList.contains('dragging')) W.Select.start(t.id); }, 560);
     }, true);
-    body.addEventListener('pointermove', function (e) { if (lp && moved(e)) { clearTimeout(lp); lp = null; } });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { body.addEventListener(ev, function () { clearTimeout(lp); lp = null; }); });
+    body.addEventListener('pointermove', function (e) { if (lp && moved(e)) letGo(); });
+    // Si llega un cambio y la lista se redibuja con el dedo puesto, a esta tarjeta solo le siguen llegando los avisos «touch»
+    body.addEventListener('touchmove', function (e) { if (lp && moved(e.touches[0])) letGo(); }, { passive: true });
+    ['pointerup', 'pointercancel', 'pointerleave', 'touchend', 'touchcancel'].forEach(function (ev) { body.addEventListener(ev, letGo); });
     check.addEventListener('click', function (e) {
       e.stopPropagation();
       if (moved(e)) return;

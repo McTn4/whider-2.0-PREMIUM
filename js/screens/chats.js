@@ -126,18 +126,26 @@ window.Whider.Screens = window.Whider.Screens || {};
     ]);
     if (m.failed) row.addEventListener('click', function () { C().retry(c.id, m.id); });
     var t0 = null;
-    var menu = function () { clearTimeout(t0); if (!m.del && !m.pending && !W.Menu.isOpen()) { W.Audio.vibrate([10]); msgMenu(c, m, body); } };
+    var menu = function () {
+      clearTimeout(t0);
+      // (Si la conversación se ha redibujado con el dedo puesto, junto al mensaje que se ve ahora)
+      var at = body.isConnected ? body : convEl && convEl.querySelector('[data-mid="' + m.id + '"] .ct-bubble');
+      if (at && !m.del && !m.pending && !W.Menu.isOpen()) { W.Audio.vibrate([10]); msgMenu(c, m, at); }
+    };
     row.addEventListener('contextmenu', function (e) { e.preventDefault(); menu(); });
     body.addEventListener('dblclick', function () { if (!m.del && !m.pending) { C().react(c.id, m.id, 'like'); } });
     if (!desk()) {
       // El iPhone no avisa (`contextmenu`) de que se mantiene pulsado: se cuenta aquí, y vale lo primero que llegue. El dedo nunca está
-      // quieto del todo; y si el móvil se atasca mientras se pulsa, al levantarlo vale el tiempo que ha estado puesto de verdad
+      // quieto del todo; y si el móvil se atasca mientras se pulsa, al levantarlo vale el tiempo que ha estado puesto de verdad.
+      // Si llega un mensaje y la conversación se redibuja con el dedo puesto, aquí solo siguen llegando los avisos «touch»
       var down = null, HOLD = 480;
       var stop = function () { clearTimeout(t0); down = null; };
+      var far = function (e) { if (down && Math.abs(e.clientX - down.clientX) + Math.abs(e.clientY - down.clientY) > 12) stop(); };
       body.addEventListener('pointerdown', function (e) { stop(); if (e.pointerType === 'touch') { down = e; t0 = setTimeout(menu, HOLD); } });
-      body.addEventListener('pointermove', function (e) { if (down && Math.abs(e.clientX - down.clientX) + Math.abs(e.clientY - down.clientY) > 12) stop(); });
+      body.addEventListener('pointermove', far);
+      body.addEventListener('touchmove', function (e) { far(e.touches[0]); }, { passive: true });
       body.addEventListener('pointerup', function (e) { if (down && e.timeStamp - down.timeStamp >= HOLD) menu(); stop(); });
-      ['pointercancel', 'pointerleave'].forEach(function (ev) { body.addEventListener(ev, stop); });
+      ['pointercancel', 'pointerleave', 'touchend', 'touchcancel'].forEach(function (ev) { body.addEventListener(ev, stop); });
     }
     return row;
   }

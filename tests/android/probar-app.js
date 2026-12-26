@@ -797,7 +797,8 @@ const partes = {
     await toca('.sheet-layer.open .cell', 'Guardar una copia');
     if (api < 29) ok(await pulsa((n) => /^(guardar|save)$/i.test(n.texto), 12000), 'al guardar una copia, Android pregunta dónde', seVe());
     const archivo = await hasta(() => sh('ls /sdcard/Download/WHIDER/*.json /sdcard/Download/*.json 2>/dev/null; true').split('\n').filter(Boolean).pop(), 10000, 700);
-    const copia = archivo && quiza(() => JSON.parse(adb(['shell', 'cat "' + archivo + '"'])), null);
+    // (Android crea el archivo vacío en cuanto se elige dónde, y WHIDER lo escribe después)
+    const copia = archivo && (await hasta(() => JSON.parse(adb(['shell', 'cat "' + archivo + '"'])), 10000, 500));
     captura('antiguo-6-copia');
     ok(copia && copia.tasks.some((t) => t.text === 'Taxi'), 'la copia queda en el teléfono, con todo', archivo || seVe());
     if (api < 29) ok(await cumple(() => /Última copia guardada/.test((document.querySelector('.sheet-layer.open') || document.body).innerText), 6000), 'y WHIDER lo sabe');
@@ -1002,7 +1003,8 @@ const partes = {
     await sleep(600);
     await toca('.sheet-layer.open .cell', 'Guardar una copia');
     const archivo = await hasta(() => sh('ls /sdcard/Download/WHIDER/*.json 2>/dev/null').split('\n').filter(Boolean).pop(), 10000, 700);
-    const copia = archivo && quiza(() => JSON.parse(adb(['shell', 'cat "' + archivo + '"'])), null);
+    // (Android crea el archivo vacío en cuanto se elige dónde, y WHIDER lo escribe después)
+    const copia = archivo && (await hasta(() => JSON.parse(adb(['shell', 'cat "' + archivo + '"'])), 10000, 500));
     ok(copia && copia.tasks.some((t) => t.text === 'Para la copia' && t.notes === 'Con «eñes»'), '«Guardar una copia» deja el archivo en Descargas, con todo', archivo);
 
     // Se borra la tarea y se recupera del archivo, con el selector de Android
@@ -1776,8 +1778,17 @@ const partes = {
     await sleep(2500);
     await cortes.forzar();
     dato('abrir sin conexión: ' + (await abre()) + ' ms');
-    await toca('.provider-btn', 'Google');
-    ok(await cumple(() => /conexi/i.test((document.querySelector('.auth-error.show') || {}).innerText || ''), 8000), 'sin conexión, la app se abre y explica que hace falta para entrar', { dice: await E(() => (document.querySelector('.auth-error') || {}).innerText), enLinea: await E(() => navigator.onLine), delante: sh('dumpsys window | grep mCurrentFocus') });
+    const explica = async () => {
+      await toca('.provider-btn', 'Google');
+      return cumple(() => /conexi/i.test((document.querySelector('.auth-error.show') || {}).innerText || ''), 8000);
+    };
+    let dicho = await explica();
+    // El panel de avisos del teléfono, que los toques al azar de antes pueden haber dejado a medio bajar, se lleva a veces ese toque
+    if (!dicho && !delante()) {
+      await quitaPanel();
+      dicho = await explica();
+    }
+    ok(dicho, 'sin conexión, la app se abre y explica que hace falta para entrar', { dice: await E(() => (document.querySelector('.auth-error') || {}).innerText), enLinea: await E(() => navigator.onLine), delante: sh('dumpsys window | grep mCurrentFocus') });
     captura('33-sin-conexion');
     sh('cmd connectivity airplane-mode disable');
     await sleep(1500);

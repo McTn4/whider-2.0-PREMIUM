@@ -32,6 +32,25 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
   comprueba que sigue ahí; eliminar la cuenta borra también ese documento. Pruebas: `tests/e2e/claude-ajustes.js`
   (grupo `nube`, también que en la 1.0 no aparece) y las unitarias `claude-oauth` y `claude-mcp`.
 
+## [2.3.9] · 2026-12-26
+
+Corrección de WHIDER 1.0 para el móvil: un toque vuelve a ser solo un toque, aunque justo entonces llegue algo nuevo.
+
+### Correcciones
+
+- **En el móvil, al tocar una tarea** justo cuando llega un cambio de otro dispositivo o de tu equipo, la tarea se abre y
+  nada más. WHIDER se ponía además a elegir varias tareas, como si la hubieras mantenido pulsada.
+- **En un chat, si llega un mensaje mientras tocas otro** o deslizas para leer, ya no se abre solo su menú. Y si lo
+  mantienes pulsado, el menú sale a su lado.
+
+### Para desarrolladores
+
+- Lo que se cuenta al mantener pulsado (`js/ui/taskcard.js` y `js/screens/chats.js`) se para también con `touchmove`,
+  `touchend` y `touchcancel`. Si la pantalla se redibuja con el dedo puesto, los avisos «pointer» dejan de llegar a lo que
+  se tocó; los «touch» le siguen llegando. Prueba: `mantener-pulsado`.
+- La prueba de Android lee la copia guardada cuando está escrita del todo, y si el panel de avisos del teléfono se lleva el
+  último toque, lo cierra y toca otra vez.
+
 ## [2.3.8] · 2026-12-26
 
 Últimas correcciones de WHIDER 1.0: cambios del Cuaderno que se quedaban en un dispositivo, el chat de un equipo cuando
