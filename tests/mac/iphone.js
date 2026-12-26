@@ -307,7 +307,12 @@ async function instala() {
     visto('Descargas aceptadas más tarde', hay.join('\n'));
   }
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');
-  prueba('test0Toques', 'cada toque es un clic, también el primero');
+  // Si a la página no le ha llegado ni el dedo, el toque se lo ha quedado Safari, recién estrenado: se repite
+  prueba(
+    'test0Toques',
+    'cada toque es un clic, también el primero',
+    (registro) => !/ (touchstart|click)/.test(registro.split('sin=sonido')[0])
+  );
   prueba('test1Instalar', 'se instala con los pasos de la guía, se abre desde su icono y guarda la tarea');
   // Con la app puesta, lo demás se prueba igual aunque algo de la instalación haya fallado
   const hayIcono = fs.existsSync(path.join(CARPETA, '10-tarea.png'));

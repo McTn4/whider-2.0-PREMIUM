@@ -290,13 +290,14 @@ final class Instalar: XCTestCase {
     safari.launch()
     func hacenFalta(_ sin: String) -> Int {
       safari.open(URL(string: direccion("WEB") + "?sin=" + sin)!)
-      sinConsejo(5)
+      sinConsejo(sin == "nada" ? 20 : 5)
       guard ve(safari, "Continuar", 60) != nil else { guarda("falta", safari); XCTFail("no sale la presentación"); return 0 }
       pausa(2)
       for i in 1...3 {
         if let x = ve(safari, "Continuar") { pulsa(x) }
         if ve(safari, "Tu perfil", 6) != nil { return i }
       }
+      guarda("falta-primer-toque", safari)
       return 0
     }
     let con = hacenFalta("nada")
