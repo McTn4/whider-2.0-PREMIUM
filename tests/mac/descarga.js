@@ -152,7 +152,8 @@ function nombres() {
       'tell application "System Events" to tell process "System Settings" to get {name, position, size} of windows'
     ]).texto;
   // En los Mac de GitHub puede quedarse abierta sin enseñar su ventana: se cierra y se vuelve a abrir, ya en su apartado
-  for (let i = 0; i < 4 && !LISTA.test(texto(l)); i++) {
+  // (en los de Intel, casi siempre: más intentos)
+  for (let i = 0; i < (os.arch() === 'x64' ? 9 : 4) && !LISTA.test(texto(l)); i++) {
     if (i) orden('killall', ['System Settings']);
     await sleep(i ? 2000 : 0);
     if (i % 2) orden('open', ['x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension']);
