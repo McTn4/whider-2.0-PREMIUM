@@ -328,7 +328,11 @@ final class Instalar: XCTestCase {
     safari.open(URL(string: direccion)!)
     guard safari.webViews.firstMatch.waitForExistence(timeout: 90 * lento) else { return falta("Safari no abre la página") }
     sinConsejo(20)
-    if ve(safari, seVe, 60) == nil { return falta("no se ve «\(seVe)»") }
+    if ve(safari, seVe, 60) == nil {
+      // La web de la prueba está en este mismo Mac: muy cargado, a veces no le contesta a Safari a tiempo
+      if otraVez && ve(safari, "Safari no * abrir la página*", 1, "LIKE") != nil { return otra("Safari no llega a la web de la prueba") }
+      return falta("no se ve «\(seVe)»")
+    }
     guarda("1-safari", safari)
 
     // «Pulsa Compartir. Si no lo ves, está en el menú que hay junto a la dirección»
