@@ -116,6 +116,9 @@ y la app no las enseña en Novedades; en los datos técnicos de «Enviar comenta
    Si falla un instalador, no se publica nada. Cuando el trabajo se cancela tras unos 15 minutos en cola, es que GitHub
    no tenía equipos libres: ábrelo en *Actions* y pulsa **Re-run failed jobs**. Si se repite, cambia ese equipo (`os`)
    en [`desktop.yml`](../.github/workflows/desktop.yml).
+   No subas nada más a `main` hasta que acabe: si entretanto cambia algún flujo de trabajo (`.github/workflows/`), GitHub no deja
+   crear la publicación («Resource not accessible by integration»). Si pasa, repetir el trabajo no sirve: lánzala de nuevo desde
+   el último cambio, con *Actions → Publicar versión → Run workflow*.
 
 ## Qué recibe cada persona
 
