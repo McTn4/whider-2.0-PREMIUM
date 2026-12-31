@@ -16,8 +16,9 @@ const FIRMAS = ['firebase1._domainkey', 'firebase2._domainkey'];
 
 /**
  * Qué está bien y qué falta.
- * @param {{ txt: string[], dmarc: string[], firmas: { cname: string, ip: boolean }[] }} hay los TXT del dominio, los de «_dmarc» y,
- *   de cada firma, a dónde lleva y si en su lugar contesta con una IP (en Cloudflare, con la nube en naranja)
+ * @param {{ txt: string[], dmarc: string[], firmas: { cname: string, ip: boolean, txt?: boolean, otro?: string }[] }} hay los TXT del
+ *   dominio, los de «_dmarc» y, de cada firma, a dónde lleva, si en su lugar contesta con una IP (en Cloudflare, con la nube en
+ *   naranja), si está como TXT y, si está con otro nombre, cuál
  * @returns {{ bien: boolean, dice: string }[]}
  */
 function revisa(hay) {
@@ -42,9 +43,10 @@ function revisa(hay) {
       const f = hay.firmas[i];
       if (FIREBASE.test(f.cname)) return si('CNAME «' + nombre + '»');
       if (f.cname) return no('el CNAME «' + nombre + '» lleva a «' + f.cname + '», que no es de Firebase');
-      return f.ip
-        ? no('el CNAME «' + nombre + '» tiene la nube en naranja: ponla en gris («Solo DNS»)')
-        : no('falta el CNAME «' + nombre + '»');
+      if (f.ip) return no('el CNAME «' + nombre + '» tiene la nube en naranja: ponla en gris («Solo DNS»)');
+      if (f.txt) return no('«' + nombre + '» está puesto como TXT y tiene que ser CNAME');
+      if (f.otro) return no('el CNAME «' + nombre + '» está puesto con otro nombre: «' + f.otro + '»');
+      return no('falta el CNAME «' + nombre + '»');
     }),
     dmarc.length === 1
       ? si('TXT «_dmarc»')
@@ -68,14 +70,35 @@ async function comprueba(dominio) {
   if (!servidores.length) throw new Error('no se encuentra el dominio ' + dominio);
   const suyos = new dns.Resolver();
   suyos.setServers((await Promise.all(servidores.map((s) => dns.resolve4(s)))).flat());
-  const [txt, dmarc, mx, ...firmas] = await Promise.all([
+  /** Los nombres con los que se puede haber puesto sin querer: a medias, con otra puntuación o con el dominio dos veces */
+  const parecidos = (f) => {
+    const n = f.split('.')[0];
+    return [
+      n,
+      n + '.domainkey',
+      n + '_domainkey',
+      n + '._domain',
+      n + '-_domainkey',
+      f + '.' + dominio,
+      'mail.' + f,
+      '_domainkey.' + n
+    ];
+  };
+  const [txt, dmarc, mx, www, ...firmas] = await Promise.all([
     pregunta(suyos, dominio, 'TXT'),
     pregunta(suyos, '_dmarc.' + dominio, 'TXT'),
     pregunta(suyos, dominio, 'MX'),
-    ...FIRMAS.map(async (f) => ({
-      cname: (await pregunta(suyos, f + '.' + dominio, 'CNAME'))[0] || '',
-      ip: (await pregunta(suyos, f + '.' + dominio, 'A')).length > 0
-    }))
+    pregunta(suyos, 'www.' + dominio, 'CNAME'),
+    ...FIRMAS.map(async (f) => {
+      const cname = (await pregunta(suyos, f + '.' + dominio, 'CNAME'))[0] || '';
+      if (cname) return { cname, ip: false };
+      const [ip, comoTxt, ...otros] = await Promise.all([
+        pregunta(suyos, f + '.' + dominio, 'A'),
+        pregunta(suyos, f + '.' + dominio, 'TXT'),
+        ...parecidos(f).map((n) => pregunta(suyos, n + '.' + dominio, 'CNAME'))
+      ]);
+      return { cname, ip: ip.length > 0, txt: comoTxt.length > 0, otro: parecidos(f).find((_, i) => otros[i].length) };
+    })
   ]);
   const r = revisa({ txt, dmarc, firmas });
   const faltan = r.filter((x) => !x.bien).length;
@@ -89,6 +112,7 @@ async function comprueba(dominio) {
   const otros = [
     'En «@»: ' + (txt.join(' | ') || 'ningún TXT'),
     'Correo que recibe: ' + (mx.map((m) => m.exchange).join(', ') || 'no recibe'),
+    '«www» lleva a: ' + (www.join(', ') || 'no es un CNAME'),
     'Servidores: ' + servidores.join(', ')
   ];
   console.log([titulo, ...lineas, '', ...otros].join('\n'));

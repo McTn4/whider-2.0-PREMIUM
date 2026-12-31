@@ -47,6 +47,17 @@ test('una firma que pasa por Cloudflare (la nube en naranja) o que lleva a otro 
   assert.match(mal({ firmas: [firma(1), { cname: 'otro.example.com', ip: false }] })[0], /que no es de Firebase/);
 });
 
+test('una firma puesta como TXT o con otro nombre', () => {
+  assert.match(
+    mal({ firmas: [{ cname: '', ip: false, txt: true }, firma(2)] })[0],
+    /«firebase1\._domainkey» está puesto como TXT/
+  );
+  assert.match(
+    mal({ firmas: [firma(1), { cname: '', ip: false, otro: 'firebase2' }] })[0],
+    /con otro nombre: «firebase2»/
+  );
+});
+
 test('dos «_dmarc» no valen', () => {
   assert.match(mal({ dmarc: ['v=DMARC1; p=none;', 'v=DMARC1; p=reject;'] })[0], /hay 2 TXT «_dmarc»/);
 });
