@@ -122,7 +122,8 @@ async function comprueba(dominio) {
     ...FIRMAS.map(async (f, n) => {
       const cname = (await pregunta(suyos, f + '.' + dominio, 'CNAME'))[0] || '';
       // Los servidores de Firebase contestan igual para cualquier dominio: solo se puede comparar con el que da su tabla
-      const destino = 'mail-' + dominio.replace(/\./g, '-') + '.dkim' + (n + 1) + '._domainkey.firebasemail.com';
+      const destino =
+        'mail-' + dominio.replace(/-/g, '--').replace(/\./g, '-') + '.dkim' + (n + 1) + '._domainkey.firebasemail.com';
       if (cname) return { cname, ip: false, destino };
       const [ip, comoTxt, ...otros] = await Promise.all([
         pregunta(suyos, f + '.' + dominio, 'A'),
@@ -145,29 +146,11 @@ async function comprueba(dominio) {
   google.setServers(['8.8.8.8', '8.8.4.4']);
   const ve = await Promise.all(
     FIRMAS.map(async (f, i) => {
-      const [cname, clave, deOtro] = await Promise.all([
-        pregunta(google, f + '.' + dominio, 'CNAME').then(
-          (x) => x[0] || 'nada',
-          (e) => e.code
-        ),
-        pregunta(google, f + '.' + dominio, 'TXT').then(
-          (x) => x[0] || 'sin clave',
-          (e) => e.code
-        ),
-        pregunta(google, 'mail-example-org.dkim' + (i + 1) + '._domainkey.firebasemail.com', 'TXT').then(
-          (x) => x[0] || 'sin clave',
-          (e) => e.code
-        )
-      ]);
-      return (
-        f +
-        ' → ' +
-        cname +
-        (cname === (firmas[i].cname || 'nada') ? '' : ' (aún no ve el cambio)') +
-        '; clave ' +
-        clave.replace(/^.*p=/, '').slice(-24) +
-        (clave === deOtro ? ' (la misma que la de un dominio cualquiera)' : '')
+      const cname = await pregunta(google, f + '.' + dominio, 'CNAME').then(
+        (x) => x[0] || 'nada',
+        (e) => e.code
       );
+      return f + ' → ' + (cname === (firmas[i].cname || 'nada') ? 'lo mismo' : cname + ' (aún no ve el cambio)');
     })
   );
   const faltan = r.filter((x) => !x.bien).length;
