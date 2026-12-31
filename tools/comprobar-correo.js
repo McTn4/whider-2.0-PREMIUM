@@ -140,6 +140,36 @@ async function comprueba(dominio) {
     })
   ]);
   const r = revisa({ txt, dmarc, firmas });
+  // Google guarda un rato lo que le contestaron antes de un cambio, y Firebase puede verificar con eso
+  const google = new dns.Resolver();
+  google.setServers(['8.8.8.8', '8.8.4.4']);
+  const ve = await Promise.all(
+    FIRMAS.map(async (f, i) => {
+      const [cname, clave, deOtro] = await Promise.all([
+        pregunta(google, f + '.' + dominio, 'CNAME').then(
+          (x) => x[0] || 'nada',
+          (e) => e.code
+        ),
+        pregunta(google, f + '.' + dominio, 'TXT').then(
+          (x) => x[0] || 'sin clave',
+          (e) => e.code
+        ),
+        pregunta(google, 'mail-example-org.dkim' + (i + 1) + '._domainkey.firebasemail.com', 'TXT').then(
+          (x) => x[0] || 'sin clave',
+          (e) => e.code
+        )
+      ]);
+      return (
+        f +
+        ' → ' +
+        cname +
+        (cname === (firmas[i].cname || 'nada') ? '' : ' (aún no ve el cambio)') +
+        '; clave ' +
+        clave.replace(/^.*p=/, '').slice(-24) +
+        (clave === deOtro ? ' (la misma que la de un dominio cualquiera)' : '')
+      );
+    })
+  );
   const faltan = r.filter((x) => !x.bien).length;
   const lineas = r.map((x) => (x.bien ? '✓ ' : '✗ ') + x.dice);
   const titulo =
@@ -153,7 +183,8 @@ async function comprueba(dominio) {
     ...firmas.map((f, i) => (f.otro || FIRMAS[i]) + ' → ' + (f.cname || f.lleva || 'no está')),
     'Correo que recibe: ' + (mx.map((m) => m.exchange).join(', ') || 'no recibe'),
     '«www» lleva a: ' + (www.join(', ') || 'no es un CNAME'),
-    'Servidores: ' + servidores.join(', ')
+    'Servidores: ' + servidores.join(', '),
+    ...ve.map((x) => 'Google ve ' + x)
   ];
   console.log([titulo, ...lineas, '', ...otros].join('\n'));
   if (process.env.GITHUB_ACTIONS)
