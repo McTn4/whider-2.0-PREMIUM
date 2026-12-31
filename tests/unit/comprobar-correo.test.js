@@ -47,7 +47,7 @@ test('una firma que pasa por Cloudflare (la nube en naranja) o que lleva a otro 
   const sabido = { cname: '', ip: false, destino: firma(2).cname };
   assert.match(
     mal({ firmas: [firma(1), sabido] })[0],
-    /que lleva a «mail-whider-com\.dkim2\._domainkey\.firebasemail\.com»$/
+    /suele llevar a «mail-whider-com\.dkim2\._domainkey\.firebasemail\.com»; vale el de la tabla/
   );
   assert.match(mal({ firmas: [firma(1), { cname: 'otro.example.com', ip: false }] })[0], /que no es de Firebase/);
 });

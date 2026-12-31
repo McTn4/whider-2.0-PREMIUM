@@ -18,7 +18,7 @@ const FIRMAS = ['firebase1._domainkey', 'firebase2._domainkey'];
  * Qué está bien y qué falta.
  * @param {{ txt: string[], dmarc: string[], firmas: { cname: string, ip: boolean, txt?: boolean, otro?: string, destino?: string }[] }} hay
  *   los TXT del dominio, los de «_dmarc» y, de cada firma, a dónde lleva, si en su lugar contesta con una IP (en Cloudflare, con la
- *   nube en naranja), si está como TXT, con qué otro nombre está y a dónde tiene que llevar, si se sabe
+ *   nube en naranja), si está como TXT, con qué otro nombre está y a dónde suele llevar
  * @returns {{ bien: boolean, dice: string }[]}
  */
 function revisa(hay) {
@@ -46,7 +46,12 @@ function revisa(hay) {
       if (f.ip) return no('el CNAME «' + nombre + '» tiene la nube en naranja: ponla en gris («Solo DNS»)');
       if (f.txt) return no('«' + nombre + '» está puesto como TXT y tiene que ser CNAME');
       if (f.otro) return no('el CNAME «' + nombre + '» está puesto con otro nombre: «' + f.otro + '»');
-      return no('falta el CNAME «' + nombre + '»' + (f.destino ? ', que lleva a «' + f.destino + '»' : ''));
+      return no(
+        'falta el CNAME «' +
+          nombre +
+          '»' +
+          (f.destino ? ' (suele llevar a «' + f.destino + '»; vale el de la tabla de Firebase)' : '')
+      );
     }),
     dmarc.length === 1
       ? si('TXT «_dmarc»')
@@ -92,10 +97,7 @@ async function comprueba(dominio) {
     ...FIRMAS.map(async (f, n) => {
       const cname = (await pregunta(suyos, f + '.' + dominio, 'CNAME'))[0] || '';
       if (cname) return { cname, ip: false };
-      // La dirección que Firebase le pone a la clave de ese dominio: solo se dice si ya existe
-      const destino = 'mail-' + dominio.replace(/\./g, '-') + '.dkim' + (n + 1) + '._domainkey.firebasemail.com';
-      const [clave, ip, comoTxt, ...otros] = await Promise.all([
-        pregunta(dns, destino, 'TXT'),
+      const [ip, comoTxt, ...otros] = await Promise.all([
         pregunta(suyos, f + '.' + dominio, 'A'),
         pregunta(suyos, f + '.' + dominio, 'TXT'),
         ...parecidos(f).map((n) => pregunta(suyos, n + '.' + dominio, 'CNAME'))
@@ -105,7 +107,8 @@ async function comprueba(dominio) {
         ip: ip.length > 0,
         txt: comoTxt.length > 0,
         otro: parecidos(f).find((_, i) => otros[i].length),
-        destino: clave.length ? destino : ''
+        // Solo orienta: los servidores de Firebase contestan igual para cualquier dominio, así que no se puede comprobar
+        destino: 'mail-' + dominio.replace(/\./g, '-') + '.dkim' + (n + 1) + '._domainkey.firebasemail.com'
       };
     })
   ]);
