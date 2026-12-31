@@ -37,22 +37,33 @@ Abre **Restablecimiento de contraseña** y pulsa el lápiz.
 6. Vuelve a Firebase y pulsa **Verificar**. Puede tardar hasta un día; no hace falta tener la página abierta.
 7. Cuando diga que está verificado, pulsa **Aplicar dominio personalizado**.
 
-**Si la consola no deja seguir.** Por ejemplo, si se ha puesto un dominio equivocado: Firebase se queda con él mientras la
-verificación está pendiente y ya no deja cambiarlo. Lo mismo se le puede pedir a Google con una
-[orden](https://cloud.google.com/identity-platform/docs/reference/rpc/google.cloud.identitytoolkit.v2beta1) desde
+**Si la consola no deja verificarlo o aplicarlo**, se hace desde
 [Cloud Shell](https://console.cloud.google.com/?project=whider&cloudshell=true), con la misma cuenta de Firebase:
+
+```bash
+bash <(curl -sS https://raw.githubusercontent.com/McTn4/whider-2.0-PREMIUM/main/tools/dominio-correo.sh)
+```
+
+[Esta orden](../tools/dominio-correo.sh) mira cómo está el dominio, lo verifica y lo aplica; si Google aún no ve bien los
+registros, lo vuelve a intentar durante un cuarto de hora. Acaba en **LISTO** cuando los correos ya salen de `whider.com`. Lo que
+puede responder Google:
+
+- `FAILED` con `DKIM_MISMATCH`: para Google, los dos CNAME no llevan a donde deben. Si «Comprobar el correo» dice que están bien,
+  puede que aún use los de antes: repítelo más tarde.
+- `NOT_STARTED`: no hay ninguna verificación en marcha. No dice si el dominio está aplicado; la orden de arriba, sí.
+
+**Si se ha puesto un dominio equivocado**, Firebase se queda con él mientras la verificación está pendiente y no deja cambiarlo.
+Se cancela, también desde Cloud Shell, con esta
+[orden de Google](https://cloud.google.com/identity-platform/docs/reference/rpc/google.cloud.identitytoolkit.v2beta1) y el
+dominio equivocado en `domain`. Después se recarga la página de Firebase y se escribe el bueno:
 
 ```bash
 curl -sS -X POST "https://identitytoolkit.googleapis.com/v2beta1/projects/whider/domain:verify" \
   -H "Authorization: Bearer $(gcloud auth print-access-token)" \
   -H "X-Goog-User-Project: whider" \
   -H "Content-Type: application/json" \
-  -d '{"domain":"whider.com","action":"VERIFY"}'
+  -d '{"domain":"www.whider.com","action":"CANCEL"}'
 ```
-
-En `action`: `VERIFY` lo verifica, `APPLY` lo aplica cuando ya está verificado y `CANCEL` cancela la verificación pendiente (con
-el dominio equivocado en `domain`; después se recarga la página de Firebase y se escribe el bueno). Responde con el estado:
-`IN_PROGRESS`, pendiente; `SUCCEEDED`, verificado; `NOT_STARTED`, sin empezar o cancelada.
 
 ### 2. Que el enlace abra la página de WHIDER
 
