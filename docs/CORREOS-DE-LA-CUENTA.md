@@ -9,7 +9,7 @@ de WHIDER. Se arregla mandándolos **desde `whider.com`** y con **la página y e
 
 | Qué | Estado |
 | --- | --- |
-| Que salgan de `whider.com` (paso 1) | ✅ Puesto en Firebase el 31 de diciembre de 2026: falta verlo en un correo de verdad (paso 4) |
+| Que salgan de `whider.com` (paso 1) | ✅ Hecho el 31 de diciembre de 2026: el correo de prueba llegó a la bandeja de entrada |
 | La página de los enlaces, `https://whider.com/cuenta/` ([`cuenta/index.html`](../cuenta/index.html)), en español e inglés | ✅ Hecha: falta poner su dirección en Firebase (paso 2) |
 | El texto del correo ([`correo/contrasena.html`](correo/contrasena.html)) | ✅ Hecho: falta pegarlo (paso 3) |
 | La app avisa de que se mire también en la carpeta de spam | ✅ Hecho |
