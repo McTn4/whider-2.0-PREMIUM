@@ -45,6 +45,8 @@ function revisa(hay) {
       if (f.cname) return no('el CNAME «' + nombre + '» lleva a «' + f.cname + '», que no es de Firebase');
       if (f.ip) return no('el CNAME «' + nombre + '» tiene la nube en naranja: ponla en gris («Solo DNS»)');
       if (f.txt) return no('«' + nombre + '» está puesto como TXT y tiene que ser CNAME');
+      if (/\.www$/.test(f.otro || ''))
+        return no('el CNAME «' + nombre + '» está puesto para «www»: en Firebase, el dominio tiene que ir sin «www»');
       if (f.otro) return no('el CNAME «' + nombre + '» está puesto con otro nombre: «' + f.otro + '»');
       return no(
         'falta el CNAME «' +
@@ -75,10 +77,11 @@ async function comprueba(dominio) {
   if (!servidores.length) throw new Error('no se encuentra el dominio ' + dominio);
   const suyos = new dns.Resolver();
   suyos.setServers((await Promise.all(servidores.map((s) => dns.resolve4(s)))).flat());
-  /** Los nombres con los que se puede haber puesto sin querer: a medias, con otra puntuación o con el dominio dos veces */
+  /** Los nombres con los que se puede haber puesto sin querer: el de «www», a medias, con otra puntuación o el dominio dos veces */
   const parecidos = (f) => {
     const n = f.split('.')[0];
     return [
+      f + '.www',
       n,
       n + '.domainkey',
       n + '_domainkey',
