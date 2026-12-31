@@ -13,12 +13,14 @@ const dns = require('dns').promises;
 const FIREBASE = /(^|\.)firebasemail\.com\.?$/i;
 /** Los dos con la firma de los correos */
 const FIRMAS = ['firebase1._domainkey', 'firebase2._domainkey'];
+/** El mismo nombre, da igual con mayúsculas o con el punto del final */
+const igual = (a, b) => a.replace(/\.$/, '').toLowerCase() === b.replace(/\.$/, '').toLowerCase();
 
 /**
  * Qué está bien y qué falta.
- * @param {{ txt: string[], dmarc: string[], firmas: { cname: string, ip: boolean, txt?: boolean, otro?: string, destino?: string }[] }} hay
+ * @param {{ txt: string[], dmarc: string[], firmas: { cname: string, ip: boolean, txt?: boolean, otro?: string, lleva?: string, destino?: string }[] }} hay
  *   los TXT del dominio, los de «_dmarc» y, de cada firma, a dónde lleva, si en su lugar contesta con una IP (en Cloudflare, con la
- *   nube en naranja), si está como TXT, con qué otro nombre está y a dónde suele llevar
+ *   nube en naranja), si está como TXT, con qué otro nombre está (y a dónde lleva ese) y a dónde tendría que llevar
  * @returns {{ bien: boolean, dice: string }[]}
  */
 function revisa(hay) {
@@ -41,12 +43,32 @@ function revisa(hay) {
           : no('al TXT «v=spf1» que hay le falta el «include:…» de Firebase'),
     ...FIRMAS.map((nombre, i) => {
       const f = hay.firmas[i];
-      if (FIREBASE.test(f.cname)) return si('CNAME «' + nombre + '»');
+      if (FIREBASE.test(f.cname))
+        return !f.destino || igual(f.cname, f.destino)
+          ? si('CNAME «' + nombre + '»')
+          : no(
+              'el CNAME «' +
+                nombre +
+                '» lleva a «' +
+                f.cname +
+                '» y tendría que llevar a «' +
+                f.destino +
+                '» (compáralo con la tabla de Firebase)'
+            );
       if (f.cname) return no('el CNAME «' + nombre + '» lleva a «' + f.cname + '», que no es de Firebase');
       if (f.ip) return no('el CNAME «' + nombre + '» tiene la nube en naranja: ponla en gris («Solo DNS»)');
       if (f.txt) return no('«' + nombre + '» está puesto como TXT y tiene que ser CNAME');
       if (/\.www$/.test(f.otro || ''))
-        return no('el CNAME «' + nombre + '» está puesto para «www»: en Firebase, el dominio tiene que ir sin «www»');
+        return no(
+          'el CNAME «' +
+            nombre +
+            '» está puesto para «www»: en su nombre sobra «.www»' +
+            (/^mail-www-/i.test(f.lleva || '')
+              ? ', y en su destino, «www-»'
+              : f.lleva
+                ? '; el destino ya está bien'
+                : '')
+        );
       if (f.otro) return no('el CNAME «' + nombre + '» está puesto con otro nombre: «' + f.otro + '»');
       return no(
         'falta el CNAME «' +
@@ -99,7 +121,9 @@ async function comprueba(dominio) {
     pregunta(suyos, 'www.' + dominio, 'CNAME'),
     ...FIRMAS.map(async (f, n) => {
       const cname = (await pregunta(suyos, f + '.' + dominio, 'CNAME'))[0] || '';
-      if (cname) return { cname, ip: false };
+      // Los servidores de Firebase contestan igual para cualquier dominio: solo se puede comparar con el que da su tabla
+      const destino = 'mail-' + dominio.replace(/\./g, '-') + '.dkim' + (n + 1) + '._domainkey.firebasemail.com';
+      if (cname) return { cname, ip: false, destino };
       const [ip, comoTxt, ...otros] = await Promise.all([
         pregunta(suyos, f + '.' + dominio, 'A'),
         pregunta(suyos, f + '.' + dominio, 'TXT'),
@@ -110,8 +134,8 @@ async function comprueba(dominio) {
         ip: ip.length > 0,
         txt: comoTxt.length > 0,
         otro: parecidos(f).find((_, i) => otros[i].length),
-        // Solo orienta: los servidores de Firebase contestan igual para cualquier dominio, así que no se puede comprobar
-        destino: 'mail-' + dominio.replace(/\./g, '-') + '.dkim' + (n + 1) + '._domainkey.firebasemail.com'
+        lleva: (otros.find((x) => x.length) || [])[0],
+        destino
       };
     })
   ]);
@@ -126,6 +150,7 @@ async function comprueba(dominio) {
   // Lo que haya de otros servicios de correo, por si hay que juntarlo
   const otros = [
     'En «@»: ' + (txt.join(' | ') || 'ningún TXT'),
+    ...firmas.map((f, i) => (f.otro || FIRMAS[i]) + ' → ' + (f.cname || f.lleva || 'no está')),
     'Correo que recibe: ' + (mx.map((m) => m.exchange).join(', ') || 'no recibe'),
     '«www» lleva a: ' + (www.join(', ') || 'no es un CNAME'),
     'Servidores: ' + servidores.join(', ')

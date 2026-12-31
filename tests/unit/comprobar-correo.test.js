@@ -61,8 +61,22 @@ test('una firma puesta como TXT o con otro nombre', () => {
     mal({ firmas: [firma(1), { cname: '', ip: false, otro: 'firebase2' }] })[0],
     /con otro nombre: «firebase2»/
   );
-  const deWww = { cname: '', ip: false, otro: 'firebase2._domainkey.www' };
-  assert.match(mal({ firmas: [firma(1), deWww] })[0], /está puesto para «www»/);
+  const deWww = (lleva) => [firma(1), { cname: '', ip: false, otro: 'firebase2._domainkey.www', lleva }];
+  assert.match(
+    mal({ firmas: deWww('mail-www-whider-com.dkim2._domainkey.firebasemail.com') })[0],
+    /está puesto para «www»: en su nombre sobra «\.www», y en su destino, «www-»$/
+  );
+  assert.match(mal({ firmas: deWww(firma(2).cname) })[0], /sobra «\.www»; el destino ya está bien$/);
+});
+
+test('una firma con su nombre pero con el destino de otra', () => {
+  const con = (cname) => mal({ firmas: [{ cname, ip: false, destino: firma(1).cname }, firma(2)] });
+  assert.deepEqual(con('Mail-Whider-com.dkim1._domainkey.firebasemail.com.'), []);
+  assert.match(
+    con('mail-www-whider-com.dkim1._domainkey.firebasemail.com')[0],
+    /tendría que llevar a «mail-whider-com\.dkim1/
+  );
+  assert.match(con(firma(2).cname)[0], /tendría que llevar a «mail-whider-com\.dkim1/);
 });
 
 test('dos «_dmarc» no valen', () => {
