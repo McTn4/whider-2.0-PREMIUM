@@ -50,6 +50,8 @@ curl -sS -X POST "https://identitytoolkit.googleapis.com/v2beta1/projects/whider
   -d '{"domain":"www.whider.com","action":"CANCEL"}'
 ```
 
+Si responde `"verificationState": "NOT_STARTED"`, está cancelada.
+
 ### 2. Que el enlace abra la página de WHIDER
 
 En la misma ventana, **Personalizar URL de acción** → `https://whider.com/cuenta/` → **Guardar**. Vale para todas las
