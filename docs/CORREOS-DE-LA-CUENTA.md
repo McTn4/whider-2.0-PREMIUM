@@ -27,6 +27,7 @@ Abre **Restablecimiento de contraseña** y pulsa el lápiz.
 2. Firebase enseña una tabla con varios registros (TXT y CNAME). Déjala abierta.
 3. En otra pestaña: [Cloudflare](https://dash.cloudflare.com) → **whider.com → DNS → Registros → Añadir registro**. Copia cada
    uno con su tipo, su nombre y su valor, y en los CNAME deja la nube en gris (**Solo DNS**).
+   - No cambies ni borres los que ya hay (`A`, `www`, `google-site-verification`): son los de la web.
    - Solo puede haber **un** TXT que empiece por `v=spf1`. Si ya hay uno, no crees otro: añade al que hay la parte
      `include:…` que da Firebase.
 4. Añade también este, que Gmail y Outlook tienen en cuenta: tipo **TXT**, nombre `_dmarc`, contenido `v=DMARC1; p=none;`.

@@ -97,7 +97,7 @@ async function comprueba(dominio) {
       '::' +
         (faltan ? 'warning' : 'notice') +
         ' title=' +
-        titulo.replace(/:/g, '%3A') +
+        titulo.replace(/:/g, '%3A').replace(/,/g, '%2C') +
         '::' +
         [...lineas, ...otros].join('%0A')
     );
