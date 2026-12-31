@@ -23,7 +23,8 @@ Abre **Restablecimiento de contraseña** y pulsa el lápiz.
 
 ### 1. Que salgan de whider.com (lo que los saca de spam)
 
-1. Junto a la dirección del remitente, pulsa **Personalizar dominio** y escribe `whider.com`.
+1. Junto a la dirección del remitente, pulsa **Personalizar dominio** y escribe `whider.com`, sin `www` (con `www` no
+   se puede: ese nombre ya lo usa la web y no admite los TXT).
 2. Firebase enseña una tabla con varios registros (TXT y CNAME). Déjala abierta.
 3. En otra pestaña: [Cloudflare](https://dash.cloudflare.com) → **whider.com → DNS → Registros → Añadir registro**. Copia cada
    uno con su tipo, su nombre y su valor, y en los CNAME deja la nube en gris (**Solo DNS**).

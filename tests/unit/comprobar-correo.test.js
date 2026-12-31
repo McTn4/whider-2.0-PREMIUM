@@ -61,6 +61,8 @@ test('una firma puesta como TXT o con otro nombre', () => {
     mal({ firmas: [firma(1), { cname: '', ip: false, otro: 'firebase2' }] })[0],
     /con otro nombre: «firebase2»/
   );
+  const deWww = { cname: '', ip: false, otro: 'firebase2._domainkey.www' };
+  assert.match(mal({ firmas: [firma(1), deWww] })[0], /está puesto para «www»/);
 });
 
 test('dos «_dmarc» no valen', () => {
