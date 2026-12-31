@@ -105,8 +105,10 @@ const enlace = (modo, codigo, lang) => `${BASE}/cuenta/?mode=${modo}&oobCode=${e
   ok((await entra('ana@ejemplo.com', 'la-nueva-de-ana')) && !(await entra('ana@ejemplo.com', 'de-antes-1')), 'se entra con la nueva, y la de antes ya no vale');
   const conCodigo = P.pedidas.filter((r) => r.url.includes(reset.oobCode) || r.cuerpo.includes(reset.oobCode));
   ok(conCodigo.length > 2 && conCodigo.every((r) => r.url.startsWith(ID) || r.url.startsWith(BASE + '/cuenta/')), 'el código solo ha ido a Firebase', conCodigo.map((r) => r.url.slice(0, 60)));
-  const delatan = P.pedidas.filter((r) => r.de.includes('oobCode'));
-  ok(!delatan.length, 'y ninguna petición lo lleva en la dirección de la que viene', delatan.map((r) => [r.tipo, r.url.slice(0, 90), r.de.slice(0, 60)]));
+  // La propia web ya recibe la dirección entera al abrir la página. Y Chromium 153 pide así la fuente de un <style>, diga lo que diga
+  // la página (el 158 ya no)
+  const delatan = P.pedidas.filter((r) => r.de.includes('oobCode') && !r.url.startsWith(BASE + '/'));
+  ok(!delatan.length, 'y ninguna petición a otro sitio lo lleva en la dirección de la que viene', delatan.map((r) => [r.tipo, r.url.slice(0, 90), r.de.slice(0, 60)]));
   ok((await P.getAttribute('#open', 'href')) === '../app', '«Abrir WHIDER» lleva a la app');
 
   /* 3. El mismo enlace, ya usado: pedir otro */
