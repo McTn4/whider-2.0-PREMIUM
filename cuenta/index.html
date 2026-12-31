@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Tu cuenta de WHIDER</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#121316">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" type="image/svg+xml" href="../icons/icon.svg">
+  <!--
+    WHIDER · Los enlaces de los correos de la cuenta: elegir una contraseña nueva, confirmar el correo o deshacer un cambio.
+    Los correos los manda Firebase. Con «Personalizar URL de acción» en https://whider.com/cuenta/, sus enlaces abren esta
+    página con ?mode=…&oobCode=…&lang=…; sin eso, la que trae Firebase (los pasos: docs/CORREOS-DE-LA-CUENTA.md).
+    Habla directamente con Firebase, sin su paquete: aquí no se abre ninguna sesión. El código del enlace solo va a Firebase,
+    y en cuanto se usa se quita de la dirección.
+  -->
+  <style>
+    @font-face { font-family: 'Inter'; src: url('../fonts/inter-latin-opsz-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+    :root { --bg: #121316; --s1: #1C1E22; --s2: #24272C; --t1: #ECEDEF; --t2: #A9ADB4; --t3: #9EA3AB; --line: #2E3138; --bad: #FF8A80; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--t1); font-family: 'Inter', -apple-system, system-ui, 'Segoe UI', Roboto, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+    body { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 28px 16px calc(28px + env(safe-area-inset-bottom)); }
+    main { width: 100%; max-width: 420px; }
+    .card { width: 100%; padding: 32px 22px 24px; border-radius: 20px; background: var(--s1); box-shadow: 0 0 0 1px var(--line) inset; text-align: center; }
+    .w { display: block; width: 54px; height: 54px; margin: 0 auto 14px; filter: drop-shadow(0 0 12px rgba(255, 255, 255, .3)); }
+    h1 { margin: 0 0 10px; font-size: 1.5rem; font-weight: 800; line-height: 1.25; letter-spacing: -.02em; }
+    p { margin: 0; color: var(--t2); line-height: 1.5; overflow-wrap: anywhere; }
+    p b { color: var(--t1); font-weight: 600; }
+    form { margin-top: 20px; text-align: left; }
+    label { display: block; margin: 0 0 7px; color: var(--t2); font-size: 14px; font-weight: 600; }
+    .field { position: relative; }
+    input { width: 100%; min-height: 50px; padding: 0 14px; border: 1px solid #5F646D; border-radius: 12px; background: var(--s2); color: var(--t1); font: inherit; font-size: 16px; }
+    #pass { padding-right: 92px; }
+    input:focus { outline: 2px solid #FFFFFF; outline-offset: 1px; }
+    .eye { position: absolute; right: 5px; top: 5px; height: 40px; padding: 0 11px; border: 0; border-radius: 9px; background: transparent; color: var(--t1); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .hint { margin: 7px 0 0; color: var(--t3); font-size: 13.5px; }
+    .error { margin-top: 12px; color: var(--bad); }
+    .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; margin-top: 18px; padding: 0 20px; border: 0; border-radius: 999px; background: #FFFFFF; color: #121316; font: inherit; font-size: 16px; font-weight: 700; text-decoration: none; cursor: pointer; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .btn:focus-visible, .eye:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <svg class="w" viewBox="4 8 56 46" aria-hidden="true"><path d="M12.5 22.5 23 45l9-15.5L41 45l11-28" fill="none" stroke="#fff" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <h1 id="title">Tu cuenta de WHIDER</h1>
+    <p id="msg" role="status">Un momento…</p>
+    <form id="nueva" hidden>
+      <!-- Para que el gestor de contraseñas sepa de qué cuenta es -->
+      <input id="user" type="email" autocomplete="username" hidden>
+      <label for="pass" id="pass-label"></label>
+      <div class="field">
+        <input id="pass" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="hint">
+        <button class="eye" id="eye" type="button" aria-pressed="false" aria-controls="pass"></button>
+      </div>
+      <p class="hint" id="hint"></p>
+      <button class="btn" id="save" type="submit"></button>
+    </form>
+    <form id="otro" novalidate hidden>
+      <label for="mail" id="mail-label"></label>
+      <input id="mail" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <button class="btn" id="send" type="submit"></button>
+    </form>
+    <p class="error" id="error" role="alert" hidden></p>
+    <button class="btn" id="again" type="button" hidden></button>
+    <a class="btn" id="open" href="../app" hidden></a>
+  </div>
+</main>
+<script src="../js/config.js"></script>
+<script>
+(function () {
+  'use strict';
+  var q = new URLSearchParams(location.search), mode = q.get('mode') || '', code = q.get('oobCode') || '';
+  var stored = '';
+  try { stored = localStorage.getItem('whider.lang') || ''; } catch (e) { /* sin almacenamiento */ }
+  // El idioma de WHIDER en este navegador; si aquí no se ha abierto, el del correo (es el de la app donde se pidió)
+  var EN = stored ? stored === 'en' : /^en\b/i.test(q.get('lang') || navigator.language || '');
+  var MIN = 8;
+  var T = EN ? {
+    page: 'Your WHIDER account', loading: 'One moment…', open: 'Open WHIDER', again: 'Try again',
+    title: 'Choose a new password', text: 'For your WHIDER account, {email}.',
+    pass: 'New password', show: 'Show', hide: 'Hide', hint: 'Use {n} characters or more.', short: 'It’s too short: use {n} characters or more.', save: 'Save password', saving: 'Saving…',
+    done: 'Password changed', doneText: 'Go back to WHIDER, choose “Is your account an email and password one?” and sign in with {email} and your new password.',
+    old: 'This link no longer works', oldText: 'Links in our emails expire after a while and only work once. Ask for another one with your account’s email:',
+    oldMail: 'You may have already confirmed your email: open WHIDER to check. If not, you can ask for another link there.',
+    mail: 'Your account’s email', send: 'Send another link', sending: 'Sending…', badMail: 'Enter a valid email.',
+    sent: 'Check your email', sentText: 'If there’s an account with that email, the link will arrive in a few minutes. If you don’t see it, check your spam folder.',
+    modes: {
+      verifyEmail: ['Email confirmed', 'Your WHIDER account, {email}, is ready.'],
+      recoverEmail: ['Email restored', 'Your WHIDER account uses {email} again. If you didn’t ask for that change, change your password too.'],
+      verifyAndChangeEmail: ['Email changed', 'Your WHIDER account now uses {email}.'],
+      revertSecondFactorAddition: ['Two-step verification removed', 'Your WHIDER account, {email}, no longer uses it. If you didn’t add it, change your password too.']
+    },
+    change: 'Change password',
+    direct: 'This page opens from the emails about your account, to choose a new password or confirm your email.',
+    weak: 'That password is too weak. Try a longer one.', disabled: 'This account is disabled.',
+    many: 'Too many attempts. Wait a few minutes and try again.', network: 'No connection. Check your internet and try again.',
+    other: 'Couldn’t be completed. Try again in a moment.'
+  } : {
+    page: 'Tu cuenta de WHIDER', loading: 'Un momento…', open: 'Abrir WHIDER', again: 'Volver a intentarlo',
+    title: 'Elige una contraseña nueva', text: 'Para tu cuenta de WHIDER, {email}.',
+    pass: 'Contraseña nueva', show: 'Mostrar', hide: 'Ocultar', hint: 'Usa {n} caracteres o más.', short: 'Es demasiado corta: usa {n} caracteres o más.', save: 'Guardar contraseña', saving: 'Guardando…',
+    done: 'Contraseña cambiada', doneText: 'Vuelve a WHIDER, pulsa «¿Tu cuenta es de correo y contraseña?» y entra con {email} y tu contraseña nueva.',
+    old: 'Este enlace ya no sirve', oldText: 'Los enlaces de los correos caducan al cabo de un rato y solo valen una vez. Pide otro con el correo de tu cuenta:',
+    oldMail: 'Puede que ya hayas confirmado tu correo: abre WHIDER para comprobarlo. Si no, allí puedes pedir otro enlace.',
+    mail: 'El correo de tu cuenta', send: 'Enviar otro enlace', sending: 'Enviando…', badMail: 'Escribe un correo válido.',
+    sent: 'Mira tu correo', sentText: 'Si existe una cuenta con ese correo, el enlace llegará en unos minutos. Si no lo ves, mira en la carpeta de spam.',
+    modes: {
+      verifyEmail: ['Correo confirmado', 'Tu cuenta de WHIDER, {email}, ya está lista.'],
+      recoverEmail: ['Correo recuperado', 'Tu cuenta de WHIDER vuelve a usar {email}. Si no pediste tú ese cambio, cambia también la contraseña.'],
+      verifyAndChangeEmail: ['Correo cambiado', 'Tu cuenta de WHIDER usa ahora {email}.'],
+      revertSecondFactorAddition: ['Verificación en dos pasos quitada', 'Tu cuenta de WHIDER, {email}, ya no la usa. Si no la pusiste tú, cambia también la contraseña.']
+    },
+    change: 'Cambiar la contraseña',
+    direct: 'Esta página se abre desde los correos de tu cuenta, para elegir otra contraseña o confirmar tu correo.',
+    weak: 'Esa contraseña es demasiado débil. Prueba con una más larga.', disabled: 'Esta cuenta está desactivada.',
+    many: 'Demasiados intentos. Espera unos minutos y vuelve a probar.', network: 'Sin conexión. Comprueba tu internet e inténtalo de nuevo.',
+    other: 'No se ha podido completar. Inténtalo de nuevo dentro de un momento.'
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  var cfg = window.WHIDER_CONFIG || {}, email = '';
+  var API = (cfg.emulator ? cfg.emulator.auth + '/' : 'https://') + 'identitytoolkit.googleapis.com/v1/accounts:';
+  if (EN) document.documentElement.lang = 'en';
+  $('pass-label').textContent = T.pass;
+  $('eye').textContent = T.show;
+  $('hint').textContent = T.hint.replace('{n}', MIN);
+  $('save').textContent = T.save;
+  $('mail-label').textContent = T.mail;
+  $('send').textContent = T.send;
+  $('again').textContent = T.again;
+  $('open').textContent = T.open;
+
+  /** Título, texto (con el correo resaltado) y lo que se ofrece: ids de lo que se ve */
+  function view(title, text, seen) {
+    document.title = $('title').textContent = title;
+    var parts = text.split('{email}'), msg = $('msg');
+    msg.textContent = parts[0];
+    if (parts.length > 1) {
+      var b = document.createElement('b');
+      b.textContent = email;
+      msg.appendChild(b);
+      msg.appendChild(document.createTextNode(parts[1]));
+    }
+    ['nueva', 'otro', 'again', 'open'].forEach(function (id) { $(id).hidden = seen.indexOf(id) < 0; });
+    fail('');
+  }
+  function fail(text) { $('error').textContent = text; $('error').hidden = !text; }
+  /** El enlace ya se ha usado: fuera de la dirección (y del historial) */
+  function forget() { code = ''; history.replaceState(null, '', location.pathname); }
+
+  /** Pide algo a Firebase. Si dice que no, el error lleva su código (EXPIRED_OOB_CODE…) */
+  function ask(op, body) {
+    return fetch(API + op + '?key=' + encodeURIComponent(cfg.firebase.apiKey), {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Firebase-Locale': EN ? 'en' : 'es' }, body: JSON.stringify(body), credentials: 'omit'
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (r.ok) return d;
+        throw new Error(((d.error && d.error.message) || 'HTTP ' + r.status).split(/ ?: ?/)[0]);
+      });
+    }, function () { throw new Error('NETWORK'); });
+  }
+  function isOld(e) { return /OOB_CODE|USER_NOT_FOUND|EMAIL_NOT_FOUND/.test(e.message); }
+  function why(e) {
+    if (e.message === 'NETWORK') return T.network;
+    if (/WEAK_PASSWORD|PASSWORD_DOES_NOT_MEET/.test(e.message)) return T.weak;
+    if (/USER_DISABLED/.test(e.message)) return T.disabled;
+    if (/TOO_MANY|EXCEED|QUOTA/.test(e.message)) return T.many;
+    console.warn('WHIDER · cuenta:', e.message);
+    return T.other;
+  }
+  /** El enlace ha caducado o ya se usó */
+  function old() {
+    forget();
+    if (mode === 'resetPassword') { view(T.old, T.oldText, ['otro']); $('mail').value = email; } else view(T.old, T.oldMail, ['open']);
+  }
+
+  function start() {
+    view(T.page, T.loading, []);
+    if (mode === 'resetPassword') {
+      // Solo pregunta de qué cuenta es: el enlace sigue valiendo
+      return ask('resetPassword', { oobCode: code }).then(function (d) {
+        email = d.email || '';
+        view(T.title, T.text, ['nueva']);
+        $('user').value = email;
+        $('pass').focus();
+      });
+    }
+    return ask('update', { oobCode: code }).then(function (d) {
+      email = d.email || '';
+      forget();
+      var undone = mode === 'recoverEmail' || mode === 'revertSecondFactorAddition';
+      view(T.modes[mode][0], T.modes[mode][1], undone && email ? ['otro'] : ['open']);
+      if (undone && email) { $('mail').value = email; $('send').textContent = T.change; }
+    });
+  }
+  function run() {
+    start().catch(function (e) {
+      if (isOld(e)) { old(); return; }
+      view(T.page, '', ['again']);
+      fail(why(e));
+    });
+  }
+
+  $('eye').addEventListener('click', function () {
+    var on = $('pass').type === 'password';
+    $('pass').type = on ? 'text' : 'password';
+    $('eye').textContent = on ? T.hide : T.show;
+    $('eye').setAttribute('aria-pressed', String(on));
+    $('pass').focus();
+  });
+  /** Un formulario mientras se envía: el botón lo dice y no se puede enviar dos veces */
+  function busy(id, text) { $(id).disabled = !!text; if (text) $(id).textContent = text; }
+  $('nueva').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pass = $('pass').value;
+    fail('');
+    if (pass.length < MIN) { fail(T.short.replace('{n}', MIN)); $('pass').focus(); return; }
+    busy('save', T.saving);
+    ask('resetPassword', { oobCode: code, newPassword: pass }).then(function () {
+      $('pass').value = '';
+      forget();
+      view(T.done, T.doneText, ['open']);
+      $('open').focus();
+    }).catch(function (err) {
+      if (isOld(err)) old(); else { fail(why(err)); $('pass').focus(); }
+    }).then(function () { busy('save'); $('save').textContent = T.save; });
+  });
+  $('otro').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var to = $('mail').value.trim().toLowerCase(), label = $('send').textContent;
+    fail('');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { fail(T.badMail); $('mail').focus(); return; }
+    busy('send', T.sending);
+    // Si no hay ninguna cuenta con ese correo no se dice: serviría para averiguar quién usa WHIDER
+    ask('sendOobCode', { requestType: 'PASSWORD_RESET', email: to }).catch(function (err) { if (!/EMAIL_NOT_FOUND/.test(err.message)) throw err; })
+      .then(function () { view(T.sent, T.sentText, []); })
+      .catch(function (err) { fail(why(err)); })
+      .then(function () { busy('send'); $('send').textContent = label; });
+  });
+  $('again').addEventListener('click', run);
+
+  if (!cfg.firebase || !code || (mode !== 'resetPassword' && !T.modes[mode])) view(T.page, T.direct, ['open']);
+  else run();
+})();
+</script>
+</body>
+</html>

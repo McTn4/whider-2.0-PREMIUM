@@ -15,7 +15,7 @@ const CON = Object.assign({}, cfg, { claude: true });
 const DOCS = `${FS}/v1/projects/${PROJECT}/databases/(default)/documents/`;
 const OWNER = { Authorization: 'Bearer owner' };
 const K1 = 'c0123456789abcdef', K2 = 'cfedcba9876543210';
-const URL_MCP = 'https://whider-red.vercel.app/mcp';
+const URL_MCP = 'https://whider.com/mcp';
 const PLUGIN = 'claude plugin install whider --marketplace McTn4/whiderplugin';
 const MIN = 60000, H = 60 * MIN, DIA = 24 * H;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -128,13 +128,19 @@ async function confirmar(p, si) {
   }));
   ok(page.steps === 4 && page.url === URL_MCP, 'los cuatro pasos y la dirección del conector', page);
   ok(page.lines === 1, 'móvil (390 px): la dirección cabe en una línea', page);
-  // En una pantalla estrecha se parte tras «https://» (no por el guion de «whider-red»)
+  // En una pantalla estrecha también cabe; si la dirección fuera más larga, se partiría tras «https://» (nunca dentro del nombre)
   await A.setViewportSize({ width: 320, height: 700 }); await sleep(300);
   const corte = await A.evaluate(() => {
     const u = document.querySelector('.cl-url'), nw = u.querySelector('.nw');
-    return { nwLines: nw.getClientRects().length, second: Math.round(nw.getBoundingClientRect().top - u.getBoundingClientRect().top) > 4, over: u.scrollWidth > u.clientWidth + 1 };
+    const mide = () => ({ nwLines: nw.getClientRects().length, second: Math.round(nw.getBoundingClientRect().top - u.getBoundingClientRect().top) > 4, over: u.scrollWidth > u.clientWidth + 1 });
+    const cabe = mide(), antes = nw.textContent;
+    nw.textContent = 'una-larga.example.com/mcp';
+    const larga = mide();
+    nw.textContent = antes;
+    return { cabe, larga };
   });
-  ok(corte.nwLines === 1 && corte.second && !corte.over, 'pantalla estrecha (320 px): la dirección se parte tras «https://»', corte);
+  ok(corte.cabe.nwLines === 1 && !corte.cabe.second && !corte.cabe.over, 'pantalla estrecha (320 px): la dirección cabe en una línea', corte.cabe);
+  ok(corte.larga.nwLines === 1 && corte.larga.second && !corte.larga.over, 'y una más larga se partiría tras «https://»', corte.larga);
   await A.setViewportSize({ width: 390, height: 844 }); await sleep(300);
   await foto(A, 'movil-sin-conectar');
 

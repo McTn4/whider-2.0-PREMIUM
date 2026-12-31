@@ -53,11 +53,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="whider" />
             </intent-filter>
-            <!-- Enlaces web de invitación: se abren directamente en la app si está instalada -->
+            <!-- Enlaces web de invitación: se abren directamente en la app si está instalada. También los de la dirección de
+                 antes (js/config.js → links.old), que ya se han enviado -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="whider.com" android:pathPrefix="/i" />
                 <data android:scheme="https" android:host="whider-red.vercel.app" android:pathPrefix="/i" />
             </intent-filter>
             <!-- Accesos directos al mantener pulsado el icono: nueva tarea, Hoy, Calendario y Cuaderno -->

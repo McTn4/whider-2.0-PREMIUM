@@ -242,8 +242,24 @@ const cerrarTodo = (p) => p.evaluate(() => { for (let i = 0; i < 6 && Whider.She
   /* 5. Ajustes en el ordenador: buscador y Seguimiento */
   await p.evaluate(() => Whider.Settings.open());
   await sleep(600);
-  const caja = await p.locator('.sheet.settings-desk').boundingBox();
-  ok(caja && Math.abs(caja.x + caja.width / 2 - 720) <= 2, 'ajustes centrados en la ventana', caja);
+  const mide = () => p.evaluate(() => {
+    const r = (e) => { const g = e.getBoundingClientRect(); return { x: Math.round(g.left), y: Math.round(g.top), der: Math.round(g.right), aba: Math.round(g.bottom) }; };
+    const cuerpo = document.querySelector('.st-body');
+    return { hoja: r(document.querySelector('.sheet.settings-desk')), ventana: [innerWidth, innerHeight], pagina: r(document.querySelector('.st-page')), titulo: r(document.querySelector('.st-title')), cerrar: r(document.querySelector('.st-head .circle-btn')),
+      columnas: new Set([...document.querySelectorAll('.st-cols > .sec')].map((e) => r(e).x)).size, fuera: cuerpo.scrollWidth - cuerpo.clientWidth };
+  });
+  const aj = await mide();
+  ok(aj.hoja.x === 0 && aj.hoja.y === 0 && aj.hoja.der === aj.ventana[0] && aj.hoja.aba === aj.ventana[1], 'los ajustes ocupan la ventana entera', aj);
+  ok(aj.columnas === 2 && !aj.fuera && Math.abs(aj.titulo.x - aj.pagina.x) <= 1 && Math.abs(aj.cerrar.der - aj.pagina.der) <= 1, '«Todos los ajustes» en dos columnas, con el título y la ✕ alineados con ellas', aj);
+  // En la app de Windows, los botones de la ventana están encima, a la derecha: la ✕ no queda debajo, ni en la ventana más estrecha
+  await p.evaluate(() => document.documentElement.classList.add('desktop-app', 'os-win32'));
+  await p.setViewportSize({ width: 1000, height: 700 });
+  await sleep(500);
+  const estrecha = await mide();
+  ok(estrecha.cerrar.der <= 1000 - 140 && estrecha.columnas === 1 && !estrecha.fuera, 'app de Windows: la ✕ no queda debajo de los botones de la ventana', estrecha);
+  await p.evaluate(() => document.documentElement.classList.remove('desktop-app', 'os-win32'));
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await sleep(500);
   const apartadosAj = await p.$$eval('.st-nav .st-item-t', (els) => els.map((e) => e.textContent));
   ok(['Tareas', 'Calendario', 'Cuaderno', 'Seguimiento', 'Inicio'].every((x) => apartadosAj.includes(x)), 'con Tareas, Calendario, Cuaderno, Seguimiento e Inicio', apartadosAj);
   await p.locator('.st-nav .st-search-input').fill('objetivo');

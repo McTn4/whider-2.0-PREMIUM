@@ -77,6 +77,7 @@ export const GRUPOS = {
   nube: [
     'entrar',
     'entrar-rapido',
+    'correo-cuenta',
     'cerrar-sesion',
     'compartir-e-invitar',
     'idioma',

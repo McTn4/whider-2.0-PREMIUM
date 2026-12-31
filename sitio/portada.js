@@ -10,9 +10,9 @@
   var EN = /^en\b/i.test(document.documentElement.lang);
   var T = EN
     ? { get: 'Download for ', version: 'Version ', for: ' for ', also: ' · Also for ', and: ' and ', yours: 'Your system: ',
-      pc: 'On your computer: ', ios: 'On iPhone and iPad: open it in Safari and add it to your Home Screen', play: 'Download' }
+      pc: 'On your computer: ', onlyPc: 'Only on a computer', ios: 'On iPhone and iPad: open it in Safari and add it to your Home Screen', play: 'Download' }
     : { get: 'Descargar para ', version: 'Versión ', for: ' para ', also: ' · También para ', and: ' y ', yours: 'Tu sistema: ',
-      pc: 'En el ordenador: ', ios: 'En el iPhone y el iPad: ábrela en Safari y añádela a la pantalla de inicio', play: 'Descargar' };
+      pc: 'En el ordenador: ', onlyPc: 'Solo en un ordenador', ios: 'En el iPhone y el iPad: ábrela en Safari y añádela a la pantalla de inicio', play: 'Descargar' };
 
   var year = $('#year');
   if (year) year.textContent = String(new Date().getFullYear());
@@ -81,6 +81,13 @@
   } else if (movil) {
     $('#cta-dl').hidden = true;
     $('#mob-chip').hidden = false;
+    // Las de ordenador se ven, pero aquí no se descargan: al pulsarlas se dice por qué
+    $('#pc-chip').hidden = false;
+    $('#pc-chip').textContent = T.onlyPc;
+    $$('.dl-item[data-os]').forEach(function (a) {
+      D.soloOrdenador(a, a.getAttribute('data-os'));
+      a.querySelector('use').setAttribute('href', '#i-monitor');
+    });
     // Lo de cada móvil: Google Play en Android; en el iPhone, instalarla desde Safari
     $$('[data-pl]').forEach(function (el) { if (el.getAttribute('data-pl') !== pl) el.hidden = true; });
     if (pl === 'ios') $('#cta-note').textContent = T.ios;

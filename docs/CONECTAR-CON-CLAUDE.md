@@ -9,7 +9,7 @@ Es un **conector MCP** (Model Context Protocol, el estándar con el que Claude s
 la propia web de WHIDER:
 
 ```text
-https://whider-red.vercel.app/mcp
+https://whider.com/mcp
 ```
 
 Con WHIDER 2.0, **Ajustes → Claude** (en «Apps conectadas») tendrá los
@@ -23,7 +23,7 @@ usó por última vez, y lo desconectarás. En la 1.0 no aparece; el conector fun
 
 1. En Claude, abre la página de conectores ([claude.ai/customize/connectors](https://claude.ai/customize/connectors))
    y pulsa **+ → Añadir conector personalizado**.
-2. Pega la dirección `https://whider-red.vercel.app/mcp` y pulsa **Continuar**. Comprueba que el nombre sea `WHIDER` y
+2. Pega la dirección `https://whider.com/mcp` y pulsa **Continuar**. Comprueba que el nombre sea `WHIDER` y
    deja el inicio de sesión que detecta Claude (**OAuth**; sirven tanto el cliente OAuth de Claude como el registro
    automático). Pulsa **Añadir**.
 3. Pulsa **Conectar**. Se abre la página de WHIDER [`/conectar/`](../conectar/index.html): entra con tu cuenta de
@@ -39,7 +39,7 @@ de WHIDER.
 ### En Claude Code
 
 ```bash
-claude mcp add --transport http whider https://whider-red.vercel.app/mcp
+claude mcp add --transport http whider https://whider.com/mcp
 ```
 
 Después, dentro de Claude Code, escribe `/mcp`, elige **whider** y **Autenticar**: se abre el navegador con la misma
@@ -57,7 +57,7 @@ Las mismas habilidades se pueden subir a claude.ai como ZIP; los pasos están en
 ### Si entras en WHIDER con correo y contraseña
 
 La página de permiso ofrece Google, Microsoft y Apple. Con una cuenta de correo y contraseña (las de antes), entra
-primero en la [web de WHIDER](https://whider-red.vercel.app/app) en ese mismo navegador y vuelve a pulsar **Conectar**
+primero en la [web de WHIDER](https://whider.com/app) en ese mismo navegador y vuelve a pulsar **Conectar**
 en Claude: la página aprovecha esa sesión. El correo tiene que estar verificado (Ajustes → Cuenta → Verificar el correo).
 
 ## Qué puede hacer Claude
@@ -174,15 +174,15 @@ está en un comentario junto a cada texto, y `npm run check` falla hasta que est
 - Comprobar producción (no hace falta ninguna clave):
 
   ```bash
-  curl -s https://whider-red.vercel.app/.well-known/oauth-protected-resource/mcp
+  curl -s https://whider.com/.well-known/oauth-protected-resource/mcp
   ```
 
   ```bash
-  curl -s https://whider-red.vercel.app/.well-known/oauth-authorization-server
+  curl -s https://whider.com/.well-known/oauth-authorization-server
   ```
 
   ```bash
-  curl -si -X POST https://whider-red.vercel.app/mcp -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"ping"}'
+  curl -si -X POST https://whider.com/mcp -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"ping"}'
   ```
 
   Los dos primeros devuelven los metadatos y el tercero, `401` con la cabecera `WWW-Authenticate` que señala a los

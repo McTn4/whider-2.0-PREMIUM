@@ -10,6 +10,7 @@ misma web que la app, como hace vercel.json con /__/auth/ cuando se entra por el
 import http.server
 import json
 import os
+import re
 import socketserver
 import sys
 import urllib.error
@@ -21,7 +22,9 @@ CUENTAS = sys.argv[3].rstrip('/') if len(sys.argv) > 3 else ''
 DE_CUENTAS = ('/emulator/', '/identitytoolkit.googleapis.com/', '/securetoken.googleapis.com/')
 CONF = json.load(open(os.path.join(REPO, 'vercel.json'), encoding='utf-8'))
 DIST = os.path.join(REPO, CONF.get('outputDirectory', 'dist'))
-REDIRECTS = {r['source']: r['destination'] for r in CONF.get('redirects', [])}
+# Cada redirección: su dirección («:nombre(a|b)» vale por una de esas palabras), a dónde lleva y, si la lleva, solo en qué web
+REDIRECTS = [(re.compile(re.sub(r':(\w+)\(([^)]*)\)', r'(?P<\1>\2)', r['source'])), r['destination'],
+              [re.compile(h['value']) for h in r.get('has', []) if h['type'] == 'host']) for r in CONF.get('redirects', [])]
 REWRITES = {r['source']: r['destination'] for r in CONF.get('rewrites', [])}
 
 
@@ -42,8 +45,13 @@ class H(http.server.SimpleHTTPRequestHandler):
 
     def route(self):
         path, sep, query = self.path.partition('?')
-        if path in REDIRECTS:
-            dest = REDIRECTS[path]
+        host = (self.headers.get('Host') or '').split(':')[0]
+        for source, dest, hosts in REDIRECTS:
+            m = source.fullmatch(path)
+            if not m or not all(h.fullmatch(host) for h in hosts):
+                continue
+            for k, v in m.groupdict().items():
+                dest = dest.replace(':' + k, v)
             if query and '#' not in dest:
                 dest += '?' + query
             self.send_response(307)

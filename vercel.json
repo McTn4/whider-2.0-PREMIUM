@@ -24,7 +24,7 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     },
     {
-      "source": "/conectar(/.*)?",
+      "source": "/(conectar|cuenta)(/.*)?",
       "headers": [
         { "key": "Cache-Control", "value": "no-store" },
         { "key": "X-Frame-Options", "value": "DENY" },
@@ -35,6 +35,24 @@
     }
   ],
   "redirects": [
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "whider-red\\.vercel\\.app" }],
+      "destination": "https://whider.com/",
+      "permanent": false
+    },
+    {
+      "source": "/:pagina(en|i|privacidad|privacy|normas|terms|descargar)",
+      "has": [{ "type": "host", "value": "whider-red\\.vercel\\.app" }],
+      "destination": "https://whider.com/:pagina/",
+      "permanent": false
+    },
+    {
+      "source": "/:pagina(en|i|privacidad|privacy|normas|terms|descargar)/",
+      "has": [{ "type": "host", "value": "whider-red\\.vercel\\.app" }],
+      "destination": "https://whider.com/:pagina/",
+      "permanent": false
+    },
     {
       "source": "/app/",
       "destination": "/app",

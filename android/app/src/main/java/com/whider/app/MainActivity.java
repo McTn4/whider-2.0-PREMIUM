@@ -79,6 +79,7 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -105,6 +106,8 @@ public class MainActivity extends AppCompatActivity {
     private static final String ASSET_HOST = "appassets.androidplatform.net";
     private static final String APP_URL = "https://" + ASSET_HOST + "/assets/www/index.html";
     private static final String LEGACY_URL = "file:///android_asset/www/index.html";
+    /** La web de WHIDER y su dirección de antes: sus enlaces de invitación se abren aquí (los mismos que en el manifiesto) */
+    private static final List<String> WEB = Arrays.asList("whider.com", "whider-red.vercel.app");
     static final String PREFS = "whider_native";
     private static final String STORE = "whider_store";
     private static final String PREF_MIGRATED = "migrated_file_origin";
@@ -441,7 +444,7 @@ public class MainActivity extends AppCompatActivity {
         Uri data = intent.getData();
         if (Intent.ACTION_VIEW.equals(intent.getAction()) && data != null) {
             String scheme = data.getScheme(), host = data.getHost(), path = data.getPath();
-            boolean ours = "whider".equals(scheme) || ("https".equals(scheme) && "whider-red.vercel.app".equals(host) && path != null && path.startsWith("/i"));
+            boolean ours = "whider".equals(scheme) || ("https".equals(scheme) && WEB.contains(host) && path != null && path.startsWith("/i"));
             if (ours) { pendingLink = data.toString(); intent.setData(null); deliverPendingLink(0); }
         }
         // «Compartir con WHIDER» desde otra app: el texto (y el asunto) pasan a una tarea nueva
@@ -628,11 +631,13 @@ public class MainActivity extends AppCompatActivity {
     /**
      * Android informa algunos errores de configuración (huella SHA-1 o paquete no registrados:
      * "[16] Account reauth failed", "[10] Developer console is not set up correctly") como si
-     * el usuario hubiera cancelado. Se distinguen para poder explicarlos en la app.
+     * el usuario hubiera cancelado. Se distinguen para que la app ofrezca entrar en el navegador.
+     * "[16] Cancelled by user" lleva el mismo número, pero ahí sí se ha cerrado la lista de cuentas.
      */
     private static String classifyGoogleError(GetCredentialException e) {
         String msg = String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);
         if (e instanceof NoCredentialException) return "no-account";
+        if (msg.contains("cancelled by") || msg.contains("canceled by")) return "cancelled";
         if (msg.contains("[16]") || msg.contains("reauth") || msg.contains("[10]") || msg.contains("developer")
                 || msg.contains("not set up") || msg.contains("[28444]")) return "config";
         if (e instanceof GetCredentialCancellationException) return "cancelled";

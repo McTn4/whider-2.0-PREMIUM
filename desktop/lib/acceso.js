@@ -49,12 +49,10 @@ function page(state, id) {
     done: t('Listo. Ya puedes cerrar esta pestaña y volver a WHIDER.'),
     closed: t('Has cerrado la ventana de {name}. Pulsa el botón para intentarlo otra vez.'),
     blocked: t('El navegador ha bloqueado la ventana de {name}. Permite las ventanas emergentes de esta página e inténtalo otra vez.'),
-    domain: t('Falta «localhost» en los dominios autorizados de Firebase (Authentication → Configuración).'),
     expired: t('Este enlace ya no es válido. Vuelve a WHIDER y pulsa otra vez «Continuar con {name}».'),
     exists: t('Ya tienes una cuenta de WHIDER con ese correo. Entra con el método que usaste la primera vez (por ejemplo, Google).'),
-    disabled: t('{name} no está activado en Firebase (Authentication → Método de acceso).'),
-    failed: t('No se pudo entrar con {name}'),
-    retry: t('. Inténtalo otra vez.'),
+    disabled: t('Ahora mismo no se puede entrar con {name}. Vuelve a WHIDER y entra con otra cuenta.'),
+    failed: t('No se ha podido entrar con {name}. Inténtalo otra vez.'),
     noconfig: t('Esta copia de WHIDER no tiene cuentas configuradas.')
   };
   return `<!doctype html>
@@ -128,11 +126,11 @@ function page(state, id) {
       var code = (e && e.code) || '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') msg.textContent = T.closed;
       else if (code === 'auth/popup-blocked') msg.textContent = T.blocked;
-      else if (code === 'auth/unauthorized-domain') { msg.textContent = T.domain; post('/fail', { kind: 'unavailable', detail: code }); }
-      else if (code === 'auth/operation-not-allowed') { msg.textContent = T.disabled; post('/fail', { kind: 'unavailable', detail: code }); }
+      // No depende de quien entra («localhost» sin autorizar o el proveedor apagado): el código llega a la app, que lo apunta
+      else if (code === 'auth/unauthorized-domain' || code === 'auth/operation-not-allowed') { msg.textContent = T.disabled; post('/fail', { kind: 'unavailable', detail: code }); }
       else if (code === 'auth/account-exists-with-different-credential') msg.textContent = T.exists;
       else if (code === 'whider/expired') { msg.textContent = T.expired; btn.hidden = true; }
-      else msg.textContent = T.failed + (code ? ' (' + code + ')' : '') + T.retry;
+      else { msg.textContent = T.failed; console.warn('WHIDER:', code || e); }
     });
   });
 })();

@@ -1,0 +1,83 @@
+# Los correos de la cuenta: que lleguen a la bandeja de entrada y con el aspecto de WHIDER
+
+Solo los reciben las cuentas de **correo y contraseña** de antes: para elegir otra contraseña o confirmar el correo. Quien
+entra con Google o Microsoft no recibe ninguno.
+
+Los manda Firebase. Tal como viene, salen de `noreply@whider.firebaseapp.com`, una dirección terminada en un dominio que
+comparten miles de proyectos: por eso Gmail los lleva a spam. Además, su enlace abre una página de Firebase sin el aspecto
+de WHIDER. Se arregla mandándolos **desde `whider.com`** y con **la página y el texto de WHIDER**.
+
+| Qué | Estado |
+| --- | --- |
+| La página de los enlaces, `https://whider.com/cuenta/` ([`cuenta/index.html`](../cuenta/index.html)), en español e inglés | ✅ Hecha |
+| El texto del correo ([`correo/contrasena.html`](correo/contrasena.html)) | ✅ Hecho: falta pegarlo (paso 3) |
+| La app avisa de que se mire también en la carpeta de spam | ✅ Hecho |
+| Los cuatro pasos de abajo | A mano: solo se pueden dar con tu cuenta de Firebase y de Cloudflare |
+
+![El correo para elegir otra contraseña](correo/contrasena.jpg)
+
+## Los pasos (unos 15 minutos, más la espera del paso 1)
+
+Todo está en [Firebase → Authentication → Plantillas](https://console.firebase.google.com/project/whider/authentication/emails).
+Abre **Restablecimiento de contraseña** y pulsa el lápiz.
+
+### 1. Que salgan de whider.com (lo que los saca de spam)
+
+1. Junto a la dirección del remitente, pulsa **Personalizar dominio** y escribe `whider.com`.
+2. Firebase enseña una tabla con varios registros (TXT y CNAME). Déjala abierta.
+3. En otra pestaña: [Cloudflare](https://dash.cloudflare.com) → **whider.com → DNS → Registros → Añadir registro**. Copia cada
+   uno con su tipo, su nombre y su valor, y en los CNAME deja la nube en gris (**Solo DNS**).
+   - Solo puede haber **un** TXT que empiece por `v=spf1`. Si ya hay uno, no crees otro: añade al que hay la parte
+     `include:…` que da Firebase.
+4. Añade también este, que Gmail y Outlook tienen en cuenta: tipo **TXT**, nombre `_dmarc`, contenido `v=DMARC1; p=none;`.
+5. Vuelve a Firebase y pulsa **Verificar**. Puede tardar hasta un día; no hace falta tener la página abierta.
+6. Cuando diga que está verificado, pulsa **Aplicar dominio personalizado**.
+
+### 2. Que el enlace abra la página de WHIDER
+
+En la misma ventana, **Personalizar URL de acción** → `https://whider.com/cuenta/` → **Guardar**. Vale para todas las
+plantillas.
+
+### 3. El remitente, el asunto y el texto
+
+| Campo | Qué poner |
+| --- | --- |
+| Nombre del remitente | `WHIDER` |
+| Asunto | `Elige una contraseña nueva para WHIDER` |
+| Mensaje | Todo el contenido de [`correo/contrasena.html`](correo/contrasena.html) |
+
+Si en el correo de prueba se ven las etiquetas (`<p>`, `<a>`…) en lugar del diseño, pega este texto en su sitio:
+
+```text
+Has pedido cambiar la contraseña de tu cuenta de WHIDER, %EMAIL%.
+
+Elige una nueva aquí:
+%LINK%
+
+El enlace deja de funcionar al cabo de un rato y solo vale una vez. Si no lo has pedido tú, no hagas nada: tu contraseña
+sigue siendo la misma.
+
+WHIDER · whider.com
+```
+
+En las demás plantillas, Firebase solo deja cambiar el remitente y el asunto: pon también `WHIDER` y, en la de verificar el
+correo, el asunto `Confirma tu correo de WHIDER`.
+
+### 4. Probarlo
+
+1. En WHIDER: **¿Tu cuenta es de correo y contraseña? → ¿Has olvidado la contraseña?**, y escribe el correo de una cuenta de
+   ese tipo.
+2. En Gmail, abre el correo → **⋮ → Mostrar original**: SPF, DKIM y DMARC tienen que decir **PASS**.
+3. El botón tiene que abrir `whider.com/cuenta/`.
+
+Con esto deja de compartir la mala fama de otros, pero **quien decide es cada proveedor**: con un dominio nuevo, los
+primeros correos aún pueden caer en spam. Si pasa, pulsa **No es spam**: Gmail aprende de eso.
+
+## Cómo funciona la página
+
+- Los enlaces llegan con `?mode=…&oobCode=…&lang=…`. La página habla directamente con Firebase, sin abrir ninguna sesión;
+  el código del enlace no va a ningún otro sitio y, al usarse, se quita de la dirección.
+- Sirve para elegir otra contraseña, confirmar el correo, cambiarlo y recuperar el de antes. Si el enlace ha caducado o ya se
+  usó, lo dice y ofrece pedir otro.
+- Abrir el enlace de la contraseña no lo gasta: algunos programas de correo los abren antes para revisarlos.
+- La prueba, contra los emuladores de Firebase: `tests/e2e/correo-cuenta.js`.

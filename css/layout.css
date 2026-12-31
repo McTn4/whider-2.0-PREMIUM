@@ -222,6 +222,12 @@ html.desktop-app.os-win32[data-layout="desktop"] .topbar, html.desktop-app.os-da
 html.desktop-app[data-layout="desktop"] .topbar button { -webkit-app-region: no-drag; app-region: no-drag; }
 html.desktop-app.os-darwin[data-layout="desktop"] .topbar { padding-left: 92px; }
 html.desktop-app.os-win32[data-layout="desktop"] .topbar { padding-right: 156px; }
+/* Ajustes ocupa la ventana entera: su cabecera hace de franja de título, con el mismo hueco para los botones de la ventana */
+html.desktop-app.os-win32[data-layout="desktop"] .st-nav-top, html.desktop-app.os-darwin[data-layout="desktop"] .st-nav-top,
+html.desktop-app.os-win32[data-layout="desktop"] .st-head, html.desktop-app.os-darwin[data-layout="desktop"] .st-head { -webkit-app-region: drag; app-region: drag; }
+html.desktop-app[data-layout="desktop"] .st-search, html.desktop-app[data-layout="desktop"] .st-head button { -webkit-app-region: no-drag; app-region: no-drag; }
+html.desktop-app.os-win32[data-layout="desktop"] .st-pane { --st-win: 156px; }
+html.desktop-app.os-darwin[data-layout="desktop"] .st-nav-top h2 { padding-left: 78px; }
 
 /* Barra superior: solo en el ordenador (desktop.css) */
 .topbar { display: none; }

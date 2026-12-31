@@ -41,6 +41,7 @@ window.Whider = window.Whider || {};
   function fail(e) {
     var code = e && (e.code || e.message);
     console.warn('Comunidad:', code || e);
+    if (code === 'permission-denied' && W.Errors) W.Errors.record('Personas: ' + code + ' · ¿están publicadas las reglas de firestore.rules?', '', 'personas');
     errorState = code === 'permission-denied' ? 'permission' : (navigator.onLine === false || code === 'unavailable') ? 'offline' : 'network';
     failures++;
     emit('error');
@@ -68,7 +69,7 @@ window.Whider = window.Whider || {};
     if (!uid()) return { id: 'guest', title: W.t('Necesitas una cuenta'), text: W.t('Inicia sesión para conectar con tus amigos y tu equipo, chatear y compartir páginas.') };
     if (!W.Auth.isVerified()) return { id: 'unverified', title: W.t('Verifica tu correo'), text: W.t('Te enviamos un enlace al registrarte. Ábrelo y vuelve aquí.') };
     if (!DB()) return { id: 'loading', title: W.t('Conectando…'), text: W.t('Un momento.') };
-    if (errorState === 'permission') return { id: 'permission', title: W.t('La comunidad no está disponible'), text: W.t('El servidor todavía no tiene la configuración de la comunidad. Si eres quien publica la app: publica el archivo firestore.rules en Firebase → Firestore Database → Reglas.') };
+    if (errorState === 'permission') return { id: 'permission', title: W.t('La comunidad no está disponible'), text: W.t('Ahora mismo no se pueden cargar tus contactos, chats y equipos. Vuelve a intentarlo más tarde.') };
     if (errorState === 'offline') return { id: 'offline', title: W.t('Sin conexión'), text: W.t('Tus chats, contactos y equipos se pondrán al día cuando vuelva internet.'), soft: true };
     if (errorState === 'network') return { id: 'network', title: W.t('No se pudo conectar'), text: W.t('Lo intentamos de nuevo en unos segundos.'), soft: true };
     return null;

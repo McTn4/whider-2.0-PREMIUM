@@ -70,7 +70,7 @@ const TEXTOS = {
     cta: [
       'Empieza con|**una tarea**.',
       'Gratis y sin anuncios. En el móvil, en el ordenador y en la web.',
-      'whider-red.vercel.app',
+      'whider.com',
       'Compártelo con quien lo apunta todo en mil sitios'
     ],
     plataformas: ['Android', 'Windows', 'macOS', 'Linux', 'Web'],
@@ -136,7 +136,7 @@ const TEXTOS = {
     cta: [
       'Start with|**one task**.',
       'Free and ad-free. On your phone, your computer and the web.',
-      'whider-red.vercel.app',
+      'whider.com',
       'Share it with someone who writes things down everywhere'
     ],
     plataformas: ['Android', 'Windows', 'macOS', 'Linux', 'Web'],

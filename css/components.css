@@ -687,13 +687,19 @@ html[data-theme="light"][data-contrast="high"] { --t2: #1F2933; --t3: #2F3A44; -
 .sheet.settings-m .sh-lead .nav-btn .ic { margin-top: calc((38px - 1.5rem) / 2); margin-bottom: calc((38px - 1.5rem) / 2); }
 .sheet.settings-m .sheet-body > * { width: 100%; max-width: 680px; margin-left: auto; margin-right: auto; }
 
-/* Ordenador: ventana grande y centrada, apartados a la izquierda y la página a la derecha */
+/*
+ * Ordenador: a ventana completa, con los apartados a la izquierda y la página, centrada, a la derecha. Es una pantalla más y no
+ * una ventana encima de otra: va sobre el fondo de la app, con sus mismas celdas (las hojas usan otras, --sheet-cell).
+ * --st-w es el ancho de la página: la cabecera se alinea con ella. --st-win es lo que ocupan los botones de la ventana en la app
+ * de Windows (css/layout.css), a la derecha de la cabecera.
+ */
+.sheet.settings-desk { --cell: inherit; --cell-hl: inherit; --s3: inherit; background: var(--bg); }
 .sheet.settings-desk > .sheet-head { display: none; }
 .sheet.settings-desk > .sheet-body { padding: 0; overflow: hidden; display: block; }
 .st-split { display: grid; grid-template-columns: 268px minmax(0, 1fr); height: 100%; min-height: 0; }
-.st-nav { display: flex; flex-direction: column; min-height: 0; border-right: .5px solid var(--line); background: var(--s1); border-radius: 16px 0 0 16px; }
-.st-nav-top { flex: none; display: flex; flex-direction: column; gap: 12px; padding: 18px 14px 10px; }
-.st-nav-top h2 { padding: 0 4px; font-size: 1.25rem; font-weight: 800; letter-spacing: -.02em; }
+.st-nav { display: flex; flex-direction: column; min-height: 0; border-right: .5px solid var(--line); background: var(--s1); }
+.st-nav-top { flex: none; display: flex; flex-direction: column; padding: var(--safe-t) 14px 10px; }
+.st-nav-top h2 { display: flex; align-items: center; min-height: 60px; padding: 0 4px; font-size: 1.25rem; font-weight: 800; letter-spacing: -.02em; }
 .st-nav .st-search { min-height: 38px; padding: 0 12px; border-radius: 10px; background: var(--fill-3); }
 .st-nav .st-search-input { height: 38px; font-size: var(--fs-sub); }
 .st-index { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 10px 12px; }
@@ -706,17 +712,37 @@ html[data-theme="light"][data-contrast="high"] { --t2: #1F2933; --t3: #2F3A44; -
 .st-item-ic { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--tile); color: var(--on-color); }
 .st-item-ic .ic { width: 15px; height: 15px; stroke-width: 2; }
 .st-item-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-nav .version { flex: none; padding: 10px 0 14px; border-top: .5px solid var(--line); }
+.st-nav .version { flex: none; padding: 10px 0 calc(14px + var(--safe-b)); border-top: .5px solid var(--line); }
 .st-nav .st-none { padding: 12px 8px; font-size: var(--fs-sub); color: var(--t3); }
-.st-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.st-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 12px 14px 8px 28px; }
+.st-pane { --st-w: 720px; --st-win: 0px; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.st-head {
+  flex: none; display: flex; align-items: center; gap: 8px; min-height: calc(60px + var(--safe-t));
+  padding: var(--safe-t) 28px 0;
+  padding: var(--safe-t) max(28px, var(--st-win), calc((100% - var(--st-w)) / 2)) 0 max(28px, calc((100% - var(--st-w)) / 2));
+}
 .st-head .back { margin-left: -12px; }
 .st-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.375rem; font-weight: 800; letter-spacing: -.02em; }
-.st-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 28px 32px; }
+.st-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 28px calc(40px + var(--safe-b)); }
 .st-body.paging { animation: push-in .28s var(--ease-out) both; }
 .st-body.paging-back { animation: pop-in .28s var(--ease-out) both; }
-.st-page { display: flex; flex-direction: column; gap: 22px; max-width: 680px; margin: 0 auto; }
+.st-page { display: flex; flex-direction: column; gap: 22px; max-width: var(--st-w); margin: 0 auto; }
 .st-page > * { flex-shrink: 0; }
+.st-page > .sec { margin-top: 0; }
+/* «Todos los ajustes»: en una ventana ancha, las secciones en dos columnas (se leen de arriba abajo, primero la izquierda) */
+.st-cols > .sec { margin: 0 0 22px; -webkit-column-break-inside: avoid; break-inside: avoid; }
+.st-cols > .sec:last-child { margin-bottom: 0; }
+@media (min-width: 1300px) {
+  .st-split { grid-template-columns: 300px minmax(0, 1fr); }
+  .st-pane.wide { --st-w: 1120px; }
+  .st-cols { columns: 2; column-gap: 24px; }
+  /* Tu perfil, en una fila: así caben todos los ajustes en una pantalla normal */
+  .st-pane.wide .st-hero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 16px; row-gap: 2px; justify-items: start; padding: 14px 18px 14px 16px; border-radius: var(--r-cell); background: var(--cell); text-align: left; }
+  .st-pane.wide .st-hero-av { grid-row: 1 / 3; margin-bottom: 0; }
+  .st-pane.wide .st-hero-av .avatar { width: 64px; height: 64px; font-size: 26px; }
+  .st-pane.wide .st-hero strong { grid-column: 2; grid-row: 1; align-self: end; }
+  .st-pane.wide .st-hero > span { grid-column: 2; grid-row: 2; max-width: none; }
+  .st-pane.wide .st-hero-btn { grid-column: 3; grid-row: 1 / 3; align-self: center; margin-top: 0; }
+}
 
 /* ---------- Colores forzados (alto contraste de Windows) ----------
    El sistema pone sus colores y quita los fondos y las sombras: todo se lee, pero se pierde qué está elegido, encendido o

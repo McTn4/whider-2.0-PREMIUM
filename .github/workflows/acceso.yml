@@ -7,7 +7,7 @@ on:
     inputs:
       web:
         description: 'La web publicada'
-        default: 'https://whider-red.vercel.app'
+        default: 'https://whider.com'
 
 permissions:
   contents: read

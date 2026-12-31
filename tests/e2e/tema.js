@@ -66,7 +66,17 @@ async function contrast(p, label, bad) {
     s = await state(p);
     ok(s.th === 'light' && s.bg === 'rgb(246, 247, 249)' && s.meta === '#F6F7F9', nombre + ': «Claro» se aplica al momento (fondo y barra del navegador)', s);
     ok(s.saved === 'light' && s.ui.th === 'light' && !s.ui.sys, nombre + ': y queda guardado', s);
-    const sheet = await p.evaluate(() => { const el = document.querySelector('#sheetRoot .sheet-layer:last-child .sheet'), cs = getComputedStyle(el); return { bg: cs.backgroundColor, cell: cs.getPropertyValue('--cell').trim(), t1: getComputedStyle(document.documentElement).getPropertyValue('--t1').trim() }; });
+    const hoja = () => p.evaluate(() => { const el = document.querySelector('#sheetRoot .sheet-layer:last-child .sheet'), cs = getComputedStyle(el); return { bg: cs.backgroundColor, cell: cs.getPropertyValue('--cell').trim(), t1: getComputedStyle(document.documentElement).getPropertyValue('--t1').trim() }; });
+    let sheet = await hoja();
+    if (nombre !== 'móvil') {
+      // En el ordenador, Ajustes ocupa la ventana: lleva el fondo de la app y celdas blancas, como las demás pantallas
+      ok(sheet.bg === 'rgb(246, 247, 249)' && /^#FFFFFF$/i.test(sheet.cell), nombre + ': Ajustes, con el fondo de la app y celdas blancas', sheet);
+      await closeAll(p);
+      await sleep(400);
+      await p.evaluate(() => Whider.QuickAdd.open());
+      await sleep(600);
+      sheet = await hoja();
+    }
     ok(sheet.bg === 'rgb(255, 255, 255)' && /^#F3F4F6$/i.test(sheet.cell) && /^#14161A$/i.test(sheet.t1), nombre + ': hojas blancas con celdas grises claras y texto casi negro', sheet);
     await closeAll(p);
     await sleep(400);

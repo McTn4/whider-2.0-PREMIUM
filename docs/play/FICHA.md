@@ -70,7 +70,7 @@ PRIVACIDAD
 **Categoría**: Productividad · **Etiquetas**: Lista de tareas, Calendario, Notas, Productividad.
 
 **Datos de contacto**: el correo de contacto del desarrollador (el que indique la política de privacidad) y el
-sitio web `https://whider-red.vercel.app`.
+sitio web `https://whider.com`.
 
 ## Textos en inglés (traducción de la ficha)
 

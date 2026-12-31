@@ -188,7 +188,7 @@ module.exports = function prepara(dist, puerto, apuntar) {
       '<button data-caso="aparte">En una página aparte</button><button data-caso="abrir">Con window.open</button>' +
         '<button data-caso="vacia">Primero la ventana</button><button data-caso="propia">De la propia web</button>' +
         '<button data-caso="misma">En la misma ventana</button>' +
-        `<a href="x-safari-https://whider-red.vercel.app/app">Abrir en Safari</a><p><iframe src="${otraWeb}/marco.html" height="40"></iframe>`,
+        `<a href="x-safari-https://whider.com/app">Abrir en Safari</a><p><iframe src="${otraWeb}/marco.html" height="40"></iframe>`,
       codigo + `(${app})(${JSON.stringify(otraWeb)});`
     )
   );

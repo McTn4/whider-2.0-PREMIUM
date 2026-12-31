@@ -11,7 +11,7 @@
 'use strict';
 const { chromium, devices } = require('playwright');
 
-const WEB = (process.argv[2] || 'https://whider-red.vercel.app').replace(/\/+$/, '');
+const WEB = (process.argv[2] || 'https://whider.com').replace(/\/+$/, '');
 /** Cada proveedor: la web donde se entra, cómo dice que no acepta la dirección y cómo pide la cuenta */
 const PROVEEDORES = [
   {

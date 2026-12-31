@@ -8,7 +8,7 @@ const EMU = 'http://127.0.0.1:9099', PROJECT = 'demo-whider';
 const cfg = {
   firebase: { apiKey: 'demo-key', authDomain: 'demo-whider.firebaseapp.com', projectId: PROJECT, appId: '1:1:web:1' },
   googleWebClientId: 'test-client', requireAccount: true,
-  emulator: { auth: EMU, firestoreHost: '127.0.0.1', firestorePort: 8085 }, links: { base: 'https://whider-red.vercel.app' }
+  emulator: { auth: EMU, firestoreHost: '127.0.0.1', firestorePort: 8085 }, links: { base: 'https://whider.com' }
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const results = []; let failed = 0;
@@ -50,7 +50,7 @@ async function register(p, name, email) {
   await A.click('.sheet-root button:text-is("OK")'); await sleep(500);
   await A.click('.fr-hero .btn.primary'); await sleep(1500);
   const link = await A.evaluate(() => Whider.Invite.personLink('work'));
-  ok('A: enlace de invitación', /^https:\/\/whider-red\.vercel\.app\/i\/\?c=WH-[A-Z0-9]{6}&k=/.test(link || ''), link);
+  ok('A: enlace de invitación', /^https:\/\/whider\.com\/i\/\?c=WH-[A-Z0-9]{6}&k=/.test(link || ''), link);
   const q = link.split('?')[1];
   // Un código a medio escribir sigue ahí aunque la pantalla se ponga al día (al llegar un mensaje, una solicitud…)
   await A.evaluate(() => Whider.Router.go('friends')); await sleep(900);
@@ -77,7 +77,7 @@ async function register(p, name, email) {
   ok('A: Carlos conectado solo con el enlace', aFriend.length === 1 && aFriend[0].name === 'Carlos Pérez' && !aFriend[0].pending && aFriend[0].kind === 'work', aFriend);
   await B.evaluate(() => Whider.People.poll(true)); await sleep(1800);
   ok('B: confirmación recibida', await B.evaluate(() => Whider.State.friends()[0].pending === false));
-  ok('B también puede invitar (1.0: sin Premium)', /^https:\/\/whider-red\.vercel\.app\/i\/\?c=WH-/.test(await B.evaluate(() => Whider.Invite.personLink('friend')) || ''));
+  ok('B también puede invitar (1.0: sin Premium)', /^https:\/\/whider\.com\/i\/\?c=WH-/.test(await B.evaluate(() => Whider.Invite.personLink('friend')) || ''));
 
   // Chat de dos
   await B.evaluate(() => Whider.Chat.openChat({ uid: Whider.State.friends()[0].uid })); await sleep(2200);

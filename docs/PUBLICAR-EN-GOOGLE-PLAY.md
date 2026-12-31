@@ -49,7 +49,7 @@ GitHub lo compila solo con cada cambio de la app, o a mano: **Actions → Compil
      firman claves distintas y Android no deja poner una encima de la otra. Antes de desinstalarlo, que mire en
      *Ajustes → Cuenta* que pone «Sincronizado»: al entrar en la nueva con la misma cuenta, vuelve todo.
 5. Completa **Contenido de la app**:
-   - **Política de privacidad**: `https://whider-red.vercel.app/privacidad/`
+   - **Política de privacidad**: `https://whider.com/privacidad/`
    - **Acceso a la app**: WHIDER solo se usa con una cuenta (Google o Microsoft; ya no hay «Continuar sin
      cuenta»), así que marca que **parte o toda la funcionalidad está restringida** y da a los revisores una forma de
      entrar. Lo más sencillo: crea una cuenta de Google solo para la revisión (sin verificación en dos pasos), entra
@@ -63,12 +63,12 @@ GitHub lo compila solo con cada cambio de la app, o a mano: **Actions → Compil
      - Datos recogidos: *Información personal* → nombre y dirección de correo; *Fotos* → foto de perfil (opcional); *Mensajes* → mensajes de los chats; *Archivos y documentos* → adjuntos del Cuaderno; *Actividad en la app* → contenido generado por el usuario (tareas y páginas del Cuaderno) y, si alguien escribe desde Ayuda → «Enviar comentarios», ese texto (opcional); *Información y rendimiento de la app* → registros de fallos (opcional: solo si se activa «Enviar informes de errores» en Ajustes → Privacidad; van sin nombre ni cuenta).
      - Finalidad: *Funcionalidad de la app* y *Gestión de la cuenta*. No se comparten con terceros (Firebase es proveedor de servicios, no cuenta como compartir).
      - Cifrados en tránsito: sí. Se pueden eliminar: sí.
-     - **Eliminación de la cuenta**: dentro de la app (toca tu foto, después tu nombre → Eliminar la cuenta) y en la web: `https://whider-red.vercel.app/privacidad/#eliminar` (explica los pasos y
+     - **Eliminación de la cuenta**: dentro de la app (toca tu foto, después tu nombre → Eliminar la cuenta) y en la web: `https://whider.com/privacidad/#eliminar` (explica los pasos y
        lleva a la cuenta, como pide Google).
    - **Contenido de los usuarios** (chats, equipos y perfiles): Google exige que se acepten unas
      [normas](https://support.google.com/googleplay/android-developer/answer/9876937) antes de poder escribir a otras
      personas, y que se pueda denunciar y bloquear desde la app. WHIDER lo cumple: las normas se aceptan al entrar y al
-     activar Personas, y están en `https://whider-red.vercel.app/normas/` (en inglés, `/terms/`) y en *Ajustes →
+     activar Personas, y están en `https://whider.com/normas/` (en inglés, `/terms/`) y en *Ajustes →
      Privacidad*. **Léelas antes de publicar**: dicen que revisas las denuncias y que cierras la cuenta de quien no las
      cumpla. Cómo se hace: [SEGURIDAD.md](SEGURIDAD.md#moderación-denuncias).
    - **Clasificación de contenido**: rellena el cuestionario (app de productividad; tiene chats entre usuarios, así que marca que permite la interacción entre usuarios).

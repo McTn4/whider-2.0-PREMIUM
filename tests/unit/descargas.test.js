@@ -47,6 +47,14 @@ test('un iPad que se presenta como Mac se trata como iOS', () => {
   assert.equal(D(UA.mac[0], 'MacIntel', 5).plataforma(), 'ios');
 });
 
+test('una tableta Android con «Sitio de ordenador» (dice que es Linux) se trata como Android', () => {
+  assert.equal(D(UA.linux[0], 'Linux armv81', 5).plataforma(), 'android');
+  assert.equal(D(UA.linux[0], 'Linux aarch64', 10).esMovil(), true);
+  // Un ordenador con Linux y pantalla táctil sigue siendo un ordenador
+  assert.equal(D(UA.linux[0], 'Linux x86_64', 10).plataforma(), 'linux');
+  assert.equal(D(UA.linux[0], 'Linux aarch64', 0).plataforma(), 'linux');
+});
+
 test('solo Android e iOS cuentan como móvil', () => {
   assert.equal(D(...UA.android).esMovil(), true);
   assert.equal(D(...UA.ios).esMovil(), true);

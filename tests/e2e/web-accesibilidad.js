@@ -1,16 +1,18 @@
-// axe-core (WCAG 2.1 A/AA) en la portada, la invitación, la privacidad y las normas de uso (en los dos idiomas), en
-// ordenador y móvil
+// axe-core (WCAG 2.1 A/AA) en la portada, la invitación, la privacidad y las normas de uso (en los dos idiomas) y en la
+// página para elegir otra contraseña, en ordenador y móvil
 const { chromium, devices } = require('playwright');
 const { WEB, AXE: AXE_RUTA } = require('./_util');
 const fs = require('fs');
 const AXE = fs.readFileSync(AXE_RUTA, 'utf8');
 const BASE = process.argv[2] || WEB;
-const PAGES = [['portada', process.argv[3] || '/'], ['portada-en', '/en/'], ['invitacion', '/i/?c=WH-ABC123&k=x&t=f&n=Ana'], ['privacidad', '/privacidad/'], ['privacy', '/privacy/'], ['normas', '/normas/'], ['terms', '/terms/']];
+const PAGES = [['portada', process.argv[3] || '/'], ['portada-en', '/en/'], ['invitacion', '/i/?c=WH-ABC123&k=x&t=f&n=Ana'], ['privacidad', '/privacidad/'], ['privacy', '/privacy/'], ['normas', '/normas/'], ['terms', '/terms/'], ['cuenta', '/cuenta/?mode=resetPassword&oobCode=x']];
 (async () => {
   const b = await chromium.launch(); let total = 0;
   for (const [dev, opts] of [['pc', { viewport: { width: 1366, height: 900 } }], ['movil', devices['Pixel 7']]]) {
     for (const [name, path] of PAGES) {
       const c = await b.newContext(opts); const p = await c.newPage();
+      // La de la cuenta pregunta a Firebase de quién es el enlace: aquí se le responde sin salir a la red
+      await c.route('**/identitytoolkit.googleapis.com/**', (r) => r.fulfill({ json: { email: 'lucia@example.com', requestType: 'PASSWORD_RESET' } }));
       await p.goto(BASE + path); await p.waitForTimeout(3200);
       await p.evaluate(() => document.querySelectorAll('.rv').forEach(e => e.classList.add('in')));
       await p.waitForTimeout(900);

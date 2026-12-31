@@ -89,8 +89,8 @@ Deja activado **Correo electrónico/contraseña**: lo usan las cuentas creadas a
 («¿Tu cuenta es de correo y contraseña?») y pueden recuperar la contraseña. La app ya no crea cuentas así. Si lo
 desactivas, esas personas no podrán entrar hasta que lo vuelvas a activar.
 
-En **Authentication → Plantillas** puedes poner el idioma de los correos en **Español** y el nombre del remitente
-(p. ej. `WHIDER`) para el de recuperar la contraseña.
+Sus correos (elegir otra contraseña, confirmar el correo) los manda Firebase. Para que lleguen a la bandeja de entrada y
+con el aspecto de WHIDER: [CORREOS-DE-LA-CUENTA.md](CORREOS-DE-LA-CUENTA.md).
 
 ### Dominios autorizados
 
@@ -98,10 +98,15 @@ En **Authentication → Configuración → Dominios autorizados** tienen que est
 
 - `localhost`: viene por defecto. Lo usa la **app de ordenador**, que abre el acceso en el navegador del sistema
   (`http://localhost:PUERTO/entrar`).
-- El dominio de la web, para WHIDER `whider-red.vercel.app`: la app web y la página **`/entrar/`**, que usan la **app de
+- El dominio de la web, para WHIDER `whider.com`: la app web y la página **`/entrar/`**, que usan la **app de
   Android** para Microsoft y Apple (se abre en el navegador del móvil y vuelve a la app ya con la sesión) y la **web añadida
   a la pantalla de inicio del iPhone** para los tres (se abre encima de la app y le pasa la sesión).
 - `<tu-proyecto>.firebaseapp.com`: viene por defecto.
+- El dominio de antes, si la web lo ha cambiado (para WHIDER, `whider-red.vercel.app`): las apps ya instaladas siguen
+  usando su página `/entrar/` hasta que se actualizan.
+
+Si falta el de la web, la app dice «Desde esta dirección no se puede entrar» y, en **Ajustes → Ayuda → Errores
+recientes**, `auth/unauthorized-domain`.
 
 ### Entrar en la misma pestaña (opcional)
 
@@ -110,21 +115,21 @@ móvil; en el iPhone, desde el icono de la pantalla de inicio, en dos pasos: la 
 uno, porque iOS no deja que esa ventana le devuelva la sesión a la app). Con el dominio de la web como dominio de acceso se
 entra en la misma pestaña (web en el móvil, también desde el icono del iPhone) y, en Android, en una pestaña dentro de la
 app que vuelve sola. [`vercel.json`](../vercel.json) ya lleva `/__/auth/` y `/__/firebase/` de la web a Firebase; falta
-autorizar la nueva dirección de vuelta, `https://whider-red.vercel.app/__/auth/handler`, en cada proveedor:
+autorizar la nueva dirección de vuelta, `https://whider.com/__/auth/handler`, en cada proveedor:
 
 1. **Google**: en <https://console.cloud.google.com/apis/credentials> (con el proyecto de Firebase), abre el ID de
    cliente OAuth 2.0 de tipo **Aplicación web** (el «Web client (auto created by Google Service)») y añade la dirección
    en **URIs de redireccionamiento autorizados**.
 2. **Microsoft**: en el registro de la app (Entra/Azure) → **Autenticación → Web → URI de redirección**, añade la
    dirección.
-3. **Apple**: en el Services ID → **Sign in with Apple → Configure**, añade el dominio `whider-red.vercel.app` y la
+3. **Apple**: en el Services ID → **Sign in with Apple → Configure**, añade el dominio `whider.com` y la
    dirección de vuelta.
 4. En [`js/config.js`](../js/config.js), pon `ownAuthDomain: true` y publica una versión (la app de Android la recibe
    con la actualización).
 
 Antes del paso 4, comprueba los otros tres en GitHub: **Actions → Comprobar el acceso → Run workflow**. Pulsa cada botón en
 la web publicada, sin entrar con ninguna cuenta, y dice qué proveedor acepta ya la dirección y cuál no
-([`tools/comprobar-acceso.js`](../tools/comprobar-acceso.js)). A mano: `https://whider-red.vercel.app/__/auth/handler` tiene
+([`tools/comprobar-acceso.js`](../tools/comprobar-acceso.js)). A mano: `https://whider.com/__/auth/handler` tiene
 que cargar una página de Firebase, no un error 404, y un proveedor sin la dirección enseña un error de `redirect_uri`.
 
 ## 4. Crear la base de datos y sus reglas
@@ -193,20 +198,22 @@ Para que "Continuar con Google" funcione dentro del APK, Firebase tiene que cono
 
 ### Si "Continuar con Google" falla en el APK
 
-La app muestra el motivo exacto. El más habitual es **"Google no reconoce esta app"** (detalle técnico `[16] Account reauth failed` o `[10] Developer console is not set up correctly`). Significa que la huella SHA‑1 con la que está firmado el APK no está registrada en tu app Android de Firebase, o que el paquete no es `com.whider.app`.
+A quien usa la app se le dice qué hacer («Hazlo en el navegador: al terminar, vuelves aquí») y se le ofrece **Entrar con Google en el navegador**. El motivo exacto queda en **Ajustes → Ayuda → Errores recientes**. El que depende de Firebase es `whider/google-config`, con el detalle `[16] Account reauth failed` o `[10] Developer console is not set up correctly`: significa que la huella SHA‑1 con la que está firmado el APK no está registrada en tu app Android de Firebase, o que el paquete no es `com.whider.app`.
 
 - Los APK que compila GitHub automáticamente están firmados siempre con la misma clave. Su huella aparece en el registro de cada compilación (pestaña **Actions → Compilar APK → paso "Mostrar la huella SHA-1 del APK"**) y es:
   `4F:33:7F:B5:D2:11:79:C2:20:DF:EC:0F:94:AB:C5:D2:57:60:3C:FB`
 - Si compilas en tu ordenador con Android Studio, el proyecto usa esa misma clave para las versiones de prueba.
 - Después de añadir la huella en Firebase, espera unos minutos y vuelve a probar.
+- `[16] Cancelled by user` no es un problema de Firebase: se ha cerrado la lista de cuentas. Hasta la 2.3.9, la app lo
+  confundía con el anterior.
 
 ## 6. Versión web (opcional)
 
-Si publicas la app en una web (Vercel, Firebase Hosting, GitHub Pages…), añade su dominio en **Authentication → Configuración → Dominios autorizados** (para WHIDER: `whider-red.vercel.app`). Sin él, no se puede entrar con Google, Microsoft ni Apple en esa web, ni desde Android con Microsoft o Apple (usan su página `/entrar/`). `localhost` ya viene autorizado para probar con `python serve.py`.
+Si publicas la app en una web (Vercel, Firebase Hosting, GitHub Pages…), añade su dominio en **Authentication → Configuración → Dominios autorizados** (para WHIDER: `whider.com`). Sin él, no se puede entrar con Google, Microsoft ni Apple en esa web, ni desde Android con Microsoft o Apple (usan su página `/entrar/`). `localhost` ya viene autorizado para probar con `python serve.py`.
 
 ### Enlaces de invitación y códigos QR
 
-Desde la 7.0, a amigos y compañeros se les invita con un **enlace** o un **código QR**. El enlace tiene la forma `https://whider-red.vercel.app/i/?…` y lleva a la página [`i/index.html`](../i/index.html), que abre la invitación en la app (Android u ordenador) o en la web (`/app`), o enseña dónde descargarla.
+Desde la 7.0, a amigos y compañeros se les invita con un **enlace** o un **código QR**. El enlace tiene la forma `https://whider.com/i/?…` y lleva a la página [`i/index.html`](../i/index.html), que abre la invitación en la app (Android u ordenador) o en la web (`/app`), o enseña dónde descargarla.
 
 - **Dominio**: es `links.base` en [`js/config.js`](../js/config.js). Si publicas la web en otro dominio, cámbialo ahí y también el `android:host` del filtro de enlaces en [`AndroidManifest.xml`](../android/app/src/main/AndroidManifest.xml).
 - **Android (App Links)**: para que el enlace abra la app directamente, sin preguntar, la web publica [`.well-known/assetlinks.json`](../.well-known/assetlinks.json) con la huella **SHA‑256** del certificado del APK. La que hay es la de los APK que compila GitHub (y la de las compilaciones de prueba del proyecto). Para la versión de Google Play, añade a la lista la **SHA‑256** de la firma de apps de Google Play (Play Console → Integridad de la app). Sin esto, el enlace sigue funcionando: se abre la página de invitación y desde ella la app.
@@ -261,4 +268,4 @@ El emulador abre su propia ventana para Google, Microsoft y Apple, con cuentas d
 - **¿Qué pasa con los datos que ya tenía?** Se conservan. Si usabas la app sin cuenta, al entrar con tu cuenta todo se sube a ella.
 - **¿Y si uso dos móviles?** Los cambios se fusionan: no se pierde lo hecho en ninguno. Si algo se borra en uno, también desaparece en el otro.
 - **¿Funciona sin internet?** Sí. Todo se guarda al momento en el dispositivo y se sincroniza al volver la conexión.
-- **¿Cómo se borra una cuenta?** Tocando **tu foto** (arriba a la derecha; en el ordenador, con tu nombre en la barra superior) **→ tu nombre → Eliminar la cuenta**. Sin la app, desde la web: `https://whider-red.vercel.app/app#cuenta` abre esa misma pantalla al iniciar sesión (es el enlace que pide Google Play). Se borran la cuenta y todo lo suyo en la nube: tareas y ajustes, el Cuaderno, el perfil público, el código de contacto y su sitio en los equipos (si era el único miembro, el equipo también). Es un requisito de Google Play. Si hace rato que se inició sesión, Firebase pide entrar otra vez antes de borrar nada. Los mensajes ya enviados siguen en los chats de las otras personas, como en cualquier mensajería.
+- **¿Cómo se borra una cuenta?** Tocando **tu foto** (arriba a la derecha; en el ordenador, con tu nombre en la barra superior) **→ tu nombre → Eliminar la cuenta**. Sin la app, desde la web: `https://whider.com/app#cuenta` abre esa misma pantalla al iniciar sesión (es el enlace que pide Google Play). Se borran la cuenta y todo lo suyo en la nube: tareas y ajustes, el Cuaderno, el perfil público, el código de contacto y su sitio en los equipos (si era el único miembro, el equipo también). Es un requisito de Google Play. Si hace rato que se inició sesión, Firebase pide entrar otra vez antes de borrar nada. Los mensajes ya enviados siguen en los chats de las otras personas, como en cualquier mensajería.

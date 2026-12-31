@@ -30,7 +30,7 @@ window.Whider = window.Whider || {};
       .then(function (email) {
         if (!email) return;
         A().resetPassword(email).then(function () {
-          W.Toast.show({ text: W.t('Si existe una cuenta con ese correo, recibirás el enlace en unos minutos'), type: 'success', icon: 'check', duration: 5000 });
+          W.Toast.show({ text: W.t('Si existe una cuenta con ese correo, recibirás el enlace en unos minutos. Si no lo ves, mira en la carpeta de spam.'), type: 'success', icon: 'mail', duration: 9000 });
         }).catch(function (e) { W.Toast.show({ text: A().message(e), type: 'danger' }); });
       });
   }
@@ -43,15 +43,10 @@ window.Whider = window.Whider || {};
     { id: 'apple.com', name: 'Apple', logo: APPLE_LOGO, cls: 'apple' }
   ];
 
+  /** Qué ha pasado y qué hacer. Lo que haya dicho el sistema no sale aquí: queda en Ayuda → Errores recientes */
   function errorArea() {
     var box = U.el('div.auth-error', { attrs: { role: 'alert' } });
-    // Mensaje claro + detalle técnico (útil para soporte)
-    box.show = function (msg, detail) {
-      U.clear(box);
-      if (msg) box.appendChild(document.createTextNode(msg));
-      if (msg && detail) box.appendChild(U.el('small.err-detail', { text: detail }));
-      box.classList.toggle('show', !!msg);
-    };
+    box.show = function (msg) { box.textContent = msg || ''; box.classList.toggle('show', !!msg); };
     return box;
   }
 
@@ -85,33 +80,42 @@ window.Whider = window.Whider || {};
     var fail = function (b, err) {
       setBusy(b, false);
       if (CANCELLED.indexOf(err && err.code) >= 0) return;
-      errorBox.show(A().message(err), err && (err.extra || (err.code === 'auth/operation-not-allowed' ? err.code : '')));
+      errorBox.show(A().message(err));
       W.Audio.vibrate([30, 40, 30]);
     };
+    /** `outside`: Google, en el navegador del móvil en vez de en la lista de cuentas de Android */
+    var enter = function (pv, outside) {
+      var b = byId[pv.id];
+      if (busy) return;
+      errorBox.show('');
+      if (navigator.onLine === false) { errorBox.show(A().message({ code: 'auth/network-request-failed' })); return; }
+      setBusy(b, true);
+      // En el ordenador (y en Android, salvo Google) el acceso se completa en el navegador del sistema
+      var D = window.WhiderDesktop, And = window.WhiderAndroid, google = pv.id === 'google.com';
+      var inBrowser = !!D || (!!And && (!google || outside));
+      var text = And && A().inAppTab()
+        ? W.t('Entra con {name} en la pestaña que se ha abierto. Al terminar, vuelves aquí.', { name: pv.name })
+        : W.t('Se ha abierto tu navegador: entra allí con {name} y vuelve a WHIDER.', { name: pv.name });
+      if (inBrowser) W.Toast.show({ text: text, icon: 'info', duration: 20000,
+        action: { label: W.t('Cancelar'), fn: function () {
+          if (!D) A().cancelBrowserSignIn();
+          else if (google) D.cancelGoogle(); else if (D.cancelBrowserSignIn) D.cancelBrowserSignIn();
+        } } });
+      (outside ? A().browserSignIn(pv.id) : google ? A().google() : A().oauth(pv.id)).then(function () { setBusy(b, false); }, function (err) {
+        if (And && google) other.hidden = false;
+        fail(b, err);
+      });
+    };
+    // Android: si con la lista de cuentas del móvil no se ha entrado (no funciona o se ha cerrado), queda el navegador
+    var other = U.el('button.btn.block.soft.auth-other', { text: W.t('Entrar con Google en el navegador'), attrs: { type: 'button' }, on: { click: function () { enter(PROVIDERS[0], true); } } });
+    other.hidden = true;
     var buttons = PROVIDERS.map(function (pv) {
       var b = U.el('button.btn.block.provider-btn.' + pv.cls, { attrs: { type: 'button' } }, [
         U.el('span.spinner'), U.el('span.p-logo', { html: pv.logo }), U.el('span.btn-label', { text: W.t('Continuar con {name}', { name: pv.name }) })]);
       // Lo que Firebase no tiene activado ni se ofrece (ver Auth.checkProviders)
       b.hidden = off(pv.id, known);
       byId[pv.id] = b;
-      b.addEventListener('click', function () {
-        if (busy) return;
-        errorBox.show('');
-        if (navigator.onLine === false) { errorBox.show(A().message({ code: 'auth/network-request-failed' })); return; }
-        setBusy(b, true);
-        // En el ordenador (y en Android, salvo Google) el acceso se completa en el navegador del sistema
-        var D = window.WhiderDesktop, And = window.WhiderAndroid;
-        var inBrowser = !!D || (!!And && pv.id !== 'google.com');
-        var text = And && A().inAppTab()
-          ? W.t('Entra con {name} en la pestaña que se ha abierto. Al terminar, vuelves aquí.', { name: pv.name })
-          : W.t('Se ha abierto tu navegador: entra allí con {name} y vuelve a WHIDER.', { name: pv.name });
-        if (inBrowser) W.Toast.show({ text: text, icon: 'info', duration: 20000,
-          action: { label: W.t('Cancelar'), fn: function () {
-            if (!D) A().cancelBrowserSignIn();
-            else if (pv.id === 'google.com') D.cancelGoogle(); else if (D.cancelBrowserSignIn) D.cancelBrowserSignIn();
-          } } });
-        (pv.id === 'google.com' ? A().google() : A().oauth(pv.id)).then(function () { setBusy(b, false); }, function (err) { fail(b, err); });
-      });
+      b.addEventListener('click', function () { enter(pv); });
       return b;
     });
     // Lo que Firebase tiene activado (se pregunta de vez en cuando): fuera lo que solo daría error, dentro lo nuevo
@@ -136,9 +140,10 @@ window.Whider = window.Whider || {};
       U.el('div.app-icon.sm', [U.svg('svg', { viewBox: '0 0 64 64' }, [U.svg('use', { href: '#logo' })])]),
       U.el('h1', { text: W.t('Entra en WHIDER') }),
       U.el('p.auth-sub', { text: again ? comeBack() : W.t('Tus tareas, tu calendario y tus notas, guardados en tu cuenta y en todos tus dispositivos.') }),
-      insideApp(),
+      insideApp() || W.Install.movedNote(),
       U.el('div.auth-providers', buttons),
       errorBox,
+      other,
       U.el('p.auth-legal', W.tp('Al continuar, aceptas las {rules} y la {privacy}.', { rules: W.Legal.rules(), privacy: W.Legal.privacy() })),
       U.el('button.link-btn.muted.auth-guest', { text: W.t('¿Tu cuenta es de correo y contraseña?'), on: { click: function () { mode = 'email'; render(); } } })
     ]);
@@ -205,6 +210,7 @@ window.Whider = window.Whider || {};
       U.icon('mail', 'verify-ic'),
       U.el('h1', { text: W.t('Verifica tu correo') }),
       U.el('p.auth-sub', W.tp('Hemos enviado un enlace de verificación a {email}. Ábrelo para activar tu cuenta y la copia en la nube.', { email: U.el('b', { text: u ? u.email : W.t('tu correo') }) })),
+      U.el('p.auth-sub', { text: W.t('Si no lo ves en unos minutos, mira en la carpeta de spam.') }),
       check,
       U.el('button.btn.ghost.block', { text: W.t('Reenviar el correo'), on: { click: function () {
         A().resendVerification().then(function () { W.Toast.show({ text: W.t('Correo reenviado'), type: 'success', icon: 'mail' }); })

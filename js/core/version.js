@@ -1,9 +1,26 @@
 // Generado por tools/version.js desde package.json y CHANGELOG.md: no lo edites a mano.
 // Para cambiar la versión: node tools/version.js 1.2.3 (y su entrada en CHANGELOG.md).
 window.Whider = window.Whider || {};
-window.Whider.VERSION = "2.3.9";
+window.Whider.VERSION = "2.3.10";
 window.Whider.PUBLIC_VERSION = "1.0";
 window.Whider.RELEASES = [
+ {
+  "v": "2.3.10",
+  "p": "1.0",
+  "date": "2026-12-31",
+  "summary": "WHIDER 1.0 estrena dirección, whider.com. Además, entrar con tu cuenta te dice mejor qué hacer si algo falla y, en el ordenador, los ajustes se abren a ventana completa.",
+  "groups": [
+   {
+    "t": "Correcciones",
+    "items": [
+     "**WHIDER está en whider.com**: la web, las invitaciones y los códigos QR. Entra con la misma cuenta y tendrás lo mismo. La dirección de antes y los enlaces que ya enviaste siguen funcionando.",
+     "**En el ordenador, Ajustes ocupa toda la ventana** y empieza con todos los apartados a la vista.",
+     "**Si no se puede entrar con Google desde la app de Android**, WHIDER te dice qué hacer y te deja entrar desde el navegador, en lugar de enseñar un mensaje técnico. Cerrar la lista de cuentas ya no sale como un error.",
+     "**En el móvil, la web solo ofrece la versión de tu dispositivo**: si eliges la de Windows, macOS o Linux, te dice que no es compatible y dónde descargarla."
+    ]
+   }
+  ]
+ },
  {
   "v": "2.3.9",
   "p": "1.0",

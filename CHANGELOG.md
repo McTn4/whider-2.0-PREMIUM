@@ -32,6 +32,33 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
   comprueba que sigue ahí; eliminar la cuenta borra también ese documento. Pruebas: `tests/e2e/claude-ajustes.js`
   (grupo `nube`, también que en la 1.0 no aparece) y las unitarias `claude-oauth` y `claude-mcp`.
 
+## [2.3.10] · 2026-12-31
+
+WHIDER 1.0 estrena dirección, whider.com. Además, entrar con tu cuenta te dice mejor qué hacer si algo falla y, en el
+ordenador, los ajustes se abren a ventana completa.
+
+### Correcciones
+
+- **WHIDER está en whider.com**: la web, las invitaciones y los códigos QR. Entra con la misma cuenta y tendrás lo mismo. La
+  dirección de antes y los enlaces que ya enviaste siguen funcionando.
+- **En el ordenador, Ajustes ocupa toda la ventana** y empieza con todos los apartados a la vista.
+- **Si no se puede entrar con Google desde la app de Android**, WHIDER te dice qué hacer y te deja entrar desde el
+  navegador, en lugar de enseñar un mensaje técnico. Cerrar la lista de cuentas ya no sale como un error.
+- **En el móvil, la web solo ofrece la versión de tu dispositivo**: si eliges la de Windows, macOS o Linux, te dice que no es
+  compatible y dónde descargarla.
+
+### Para desarrolladores
+
+- `links.base` es `https://whider.com` y `links.old`, las direcciones de antes. `vercel.json` lleva de la antigua a la nueva la
+  portada, las invitaciones y las páginas legales; `/app`, `/entrar/`, `/api/` y los archivos siguen respondiendo en la
+  antigua, que es la de las apps ya instaladas ([`docs/DOMINIO.md`](docs/DOMINIO.md)). En Android abren la app los enlaces de las dos.
+- Los errores del acceso ya no nombran Firebase ni enseñan códigos: el detalle técnico queda en Ajustes → Ayuda → Errores
+  recientes. `[16] Cancelled by user` se trata como lo que es, haber cerrado la lista de cuentas.
+- `/cuenta/`: la página de los enlaces de los correos de la cuenta (contraseña nueva, confirmar el correo). Se activa en Firebase,
+  igual que el dominio y el texto de los correos: [`docs/CORREOS-DE-LA-CUENTA.md`](docs/CORREOS-DE-LA-CUENTA.md). Prueba: `correo-cuenta`.
+- `sitio/descargas.js` reconoce también las tabletas Android con «Sitio de ordenador», y en un móvil quita la dirección de los
+  instaladores de ordenador.
+
 ## [2.3.9] · 2026-12-26
 
 Corrección de WHIDER 1.0 para el móvil: un toque vuelve a ser solo un toque, aunque justo entonces llegue algo nuevo.

@@ -38,7 +38,7 @@ que descarga lo que le piden podría usarse para llegar a la red interna o como 
 | Abuso | CORS solo para la propia web, la app de Android y la del ordenador; 60 peticiones cada 10 minutos por IP (en cada instancia). Si hiciera falta más, el cortafuegos de Vercel permite reglas de límite por ruta |
 
 Las pruebas `tests/unit/calendario-api.test.js` cubren cada una (sin red de verdad). Para comprobar la de producción:
-`https://whider-red.vercel.app/api/calendario?comprobar` trae siempre el mismo calendario público (los festivos de
+`https://whider.com/api/calendario?comprobar` trae siempre el mismo calendario público (los festivos de
 España de Google) y responde `{"ok":true,"events":…}`.
 
 ## La conexión con Claude
@@ -90,8 +90,8 @@ tamaños máximos, quién puede escribir dónde y el bloqueo. Para frenar abusos
    Integrity en Android con el SDK nativo; un token de depuración o un servidor propio para el escritorio).
 2. **Cuotas**: Google Cloud → APIs → Cloud Firestore API → Cuotas, y un **presupuesto con alertas** (ver
    [COSTES.md](COSTES.md)).
-3. **Dominios autorizados** de Authentication: deja solo `whider-red.vercel.app` (y tu dominio propio si lo
-   compras) además de `localhost` para desarrollo.
+3. **Dominios autorizados** de Authentication: deja solo `whider.com`, la dirección de antes (`whider-red.vercel.app`,
+   que usan las apps ya instaladas), los dos que trae Firebase y `localhost` (lo usa la app de ordenador para entrar).
 
 ## Verificación en dos pasos (2FA)
 

@@ -6,7 +6,7 @@ const { simular, entrar } = require('./_cuentas');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const BASE = APP.replace(/app$/, ''), EMU = 'http://127.0.0.1:9099', PROJECT = 'demo-whider';
 const cfg = { firebase: { apiKey: 'demo-key', authDomain: 'demo-whider.firebaseapp.com', projectId: PROJECT, appId: '1:1:web:1' },
-  emulator: { auth: EMU, firestoreHost: '127.0.0.1', firestorePort: 8085 }, requireAccount: true, links: { base: 'https://whider-red.vercel.app' } };
+  emulator: { auth: EMU, firestoreHost: '127.0.0.1', firestorePort: 8085 }, requireAccount: true, links: { base: 'https://whider.com' } };
 let fails = 0; const ok = (c, m, x) => { console.log((c ? 'OK   ' : 'FAIL ') + m + (x !== undefined && !c ? '  → ' + JSON.stringify(x) : '')); if (!c) fails++; };
 (async () => {
   const b = await chromium.launch();
@@ -28,7 +28,7 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? 'OK   ' : 'FAIL ') + m
     // Enlaces externos: en Android van al navegador del sistema
     await p.evaluate(() => Whider.Settings.open('privacy')); await sleep(700);
     await p.click('.sheet-root .cell:has-text("Política de privacidad completa")'); await sleep(300);
-    ok(await p.evaluate(() => window.__opened[0] === 'https://whider-red.vercel.app/privacidad/'), 'Ajustes → Privacidad abre la política completa en el navegador', await p.evaluate(() => window.__opened));
+    ok(await p.evaluate(() => window.__opened[0] === 'https://whider.com/privacidad/'), 'Ajustes → Privacidad abre la política completa en el navegador', await p.evaluate(() => window.__opened));
     await p.click('.sheet-root .cell:has-text("Normas de uso")'); await sleep(600);
     ok(await p.evaluate(() => /No está permitido[\s\S]*Qué hacemos/.test(document.querySelector('.sheet-root').innerText)), 'Ajustes → Privacidad → Normas de uso las enseña');
     ok(await p.evaluate(() => { Whider.U.openExternal('javascript:alert(1)'); return window.__opened.length === 1; }), 'openExternal rechaza lo que no es http(s)');

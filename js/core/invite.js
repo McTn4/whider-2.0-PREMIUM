@@ -8,8 +8,8 @@
  *    invitación espera a que entres.
  *  - Escáner con la cámara (lector nativo si existe; si no, jsQR) o pegar el enlace o el código.
  *
- * Enlaces: https://whider-red.vercel.app/i/?c=WH-XXXXXX&k=clave&t=f|w&n=Nombre
- *          https://whider-red.vercel.app/i/?s=equipo&k=clave&n=Equipo&by=Nombre
+ * Enlaces: https://whider.com/i/?c=WH-XXXXXX&k=clave&t=f|w&n=Nombre
+ *          https://whider.com/i/?s=equipo&k=clave&n=Equipo&by=Nombre
  */
 window.Whider = window.Whider || {};
 
@@ -19,7 +19,7 @@ window.Whider = window.Whider || {};
   var CFG = window.WHIDER_CONFIG || {};
   var PENDING = 'whider.pendingInvite';
 
-  function base() { return String((CFG.links && CFG.links.base) || 'https://whider-red.vercel.app').replace(/\/+$/, ''); }
+  function base() { return String((CFG.links && CFG.links.base) || 'https://whider.com').replace(/\/+$/, ''); }
   function enc(v) { return encodeURIComponent(String(v || '')); }
 
   /* ---------- Enlaces ---------- */

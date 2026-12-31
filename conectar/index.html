@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg">
   <!--
     WHIDER · Conectar con Claude: la página de permiso del inicio de sesión (OAuth) del conector de Claude.
-    Claude la abre al añadir WHIDER como conector (https://whider-red.vercel.app/mcp), con su petición en la dirección
+    Claude la abre al añadir WHIDER como conector (https://whider.com/mcp), con su petición en la dirección
     (client_id, redirect_uri, state, code_challenge…). Aquí entras con tu cuenta de WHIDER (si ya la tienes abierta en
     la web de este navegador, es la misma sesión) y pulsas «Permitir»: la página manda tu sesión a /oauth/code, que la
     comprueba con Google, y vuelves a Claude con un código de un solo uso. «Cancelar» vuelve sin dar permiso.
@@ -241,7 +241,7 @@
       else if (code === 'auth/popup-blocked') show(fill(T.blocked, v), true);
       else if (code === 'auth/account-exists-with-different-credential') show(T.exists, true);
       else if (code === 'auth/network-request-failed') show(T.network, true);
-      else show(fill(T.failed, v) + (code ? ' (' + code + ')' : ''), true);
+      else { show(fill(T.failed, v), true); console.warn('Entrar con ' + v.name + ':', code || e); }
       if (button) button.focus();
     });
   }

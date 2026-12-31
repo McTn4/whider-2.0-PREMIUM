@@ -1,24 +1,17 @@
 # Dominio propio
 
-WHIDER funciona hoy en `whider-red.vercel.app`. Un dominio propio da una dirección fácil de recordar y de confiar,
-permite enviar los correos de la cuenta desde él y es lo que esperan Google Play y quien busca la app.
+La dirección de WHIDER es **`whider.com`** desde la 2.3.10 (31 de diciembre de 2026): la portada, la app (`/app`), los
+enlaces de invitación, las páginas legales y lo que nombran las apps. `www.whider.com` lleva a ella.
 
-**Plan: `whider.com`**. Desde el 25 de diciembre de 2026 está unido al proyecto de Vercel y ya enseña la portada y la app
-(pasos 1 y 2). `www.whider.com` lleva a él y `whider-red.vercel.app` sigue tal cual, sin redirección.
+**La de antes, `whider-red.vercel.app`, tiene que seguir funcionando**: la usan las apps ya instaladas hasta que se
+actualizan, y las invitaciones y los códigos QR que ya se han enviado. [`vercel.json`](../vercel.json) decide qué hace:
 
-**Lo siguiente es el paso 3**: ese día Firebase aún no lo tenía entre sus dominios autorizados, así que desde
-`https://whider.com/app` no se puede entrar con la cuenta. Hasta que se añada, la dirección que se da a la gente es
-`whider-red.vercel.app`.
-
-## Disponibilidad (consultada en el registro de Vercel)
-
-| Dominio | ¿Libre? | Precio en Vercel |
-| --- | --- | --- |
-| `whider.com` | Ya no: es el de WHIDER desde el 25 de diciembre de 2026 | — |
-| `whider.app` | Sí (21 de noviembre de 2026) | 9,99 USD el primer año; 15 USD al renovar |
-| `whider.es` | Sí (18 de noviembre de 2026) | Vercel no vende `.es`: se compra en un registrador español y se apunta a Vercel |
-
-La disponibilidad cambia: se vuelve a comprobar justo antes de comprar.
+| Dirección de antes | Qué hace |
+| --- | --- |
+| La portada, las invitaciones (`/i/`) y las páginas legales | Llevan a la misma página de `whider.com` |
+| `/app` | Sigue abriendo la app, con un aviso para seguir en `whider.com`. Sin redirección: quien la usaba sin cuenta tiene ahí sus datos, que suben a su cuenta al entrar |
+| `/entrar/`, `/api/`, `/__/…` y los archivos | Responden igual: los usan las apps instaladas |
+| `/mcp` (el conector de Claude) | Dice que su dirección es `https://whider.com/mcp`: quien lo hubiera añadido con la de antes tiene que quitarlo y añadirlo con esta |
 
 ## Lo que pasó el 20 de noviembre de 2026 (para que no se repita)
 
@@ -31,25 +24,25 @@ dominio se van con él); se volvió a añadir, sin redirección. Dos reglas:
 - **Nunca redirigir a un dominio que no está comprado y respondiendo.**
 - Para quitar un dominio al que redirige otro, quitar antes la redirección.
 
-## Orden seguro al tenerlo
+## Lo que se hizo, en orden (sirve para otro cambio)
 
-1. ✅ **Comprar** `whider.com` y **añadirlo al proyecto** «whider» de Vercel, conectado a **Production**. Dejar
-   `whider-red.vercel.app` tal cual, **sin redirección**.
+1. ✅ **Comprar** `whider.com` y **añadirlo al proyecto** «whider» de Vercel, conectado a **Production**, sin que la dirección
+   de antes redirija a él.
 2. ✅ **Comprobar** que `https://whider.com` enseña la portada y `https://whider.com/app` la app.
-3. **Firebase** → *Authentication → Settings → Authorized domains*: añadir `whider.com` (si no, no se puede entrar con
-   Google, Microsoft ni Apple desde él, ni desde Android con Microsoft o Apple o desde el icono del iPhone, que usan su
-   página `/entrar/`). En
-   *Templates*, el dominio de los correos (con sus registros SPF y DKIM).
-4. **La app** (lo hace el desarrollo): la dirección base de los enlaces (`links.base` en
-   [`js/config.js`](../js/config.js)) y las páginas que la repiten (`sitio/`, `i/index.html`, `privacidad/`, `privacy/`, `normas/`, `terms/`,
-   `js/core/invite.js`, `js/screens/settings.js`, `storage-cors.json`, `tools/version.js`).
-5. **Android**: el dominio de los enlaces que abren la app (`android:host` en
-   [`AndroidManifest.xml`](../android/app/src/main/AndroidManifest.xml) y `MainActivity.java`) y
-   [`.well-known/assetlinks.json`](../.well-known/assetlinks.json) servido desde el dominio nuevo.
-6. **Política de privacidad y Google Play**: las direcciones de la política y de «eliminar la cuenta» en la ficha.
-7. **Solo entonces**, que la dirección antigua lleve a la nueva. Desde la 2.1 se entra siempre con cuenta, y quien
-   usaba la web sin cuenta sube sus datos a ella al entrar en la dirección antigua; con una redirección sin más, quien
-   no haya vuelto a entrar desde entonces vería la app vacía en la nueva. Antes de redirigir, conviene dejar un tiempo
-   la dirección antigua tal cual (o que ofrezca «Llevar mis datos a whider.com»); con cuenta basta con entrar en la nueva.
+3. ✅ **Firebase** → *Authentication → Settings → Authorized domains*: añadir `whider.com`. Sin eso no se puede entrar con
+   Google ni Microsoft desde él, ni desde Android o el icono del iPhone, que usan su página `/entrar/`.
+4. ✅ **La app**: la dirección base de los enlaces (`links.base`) y la de antes (`links.old`) en
+   [`js/config.js`](../js/config.js), y las páginas que la repiten (`sitio/`, `i/`, `privacidad/`, `privacy/`, `normas/`, `terms/`,
+   `js/core/invite.js`, `storage-cors.json`, `tools/version.js`).
+5. ✅ **Android**: los dos dominios que abren la app (`android:host` en
+   [`AndroidManifest.xml`](../android/app/src/main/AndroidManifest.xml) y `MainActivity.java`), con el mismo
+   [`.well-known/assetlinks.json`](../.well-known/assetlinks.json).
+6. ✅ **La dirección de antes** lleva a la nueva en lo que no depende de lo guardado en el navegador (la tabla de arriba).
 
-Después, `npm run test:todo` y una prueba a mano de invitación por enlace en el móvil.
+A mano:
+
+- **Los correos de la cuenta** desde `whider.com`: [CORREOS-DE-LA-CUENTA.md](CORREOS-DE-LA-CUENTA.md).
+- **Google Play**: las direcciones de la política de privacidad y de «eliminar la cuenta» en la ficha
+  ([PUBLICAR-EN-GOOGLE-PLAY.md](PUBLICAR-EN-GOOGLE-PLAY.md)).
+- **Los adjuntos en Storage** (solo si se activan): volver a aplicar [`storage-cors.json`](../storage-cors.json).
+- **`whider-red.vercel.app`** no se quita del proyecto de Vercel ni de los dominios autorizados de Firebase.

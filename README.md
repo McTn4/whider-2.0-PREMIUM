@@ -4,7 +4,7 @@
 
 **Todo es gratis y para todos**: no hay planes de pago, anuncios ni compras dentro de la app.
 
-**Web: [whider-red.vercel.app](https://whider-red.vercel.app)** — la portada presenta WHIDER, sus novedades y preguntas frecuentes, y ofrece la descarga para tu dispositivo (en el ordenador, Windows, macOS o Linux; en el iPhone, cómo añadirla desde Safari; en Android, Google Play, próximamente). También [en inglés](https://whider-red.vercel.app/en/). La app está en español y en inglés (Ajustes → Idioma); en el ordenador y en Android, el inglés llega con su próxima versión. La app en el navegador está en [`/app`](https://whider-red.vercel.app/app).
+**Web: [whider.com](https://whider.com)** — la portada presenta WHIDER, sus novedades y preguntas frecuentes, y ofrece la descarga para tu dispositivo (en el ordenador, Windows, macOS o Linux; en el iPhone, cómo añadirla desde Safari; en Android, Google Play, próximamente). También [en inglés](https://whider.com/en/). La app está en español y en inglés (Ajustes → Idioma); en el ordenador y en Android, el inglés llega con su próxima versión. La app en el navegador está en [`/app`](https://whider.com/app).
 
 **Diseño sencillo y propio**: fondo grafito (o un gris muy claro), texto casi blanco, **líneas finas** en lugar de tarjetas con sombra, títulos grandes y **blanco** (negro en el tema claro) para lo que se puede tocar. El único color «de verdad» es el de la **importancia** de cada tarea: **urgente en rojo, importante en naranja, destacada en amarillo** y normal en gris. Una sola tipografía, **Inter**, en todo; iconos de trazo redondeado, como los de Apple, que se rellenan en la pestaña activa. En el móvil, una **barra flotante** y redondeada con cuatro secciones y el **«+» en el centro**, y arriba a la derecha Personas y **tu foto** (tu cuenta y los ajustes); en el ordenador, una **barra superior** con las secciones junto al logotipo (la abierta, en una píldora blanca) y, a la derecha, buscar, **«Nueva tarea»** y tu foto con tu nombre.
 
@@ -49,7 +49,7 @@
 | **Linux** (cualquiera) | [WHIDER-linux.AppImage](https://github.com/McTn4/whider-2.0-PREMIUM/releases/latest/download/WHIDER-linux.AppImage) | Dale permiso de ejecución y ábrela. Se actualiza sola. En Ubuntu 22.04 o posterior necesita `libfuse2` (`sudo apt install libfuse2`). |
 | **Debian, Ubuntu y Mint** | [WHIDER-linux.deb](https://github.com/McTn4/whider-2.0-PREMIUM/releases/latest/download/WHIDER-linux.deb) | `sudo apt install ./WHIDER-linux.deb` o el instalador de programas. No necesita `libfuse2`; avisa de cada versión nueva. |
 
-La portada los ofrece en [whider-red.vercel.app/descargar](https://whider-red.vercel.app/descargar), destacando el de tu sistema, y cada versión publicada los trae todos en la pestaña **[Releases](https://github.com/McTn4/whider-2.0-PREMIUM/releases)**, con sus novedades. **Desde la 1.1 la app se actualiza sola** en Windows y en Linux (AppImage) y avisa de cada versión nueva en macOS y en Linux (.deb, nuevo en la 1.1, que no necesita `libfuse2`). La app también funciona en el navegador del ordenador con el mismo diseño, en [`/app`](https://whider-red.vercel.app/app).
+La portada los ofrece en [whider.com/descargar](https://whider.com/descargar), destacando el de tu sistema, y cada versión publicada los trae todos en la pestaña **[Releases](https://github.com/McTn4/whider-2.0-PREMIUM/releases)**, con sus novedades. **Desde la 1.1 la app se actualiza sola** en Windows y en Linux (AppImage) y avisa de cada versión nueva en macOS y en Linux (.deb, nuevo en la 1.1, que no necesita `libfuse2`). La app también funciona en el navegador del ordenador con el mismo diseño, en [`/app`](https://whider.com/app).
 
 **Pensada para pantalla grande, ratón y teclado**
 - **Barra lateral**: el logotipo, *Buscar*, **Inicio, Tareas, Calendario, Cuaderno y Personas** (con el icono relleno en la que estás) y **«Nueva tarea»**; debajo, tus **categorías** y **filtros**, y abajo tu cuenta y los ajustes. Los contadores y el tamaño se eligen en *Ajustes → Lo que ves*.
@@ -189,7 +189,7 @@ Arriba a la derecha de cada pantalla está **tu foto**: abre tu cuenta, con unos
 
 > **Descarga el APK de pruebas**: [WHIDER-android.apk](https://github.com/McTn4/whider-2.0-PREMIUM/releases/latest/download/WHIDER-android.apk), en cada versión publicada (pestaña **[Releases](https://github.com/McTn4/whider-2.0-PREMIUM/releases)**); la app avisa cuando hay una nueva. El **paquete para Google Play (AAB)** queda en los artefactos de cada compilación (**Actions → Compilar APK**). Cómo publicarla: [`docs/PUBLICAR-EN-GOOGLE-PLAY.md`](docs/PUBLICAR-EN-GOOGLE-PLAY.md).
 
-- Los **enlaces de invitación** (`https://whider-red.vercel.app/i/…`) abren la app directamente, y el lector de **códigos QR** usa la cámara trasera.
+- Los **enlaces de invitación** (`https://whider.com/i/…`) abren la app directamente, y el lector de **códigos QR** usa la cámara trasera.
 
 - Preparada para Google Play: apunta a **Android 16 (API 36)** y se dibuja **de borde a borde**, apartando el contenido de la barra de estado, la de navegación, la muesca y el teclado; detrás de las barras se ve el mismo fondo que la app.
 - Se adapta a móviles pequeños (360 px), grandes, en horizontal y a tablets.
@@ -223,6 +223,7 @@ Se abre `http://localhost:8080` y la consola muestra también la dirección para
 | `/en/`, `/privacy/` y `/terms/` | La portada, la política de privacidad y las normas de uso en inglés ([`sitio/en/index.html`](sitio/en/index.html), [`privacy/index.html`](privacy/index.html), [`terms/index.html`](terms/index.html)). |
 | `/api/calendario` | Trae un calendario `.ics` para los calendarios suscritos ([`api/calendario.js`](api/calendario.js)), sin guardarlo, solo de direcciones públicas y con límites de tamaño, tiempo y uso. |
 | `/mcp` | El **conector de Claude** ([`api/mcp.js`](api/mcp.js)): Claude ve y gestiona tus tareas. Ver [WHIDER en Claude](#-whider-en-claude). |
+| `/cuenta/` | A donde llevan los enlaces de los correos de la cuenta: elegir otra contraseña, confirmar el correo ([`cuenta/index.html`](cuenta/index.html)). Cómo activarla: [`docs/CORREOS-DE-LA-CUENTA.md`](docs/CORREOS-DE-LA-CUENTA.md). |
 | `/conectar/` y `/oauth/…` | La página donde das permiso a Claude con tu cuenta de WHIDER y el inicio de sesión del conector ([`api/oauth.js`](api/oauth.js)). |
 
 Vercel ejecuta `node tools/web-build.js` (ver [`vercel.json`](vercel.json)), que deja en `dist/` la portada como `index.html` y la app como `app.html`, servida en `/app`. Para verla igual en local: `node tools/web-build.js` y sirve `dist/` con esas mismas reglas. Las direcciones de descarga están todas en [`sitio/descargas.js`](sitio/descargas.js): cuando WHIDER esté en Google Play, basta con poner su enlace en `play`.
@@ -236,7 +237,7 @@ a tareas», «reprograma lo vencido», «hazme la revisión de la semana». Clau
 que la app (tareas de cada día, repeticiones, importancia), y lo que cambia llega al momento a todos tus dispositivos.
 
 1. En Claude, abre la [página de conectores](https://claude.ai/customize/connectors), pulsa **+ → Añadir conector
-   personalizado**, pega la dirección `https://whider-red.vercel.app/mcp` y pulsa **Continuar** y **Añadir**.
+   personalizado**, pega la dirección `https://whider.com/mcp` y pulsa **Continuar** y **Añadir**.
 2. **Conectar**: entra con tu cuenta de WHIDER y pulsa **Permitir**.
 3. En cada conversación, actívalo en **+ → Conectores**.
 
@@ -244,7 +245,7 @@ Con WHIDER 2.0, **Ajustes → Claude** tendrá estos pasos con la dirección
 para copiar y un botón que abre Claude; ahí verás si está conectado (desde cuándo y su último uso) y lo desconectarás al
 momento. Hasta entonces, para desconectarlo, quita el conector en Claude.
 
-En Claude Code: `claude mcp add --transport http whider https://whider-red.vercel.app/mcp` (y `/mcp` para entrar), o el
+En Claude Code: `claude mcp add --transport http whider https://whider.com/mcp` (y `/mcp` para entrar), o el
 plugin de [McTn4/whiderplugin](https://github.com/McTn4/whiderplugin), que trae además tres habilidades: planificar el
 día, la revisión semanal y pasar un texto a tareas. Claude no ve tu Cuaderno, tus amigos ni tus
 mensajes. Todo el detalle, la seguridad y cómo se mantiene: [docs/CONECTAR-CON-CLAUDE.md](docs/CONECTAR-CON-CLAUDE.md).
@@ -350,7 +351,7 @@ Cómo instalar, ejecutar, probar y compilar todo desde cero: [docs/DESARROLLO.md
 
 ## 🔒 Privacidad
 
-Se entra con Google o Microsoft (y con Apple, cuando esté configurado), y los datos se guardan en tu proyecto de Firebase (y en el dispositivo, para usarla sin conexión), protegidos por reglas que solo permiten a cada usuario acceder a lo suyo ([`firestore.rules`](firestore.rules)). Tus contactos solo ven tu perfil público (tu nombre y tu foto o tu inicial), nunca tus tareas ni tu Cuaderno. Los mensajes de un chat solo los leen sus miembros, y las páginas de un equipo y sus archivos adjuntos, solo los miembros del equipo. WHIDER nunca ve ni guarda contraseñas (las gestionan Google, Microsoft, Apple o, en las cuentas de correo de antes, Firebase Authentication), no muestra publicidad y permite eliminar la cuenta y todos sus datos de la nube (también el Cuaderno con sus archivos, el perfil público y el código de contacto) desde tu cuenta o, sin la app, desde la web (`https://whider-red.vercel.app/app#cuenta`). Política completa: [`privacidad/index.html`](privacidad/index.html), publicada en `https://whider-red.vercel.app/privacidad/`.
+Se entra con Google o Microsoft (y con Apple, cuando esté configurado), y los datos se guardan en tu proyecto de Firebase (y en el dispositivo, para usarla sin conexión), protegidos por reglas que solo permiten a cada usuario acceder a lo suyo ([`firestore.rules`](firestore.rules)). Tus contactos solo ven tu perfil público (tu nombre y tu foto o tu inicial), nunca tus tareas ni tu Cuaderno. Los mensajes de un chat solo los leen sus miembros, y las páginas de un equipo y sus archivos adjuntos, solo los miembros del equipo. WHIDER nunca ve ni guarda contraseñas (las gestionan Google, Microsoft, Apple o, en las cuentas de correo de antes, Firebase Authentication), no muestra publicidad y permite eliminar la cuenta y todos sus datos de la nube (también el Cuaderno con sus archivos, el perfil público y el código de contacto) desde tu cuenta o, sin la app, desde la web (`https://whider.com/app#cuenta`). Política completa: [`privacidad/index.html`](privacidad/index.html), publicada en `https://whider.com/privacidad/`.
 
 ---
 
@@ -369,7 +370,7 @@ de «WHIDER 1.0» son las versiones anteriores, con su número de entonces.
 
 - **Entrar, más rápido y sin errores**: la pantalla de acceso prepara las cuentas en cuanto se abre, y solo ofrece lo
   que funciona (si Apple no está configurado del todo, su botón no aparece hasta que lo esté).
-- **La web, con su portada**: `whider-red.vercel.app` enseña siempre qué es WHIDER y cómo descargarla; la app está en
+- **La web, con su portada**: `whider.com` enseña siempre qué es WHIDER y cómo descargarla; la app está en
   «Abrir WHIDER» (`/app`).
 - **Más ágil con muchas tareas**: Inicio, el Calendario y el Cuaderno se pintan antes al cambiar de pantalla, y marcar
   una tarea cuesta menos.

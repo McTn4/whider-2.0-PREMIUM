@@ -8,7 +8,7 @@ const { simular, entrar } = require('./_cuentas');
 const fs = require('fs'), path = require('path');
 const EMU = 'http://127.0.0.1:9099', FS = 'http://127.0.0.1:8085', PROJECT = 'demo-whider';
 const STORAGE = process.env.WHIDER_ADJUNTOS === 'storage', ST = 'http://127.0.0.1:9199', BUCKET = 'demo-whider.appspot.com';
-const cfg = { storage: STORAGE, firebase: { apiKey: 'demo-key', authDomain: 'demo-whider.firebaseapp.com', projectId: PROJECT, appId: '1:1:web:1', storageBucket: BUCKET }, googleWebClientId: 'x', requireAccount: true, emulator: { auth: EMU, firestoreHost: '127.0.0.1', firestorePort: 8085, storageHost: '127.0.0.1', storagePort: 9199 }, links: { base: 'https://whider-red.vercel.app' } };
+const cfg = { storage: STORAGE, firebase: { apiKey: 'demo-key', authDomain: 'demo-whider.firebaseapp.com', projectId: PROJECT, appId: '1:1:web:1', storageBucket: BUCKET }, googleWebClientId: 'x', requireAccount: true, emulator: { auth: EMU, firestoreHost: '127.0.0.1', firestorePort: 8085, storageHost: '127.0.0.1', storagePort: 9199 }, links: { base: 'https://whider.com' } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++; };
 const get = async p => { const r = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${p}`, { headers: { Authorization: 'Bearer owner' } }); return r.status === 200 ? r.json() : null; };

@@ -12,7 +12,7 @@ const claves = require('../../servidor/claves.js');
 const nube = require('../../servidor/nube.js');
 const { ENV, llamar, nubeFalsa } = require('./_claude.js');
 
-const BASE = 'https://whider-red.vercel.app';
+const BASE = 'https://whider.com';
 const RECURSO = BASE + '/mcp';
 const CLAUDE = 'https://claude.ai/api/mcp/auth_callback';
 const LOCAL = 'http://localhost:33418/callback';
@@ -137,16 +137,17 @@ test('operacion: por la reescritura de vercel.json (?op=) o por la propia direcc
   assert.equal(op('/oauth/borrar'), '');
 });
 
-test('vercel.json: las cabeceras de seguridad de /conectar/ cubren la propia página', () => {
+test('vercel.json: las cabeceras de seguridad de /conectar/ y /cuenta/ cubren la propia página', () => {
   const conf = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'vercel.json'), 'utf8'));
   const regla = conf.headers.find((h) => h.headers.some((x) => x.key === 'X-Frame-Options'));
-  assert.ok(regla, 'falta la regla de cabeceras de /conectar/');
+  assert.ok(regla, 'falta la regla de cabeceras de /conectar/ y /cuenta/');
   // Vercel compila las rutas en modo estricto: «/conectar/:path*» no casa con «/conectar/» (la barra final sin nada
   // detrás) y la página se quedaba sin estas cabeceras; por eso la regla es una expresión regular
   assert.doesNotMatch(regla.source, /:[a-z]+\*/i);
   const re = new RegExp('^' + regla.source + '$');
-  for (const ruta of ['/conectar', '/conectar/', '/conectar/index.html']) assert.match(ruta, re);
-  assert.doesNotMatch('/conectarse', re);
+  for (const ruta of ['/conectar', '/conectar/', '/conectar/index.html', '/cuenta', '/cuenta/', '/cuenta/index.html'])
+    assert.match(ruta, re);
+  for (const ruta of ['/conectarse', '/cuentas']) assert.doesNotMatch(ruta, re);
   const nombres = regla.headers.map((x) => x.key);
   for (const k of ['Cache-Control', 'Content-Security-Policy', 'Referrer-Policy', 'X-Content-Type-Options']) {
     assert.ok(nombres.includes(k), k);

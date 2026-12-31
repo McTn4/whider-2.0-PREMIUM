@@ -96,17 +96,14 @@ const EN = {
     'You closed the {name} window. Press the button to try again.',
   'El navegador ha bloqueado la ventana de {name}. Permite las ventanas emergentes de esta página e inténtalo otra vez.':
     'The browser blocked the {name} window. Allow pop-ups for this page and try again.',
-  'Falta «localhost» en los dominios autorizados de Firebase (Authentication → Configuración).':
-    '“localhost” is missing from the authorized domains in Firebase (Authentication → Settings).',
   'Este enlace ya no es válido. Vuelve a WHIDER y pulsa otra vez «Continuar con {name}».':
     'This link is no longer valid. Go back to WHIDER and press “Continue with {name}” again.',
   'Este enlace ya no es válido. Vuelve a WHIDER.': 'This link is no longer valid. Go back to WHIDER.',
   'Ya tienes una cuenta de WHIDER con ese correo. Entra con el método que usaste la primera vez (por ejemplo, Google).':
     'You already have a WHIDER account with that email. Sign in with the method you used the first time (for example, Google).',
-  '{name} no está activado en Firebase (Authentication → Método de acceso).':
-    "{name} isn't enabled in Firebase (Authentication → Sign-in method).",
-  'No se pudo entrar con {name}': "Couldn't sign in with {name}",
-  '. Inténtalo otra vez.': '. Try again.'
+  'Ahora mismo no se puede entrar con {name}. Vuelve a WHIDER y entra con otra cuenta.':
+    "You can't sign in with {name} right now. Go back to WHIDER and use another account.",
+  'No se ha podido entrar con {name}. Inténtalo otra vez.': "Couldn't sign in with {name}. Try again."
 };
 const CATALOGS = { en: EN };
 

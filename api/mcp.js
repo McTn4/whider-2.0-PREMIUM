@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * WHIDER · Conexión con Claude: el servidor MCP (https://whider-red.vercel.app/mcp).
+ * WHIDER · Conexión con Claude: el servidor MCP (https://whider.com/mcp).
  *
  * Es lo que se añade en Claude como conector personalizado: Claude ve tus tareas y las gestiona contigo (planificar el
  * día, crear tareas desde un texto, reprogramar lo vencido, revisar la semana…). Las herramientas están en

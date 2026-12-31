@@ -9,7 +9,7 @@ una cinta de luz que pasa de una imagen a la siguiente.
 | --- | --- | --- | --- |
 | Carrusel (6 diapositivas) | `carrusel-1-gancho.jpg` … `carrusel-6-cta.jpg` | 1080 × 1350 (4:5) | Instagram, Facebook, LinkedIn |
 | Historias (3) | `historia-1-importante.jpg` … `historia-3-pruebala.jpg` | 1080 × 1920 (9:16) | Historias de Instagram y Facebook, estados de WhatsApp, TikTok |
-| Imagen para compartir la web | [`sitio/img/og.jpg`](../../sitio/img/og.jpg) y [`og-en.jpg`](../../sitio/img/og-en.jpg) | 1200 × 630 | Sale sola al pegar `whider-red.vercel.app` en WhatsApp, X, LinkedIn… |
+| Imagen para compartir la web | [`sitio/img/og.jpg`](../../sitio/img/og.jpg) y [`og-en.jpg`](../../sitio/img/og-en.jpg) | 1200 × 630 | Sale sola al pegar `whider.com` en WhatsApp, X, LinkedIn… |
 
 ## El carrusel: un relato en seis pasos
 
@@ -31,7 +31,7 @@ Publica las seis **en el mismo post y en este orden**: la cinta de luz cruza de 
 
 | # | Dice | Principio | Cómo publicarla |
 | --- | --- | --- | --- |
-| 1 | Lo **importante**, primero. | Contraste y reciprocidad | Con la pegatina de enlace a `whider-red.vercel.app` debajo de «Gratis · Sin anuncios». |
+| 1 | Lo **importante**, primero. | Contraste y reciprocidad | Con la pegatina de enlace a `whider.com` debajo de «Gratis · Sin anuncios». |
 | 2 | ¿Y si tu lista de tareas **se ordenara sola**? | Compromiso y coherencia | Con una encuesta sobre la parte baja del teléfono: «¿Te pasa?» → «Todos los días» / «A veces». Quien contesta ya ha dicho que tiene el problema. |
 | 3 | **Sé de los primeros** en probarla. | Escasez honesta y unidad | **Solo mientras haya prueba cerrada de Google Play** con invitaciones de verdad. La barra de respuesta de la historia hace de botón: quien responde, te pide la invitación. |
 
@@ -53,7 +53,7 @@ WHIDER las ordena: escribes «Reunión con el equipo mañana a las 10 #trabajo !
 ✅ Gratis y sin anuncios
 ✅ En el móvil, en el ordenador y en la web
 
-Empieza con una tarea: whider-red.vercel.app
+Empieza con una tarea: whider.com
 
 ¿Conoces a alguien que lo apunta todo en mil sitios? Compártelo con esa persona 👇
 
@@ -73,14 +73,14 @@ WHIDER sorts them: type “Team meeting tomorrow at 10 #work !!” and it picks 
 ✅ Free and ad-free
 ✅ On your phone, your computer and the web
 
-Start with one task: whider-red.vercel.app
+Start with one task: whider.com
 
 Know someone who writes things down everywhere? Share this with them 👇
 
 #productivity #todolist #organization #calendar #timemanagement
 ```
 
-En Instagram los enlaces del texto no se pueden pulsar: pon `whider-red.vercel.app` en la biografía y cambia la
+En Instagram los enlaces del texto no se pueden pulsar: pon `whider.com` en la biografía y cambia la
 penúltima línea por «Empieza con una tarea (enlace en la biografía)». En LinkedIn y Facebook, deja el enlace tal cual.
 
 ## Texto alternativo
@@ -95,7 +95,7 @@ Facebook, al subir cada imagen).
 | Carrusel 3 | «Sácalas de ahí. WHIDER las ordena.»: la pantalla Inicio de WHIDER con lo urgente arriba. | “Get them out of there. WHIDER sorts them.”: WHIDER’s Home screen with the urgent task on top. |
 | Carrusel 4 | «Escríbelo como lo dices.»: escribes «Reunión con el equipo mañana a las 10 #trabajo !!» y WHIDER crea una tarea importante, de trabajo, mañana a las 10:00. | “Type it like you say it.”: you type “Team meeting tomorrow at 10 #work !!” and WHIDER creates an important work task, tomorrow at 10:00. |
 | Carrusel 5 | «Tareas, calendario y notas. Una sola app.»: las pantallas Tareas, Calendario y Cuaderno. Sin anuncios, sin seguimiento y tus datos no se venden. | “Tasks, calendar and notes. One app.”: the Tasks, Calendar and Notebook screens. No ads, no tracking, your data is never sold. |
-| Carrusel 6 | «Empieza con una tarea.» Gratis y sin anuncios, en Android, Windows, macOS, Linux y la web: whider-red.vercel.app. | “Start with one task.” Free and ad-free, on Android, Windows, macOS, Linux and the web: whider-red.vercel.app. |
+| Carrusel 6 | «Empieza con una tarea.» Gratis y sin anuncios, en Android, Windows, macOS, Linux y la web: whider.com. | “Start with one task.” Free and ad-free, on Android, Windows, macOS, Linux and the web: whider.com. |
 | Historia 1 | «Lo importante, primero.»: la lista «Por hacer» de WHIDER, de lo urgente a lo que puede esperar. Gratis y sin anuncios. | “What matters, first.”: WHIDER’s To do list, from urgent to whatever can wait. Free, no ads. |
 | Historia 2 | «¿Y si tu lista de tareas se ordenara sola?»: la pantalla Inicio de WHIDER con la tarea urgente destacada. | “What if your to-do list sorted itself?”: WHIDER’s Home screen with the urgent task highlighted. |
 | Historia 3 | «Sé de los primeros en probarla.» WHIDER para Android, en pruebas antes de llegar a Google Play. Pide tu invitación por mensaje privado. | “Be one of the first to try it.” WHIDER for Android, in testing before it reaches Google Play. Ask for your invite by direct message. |

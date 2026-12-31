@@ -13,7 +13,7 @@ const { ENV, llamar, nubeFalsa, relojFijo, tarea } = require('./_claude.js');
 // Los avisos del servidor (console.warn) son para los registros de Vercel; aquí solo ensucian la salida
 console.warn = () => {};
 
-const BASE = 'https://whider-red.vercel.app';
+const BASE = 'https://whider.com';
 const RT = 'token-de-renovacion-de-prueba-1';
 const RT_VACIA = 'token-de-renovacion-de-prueba-2';
 const RT_SIN_VERIFICAR = 'token-de-renovacion-de-prueba-3';

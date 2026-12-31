@@ -17,7 +17,7 @@ const cfg = {
   firebase: { apiKey: 'demo-key', authDomain: 'demo-whider.firebaseapp.com', projectId: PROJECT, appId: '1:1:web:1' },
   requireAccount: true,
   emulator: { auth: EMU, firestoreHost: '127.0.0.1', firestorePort: 8085 },
-  links: { base: 'https://whider-red.vercel.app' }
+  links: { base: 'https://whider.com' }
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -139,7 +139,7 @@ async function afterAuth(p) {
     Whider.Auth.browserSignIn('apple.com').catch(() => {});
     return u;
   });
-  ok(/^https:\/\/whider-red\.vercel\.app\/entrar\/\?p=apple\.com&s=[0-9a-f]{48}&to=android$/.test(url), 'la app abre /entrar/ en el navegador con su código', url);
+  ok(/^https:\/\/whider\.com\/entrar\/\?p=apple\.com&s=[0-9a-f]{48}&to=android$/.test(url), 'la app abre /entrar/ en el navegador con su código', url);
   const ctxW = await b.newContext({ viewport: { width: 412, height: 860 } });
   await ctxW.addInitScript((c) => {
     window.WHIDER_CONFIG = c;

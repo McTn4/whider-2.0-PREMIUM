@@ -9,7 +9,7 @@
   <meta name="description" content="Te han invitado a WHIDER: tareas, calendario, Cuaderno, chats y equipos.">
   <meta property="og:title" content="Te han invitado a WHIDER">
   <meta property="og:description" content="Conecta para chatear, compartir tareas y trabajar en equipo.">
-  <meta property="og:image" content="https://whider-red.vercel.app/icons/icon-512.png">
+  <meta property="og:image" content="https://whider.com/icons/icon-512.png">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg">
   <style>
@@ -35,7 +35,7 @@
     a.soft { box-shadow: 0 0 0 1px #536471 inset; color: var(--t1); }
     a.btn:focus-visible, .downloads a:focus-visible, .brand:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 3px; }
     .downloads { width: 100%; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 4px; }
-    .downloads a { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 14px; background: var(--s1); color: var(--t1); text-decoration: none; text-align: left; box-shadow: 0 0 0 1px var(--line) inset; }
+    .downloads a { cursor: pointer; display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 14px; background: var(--s1); color: var(--t1); text-decoration: none; text-align: left; box-shadow: 0 0 0 1px var(--line) inset; }
     .downloads small { color: var(--t3); font-size: 12px; }
     .downloads .soon { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 14px; text-align: left; color: var(--t2); box-shadow: 0 0 0 1px var(--line) inset; }
     .note { font-size: 13px; color: var(--t3); }
@@ -119,6 +119,8 @@
     if (D) {
       // En un Mac hay que elegir entre Apple Silicon e Intel: eso se hace en la portada (../#descargar)
       ['windows', 'linux'].forEach(function (k) { $('dl-' + k).href = D.ordenador[k].url; });
+      // En un móvil, las de ordenador no se descargan: se dice por qué
+      if (D.esMovil()) ['windows', 'mac', 'linux'].forEach(function (k) { D.soloOrdenador($('dl-' + k), k); });
       if (D.play) $('dl-android').outerHTML = '<a id="dl-android" href="' + D.play + '"><b>Android</b><small>Google Play</small></a>';
     }
     // Abrir en la app: en Android con un «intent» (si no está instalada, Google Play o, mientras no esté, la invitación

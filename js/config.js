@@ -27,14 +27,15 @@ window.WHIDER_CONFIG = window.WHIDER_CONFIG || {
   // había pueden seguir entrando).
   requireAccount: true,
 
-  // Enlaces de invitación (contactos y equipos). Es la web donde está publicada la app: los enlaces
-  // https://…/i/?… abren la invitación en la app (Android, ordenador) o en la web.
-  // Si la publicas en otro dominio, cámbialo aquí y en .well-known/assetlinks.json (Android).
-  links: { base: 'https://whider-red.vercel.app' },
+  // La web donde está publicada la app. Con ella se hacen los enlaces de invitación (contactos y equipos): https://…/i/?… abre
+  // la invitación en la app (Android, ordenador) o en la web. Si la publicas en otro dominio, cámbialo aquí y sigue
+  // docs/DOMINIO.md. `old`: las direcciones de antes, que siguen respondiendo (enlaces ya enviados y apps sin actualizar) y
+  // desde las que se avisa de la nueva.
+  links: { base: 'https://whider.com', old: ['https://whider-red.vercel.app'] },
 
   // Entrar con Google, Microsoft o Apple en la misma pestaña (web en el móvil) o en una pestaña dentro de la app de
   // Android, sin ventanas aparte. Usa la web (links.base) como dominio de acceso: vercel.json lleva /__/auth/ a Firebase.
-  // Antes de activarlo, añade https://whider-red.vercel.app/__/auth/handler como dirección de redirección en Google
+  // Antes de activarlo, añade https://whider.com/__/auth/handler como dirección de redirección en Google
   // Cloud, Azure (Microsoft) y Apple: pasos en docs/CONFIGURAR-CUENTAS.md → «Entrar en la misma pestaña».
   ownAuthDomain: false,
 

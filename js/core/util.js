@@ -389,6 +389,10 @@ window.Whider = window.Whider || {};
     ios: function () {
       return /iPhone|iPad|iPod/.test(navigator.userAgent || '') || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
     },
+    /** Android (con «Sitio de ordenador», como en muchas tabletas, dice que es Linux: pero es táctil y con ARM) */
+    android: function () {
+      return /Android/i.test(navigator.userAgent || '') || (/^Linux (arm|aarch)/i.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
+    },
     /**
      * ¿En el navegador interno de otra app (Instagram, TikTok…)? Ahí Google puede no dejar entrar y no se puede instalar la web.
      * Se los reconoce por su nombre o, si no lo dan, por ser una vista web: en Android pone «wv» y en el iPhone falta «Safari».

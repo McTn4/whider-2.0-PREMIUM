@@ -470,7 +470,7 @@ async function entra() {
     CUENTAS: CUENTAS + '/app',
     PROPIA: PROPIA + '/app',
     VENTANAS: CUENTAS + '/ventanas.html',
-    PUBLICADA: 'https://whider-red.vercel.app/app'
+    PUBLICADA: 'https://whider.com/app'
   });
   // Un experimento, solo si se pide: con otro iOS puede cambiar lo que una ventana ve de la app que la abre
   if (/test6Ventanas/.test(process.env.PRUEBAS || ''))

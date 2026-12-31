@@ -89,7 +89,7 @@ window.Whider = window.Whider || {};
   /* ---------------------------------------------------------------- Descarga */
   function endpoint() {
     var CFG = /** @type {any} */ (window).WHIDER_CONFIG || {};
-    var base = String((CFG.links && CFG.links.base) || 'https://whider-red.vercel.app').replace(/\/+$/, '');
+    var base = String((CFG.links && CFG.links.base) || 'https://whider.com').replace(/\/+$/, '');
     // En la web, la función está en el mismo sitio; las apps (Android, ordenador) la piden a la web publicada
     if (/^https?:$/.test(location.protocol) && location.hostname !== 'appassets.androidplatform.net') return '/api/calendario';
     return base + '/api/calendario';

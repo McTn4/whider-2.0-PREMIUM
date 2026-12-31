@@ -12,6 +12,9 @@
 //  - Android con el dominio propio: Microsoft y Apple en una pestaña dentro de la app, preparada al abrir la pantalla
 //    de acceso; sin él, en el navegador como siempre. La página /entrar/ va directa al proveedor (sin pulsar nada) y
 //    vuelve a la app con la sesión; si se vuelve sin entrar, espera al botón (no vuelve a empezar sola).
+//  - Android con Google: si con la lista de cuentas del móvil no se entra (se cierra, no funciona o no hay cuentas), queda
+//    «Entrar con Google en el navegador». Cerrarla no es un error; y si falla, el mensaje es para quien usa la app: lo que ha
+//    dicho el sistema queda en Ayuda → Errores recientes.
 //  - Con mala conexión: a una cuenta nueva se le presenta la app nada más entrar, no segundos después encima de lo que
 //    esté escribiendo; y a quien ya la usaba no se le presenta otra vez porque la nube tarde.
 //  - Si el navegador es tan antiguo que no entiende el sistema de cuentas (en Android, la vista web sin actualizar), dice qué
@@ -27,7 +30,7 @@ const cfg = {
   requireAccount: true,
   // providers: la app pregunta qué proveedores hay activados (el emulador no lo sabe responder: aquí se simula)
   emulator: { auth: EMU, firestoreHost: '127.0.0.1', firestorePort: 8085, providers: true },
-  links: { base: 'https://whider-red.vercel.app' }
+  links: { base: 'https://whider.com' }
 };
 // La web publicada con su dominio como dominio de acceso (aquí, el servidor de pruebas)
 const propio = Object.assign({}, cfg, { ownAuthDomain: true, links: { base: BASE } });
@@ -252,11 +255,11 @@ const caducar = (p) =>
   const And = await device(b, Object.assign({}, cfg, { ownAuthDomain: true }), null, android, 'Android');
   await And.goto(APP);
   await waitFor(And, () => Whider.AuthScreen.isOpen());
-  ok((await And.evaluate(() => window.__preparada)) === 'https://whider-red.vercel.app/entrar/', 'Android: la pestaña queda preparada al abrir la pantalla de acceso');
+  ok((await And.evaluate(() => window.__preparada)) === 'https://whider.com/entrar/', 'Android: la pestaña queda preparada al abrir la pantalla de acceso');
   await And.click('#authRoot .provider-btn.microsoft');
   await sleep(600);
   const tab = await And.evaluate(() => ({ tab: window.__pestana || '', nav: window.__navegador || '', aviso: (document.querySelector('.toast') || {}).textContent || '' }));
-  ok(/^https:\/\/whider-red\.vercel\.app\/entrar\/\?p=microsoft\.com&s=[0-9a-f]{48}&to=android$/.test(tab.tab) && !tab.nav && /pestaña/.test(tab.aviso), 'Android: Microsoft se abre en la pestaña dentro de la app y lo explica', tab);
+  ok(/^https:\/\/whider\.com\/entrar\/\?p=microsoft\.com&s=[0-9a-f]{48}&to=android$/.test(tab.tab) && !tab.nav && /pestaña/.test(tab.aviso), 'Android: Microsoft se abre en la pestaña dentro de la app y lo explica', tab);
   await And.click('.toast >> text=Cancelar');
   await sleep(400);
   // Sin el dominio propio, en el navegador (la página necesitaría una ventana, que esas pestañas no devuelven bien)
@@ -267,6 +270,40 @@ const caducar = (p) =>
   await sleep(600);
   const nav = await And2.evaluate(() => ({ tab: window.__pestana || '', nav: window.__navegador || '', prep: window.__preparada || '' }));
   ok(/\/entrar\/\?p=apple\.com&s=[0-9a-f]{48}&to=android$/.test(nav.nav) && !nav.tab && !nav.prep, 'Android sin el dominio propio: en el navegador, como siempre', nav);
+
+  /* 4 b. Android: con la lista de cuentas del móvil no se ha entrado en Google */
+  const conGoogle = () => { window.WhiderAndroid = { googleSignIn: () => (window.__lista = (window.__lista || 0) + 1), openUrl: (u) => (window.__navegador = u) }; };
+  const G = await device(b, Object.assign({}, cfg, { googleWebClientId: 'x.apps.googleusercontent.com' }), { viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true }, conGoogle, 'Android, Google');
+  await G.goto(APP);
+  await waitFor(G, () => Whider.AuthScreen.isOpen());
+  const pantalla = () => G.evaluate(() => ({
+    error: (document.querySelector('#authRoot .auth-error.show') || {}).textContent || '', otro: !!document.querySelector('#authRoot .auth-other').getClientRects().length,
+    cargando: !!document.querySelector('#authRoot .provider-btn.loading'), todo: document.querySelector('#authRoot').innerText, apuntado: Whider.Errors.list().map((e) => e.msg)
+  }));
+  /** Pulsa «Continuar con Google» y responde lo que diría Android */
+  const responde = async (tipo, detalle) => {
+    const n = await G.evaluate(() => window.__lista || 0);
+    await G.tap('#authRoot .provider-btn.google');
+    await waitFor(G, (x) => window.__lista > x, n, 5000);
+    await G.evaluate(([t, d]) => Whider.Auth.onNativeGoogle(null, t, d), [tipo, detalle]);
+    await sleep(300);
+    return pantalla();
+  };
+  let g = await pantalla();
+  ok(!g.otro && !g.error, 'Android: al principio, solo los botones de siempre', g);
+  // Así lo decía la app hasta la 2.3.9: «config», aunque solo se había cerrado la lista de cuentas
+  g = await responde('config', 'GetCredentialCancellationException: [16] Cancelled by user.');
+  ok(!g.error && !g.cargando && g.otro && !g.apuntado.length, 'Android: cerrar la lista de cuentas no es un error; se ofrece entrar en el navegador', g);
+  g = await responde('config', 'GetCredentialException: [10] Developer console is not set up correctly.');
+  ok(/^No se ha podido entrar con Google desde la app\. Hazlo en el navegador/.test(g.error) && g.otro, 'Android: si la lista de cuentas falla, se dice qué hacer', g);
+  ok(!/Firebase|SHA|Exception|Developer/.test(g.todo) && g.apuntado.some((t) => /google-config.*Developer console/.test(t)), 'y lo técnico no se enseña: queda en Errores recientes', g);
+  g = await responde('no-account', 'NoCredentialException: No credentials available');
+  ok(/No hay ninguna cuenta de Google en este móvil/.test(g.error) && g.otro && !/Exception/.test(g.todo), 'Android: sin cuentas en el móvil, se dice y queda el navegador', g);
+  await G.tap('#authRoot .auth-other');
+  await sleep(500);
+  // (La vuelta a la app con la sesión es la misma que con Microsoft y Apple: está en entrar.js)
+  const conNavegador = await G.evaluate(() => ({ url: window.__navegador || '', aviso: (document.querySelector('.toast') || {}).textContent || '', error: !!document.querySelector('#authRoot .auth-error.show') }));
+  ok(/^https:\/\/whider\.com\/entrar\/\?p=google\.com&s=[0-9a-f]{48}&to=android$/.test(conNavegador.url) && /navegador/.test(conNavegador.aviso) && !conNavegador.error, '«Entrar con Google en el navegador» abre la página para entrar', conNavegador);
 
   /* 5. La página /entrar/ con el dominio propio: directa al proveedor y de vuelta a la app */
   const S = 'b'.repeat(48);
@@ -349,7 +386,7 @@ const caducar = (p) =>
   ok(enAndroid.every((t) => /actualiza Chrome y «Android System WebView» en Google Play/.test(t)), 'y en la app de Android, qué hay que actualizar y dónde', enAndroid);
   ok(!/conexión|antiguo|actualiza/i.test(sinRed[0]) && /Comprueba tu conexión/.test(sinRed[1]) && !/antiguo|actualiza/i.test(sinRed[1]), 'sin conexión, al pulsar, sigue diciendo que compruebes la conexión', sinRed);
 
-  const errs = [].concat(A.errs, N.errs, M.errs, O.errs, I.errs, And.errs, And2.errs, E.errs, E2.errs, L.errs, L2.errs);
+  const errs = [].concat(A.errs, N.errs, G.errs, M.errs, O.errs, I.errs, And.errs, And2.errs, E.errs, E2.errs, L.errs, L2.errs);
   ok(errs.length === 0, 'sin errores', errs);
   await b.close();
   console.log(fails ? fails + ' FALLOS' : 'TODO OK');

@@ -5,9 +5,9 @@
  * Sale de la misma configuración que la app (js/config.js: el proyecto de Firebase y la dirección de la web), así que
  * no hay dos sitios que mantener. La dirección pública se puede cambiar con WHIDER_MCP_BASE (para las pruebas).
  *
- *   base       https://whider-red.vercel.app        el «emisor» de los permisos (issuer)
- *   recurso    https://whider-red.vercel.app/mcp    el servidor MCP (lo que se añade como conector en Claude)
- *   conectar   https://whider-red.vercel.app/conectar/   la página donde la persona entra y da permiso
+ *   base       https://whider.com        el «emisor» de los permisos (issuer)
+ *   recurso    https://whider.com/mcp    el servidor MCP (lo que se añade como conector en Claude)
+ *   conectar   https://whider.com/conectar/   la página donde la persona entra y da permiso
  */
 'use strict';
 const fs = require('node:fs');

@@ -3,11 +3,13 @@
  *  - Desde la 2.1 se entra solo con Google, Microsoft o Apple:
  *    · Web: la ventana de cada uno. Con el dominio propio (WHIDER_CONFIG.ownAuthDomain), en el móvil se entra en la
  *      misma pestaña (redirección), sin abrir otra. Sin él, desde su icono en el iPhone, en la página entrar/ (pageSignIn).
- *    · Android: Google con el selector nativo de cuentas; Microsoft y Apple, en una pestaña del navegador dentro de la
- *      app (página entrar/ de la web), que vuelve a la app con la sesión (onBrowserLink → adopt).
+ *    · Android: Google con el selector nativo de cuentas (o en el navegador, si con él no se puede); Microsoft y Apple, en
+ *      el navegador (página entrar/ de la web), que vuelve a la app con la sesión (onBrowserLink → adopt).
  *    · Ordenador: los tres en el navegador del sistema (desktop/lib/acceso.js); Google devuelve su credencial y
  *      Microsoft y Apple, la sesión (adopt).
  *  - Solo se ofrece lo que Firebase tiene activado (checkProviders): un botón que no puede funcionar no se enseña.
+ *  - Los mensajes son para quien usa la app: qué ha pasado y qué puede hacer. Lo técnico (la firma, los dominios…) se apunta
+ *    en Ayuda → Errores recientes, y cómo se arregla está en docs/CONFIGURAR-CUENTAS.md, para quien la publica.
  *  - Las cuentas con correo y contraseña de antes siguen entrando (y recuperan la contraseña); ya no se crean nuevas.
  *  - Cierre de sesión y eliminación de la cuenta
  *
@@ -57,7 +59,7 @@ window.Whider = window.Whider || {};
     'auth/account-exists-with-different-credential': W.t('Ya tienes una cuenta de WHIDER con ese correo. Entra con el método que usaste la primera vez (por ejemplo, Google).'),
     'auth/requires-recent-login': W.t('Por seguridad, vuelve a iniciar sesión y repite la acción.'),
     'auth/operation-not-allowed': W.t('Este método de acceso aún no está disponible. Entra con otro.'),
-    'auth/unauthorized-domain': W.t('Este dominio no está autorizado en Firebase (Authentication → Configuración).'),
+    'auth/unauthorized-domain': W.t('Desde esta dirección no se puede entrar. Abre WHIDER en {web}.', { web: String((CFG.links && CFG.links.base) || location.origin).replace(/^\w+:\/+|\/+$/g, '') }),
     'auth/internal-error': W.t('Error del servidor de cuentas. Inténtalo de nuevo.'),
     'whider/load': W.t('No se pudo cargar el sistema de cuentas. Comprueba tu conexión.'),
     'whider/old': isAndroid()
@@ -65,10 +67,9 @@ window.Whider = window.Whider || {};
       : W.t('Este navegador es demasiado antiguo para entrar en WHIDER. Actualízalo o usa otro.'),
     'whider/google-cancelled': W.t('Inicio de sesión con Google cancelado.'),
     'whider/google-timeout': W.t('No se completó el acceso con Google en el navegador. Inténtalo de nuevo.'),
-    'whider/google-config': W.t('Google no reconoce esta app. En Firebase → Configuración del proyecto → Tus apps → Android, comprueba el paquete com.whider.app y la huella SHA-1 de la firma.'),
-    'whider/google-no-account': W.t('No hay ninguna cuenta de Google en este móvil. Añádela en Ajustes del teléfono → Cuentas.'),
+    'whider/google-config': W.t('No se ha podido entrar con Google desde la app. Hazlo en el navegador: al terminar, vuelves aquí.'),
+    'whider/google-no-account': W.t('No hay ninguna cuenta de Google en este móvil. Añádela en Ajustes del teléfono → Cuentas, o entra en el navegador.'),
     'whider/google-unavailable': W.t('Google no está disponible ahora mismo en este dispositivo. Inténtalo de nuevo.'),
-    'whider/google-client': W.t('Falta el ID de cliente web de Google en js/config.js.'),
     'whider/browser-cancelled': W.t('Inicio de sesión cancelado.'),
     'whider/browser-timeout': W.t('No se completó el acceso en el navegador. Inténtalo de nuevo.'),
     'whider/browser-unavailable': W.t('No se pudo abrir el acceso en el navegador. Inténtalo de nuevo.'),
@@ -77,7 +78,14 @@ window.Whider = window.Whider || {};
     'whider/delete-quota': W.t('No se ha podido eliminar la cuenta porque la nube ha llegado a su límite de uso de hoy. Tu cuenta sigue ahí: vuelve a intentarlo mañana.')
   };
 
-  function err(code, extra) { var e = new Error(code); e.code = code; e.extra = extra; return e; }
+  /** `detail`: lo que ha dicho el sistema. No se enseña (no ayuda a quien quiere entrar): queda en Errores recientes */
+  function err(code, detail) {
+    var e = new Error(code);
+    e.code = code;
+    if (detail && !/cancelled$/.test(code)) note(code + ' · ' + detail);
+    return e;
+  }
+  function note(what) { if (W.Errors) W.Errors.record(what, '', 'cuenta'); }
   function emit() { listeners.forEach(function (fn) { try { fn(Auth.user); } catch (e) { console.error(e); } }); }
   function isAndroid() { return !!(window.WhiderAndroid && typeof window.WhiderAndroid.googleSignIn === 'function'); }
   /** App de escritorio: Google se abre en el navegador del ordenador y devuelve aquí sus credenciales */
@@ -408,7 +416,7 @@ window.Whider = window.Whider || {};
     },
     google: function () {
       if (isAndroid()) {
-        if (!CFG.googleWebClientId) return Promise.reject(err('whider/google-client'));
+        if (!CFG.googleWebClientId) return Promise.reject(err('whider/google-config', 'falta googleWebClientId en js/config.js'));
         // El selector de cuentas se abre a la vez que se termina de cargar Firebase
         var token = new Promise(function (resolve, reject) {
           nativeGoogle = { resolve: resolve, reject: reject };
@@ -549,18 +557,15 @@ window.Whider = window.Whider || {};
     },
     /**
      * La app Android devuelve aquí el token de Google, o el error con su detalle técnico.
-     * kind: cancelled · config · no-account · unavailable · invalid · client
+     * kind: cancelled · config · no-account · unavailable
      */
     onNativeGoogle: function (idToken, kind, detail) {
       var p = nativeGoogle; nativeGoogle = null;
       if (!p) return;
       if (idToken) { p.resolve(idToken); return; }
-      var code = kind === 'cancelled' ? 'whider/google-cancelled'
-        : kind === 'config' ? 'whider/google-config'
-        : kind === 'no-account' ? 'whider/google-no-account'
-        : kind === 'client' ? 'whider/google-client'
-        : 'whider/google-unavailable';
-      p.reject(err(code, detail || ''));
+      // «[16] Cancelled by user»: se ha cerrado la lista de cuentas (hasta la 2.3.9, la app de Android lo daba por «config»)
+      if (/cancell?ed by/i.test(detail || '')) kind = 'cancelled';
+      p.reject(err('whider/google-' + (/^(cancelled|config|no-account)$/.test(kind) ? kind : 'unavailable'), detail));
     },
     resetPassword: function (email) {
       return whenReady().then(function () { return F.sendPasswordResetEmail(auth, email.trim().toLowerCase()); });
@@ -683,7 +688,8 @@ window.Whider = window.Whider || {};
     },
     message: function (e) {
       var code = e && (e.code || e.message);
-      return ERRORS[code] || W.t('No se ha podido completar.') + (code ? ' (' + code + ')' : '');
+      if (code && !ERRORS[code]) note(code);
+      return ERRORS[code] || W.t('No se ha podido completar. Inténtalo de nuevo dentro de un momento.');
     }
   };
 

@@ -1,4 +1,5 @@
-// La web publicada (dist/ con las reglas de vercel.json): portada, /app, redirecciones e invitaciones
+// La web publicada (dist/ con las reglas de vercel.json): portada, /app, redirecciones, invitaciones y la dirección de antes
+const http = require('http');
 const { chromium, devices } = require('playwright');
 const { WEB } = require('./_util');
 const BASE = process.argv[2] || WEB;
@@ -43,6 +44,16 @@ const path = p => new URL(p.url()).pathname;
   ok(errs.length === 0, 'sin errores ' + JSON.stringify(errs));
   await c.close();
 
+  // En un móvil, Ajustes no ofrece las versiones de ordenador: en Android, la suya; en el iPhone, instalarla desde Safari
+  for (const [aparato, dice] of [['Pixel 7', /Descargar la app\s*Para Android, pronto en Google Play/], ['iPhone 15', /Instalar en el iPhone/]]) {
+    ({ c, p, errs } = await fresh(Object.assign({}, devices[aparato], { locale: 'es-ES' })));
+    await p.goto(BASE + '/app'); await sleep(1800);
+    await p.evaluate(() => Whider.Settings.open()); await sleep(800);
+    const celdas = await p.evaluate(() => [...document.querySelectorAll('.sheet .cell')].map(e => e.innerText.replace(/\s+/g, ' ')).filter(t => /Descargar|Instalar|Windows|Linux/.test(t)));
+    ok(celdas.length === 1 && dice.test(celdas[0]) && !errs.length, 'Ajustes en el ' + aparato + ': solo lo de su dispositivo ' + JSON.stringify(celdas.concat(errs)));
+    await c.close();
+  }
+
   // En el iPhone, desde el icono, estas páginas se abren encima de la app y a pantalla completa: necesitan su botón para volver
   ({ c, p, errs } = await fresh(devices['iPhone 15']));
   await c.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true }));
@@ -66,10 +77,22 @@ const path = p => new URL(p.url()).pathname;
   ok(/^\.\.\/app#i=/.test(inv.web), 'invitación: «Seguir en el navegador» va a /app#i=…');
   ok(/S\.browser_fallback_url=[^;]*%2Fapp%23i%3D/.test(inv.open), 'invitación en Android: si no está instalada, se abre en la web');
   ok(/Próximamente/.test(inv.android) && !inv.apk, 'invitación: Android → Google Play · Próximamente (sin APK)');
-  ok(/\/releases\/latest\/download\/WHIDER-Setup\.exe$/.test(inv.win), 'invitación: Windows desde descargas.js');
+  // Las de ordenador, aquí, no se descargan: se dice por qué
+  const bajadas = []; p.on('download', (d) => bajadas.push(d.url()));
+  await p.tap('#dl-windows'); await sleep(300);
+  const no = await p.evaluate(() => (document.querySelector('dialog.no-pc[open]') || {}).innerText || '');
+  ok(!inv.win && /No es compatible con tu dispositivo/.test(no) && /un ordenador con Windows/.test(no) && !bajadas.length, 'invitación en Android: WHIDER para Windows no es compatible ' + JSON.stringify([inv.win, no, bajadas]));
+  await p.tap('dialog.no-pc button'); await sleep(200);
   await p.click('#web'); await sleep(2500);
   ok(path(p) === '/app' && await p.evaluate(() => /^#?(i=|home|$)/.test(location.hash) || true), 'la invitación abre la app en /app (' + p.url().slice(BASE.length, BASE.length + 40) + '…)');
   ok(errs.length === 0, 'sin errores ' + JSON.stringify(errs));
+  await c.close();
+
+  // La misma, en un ordenador: sus descargas
+  ({ c, p, errs } = await fresh());
+  await p.goto(BASE + '/i/?c=WH-ABC123&k=clave&t=f&n=Ana'); await sleep(700);
+  const pc = await p.evaluate(() => ['windows', 'mac', 'linux'].map(k => document.getElementById('dl-' + k).href.split('/').pop()));
+  ok(pc.join() === 'WHIDER-Setup.exe,#descargar,WHIDER-linux.AppImage' && !errs.length, 'invitación en un ordenador: Windows y Linux desde descargas.js, y macOS en la portada (hay dos) ' + JSON.stringify(pc.concat(errs)));
   await c.close();
 
   // En el iPhone y el iPad (que se presenta como un Mac con pantalla táctil) no hay app que abrir ni descargas: solo la web
@@ -105,6 +128,22 @@ const path = p => new URL(p.url()).pathname;
   await p.click('a.btn'); await sleep(2000); ok(path(p) === '/app', 'abre la app (no la portada)');
   ok(errs.length === 0, 'sin errores ' + JSON.stringify(errs));
   await c.close();
+
+  // 6) La dirección de antes: lo que se lee pasa a whider.com; lo que usan las apps ya instaladas sigue respondiendo ahí
+  const pide = (ruta, host) => new Promise((si, no) => {
+    const u = new URL(BASE + ruta);
+    http.get({ host: u.hostname, port: u.port, path: u.pathname + u.search, headers: { Host: host } }, (r) => { r.resume(); si([r.statusCode, r.headers.location || '']); }).on('error', no);
+  });
+  const ANTES = 'whider-red.vercel.app', mal = [];
+  for (const [ruta, a] of [['/', '/'], ['/en/', '/en/'], ['/privacidad', '/privacidad/'], ['/privacy/', '/privacy/'], ['/normas/', '/normas/'], ['/terms/', '/terms/'], ['/i/?c=WH-ABC123&k=cl%2Fave&n=Ana', '/i/?c=WH-ABC123&k=cl%2Fave&n=Ana']]) {
+    const [s, d] = await pide(ruta, ANTES);
+    if (s !== 307 || d !== 'https://whider.com' + a) mal.push([ruta, s, d]);
+  }
+  ok(!mal.length, 'dirección de antes: la portada, las invitaciones y las páginas legales llevan a whider.com ' + JSON.stringify(mal));
+  const siguen = await Promise.all(['/app', '/entrar/', '/cuenta/', '/sw.js', '/js/config.js', '/.well-known/assetlinks.json', '/icons/icon-192.png'].map(async (r) => [r].concat(await pide(r, ANTES))));
+  ok(siguen.every((x) => x[1] === 200), 'y la app, el acceso y los archivos siguen respondiendo ahí ' + JSON.stringify(siguen.filter((x) => x[1] !== 200)));
+  const nueva = await Promise.all(['/', '/en/', '/i/?c=1', '/privacidad/', '/app'].map(async (r) => [r].concat(await pide(r, 'whider.com'))));
+  ok(nueva.every((x) => x[1] === 200), 'whider.com no redirige a ninguna parte ' + JSON.stringify(nueva.filter((x) => x[1] !== 200)));
 
   await b.close();
   console.log(fails ? 'FALLOS: ' + fails : 'TODO OK');

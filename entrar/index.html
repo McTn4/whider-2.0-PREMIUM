@@ -10,8 +10,8 @@
   <meta name="referrer" content="no-referrer">
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg">
   <!--
-    WHIDER · Entrar en una página aparte: con Microsoft o Apple desde la app de Android, y con los tres desde el icono de la web
-    en el iPhone.
+    WHIDER · Entrar en una página aparte: con Microsoft o Apple desde la app de Android (y con Google, si con la lista de cuentas
+    del móvil no se puede), y con los tres desde el icono de la web en el iPhone.
     En Android, ninguno de los dos deja iniciar sesión dentro de la app (y Microsoft no deja pasar su credencial a otra app),
     así que la app abre esta página en el navegador del móvil: /entrar/?p=PROVEEDOR&s=CÓDIGO&to=android[&lang=en].
     Con el dominio propio (WHIDER_CONFIG.ownAuthDomain) la página se abre en una pestaña dentro de la app y va directa
@@ -99,10 +99,8 @@
     back: 'Back to WHIDER',
     closed: 'You closed the {name} window. Press the button to try again.',
     exists: 'You already have a WHIDER account with that email. Sign in with the method you used the first time (for example, Google).',
-    disabled: "{name} isn't enabled in Firebase (Authentication → Sign-in method).",
-    domain: "This domain isn't authorized in Firebase (Authentication → Settings).",
-    failed: "Couldn't sign in with {name}",
-    retry: '. Try again.',
+    disabled: "You can't sign in with {name} right now. Go back to WHIDER and use another account.",
+    failed: "Couldn't sign in with {name}. Try again.",
     direct: 'This page opens from the WHIDER app to sign in with your account. To use WHIDER in your browser:',
     web: 'Open WHIDER',
     noconfig: "This copy of WHIDER doesn't have accounts set up."
@@ -119,10 +117,8 @@
     back: 'Volver a WHIDER',
     closed: 'Has cerrado la ventana de {name}. Pulsa el botón para intentarlo otra vez.',
     exists: 'Ya tienes una cuenta de WHIDER con ese correo. Entra con el método que usaste la primera vez (por ejemplo, Google).',
-    disabled: '{name} no está activado en Firebase (Authentication → Método de acceso).',
-    domain: 'Este dominio no está autorizado en Firebase (Authentication → Configuración).',
-    failed: 'No se pudo entrar con {name}',
-    retry: '. Inténtalo otra vez.',
+    disabled: 'Ahora mismo no se puede entrar con {name}. Vuelve a WHIDER y entra con otra cuenta.',
+    failed: 'No se ha podido entrar con {name}. Inténtalo otra vez.',
     direct: 'Esta página se abre desde la app de WHIDER para entrar con tu cuenta. Para usar WHIDER en el navegador:',
     web: 'Abrir WHIDER',
     noconfig: 'Esta copia de WHIDER no tiene cuentas configuradas.'
@@ -147,7 +143,7 @@
   var F = window.WFB, cfg = window.WHIDER_CONFIG || {};
   if (!cfg.firebase) { msg.textContent = t('noconfig'); return; }
   // Con mala conexión, el paquete de Firebase puede no haber llegado
-  if (!F) { msg.textContent = t('failed') + t('retry'); return; }
+  if (!F) { msg.textContent = t('failed'); return; }
   // Con el dominio propio (ver js/core/auth.js → ownDomain) se entra en esta misma pestaña, sin ventanas
   var own = false;
   try { own = !!cfg.ownAuthDomain && new URL(cfg.links.base).origin === location.origin; } catch (e) { own = false; }
@@ -217,8 +213,7 @@
     else if (code === 'auth/popup-blocked') msg.textContent = t('blocked');
     else if (code === 'auth/account-exists-with-different-credential') msg.textContent = t('exists');
     else if (code === 'auth/operation-not-allowed') msg.textContent = t('disabled');
-    else if (code === 'auth/unauthorized-domain') msg.textContent = t('domain');
-    else msg.textContent = t('failed') + (code ? ' (' + code + ')' : '') + t('retry');
+    else { msg.textContent = t('failed'); console.warn('Entrar con ' + name + ':', code || e); }
   }
 
   go.innerHTML = LOGOS[ID] + '<span></span>';

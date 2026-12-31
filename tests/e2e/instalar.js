@@ -3,6 +3,7 @@
 //    para siempre; Ajustes la ofrece siempre. Ya instalada (pantalla de inicio), nada.
 //  - Chrome/Edge: con el ofrecimiento del navegador (beforeinstallprompt), «Instalar» lo abre.
 //  - En las apps (Android, escritorio) nunca aparece.
+//  - En la dirección de antes de la web (config.js → links.old) no se ofrece instalarla: se dice cuál es la de ahora.
 const { chromium, devices } = require('playwright');
 const { APP, OUT } = require('./_util');
 const path = require('path');
@@ -16,9 +17,10 @@ async function abrir(b, opts, init) {
   const ctx = await b.newContext(opts);
   await ctx.addInitScript((extra) => {
     window.WHIDER_CONFIG = { firebase: null };
+    if (/^antes/.test(extra)) window.WHIDER_CONFIG.links = { base: 'https://whider.com', old: [location.origin] };
     localStorage.setItem('whider.seenVersion', '999.0.0');
     if (!localStorage.getItem('whider.meta.v1')) localStorage.setItem('whider.meta.v1', JSON.stringify({ onboarded: true, createdAt: Date.now() - 40 * 86400000, firstSteps: { hidden: true } }));
-    if (extra === 'standalone') Object.defineProperty(navigator, 'standalone', { value: true });
+    if (extra === 'standalone' || extra === 'antes-icono') Object.defineProperty(navigator, 'standalone', { value: true });
     if (extra === 'android') window.WhiderAndroid = { fontScale: () => 1, installer: () => 'com.android.vending' };
   }, init || '');
   const p = await ctx.newPage();
@@ -105,6 +107,44 @@ const tarjeta = (p) => p.evaluate(() => { const c = document.querySelector('#scr
     await sleep(400);
     ok(!(await p.evaluate(() => Whider.Install.canInstall())) && (await tarjeta(p)) === null, 'en la app de Android no se ofrece');
     await ctx.close();
+  }
+
+  /* 5. En la dirección de antes de la web */
+  {
+    const { ctx, p } = await abrir(b, { ...devices['iPhone 14'] }, 'antes');
+    ok(!(await p.evaluate(() => Whider.Install.canInstall())), 'dirección de antes: ahí no se ofrece instalarla');
+    const t = await tarjeta(p);
+    ok(t && /WHIDER ahora está en whider\.com/.test(t) && /misma cuenta/.test(t), 'dirección de antes: en Hoy se dice cuál es la de ahora', t);
+    await p.screenshot({ path: path.join(OUT, 'direccion-de-antes.png') });
+    let va = '';
+    await ctx.route('https://whider.com/**', (r) => { va = r.request().url(); return r.fulfill({ status: 200, contentType: 'text/html', body: 'WHIDER' }); });
+    await p.click('#screen-home .in-card button:has-text("Ir a whider.com")');
+    await p.waitForURL('https://whider.com/app', { timeout: 8000 }).catch(() => {});
+    ok(va === 'https://whider.com/app', '«Ir a whider.com» abre allí la app', va);
+    await p.goBack(); await sleep(1600);
+    await p.click('#screen-home .in-card button[aria-label="Cerrar"]'); await sleep(400);
+    ok((await tarjeta(p)) === null, 'se puede cerrar');
+    await p.reload(); await sleep(1600);
+    ok((await tarjeta(p)) === null, 'y no vuelve a salir en unos días');
+    await p.evaluate(() => localStorage.setItem('whider.movedLater', String(Date.now() - 8 * 86400000)));
+    await p.reload(); await sleep(1600);
+    ok((await tarjeta(p)) !== null, 'pasada una semana, otra vez');
+    // En la pantalla para entrar, también; pero con tareas que solo están en este navegador, primero se entra aquí
+    const nota = async (tareas) => {
+      await p.evaluate((n) => { if (n) Whider.State.addTask({ text: 'Solo aquí', date: Whider.U.today() }); Whider.AuthScreen.open({}); }, tareas);
+      await sleep(400);
+      const t2 = await p.evaluate(() => (document.querySelector('#authRoot .auth-out') || {}).textContent || '');
+      await p.evaluate(() => Whider.AuthScreen.close());
+      return t2;
+    };
+    ok(/WHIDER ahora está en whider\.com.*Ir a whider\.com/.test(await nota(false)), 'y al ir a entrar, si no hay nada guardado en este navegador');
+    ok((await nota(true)) === '', 'con tareas que solo están aquí no se manda a nadie allí sin entrar antes');
+    ok(!p.errs.length, 'sin errores (dirección de antes)', p.errs);
+    await ctx.close();
+    // Desde su icono: allí no se puede seguir, hay que instalarla otra vez
+    const i = await abrir(b, { ...devices['iPhone 14'] }, 'antes-icono');
+    ok(/instálala otra vez: este icono usa la dirección de antes/.test((await tarjeta(i.p)) || ''), 'desde el icono: que hay que instalarla otra vez', await tarjeta(i.p));
+    await i.ctx.close();
   }
 
   await b.close();

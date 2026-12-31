@@ -9,6 +9,9 @@
  *    ofrecimiento para un botón «Instalar».
  * Una tarjeta discreta en Hoy cuando ya has empezado a usar WHIDER (se cierra para siempre) y una celda en
  * Ajustes. Nunca en las apps de Android y de escritorio ni si ya está instalada.
+ *
+ * En la dirección de antes de la web (config.js → links.old) no se ofrece instalarla: se dice cuál es la de ahora, en Hoy y al
+ * entrar. No se lleva a nadie allí por su cuenta: lo que aún no se haya subido a la cuenta solo está en esta dirección.
  */
 window.Whider = window.Whider || {};
 
@@ -16,6 +19,7 @@ window.Whider = window.Whider || {};
   'use strict';
   var U = W.U, S = function () { return W.State; };
   var KEY = 'whider.installHint';
+  var MOVED_KEY = 'whider.movedLater', MOVED_EVERY = 7 * 24 * 3600 * 1000;
   /** @type {any} */
   var deferred = null;
 
@@ -30,8 +34,13 @@ window.Whider = window.Whider || {};
   function standalone() {
     return !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || /** @type {any} */ (navigator).standalone === true);
   }
+  /** La web abierta en su dirección de antes: la de ahora («https://whider.com»). En las demás, '' */
+  function moved() {
+    var links = (/** @type {any} */ (window).WHIDER_CONFIG || {}).links || {};
+    return !isApp() && (links.old || []).indexOf(location.origin) >= 0 ? String(links.base || '') : '';
+  }
   /** ¿Se puede ofrecer instalarla aquí? */
-  function canInstall() { return !isApp() && !standalone() && !U.embedded() && (U.ios() || !!deferred); }
+  function canInstall() { return !isApp() && !moved() && !standalone() && !U.embedded() && (U.ios() || !!deferred); }
   function dismissed() { try { return !!localStorage.getItem(KEY); } catch (e) { return false; } }
   function mark(v) { try { localStorage.setItem(KEY, v || String(Date.now())); } catch (e) { /* sin almacenamiento */ } }
 
@@ -70,8 +79,46 @@ window.Whider = window.Whider || {};
     if (U.ios()) sheet();
     return Promise.resolve();
   }
+  /** Qué se dice y el botón que lleva a la dirección de ahora (con la invitación que esté esperando, si la hay) */
+  function movedParts(cls) {
+    var name = { web: moved().replace(/^\w+:\/+|\/+$/g, '') }, icon = standalone();
+    return {
+      title: W.t('WHIDER ahora está en {web}', name),
+      text: icon ? W.t('Ábrela en el navegador, entra con la misma cuenta e instálala otra vez: este icono usa la dirección de antes.')
+        : W.t('Entra allí con la misma cuenta y tendrás lo mismo que aquí.'),
+      go: U.el('button.btn.' + cls, { text: W.t('Ir a {web}', name), attrs: { type: 'button' }, on: { click: function () {
+        var url = W.Invite.elsewhere();
+        if (icon) U.openExternal(url); else location.assign(url);
+      } } })
+    };
+  }
+  function movedCard() {
+    var last = 0;
+    try { last = +(localStorage.getItem(MOVED_KEY) || 0); } catch (e) { /* sin almacenamiento */ }
+    if (Date.now() - last < MOVED_EVERY) return null;
+    var p = movedParts('sm.soft');
+    return U.el('div.wn-card.in-card', { attrs: { role: 'status' } }, [
+      U.el('span.wn-badge', { attrs: { 'aria-hidden': 'true' } }, [U.icon('external', 'xs')]),
+      U.el('div.wn-text', [U.el('b', { text: p.title }), U.el('small', { text: p.text })]),
+      p.go,
+      U.el('button.circle-btn', { attrs: { type: 'button', 'aria-label': W.t('Cerrar') }, on: { click: function () {
+        try { localStorage.setItem(MOVED_KEY, String(Date.now())); } catch (e) { /* sin almacenamiento */ }
+        W.Router.refresh();
+      } } }, [U.icon('close', 'xs')])
+    ]);
+  }
+  /**
+   * Lo mismo, en la pantalla para entrar (null si no toca). Con tareas o páginas en este navegador, no: puede que aún no estén
+   * en ninguna cuenta y allí no saldrían. Primero se entra aquí, y después sale la tarjeta de Hoy.
+   */
+  function movedNote() {
+    if (!moved() || W.Backup.hasData()) return null;
+    var p = movedParts('block.primary');
+    return U.el('div.auth-out', [U.el('p', [U.el('b', { text: p.title + '. ' }), p.text]), p.go]);
+  }
   /** Tarjeta en Hoy: solo a quien ya ha empezado (alguna tarea) y no la ha cerrado */
   function card() {
+    if (moved()) return movedCard();
     if (!canInstall() || dismissed() || !S() || !S().tasks.length) return null;
     var close = U.el('button.circle-btn', { attrs: { type: 'button', 'aria-label': W.t('Cerrar el aviso de instalar') }, on: { click: function () {
       mark();
@@ -94,5 +141,5 @@ window.Whider = window.Whider || {};
     return W.UI.cell({ icon: 'download', title: U.ios() ? W.t('Instalar en el iPhone') : W.t('Instalar WHIDER'), sub: U.ios() ? W.t('A pantalla completa y sin conexión') : W.t('En su propia ventana y sin conexión'), onTap: function () { install(); } });
   }
 
-  W.Install = { ios: U.ios, standalone: standalone, isApp: isApp, canInstall: canInstall, install: install, sheet: sheet, card: card, cell: cell };
+  W.Install = { ios: U.ios, standalone: standalone, isApp: isApp, canInstall: canInstall, install: install, sheet: sheet, card: card, cell: cell, moved: moved, movedNote: movedNote };
 })(window.Whider);

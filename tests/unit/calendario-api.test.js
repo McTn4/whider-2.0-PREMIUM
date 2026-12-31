@@ -206,7 +206,7 @@ test('límite por dirección IP', () => {
 /** Petición y respuesta HTTP mínimas para llamar a la función */
 function llamar(method, headers, body) {
   const req = new EventEmitter();
-  Object.assign(req, { method, headers: Object.assign({ host: 'whider-red.vercel.app' }, headers || {}), body });
+  Object.assign(req, { method, headers: Object.assign({ host: 'whider.com' }, headers || {}), body });
   const res = { statusCode: 0, headers: {}, body: '' };
   res.setHeader = (k, v) => {
     res.headers[k.toLowerCase()] = v;
@@ -247,7 +247,7 @@ test('la función: CORS solo para la app, POST, sin caché y errores en JSON', a
       Object.assign(req, {
         method: 'GET',
         url: '/api/calendario?comprobar',
-        headers: { host: 'whider-red.vercel.app', 'x-real-ip': '1.1.1.8' }
+        headers: { host: 'whider.com', 'x-real-ip': '1.1.1.8' }
       });
       const res = {
         statusCode: 0,
@@ -269,7 +269,7 @@ test('la función: CORS solo para la app, POST, sin caché y errores en JSON', a
     assert.deepEqual(JSON.parse(get.body), { error: 'method' });
     const ok = await llamar(
       'POST',
-      { origin: 'https://whider-red.vercel.app', 'x-real-ip': '1.1.1.1' },
+      { origin: 'https://whider.com', 'x-real-ip': '1.1.1.1' },
       { url: 'https://cal.example/a.ics' }
     );
     assert.equal(ok.statusCode, 200);
@@ -277,7 +277,7 @@ test('la función: CORS solo para la app, POST, sin caché y errores en JSON', a
     assert.match(ok.headers['content-type'], /^text\/calendar/);
     assert.equal(ok.headers['cache-control'], 'no-store');
     assert.equal(ok.headers['x-content-type-options'], 'nosniff');
-    assert.equal(ok.headers['access-control-allow-origin'], 'https://whider-red.vercel.app', 'la propia web');
+    assert.equal(ok.headers['access-control-allow-origin'], 'https://whider.com', 'la propia web');
     const mal = await llamar('POST', { 'x-real-ip': '1.1.1.2' }, { url: 'http://cal.example/a.ics' });
     assert.equal(mal.statusCode, 400);
     assert.deepEqual(JSON.parse(mal.body), { error: 'url' });

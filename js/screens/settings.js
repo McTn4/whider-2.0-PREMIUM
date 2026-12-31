@@ -167,19 +167,20 @@ window.Whider = window.Whider || {};
       !W.Layout.app && !window.WhiderAndroid && /^https?:$/.test(location.protocol) ? W.UI.section({ items: [
         // Instalar esta web como app (iPhone: los pasos; Chrome o Edge: su botón)
         W.Install ? W.Install.cell() : null,
-        W.UI.cell({ icon: 'monitor', title: W.t('Descargar la app'), sub: desk ? W.t('Para Windows, macOS y Linux') : W.t('Para ordenador · Android, pronto en Google Play'),
+        // Lo que hay para este dispositivo: en un móvil o una tableta no se ofrecen las versiones de ordenador
+        U.ios() ? null : W.UI.cell({ icon: U.android() ? 'download' : 'monitor', title: W.t('Descargar la app'), sub: U.android() ? W.t('Para Android, pronto en Google Play') : W.t('Para Windows, macOS y Linux'),
           onTap: function () { U.openExternal(location.origin + '/#descargar'); } })
       ].filter(Boolean) }) : null,
       W.UI.section({ header: W.t('Ayuda'), items: helpItems().map(function (it) { return itemCell(it, nav); }).concat([
         W.Errors && W.Errors.list().length ? W.UI.cell({ icon: 'alert', title: W.t('Errores recientes'), value: String(W.Errors.list().length), onTap: function () { nav.push(W.Help.errorsPage); } }) : null,
         // En el ordenador y en el APK de GitHub: la versión y si hay otra más nueva
         W.Updates && W.Updates.state().mode === 'android' ? W.Updates.cell(nav) : null
-      ].filter(Boolean)) }),
-      versionLine()
+      ].filter(Boolean)) })
     ].filter(Boolean);
-    // En el ordenador se busca en la columna de la izquierda; en el móvil, aquí arriba
-    if (desk) return { title: W.t('Todos los ajustes'), body: [hero(nav)].concat(secs, extra) };
-    var list = U.el('div.st-secs', secs.concat(extra));
+    // En el ordenador, el buscador y la versión están en la columna de la izquierda, y las secciones van en dos columnas si la
+    // ventana es ancha: se ven todas a la vez. En el móvil, todo seguido
+    if (desk) return { title: W.t('Todos los ajustes'), wide: true, body: [hero(nav), U.el('div.st-cols', secs.concat(extra))] };
+    var list = U.el('div.st-secs', secs.concat(extra, [versionLine()]));
     var results = U.el('div.st-results');
     var paint = function () {
       var q = searchQ.trim();
@@ -197,14 +198,14 @@ window.Whider = window.Whider || {};
   }
 
   /**
-   * Ordenador: una ventana grande y centrada con dos columnas. A la izquierda, el buscador y los apartados
+   * Ordenador: a ventana completa, con dos columnas. A la izquierda, el buscador y los apartados
    * (siempre a la vista); a la derecha, la página elegida, con sus subpáginas y «Atrás».
    * Tiene la misma forma que W.Sheet.navigator (push, pop, refresh, close, depth) para que las páginas sirvan igual.
    */
   function deskSettings(first, onClose) {
     var entries = [];
     var idxEl = U.el('div.st-index');
-    var head = U.el('div.st-head'), body = U.el('div.st-body');
+    var head = U.el('div.st-head'), body = U.el('div.st-body'), pane = U.el('section.st-pane', [head, body]);
     var closeBtn = U.el('button.circle-btn', { attrs: { type: 'button', 'aria-label': W.t('Cerrar') }, on: { click: function () { nav.close(); } } }, [U.icon('close')]);
     var nav = {
       desk: true,
@@ -255,6 +256,7 @@ window.Whider = window.Whider || {};
         [U.icon('back'), prev.title && prev.title.length <= 22 ? prev.title : W.t('Atrás')]));
       head.appendChild(U.el('h2.st-title', { attrs: { tabindex: '-1' }, text: e.title }));
       head.appendChild(closeBtn);
+      pane.classList.toggle('wide', !!p.wide);
       U.clear(body);
       U.append(body, U.el('div.st-page', p.body));
       body.classList.remove('paging', 'paging-back');
@@ -267,7 +269,7 @@ window.Whider = window.Whider || {};
       title: W.t('Ajustes'), className: 'settings-desk', full: true, trail: null, onClose: onClose,
       body: [U.el('div.st-split', [
         U.el('nav.st-nav', { attrs: { 'aria-label': W.t('Apartados de los ajustes') } }, [U.el('div.st-nav-top', [U.el('h2', { text: W.t('Ajustes') }), box]), idxEl, versionLine()]),
-        U.el('section.st-pane', [head, body])
+        pane
       ])]
     });
     s.back = function () { return nav.pop(); };
@@ -831,7 +833,7 @@ window.Whider = window.Whider || {};
   function rulesPage() { return { title: W.t('Normas de uso'), body: [U.el('div.legal', { html: W.RULES_HTML })] }; }
 
   function privacyPage(nav) {
-    var base = ((window.WHIDER_CONFIG || {}).links || {}).base || 'https://whider-red.vercel.app';
+    var base = ((window.WHIDER_CONFIG || {}).links || {}).base || 'https://whider.com';
     var nBlocked = W.People ? Object.keys(W.People.blocked()).length : 0;
     return {
       title: W.t('Privacidad'),
@@ -861,7 +863,7 @@ window.Whider = window.Whider || {};
     b.addEventListener('click', function () { onCopy(b); });
     return b;
   }
-  /** La dirección, entera: en una pantalla estrecha se parte tras «https://», nunca por el guion de «whider-red» */
+  /** La dirección, entera: en una pantalla estrecha se parte tras «https://», nunca dentro del nombre */
   function urlText(url) {
     var m = /^(https?:\/\/)([^./]+)(.*)$/.exec(url);
     return U.el('span.cl-url', { attrs: { translate: 'no' } }, m ? [m[1], U.el('wbr'), U.el('span.nw', { text: m[2] }), m[3]] : [url]);

@@ -250,5 +250,5 @@ window.Whider = window.Whider || {};
     document.addEventListener('visibilitychange', tick);
   }
 
-  W.Backup = { data: data, valid: valid, restore: restore, summary: summary, run: run, where: where, enabled: enabled, setEnabled: setEnabled, reminderDue: reminderDue, card: card, download: download, markManual: markManual, status: status, init: init, desktop: desktop };
+  W.Backup = { data: data, hasData: hasData, valid: valid, restore: restore, summary: summary, run: run, where: where, enabled: enabled, setEnabled: setEnabled, reminderDue: reminderDue, card: card, download: download, markManual: markManual, status: status, init: init, desktop: desktop };
 })(window.Whider);

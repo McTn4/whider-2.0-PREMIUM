@@ -19,7 +19,7 @@ window.Whider = window.Whider || {};
   /** La primera versión con Ajustes → Claude: WHIDER 2.0 (también sus versiones de prueba, «2.0 beta 1») */
   var DESDE = 2;
 
-  function base() { return ((window.WHIDER_CONFIG || {}).links || {}).base || 'https://whider-red.vercel.app'; }
+  function base() { return ((window.WHIDER_CONFIG || {}).links || {}).base || 'https://whider.com'; }
   function F() { return W.Auth && W.Auth.sdk ? W.Auth.sdk() : null; }
   function uid() { return W.Auth && W.Auth.user ? W.Auth.user.uid : null; }
   function ref() {

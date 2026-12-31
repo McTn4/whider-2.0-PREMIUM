@@ -428,8 +428,9 @@ html[data-layout="desktop"] #screen-friends { --content-max: 760px; }
 .wg-adcell { cursor: pointer; }
 .wg-col { cursor: pointer; }
 .wg-col .cal-new.slot { left: 3px; right: 3px; }
-/* Ajustes: ventana grande y centrada, con los apartados a la izquierda */
-html[data-layout="desktop"] .sheet.settings-desk { max-width: min(1080px, 100%); height: min(88vh, 860px); max-height: none; }
+/* Ajustes: ocupan la ventana entera (lo de dentro, en components.css) */
+html[data-layout="desktop"] .sheet-layer.for-settings-desk, html[data-layout="desktop"] .over-kb .sheet-layer.for-settings-desk { align-items: stretch; padding: 0; }
+html[data-layout="desktop"] .sheet.settings-desk { max-width: none; height: auto; max-height: none; border-radius: 0; box-shadow: none; transform: translate3d(0, 10px, 0); }
 
 /* Tabletas con la vista web anterior a Chromium 84: sin huecos en las filas (los del móvil, al final de components.css) */
 @supports not ((inset: 0) or (appearance: none)) {
@@ -441,7 +442,7 @@ html[data-layout="desktop"] .sheet.settings-desk { max-width: min(1080px, 100%);
   .tb-brand > :not(:last-child), .tb-tools > :not(:last-child), .ct-left > :not(:last-child), .ct-right > :not(:last-child),
   .task-tools > :not(:last-child), .inline-add > :not(:last-child), .upc-row > :not(:last-child) { margin-right: 10px; }
   .tp-item > :not(:last-child), .hm-page > :not(:last-child) { margin-right: 12px; }
-  .st-nav-top > :not(:last-child), .cal-toolbar > * { margin-bottom: 12px; }
+  .cal-toolbar > * { margin-bottom: 12px; }
   .desk-side > :not(:last-child) { margin-bottom: 26px; }
   .bulkbar.desk .bb-head { margin: 0 14px 0 0; }
   .bulkbar.desk .bb-btn > .ic { margin: 0 7px 0 0; }

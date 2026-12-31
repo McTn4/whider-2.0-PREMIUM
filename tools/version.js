@@ -217,7 +217,7 @@ function releaseNotes(/** @type {string} */ v, /** @type {ReturnType<typeof pars
     '| Debian, Ubuntu, Mint | **WHIDER-linux.deb** | Ábrelo con el instalador de programas o `sudo apt install ./WHIDER-linux.deb`. Te avisa cuando hay una versión nueva. |',
     '| Android | **WHIDER-android.apk** | De pruebas mientras llega a Google Play: permite «Instalar apps de orígenes desconocidos» si te lo pide. Te avisa cuando hay una versión nueva. |',
     '',
-    'En el navegador no hace falta instalar nada: https://whider-red.vercel.app/app',
+    'En el navegador no hace falta instalar nada: https://whider.com/app',
     '',
     'Historial completo: [CHANGELOG.md](https://github.com/McTn4/whider-2.0-PREMIUM/blob/main/CHANGELOG.md)'
   );
