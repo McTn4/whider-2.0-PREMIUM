@@ -190,9 +190,11 @@ const resumen = (t) =>
 /**
  * Una de las pruebas. De las que usan el teclado se cuenta qué le ha llegado a la página; si falla, además, lo último que
  * había en pantalla. aMedias(registro) dice si se ha quedado sin hacer por el simulador: entonces se repite una vez, como
- * cuando Xcode no encuentra el iPhone y no llega a empezar, o el iPhone no le contesta qué hay en pantalla. Se dice siempre
+ * cuando Xcode no encuentra el iPhone y no llega a empezar, no consigue abrir Safari, o el iPhone no le contesta qué hay en
+ * pantalla. Se dice siempre
  */
-const SIMULADOR = /Unable to find a device|Timed out while evaluating UI query/;
+const SIMULADOR =
+  /Unable to find a device|Timed out while evaluating UI query|Failed to launch com\.apple\.mobilesafari/;
 function prueba(cual, que, aMedias = (_registro) => false) {
   if (process.env.PRUEBAS && !process.env.PRUEBAS.split(/[\s,]+/).includes(cual)) return false;
   const antes = toques.lee(TOQUES).length;
@@ -409,6 +411,7 @@ function conCuentas(nombre, url, mas) {
   return copia;
 }
 
+const sinAdornos = (html) => html.replace(/<link href="https:[^>]*>|<script src="https:[^>]*><\/script>/g, '');
 /**
  * Los emuladores de Firebase y, con ellos en marcha, entra(). Esperan un minuto a arrancar, y en un Mac muy cargado no llegan: si
  * la prueba no ha empezado, se intenta otra vez
@@ -419,6 +422,9 @@ async function entrar() {
   // emulador saca un aviso que deja parada a WHIDER y en blanco la ventana. El de Google, el de la web publicada, no tiene ninguno
   const marco = path.join(RAIZ, 'node_modules/firebase-tools/lib/emulator/auth/handlers.js');
   fs.writeFileSync(marco, fs.readFileSync(marco, 'utf8').replace(/\balert\(/g, 'console.log('));
+  // Y su ventana de cuentas pide unos adornos a otras webs: hasta que contestan (y a veces no lo hacen) no atiende ningún toque
+  const ventana = path.join(RAIZ, 'node_modules/firebase-tools/lib/emulator/auth/widget_ui.js');
+  fs.writeFileSync(ventana, sinAdornos(fs.readFileSync(ventana, 'utf8')));
   for (let quedan = 2; ; quedan--) {
     let texto = '';
     const p = spawn(
