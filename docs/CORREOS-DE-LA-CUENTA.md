@@ -37,6 +37,19 @@ Abre **Restablecimiento de contraseña** y pulsa el lápiz.
 6. Vuelve a Firebase y pulsa **Verificar**. Puede tardar hasta un día; no hace falta tener la página abierta.
 7. Cuando diga que está verificado, pulsa **Aplicar dominio personalizado**.
 
+**Si te has equivocado de dominio** (por ejemplo, con `www`) y Firebase ya no deja cambiarlo: se queda con él mientras la
+verificación está pendiente. Se cancela con una [orden de Google](https://cloud.google.com/identity-platform/docs/reference/rpc/google.cloud.identitytoolkit.v2beta1)
+desde [Cloud Shell](https://console.cloud.google.com/?project=whider&cloudshell=true), con la misma cuenta de Firebase y poniendo en
+`domain` el dominio equivocado. No cambia nada más. Después se recarga la página de Firebase y se escribe el bueno.
+
+```bash
+curl -sS -X POST "https://identitytoolkit.googleapis.com/v2beta1/projects/whider/domain:verify" \
+  -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  -H "X-Goog-User-Project: whider" \
+  -H "Content-Type: application/json" \
+  -d '{"domain":"www.whider.com","action":"CANCEL"}'
+```
+
 ### 2. Que el enlace abra la página de WHIDER
 
 En la misma ventana, **Personalizar URL de acción** → `https://whider.com/cuenta/` → **Guardar**. Vale para todas las
