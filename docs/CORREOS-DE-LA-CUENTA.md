@@ -37,20 +37,22 @@ Abre **Restablecimiento de contraseña** y pulsa el lápiz.
 6. Vuelve a Firebase y pulsa **Verificar**. Puede tardar hasta un día; no hace falta tener la página abierta.
 7. Cuando diga que está verificado, pulsa **Aplicar dominio personalizado**.
 
-**Si te has equivocado de dominio** (por ejemplo, con `www`) y Firebase ya no deja cambiarlo: se queda con él mientras la
-verificación está pendiente. Se cancela con una [orden de Google](https://cloud.google.com/identity-platform/docs/reference/rpc/google.cloud.identitytoolkit.v2beta1)
-desde [Cloud Shell](https://console.cloud.google.com/?project=whider&cloudshell=true), con la misma cuenta de Firebase y poniendo en
-`domain` el dominio equivocado. No cambia nada más. Después se recarga la página de Firebase y se escribe el bueno.
+**Si la consola no deja seguir.** Por ejemplo, si se ha puesto un dominio equivocado: Firebase se queda con él mientras la
+verificación está pendiente y ya no deja cambiarlo. Lo mismo se le puede pedir a Google con una
+[orden](https://cloud.google.com/identity-platform/docs/reference/rpc/google.cloud.identitytoolkit.v2beta1) desde
+[Cloud Shell](https://console.cloud.google.com/?project=whider&cloudshell=true), con la misma cuenta de Firebase:
 
 ```bash
 curl -sS -X POST "https://identitytoolkit.googleapis.com/v2beta1/projects/whider/domain:verify" \
   -H "Authorization: Bearer $(gcloud auth print-access-token)" \
   -H "X-Goog-User-Project: whider" \
   -H "Content-Type: application/json" \
-  -d '{"domain":"www.whider.com","action":"CANCEL"}'
+  -d '{"domain":"whider.com","action":"VERIFY"}'
 ```
 
-Si responde `"verificationState": "NOT_STARTED"`, está cancelada.
+En `action`: `VERIFY` lo verifica, `APPLY` lo aplica cuando ya está verificado y `CANCEL` cancela la verificación pendiente (con
+el dominio equivocado en `domain`; después se recarga la página de Firebase y se escribe el bueno). Responde con el estado:
+`IN_PROGRESS`, pendiente; `SUCCEEDED`, verificado; `NOT_STARTED`, sin empezar o cancelada.
 
 ### 2. Que el enlace abra la página de WHIDER
 
@@ -81,6 +83,30 @@ WHIDER · whider.com
 
 En las demás plantillas, Firebase solo deja cambiar el remitente y el asunto: pon también `WHIDER` y, en la de verificar el
 correo, el asunto `Confirma tu correo de WHIDER`.
+
+**Si no deja guardar** («Por el momento, no se pueden actualizar las plantillas de correo electrónico de este proyecto»; en la
+API, `EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED`): es un límite que Google pone a muchos proyectos, no un error de la configuración.
+Bloquea el asunto, el texto y la URL de acción. El dominio (paso 1), que es lo que saca los correos de spam, va aparte: en otros
+proyectos con el mismo aviso se pudo verificar y aplicar.
+
+Mientras dure, los correos salen con el texto de Firebase, en el idioma de la app y con el nombre de WHIDER, y su enlace abre la
+página de Firebase: funcionan igual. Para que lo quiten hay que escribir a la
+[Asistencia de Firebase](https://firebase.google.com/support/troubleshooter/auth/email/help?hl=es-419):
+
+```text
+Project ID: whider
+
+When I save a change in Authentication > Templates, the Firebase console says that the email templates of this project
+can't be updated at this time ("Por el momento, no se pueden actualizar las plantillas de correo electrónico de este proyecto").
+
+I would like to:
+1. Set the action URL to https://whider.com/cuenta/
+2. Change the subject and the message of the password reset template.
+
+whider.com is my own domain. It is in the list of authorized domains, and the DNS records that Firebase asks for are in place.
+
+Could you please allow template changes for this project?
+```
 
 ### 4. Probarlo
 
