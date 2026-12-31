@@ -117,6 +117,5 @@ probarlo contra un proyecto de pruebas.
 - La clave de firma de **depuración** de Android está en el repositorio a propósito (solo firma el APK de
   pruebas); la clave de **subida a Google Play** nunca debe estar en el repositorio: va en los secretos de
   GitHub (ver [PUBLICAR-EN-GOOGLE-PLAY.md](PUBLICAR-EN-GOOGLE-PLAY.md)).
-- Los correos de verificación y de cambio de contraseña salen en español (`auth.languageCode = 'es'`). Para
-  que salgan desde un dominio propio hace falta comprar el dominio y configurar SPF y DKIM en Authentication
-  → Plantillas.
+- Los correos de verificación y de cambio de contraseña salen de `whider.com`, con SPF, DKIM y DMARC en su DNS, y en el
+  idioma de la app (`auth.languageCode`): [CORREOS-DE-LA-CUENTA.md](CORREOS-DE-LA-CUENTA.md).

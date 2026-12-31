@@ -41,7 +41,8 @@ dominio se van con él); se volvió a añadir, sin redirección. Dos reglas:
 
 A mano:
 
-- **Los correos de la cuenta** desde `whider.com`: [CORREOS-DE-LA-CUENTA.md](CORREOS-DE-LA-CUENTA.md).
+- ✅ **Los correos de la cuenta** salen de `whider.com`. Falta su diseño, que Firebase todavía no deja guardar:
+  [CORREOS-DE-LA-CUENTA.md](CORREOS-DE-LA-CUENTA.md).
 - **Google Play**: las direcciones de la política de privacidad y de «eliminar la cuenta» en la ficha
   ([PUBLICAR-EN-GOOGLE-PLAY.md](PUBLICAR-EN-GOOGLE-PLAY.md)).
 - **Los adjuntos en Storage** (solo si se activan): volver a aplicar [`storage-cors.json`](../storage-cors.json).

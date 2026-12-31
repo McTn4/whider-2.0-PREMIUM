@@ -9,10 +9,11 @@ de WHIDER. Se arregla mandándolos **desde `whider.com`** y con **la página y e
 
 | Qué | Estado |
 | --- | --- |
-| La página de los enlaces, `https://whider.com/cuenta/` ([`cuenta/index.html`](../cuenta/index.html)), en español e inglés | ✅ Hecha |
+| Que salgan de `whider.com` (paso 1) | ✅ Puesto en Firebase el 31 de diciembre de 2026: falta verlo en un correo de verdad (paso 4) |
+| La página de los enlaces, `https://whider.com/cuenta/` ([`cuenta/index.html`](../cuenta/index.html)), en español e inglés | ✅ Hecha: falta poner su dirección en Firebase (paso 2) |
 | El texto del correo ([`correo/contrasena.html`](correo/contrasena.html)) | ✅ Hecho: falta pegarlo (paso 3) |
 | La app avisa de que se mire también en la carpeta de spam | ✅ Hecho |
-| Los cuatro pasos de abajo | A mano: solo se pueden dar con tu cuenta de Firebase y de Cloudflare |
+| Los pasos 2 y 3 | Firebase todavía no deja guardarlos: [cómo pedirlo](#3-el-remitente-el-asunto-y-el-texto) |
 
 ![El correo para elegir otra contraseña](correo/contrasena.jpg)
 
@@ -97,8 +98,8 @@ correo, el asunto `Confirma tu correo de WHIDER`.
 
 **Si no deja guardar** («Por el momento, no se pueden actualizar las plantillas de correo electrónico de este proyecto»; en la
 API, `EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED`): es un límite que Google pone a muchos proyectos, no un error de la configuración.
-Bloquea el asunto, el texto y la URL de acción. El dominio (paso 1), que es lo que saca los correos de spam, va aparte: en otros
-proyectos con el mismo aviso se pudo verificar y aplicar.
+Bloquea el asunto, el texto y la URL de acción. El dominio (paso 1), que es lo que saca los correos de spam, va aparte: se ha
+verificado y aplicado con el límite puesto.
 
 Mientras dure, los correos salen con el texto de Firebase, en el idioma de la app y con el nombre de WHIDER, y su enlace abre la
 página de Firebase: funcionan igual. Para que lo quiten hay que escribir a la
@@ -114,7 +115,8 @@ I would like to:
 1. Set the action URL to https://whider.com/cuenta/
 2. Change the subject and the message of the password reset template.
 
-whider.com is my own domain. It is in the list of authorized domains, and the DNS records that Firebase asks for are in place.
+whider.com is my own domain. It is in the list of authorized domains, and it is already verified and applied as the custom domain
+of these emails.
 
 Could you please allow template changes for this project?
 ```
@@ -124,7 +126,7 @@ Could you please allow template changes for this project?
 1. En WHIDER: **¿Tu cuenta es de correo y contraseña? → ¿Has olvidado la contraseña?**, y escribe el correo de una cuenta de
    ese tipo.
 2. En Gmail, abre el correo → **⋮ → Mostrar original**: SPF, DKIM y DMARC tienen que decir **PASS**.
-3. El botón tiene que abrir `whider.com/cuenta/`.
+3. El enlace tiene que abrir `whider.com/cuenta/`. Mientras no se pueda guardar el paso 2, abre la página de Firebase.
 
 Con esto deja de compartir la mala fama de otros, pero **quien decide es cada proveedor**: con un dominio nuevo, los
 primeros correos aún pueden caer en spam. Si pasa, pulsa **No es spam**: Gmail aprende de eso.
