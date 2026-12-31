@@ -30,8 +30,10 @@ Abre **Restablecimiento de contraseña** y pulsa el lápiz.
    - Solo puede haber **un** TXT que empiece por `v=spf1`. Si ya hay uno, no crees otro: añade al que hay la parte
      `include:…` que da Firebase.
 4. Añade también este, que Gmail y Outlook tienen en cuenta: tipo **TXT**, nombre `_dmarc`, contenido `v=DMARC1; p=none;`.
-5. Vuelve a Firebase y pulsa **Verificar**. Puede tardar hasta un día; no hace falta tener la página abierta.
-6. Cuando diga que está verificado, pulsa **Aplicar dominio personalizado**.
+5. Comprueba que han quedado bien: en GitHub, [**Actions → Comprobar el correo**](https://github.com/McTn4/whider-2.0-PREMIUM/actions/workflows/correo.yml)
+   **→ Run workflow**. En unos segundos dice cuáles están bien y cuáles faltan.
+6. Vuelve a Firebase y pulsa **Verificar**. Puede tardar hasta un día; no hace falta tener la página abierta.
+7. Cuando diga que está verificado, pulsa **Aplicar dominio personalizado**.
 
 ### 2. Que el enlace abra la página de WHIDER
 

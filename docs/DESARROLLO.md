@@ -118,6 +118,8 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
 - `tools/comprobar-acceso.js` (**Actions → Comprobar el acceso**): pregunta a Google, Microsoft y Apple si aceptan las
   direcciones desde las que se entra en WHIDER, sin cuenta ni claves. Sirve al cambiar de dominio
   ([CONFIGURAR-CUENTAS.md](CONFIGURAR-CUENTAS.md)).
+- `tools/comprobar-correo.js` (**Actions → Comprobar el correo**): mira si el dominio tiene los registros para que los correos
+  de la cuenta salgan de él ([CORREOS-DE-LA-CUENTA.md](CORREOS-DE-LA-CUENTA.md)).
 
 ## 5. Cómo está hecho el código
 

@@ -1,0 +1,28 @@
+# ¿Tiene el dominio los registros para que los correos de la cuenta salgan de él? (docs/CORREOS-DE-LA-CUENTA.md). Solo los lee:
+# dice cuáles están bien y cuáles faltan.
+name: Comprobar el correo
+
+on:
+  workflow_dispatch:
+    inputs:
+      dominio:
+        description: 'El dominio desde el que salen'
+        default: 'whider.com'
+
+permissions:
+  contents: read
+
+jobs:
+  registros:
+    name: Los registros del dominio
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Mirar los registros
+        run: node tools/comprobar-correo.js "$DOMINIO"
+        env:
+          DOMINIO: ${{ inputs.dominio }}
