@@ -193,9 +193,9 @@ window.Whider.Screens = window.Whider.Screens || {};
     var load = function () {
       return PE().loadTeam(id).then(function () { why = 'gone'; }, function (e) { why = e && e.code === 'permission-denied' ? 'gone' : 'offline'; });
     };
-    load().then(redraw);
-    clearInterval(teamTimer);
     // Lo que llega solo, nunca a mitad de un clic ni mientras se guarda algo
+    load().then(function () { W.UI.afterPress(redraw); });
+    clearInterval(teamTimer);
     teamTimer = setInterval(function () { if (!document.hidden && !saving) load().then(function () { if (!saving) W.UI.afterPress(redraw); }); }, 12000);
   }
 

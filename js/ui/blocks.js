@@ -946,7 +946,7 @@ window.Whider = window.Whider || {};
       U.$$(id ? '[data-file="' + id + '"]' : '[data-file]', root).forEach(function (el) {
         var bel = el.closest('.bk'); if (!bel || !bel._b) return;
         if (el.classList.contains('bkf')) paintStatus(el, bel._b);
-        else if (el.classList.contains('error') && el._reload && W.Files.has(bel._b.f)) el._reload();
+        else if (el.classList.contains('error') && el._reload && W.Files.has(bel._b.f)) W.UI.afterPress(el._reload);
       });
     };
     document.addEventListener('whider:files', onFiles);

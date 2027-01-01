@@ -334,7 +334,7 @@ window.Whider = window.Whider || {};
     if (!b) return box;
     var src = b.f ? W.Files.peekUrl(b.f) : b.src;
     if (src) { show(src); return box; }
-    var load = function () { W.Files.url(b.f, W.Files.scopeOf(r.id)).then(show, function () { /* se queda el icono */ }); };
+    var load = function () { W.Files.url(b.f, W.Files.scopeOf(r.id)).then(function (src) { W.UI.afterPress(function () { show(src); }); }, function () { /* se queda el icono */ }); };
     // Solo las que se van viendo: una galería larga no descarga todas sus fotos de golpe
     if (!window.IntersectionObserver) { load(); return box; }
     var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); load(); } }, { rootMargin: '200px' });

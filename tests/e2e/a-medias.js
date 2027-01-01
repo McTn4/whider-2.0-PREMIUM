@@ -397,11 +397,13 @@ async function comunes(p, escribe, movil) {
     const { ctx, p } = await abrir(b, MOVIL);
     const cdp = await ctx.newCDPSession(p);
     const dedo = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    // Lo que cambia se pinta en el fotograma siguiente, que en un equipo apurado tarda: se espera a verlo
+    const espera = (fn, dato, timeout = 5000) => p.waitForFunction(fn, dato, { timeout, polling: 20 }).then((h) => h.jsonValue(), () => null);
     await p.evaluate(() => {
       const S = Whider.State, td = Whider.U.today();
       for (const t of ['Coser', 'Leer', 'Correr']) S.addTask({ text: t, date: td });
       const otra = S.tasks.find((t) => t.text === 'Pedir cita').id;
-      let n = 0;
+      let n = 0, sitio = '';
       // De otro dispositivo llega el nombre de una tarea y sale un aviso
       window.llega = () => {
         const x = JSON.parse(JSON.stringify(S.snapshot())), t = x.tasks.find((y) => y.id === otra);
@@ -410,48 +412,81 @@ async function comunes(p, escribe, movil) {
         S.applySnapshot(x, 'sync');
         Whider.Toast.show('Aviso ' + n);
       };
-      window.esta = () => [document.querySelector('.screen.active').textContent.includes('Cambio ' + n), document.getElementById('toastRoot').textContent.includes('Aviso ' + n)].join();
-      const seToca = (x) => x.nodeType === 1 && (x.matches('button, .toast') || x.querySelector('button, .toast'));
+      window.esta = () => document.querySelector('.screen.active').textContent.includes('Cambio ' + n) && document.getElementById('toastRoot').textContent.includes('Aviso ' + n);
+      const seToca = (x) => x.nodeType === 1 && (x.matches('button, .toast, img') || x.querySelector('button, .toast, img'));
       new MutationObserver((l) => { for (const m of l) for (const x of m.addedNodes) if (seToca(x)) window.nuevos++; }).observe(document.body, { childList: true, subtree: true });
-      window.addEventListener('click', (e) => { window.clic = e.target; }, true);
+      window.addEventListener('click', (e) => { window.clic = { enLoTocado: e.target === window.tocado, nuevos: window.nuevos }; }, true);
+      // Dónde poner el dedo: cuando lo que se busca está, se ha quedado quieto y no lo tapa nada
       window.pon = (sel, texto) => {
         const e = [...document.querySelectorAll(sel)].find((x) => x.offsetParent && (!texto || (x.closest('.task') || x).textContent.includes(texto)));
+        if (!e) return null;
         e.scrollIntoView({ block: 'center' });
-        const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-        Object.assign(window, { nuevos: 0, clic: null, tocado: document.elementFromPoint(x, y) });
+        const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, tocado = document.elementFromPoint(x, y), quieto = sitio === [sel, x, y].join();
+        sitio = [sel, x, y].join();
+        if (!quieto || !e.contains(tocado)) return null;
+        Object.assign(window, { nuevos: 0, clic: null, tocado });
         return [x, y];
       };
     });
-    const nuevos = () => p.evaluate(() => window.nuevos), esta = () => p.evaluate(() => window.esta()), hecha = (t) => p.evaluate((x) => Whider.State.tasks.find((y) => y.text === x).done, t);
+    const pon = async (sel, texto) => {
+      const d = await espera(([s, t]) => window.pon(s, t), [sel, texto]);
+      if (!d) throw new Error('no se puede tocar ' + (texto || sel));
+      return d;
+    };
+    const nuevos = () => p.evaluate(() => window.nuevos), esta = () => p.evaluate(() => window.esta()), sale = () => espera(() => window.esta());
+    const hecha = (t) => espera((x) => Whider.State.tasks.find((y) => y.text === x).done, t);
     // Un toque, con el cambio en medio: no se dibuja nada hasta el clic, el clic es en lo tocado y, después, sale lo que ha llegado
     const toques = [['.screen.active .task .check', 'Coser'], ['.tab[data-go="calendar"]'], ['.screen.active .task .check', 'Leer'], ['.tab[data-go="home"]']], mal = [];
     for (const [sel, texto] of toques) {
-      const [x, y] = await p.evaluate(([s, t]) => window.pon(s, t), [sel, texto]);
-      await dedo('touchStart', x, y); await sleep(20);
-      await p.evaluate(() => window.llega()); await sleep(100);
-      const n = await nuevos();
-      await dedo('touchEnd'); await sleep(700);
-      const r = [n, await p.evaluate(() => window.clic === window.tocado), await esta(), texto ? await hecha(texto) : ''].join(' ');
-      if (r !== '0 true true,true ' + (texto ? 'true' : '')) mal.push([sel, texto, r]);
+      const [x, y] = await pon(sel, texto);
+      await dedo('touchStart', x, y);
+      await p.evaluate(() => window.llega()); await sleep(120);
+      await dedo('touchEnd');
+      const r = { clic: await espera(() => window.clic), sale: await sale(), hecha: !texto || (await hecha(texto)) };
+      if (!r.clic || !r.clic.enLoTocado || r.clic.nuevos || !r.sale || !r.hecha) mal.push([texto || sel, r]);
     }
     ok(!mal.length, 'con el dedo puesto no se redibuja nada: el toque llega y, después, sale lo que ha llegado', mal);
     // Al deslizar una tarea para completarla, la tarjeta sigue siendo la misma hasta el final
-    const [x, y] = await p.evaluate(() => window.pon('.screen.active .task .task-title', 'Correr'));
+    const [x, y] = await pon('.screen.active .task .task-title', 'Correr');
     await dedo('touchStart', x, y);
     for (let i = 1; i <= 4; i++) { await dedo('touchMove', x + i * 12, y); await sleep(16); }
     await p.evaluate(() => window.llega()); await sleep(80);
-    const quieto = await nuevos();
     for (let i = 5; i <= 14; i++) { await dedo('touchMove', x + i * 12, y); await sleep(16); }
-    await dedo('touchEnd'); await sleep(60);
-    const enseguida = await esta();
-    await sleep(600);
-    ok(quieto === 0 && enseguida === 'true,true' && (await hecha('Correr')), 'al deslizar una tarea, tampoco: se completa, y lo que ha llegado sale al levantar el dedo', [quieto, enseguida, await hecha('Correr')]);
-    // Un dedo que se queda puesto no deja la pantalla parada
-    const [x2, y2] = await p.evaluate(() => window.pon('.screen.active h1'));
-    await dedo('touchStart', x2, y2); await p.evaluate(() => window.llega()); await sleep(3200);
-    const alRato = await esta();
+    const desliza = { nuevos: await nuevos(), antes: await esta() };
     await dedo('touchEnd');
-    ok(alRato === 'true,true', 'con el dedo quieto, lo que ha llegado sale a los tres segundos', alRato);
+    Object.assign(desliza, { sale: await sale(), hecha: await hecha('Correr') });
+    ok(!desliza.nuevos && !desliza.antes && desliza.sale && desliza.hecha, 'al deslizar una tarea, tampoco: se completa, y lo que ha llegado sale al levantar el dedo', desliza);
+    // Un dedo que se queda puesto no deja la pantalla parada
+    await dedo('touchStart', ...(await pon('.screen.active h1')));
+    await p.evaluate(() => window.llega()); await sleep(1000);
+    const quieto = { antes: await esta(), sale: await sale() };
+    await dedo('touchEnd');
+    ok(!quieto.antes && quieto.sale, 'con el dedo quieto, lo que ha llegado sale a los tres segundos', quieto);
+    // Las fotos del Cuaderno llegan cuando terminan de bajar: con el dedo puesto en otro sitio, también esperan
+    await p.evaluate(() => {
+      const P = Whider.Pages, foto = (n) => P.block('img', '', { f: 'foto-' + n, n: n + '.gif' });
+      const pagina = P.create({ title: 'Viaje', blocks: [P.block('p', 'Tren'), foto('mar')] });
+      const db = P.create({ title: 'Sitios', kind: 'db', db: { views: [{ id: 'v_g', name: 'Galería', type: 'gallery' }] } });
+      P.create({ title: 'Cala', parent: db.id, blocks: [foto('cala')] });
+      let baja = null;
+      Whider.Files.url = () => { window.pedidas++; return baja.then(() => 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'); };
+      window.abre = (cual) => {
+        window.pedidas = 0;
+        baja = new Promise((f) => { window.terminan = f; });
+        Whider.Router.go('notes');
+        Whider.Notes.openPage(cual === 'galería' ? db.id : pagina.id);
+      };
+    });
+    for (const [cual, sel] of [['página', '.bk-img-box'], ['galería', '.dbv-g-cover']]) {
+      await p.evaluate((x) => window.abre(x), cual);
+      await espera((s) => window.pedidas && document.querySelector(s), '.screen.active ' + sel); await sleep(400);
+      await dedo('touchStart', 206, 6);
+      await p.evaluate(() => { window.nuevos = 0; window.terminan(); }); await sleep(120);
+      const r = { nuevos: await nuevos() };
+      await dedo('touchEnd');
+      r.sale = await espera((s) => document.querySelectorAll(s).length === 1, '.screen.active ' + sel + ' img');
+      ok(!r.nuevos && r.sale, 'una foto que termina de bajar (' + cual + ') espera a que se levante el dedo', r);
+    }
     ok(!p.errs.length, 'con el dedo: sin errores', p.errs);
     await ctx.close();
   };

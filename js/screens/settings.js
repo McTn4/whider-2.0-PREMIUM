@@ -301,7 +301,7 @@ window.Whider = window.Whider || {};
       // Cada fallo, con lo que hay que hacer
       if (err && err.kind === 'auth') { nav.close(); W.App.signInAgain(); return; }
       if (err && err.kind === 'size') { nav.push(dataPage); return; }
-      W.Sync.push().then(function () { nav.refresh(); });
+      W.Sync.push().then(function () { W.UI.afterPress(nav.refresh); });
     } });
     var rows = [syncCell];
     if (!verified) rows.push(W.UI.cell({ icon: 'mail', title: W.t('Verificar el correo'), sub: W.t('Abre el enlace que te enviamos'), onTap: function () { nav.close(); W.AuthScreen.showVerify(); } }));
@@ -831,7 +831,7 @@ window.Whider = window.Whider || {};
     // Al abrirla se trae la lista de la nube: puede haber cambiado desde otro dispositivo
     if (W.People && Date.now() - blockedAt > 10000) {
       blockedAt = Date.now();
-      W.People.loadBlocked().then(function () { if (Object.keys(W.People.blocked()).sort().join() !== ids.sort().join()) nav.refresh(); });
+      W.People.loadBlocked().then(function () { if (Object.keys(W.People.blocked()).sort().join() !== ids.sort().join()) W.UI.afterPress(nav.refresh); });
     }
     return {
       title: W.t('Personas bloqueadas'),

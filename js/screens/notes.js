@@ -798,7 +798,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       screenRoot = root;
       if (!W.Blocks || !W.DbView) {
         if (!root.querySelector('.pg-loading')) { U.clear(root); root.appendChild(U.el('div.pg-loading', [U.el('span.es-art', [U.icon('notebook')]), U.el('p', { text: W.t('Abriendo tu Cuaderno…') })])); }
-        ensureEditor().then(function () { if (S().activeScreen === 'notes') W.Screens.notes.render(root, true); }).catch(function () {
+        ensureEditor().then(function () { W.UI.afterPress(function () { if (S().activeScreen === 'notes') W.Screens.notes.render(root, true); }); }).catch(function () {
           U.clear(root); root.appendChild(W.UI.empty('alert', W.t('No se pudo abrir el Cuaderno'), W.t('Comprueba tu conexión y vuelve a intentarlo.'),
             U.el('button.btn.soft', { text: W.t('Volver a intentarlo'), attrs: { type: 'button' }, on: { click: function () { location.reload(); } } })));
         });

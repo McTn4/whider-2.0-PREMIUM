@@ -130,11 +130,12 @@ window.Whider = window.Whider || {};
         if (ready) { show(ready); return; }
         U.clear(box); box.classList.add('wait'); box.classList.remove('error');
         box.appendChild(U.el('span.bk-img-wait', { text: W.t('Cargando la imagen…') }));
-        W.Files.url(b.f, scope()).then(show, function (e) {
+        // Llega sola, cuando sea: nunca a mitad de un toque
+        W.Files.url(b.f, scope()).then(function (u) { W.UI.afterPress(function () { show(u); }); }, function (e) { W.UI.afterPress(function () {
           U.clear(box); box.classList.remove('wait'); box.classList.add('error');
           box.appendChild(U.el('div.bk-img-err', [U.icon('image'), U.el('span', { text: W.Files.explain(e, b.n) }), U.el('button.btn.xs.ghost', { text: W.t('Reintentar'), on: { click: function (ev) { ev.stopPropagation(); load(); } } })]));
           if (!ro) box.appendChild(tools);
-        });
+        }); });
       };
       box._reload = load;
       load();
