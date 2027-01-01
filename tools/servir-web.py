@@ -102,6 +102,7 @@ class H(http.server.SimpleHTTPRequestHandler):
 class S(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    request_queue_size = 512  # ver serve.py
 
     def server_bind(self):
         # Sin averiguar cómo se llama este equipo en la red: no hace falta y macOS pide permiso para eso

@@ -98,6 +98,9 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
 class ThreadingServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    # Conexiones que esperan turno. Con las 5 de serie, al abrir muchas páginas a la vez (las pruebas de la nube) el
+    # sistema descarta las demás, y el navegador las repite al cabo de 1, 3, 7 y 15 segundos
+    request_queue_size = 512
 
 
 def start_cloudflared_tunnel(port):

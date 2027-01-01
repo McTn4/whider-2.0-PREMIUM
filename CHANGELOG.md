@@ -37,6 +37,8 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
 - Lo nuevo de la 2.0 está en la app, apagado (`W.Next.on()`, en `js/core/next.js`), y se ve antes de tiempo en `/app?v=2`.
   Qué trae, cómo se guarda y qué hacer el día que salga: [`docs/VERSION-2.0.md`](docs/VERSION-2.0.md). Con `WHIDER_NEXT=1`
   delante, las pruebas miran la app así.
+- Los servidores de las pruebas (`serve.py` y `tools/servir-web.py`) admiten 512 conexiones en espera, no 5: al abrir muchas
+  páginas a la vez, alguna tardaba más de 12 segundos en cargar y su prueba fallaba en GitHub.
 - `W.Live.watch` da en `docs`, el segundo argumento, los documentos nuevos o cambiados de una consulta. `snap.docChanges()`
   se dejaba los que Firestore había dado antes «de la memoria». Pruebas: `escuchas` (unitaria) y `tiempo-real`.
 - Ajustes → Claude (`js/core/claude.js` y `claudePage` en `js/screens/settings.js`) solo se enseña desde WHIDER 2.0
