@@ -1,7 +1,7 @@
 // App de escritorio 8.0: adjuntos del Cuaderno con el puente nativo (abrir con la app del sistema,
 // guardar donde se elija, no abrir programas) y el Cuaderno a todo el ancho, bajo la barra superior
 const { _electron: electron } = require('playwright');
-const { FX, OUT, DESK, fixtures } = require('./_util');
+const { FX, OUT, DESK, CONFIG_ESCRITORIO, fixtures } = require('./_util');
 const fs = require('fs'), os = require('os'), path = require('path');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++; };
@@ -10,7 +10,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'whider80-'));
   fs.writeFileSync(path.join(FX, 'instalar.bat'), '@echo off\r\necho hola\r\n');
   const app = await electron.launch({ executablePath: path.join(DESK, 'node_modules', '.bin', 'electron'), args: [DESK, '--no-sandbox', '--lang=es-ES'], cwd: DESK,
-    env: Object.assign({}, process.env, { WHIDER_E2E: '1', WHIDER_USER_DATA: userData, WHIDER_E2E_CONFIG: 'window.WHIDER_CONFIG = { firebase: null };', NODE_OPTIONS: '' }) });
+    env: Object.assign({}, process.env, { WHIDER_E2E: '1', WHIDER_USER_DATA: userData, WHIDER_E2E_CONFIG: CONFIG_ESCRITORIO, NODE_OPTIONS: '' }) });
   const win = await app.firstWindow(); const errs = []; win.on('pageerror', e => errs.push(e.message));
   await win.waitForLoadState('domcontentloaded'); await sleep(3500);
   await win.evaluate(() => { localStorage.setItem('whider.meta.v1', JSON.stringify({ onboarded: true, createdAt: Date.now() })); });

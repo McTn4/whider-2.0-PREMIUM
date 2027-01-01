@@ -2,7 +2,7 @@
 // volver. Chromium escribe localStorage en el disco con retraso, así que la app pide que se escriba ya tras cada cambio
 // (js/core/disk.js → flushStorageData). Aquí se matan todos sus procesos a la vez, con kill -9.
 const { _electron: electron } = require('playwright');
-const { DESK } = require('./_util');
+const { DESK, CONFIG_ESCRITORIO } = require('./_util');
 const { execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 
@@ -15,7 +15,7 @@ const ok = (c, m, x) => { console.log((c ? 'OK   ' : 'FAIL ') + m + (!c && x !==
   const errs = [];
   const abre = async () => {
     const app = await electron.launch({ executablePath: path.join(DESK, 'node_modules', '.bin', 'electron'), args: [DESK, '--no-sandbox', '--lang=es-ES'], cwd: DESK,
-      env: Object.assign({}, process.env, { WHIDER_E2E: '1', WHIDER_USER_DATA: userData, WHIDER_E2E_CONFIG: 'window.WHIDER_CONFIG = { firebase: null };', NODE_OPTIONS: '' }) });
+      env: Object.assign({}, process.env, { WHIDER_E2E: '1', WHIDER_USER_DATA: userData, WHIDER_E2E_CONFIG: CONFIG_ESCRITORIO, NODE_OPTIONS: '' }) });
     const win = await app.firstWindow();
     win.on('pageerror', (e) => errs.push(e.message));
     await win.waitForFunction(() => window.Whider && Whider.State && document.querySelector('.screen.active'));

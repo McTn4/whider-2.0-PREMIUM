@@ -6,7 +6,7 @@
 //    comprueba su SHA-512 y la deja lista (aviso con «Reiniciar ahora»); una descarga alterada se rechaza.
 //  - La versión de la app (package.json) en Ajustes y «Buscar actualizaciones» en los menús.
 const { _electron: electron } = require('playwright');
-const { OUT, DESK } = require('./_util');
+const { OUT, DESK, CONFIG_ESCRITORIO } = require('./_util');
 const http = require('http'), crypto = require('crypto');
 const fs = require('fs'), os = require('os'), path = require('path');
 const PKG = require('../../package.json');
@@ -47,7 +47,7 @@ const server = http.createServer((req, res) => {
 
 async function abrir(extra) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'whider-upd-'));
-  const env = Object.assign({}, process.env, { WHIDER_E2E: '1', WHIDER_USER_DATA: userData, WHIDER_E2E_CONFIG: 'window.WHIDER_CONFIG = { firebase: null };',
+  const env = Object.assign({}, process.env, { WHIDER_E2E: '1', WHIDER_USER_DATA: userData, WHIDER_E2E_CONFIG: CONFIG_ESCRITORIO,
     NODE_OPTIONS: '', WHIDER_UPDATE_TEST: '1', XDG_CACHE_HOME: path.join(userData, 'cache') });
   delete env.APPIMAGE;
   for (const k of Object.keys(extra)) env[k] = extra[k];

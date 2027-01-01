@@ -55,6 +55,6 @@ campos de hora del navegador (`editor.js`, `quickadd.js`, `select.js`, `settings
 ## Las pruebas
 
 - `hora`, `haciendo`, `recuento` y `personas-una-lista` (grupo `app`) prueban cada cosa, y que la 1.0 siga igual.
-- `WHIDER_NEXT=1 node tests/run.mjs app nube` pasa **todas** las de siempre con lo nuevo encendido. Las que miran algo que
+- `WHIDER_NEXT=1 node tests/run.mjs app nube web escritorio` pasa **todas** las de siempre con lo nuevo encendido. Las que miran algo que
   cambia saben hacerlo de las dos maneras (`NEXT` y `escribeHora` en `tests/e2e/_util.js`; `tests/e2e/_personas.js`).
 - `tests/unit/next.test.js` (el interruptor) y `tests/unit/haciendo.test.js` (el tiempo, también al fundir dos dispositivos).

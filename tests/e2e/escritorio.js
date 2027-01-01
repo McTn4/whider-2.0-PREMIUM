@@ -1,7 +1,7 @@
 // App de escritorio: versión (la de package.json), tipografía (Inter, también en los títulos), esquinas curvadas, sin Premium, todas
 // las secciones sin errores y el tema claro (ventana, barra de título y lo nativo a juego, y recordado al abrir)
 const { _electron: electron } = require('playwright');
-const { OUT, DESK } = require('./_util');
+const { OUT, DESK, CONFIG_ESCRITORIO } = require('./_util');
 const fs = require('fs'), os = require('os'), path = require('path');
 const PKG = require('../../package.json');
 // Lo que enseña la app: el número público («1.0»; la versión de verdad, por debajo)
@@ -11,7 +11,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
 (async () => {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'whider100-'));
   const LAUNCH = { executablePath: path.join(DESK, 'node_modules', '.bin', 'electron'), args: [DESK, '--no-sandbox', '--lang=es-ES'], cwd: DESK,
-    env: Object.assign({}, process.env, { WHIDER_E2E: '1', WHIDER_USER_DATA: userData, WHIDER_E2E_CONFIG: 'window.WHIDER_CONFIG = { firebase: null };', NODE_OPTIONS: '' }) };
+    env: Object.assign({}, process.env, { WHIDER_E2E: '1', WHIDER_USER_DATA: userData, WHIDER_E2E_CONFIG: CONFIG_ESCRITORIO, NODE_OPTIONS: '' }) };
   const app = await electron.launch(LAUNCH);
   const win = await app.firstWindow(); const errs = []; win.on('pageerror', e => errs.push(e.message));
   await win.waitForLoadState('domcontentloaded'); await sleep(3000);

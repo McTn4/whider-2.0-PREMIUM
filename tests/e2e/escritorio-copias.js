@@ -1,7 +1,7 @@
 // 1.1 · App de escritorio: copias automáticas. Una al día en la carpeta de datos (las 10 últimas), con la lista
 // para recuperarlas y «Abrir la carpeta». Desde la app web solo se pueden escribir y leer esas copias.
 const { _electron: electron } = require('playwright');
-const { DESK } = require('./_util');
+const { DESK, CONFIG_ESCRITORIO } = require('./_util');
 const fs = require('fs'), os = require('os'), path = require('path');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -12,7 +12,7 @@ const ok = (c, m, x) => { console.log((c ? 'OK   ' : 'FAIL ') + m + (!c && x !==
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'whider-copias-'));
   const dir = path.join(userData, 'Copias');
   const app = await electron.launch({ executablePath: path.join(DESK, 'node_modules', '.bin', 'electron'), args: [DESK, '--no-sandbox', '--lang=es-ES'], cwd: DESK,
-    env: Object.assign({}, process.env, { WHIDER_E2E: '1', WHIDER_USER_DATA: userData, WHIDER_E2E_CONFIG: 'window.WHIDER_CONFIG = { firebase: null };', NODE_OPTIONS: '' }) });
+    env: Object.assign({}, process.env, { WHIDER_E2E: '1', WHIDER_USER_DATA: userData, WHIDER_E2E_CONFIG: CONFIG_ESCRITORIO, NODE_OPTIONS: '' }) });
   const win = await app.firstWindow();
   const errs = [];
   win.on('pageerror', (e) => errs.push(e.message));

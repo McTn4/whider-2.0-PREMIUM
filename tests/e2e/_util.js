@@ -39,6 +39,8 @@ async function conLoNuevo(x, si = NEXT) {
     });
   return x;
 }
+/** La configuración que se le da a la app de escritorio (Electron no pasa por chromium.launch): sin la nube */
+const CONFIG_ESCRITORIO = 'window.WHIDER_CONFIG = { firebase: null' + (NEXT ? ', next: true' : '') + ' };';
 chromium.launch = async (o) => {
   const b = await launch(o),
     contexto = b.newContext.bind(b),
@@ -129,4 +131,19 @@ async function escribeHora(p, hhmm) {
   await sleep(350);
 }
 
-module.exports = { BASE, APP, WEB, FX, OUT, AXE, DESK, NEXT, conLoNuevo, escribeHora, sleep, fixtures, axePrep };
+module.exports = {
+  BASE,
+  APP,
+  WEB,
+  FX,
+  OUT,
+  AXE,
+  DESK,
+  NEXT,
+  CONFIG_ESCRITORIO,
+  conLoNuevo,
+  escribeHora,
+  sleep,
+  fixtures,
+  axePrep
+};
