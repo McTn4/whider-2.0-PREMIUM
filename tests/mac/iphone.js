@@ -96,7 +96,8 @@ function elementos(f) {
     .join('\n');
 }
 
-const CARPETA = path.join(process.env.RUNNER_TEMP || '', 'iphone');
+const CARPETA = path.join(process.env.RUNNER_TEMP || '', 'iphone'),
+  PEDIDO = path.join(CARPETA, 'pedido.log');
 function xcode(accion, destino, solo) {
   const r = orden(
     'xcodebuild',
@@ -138,7 +139,8 @@ async function sirve(carpeta, url, cuentas) {
     ['-I', 'tools/servir-web.py', carpeta, new URL(url).port, ...(cuentas ? [cuentas] : [])],
     {
       cwd: RAIZ,
-      stdio: 'ignore'
+      stdio: 'ignore',
+      env: { ...process.env, WEB_REGISTRO: cuentas ? PEDIDO : '' }
     }
   );
   for (let i = 0; i < 60 && !(await responde(url)); i++) await sleep(250);
@@ -198,6 +200,7 @@ const SIMULADOR =
 function prueba(cual, que, aMedias = (_registro) => false) {
   if (process.env.PRUEBAS && !process.env.PRUEBAS.split(/[\s,]+/).includes(cual)) return false;
   const antes = toques.lee(TOQUES).length,
+    yaPedido = toques.lee(PEDIDO).length,
     registro = () => toques.lee(TOQUES).slice(antes);
   let r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
   if (!r.bien && (SIMULADOR.test(r.por) || toques.menuSinVer(registro()) || aMedias(registro()))) {
@@ -206,6 +209,13 @@ function prueba(cual, que, aMedias = (_registro) => false) {
     r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
   }
   if (!ok(r.bien, que, r.por)) ultimas.push(arboles().pop());
+  // Con el dominio propio para entrar: si se llegó a pedir la página de Google, y si contestó
+  const pedido = toques
+    .lee(PEDIDO)
+    .slice(yaPedido)
+    .split('\n')
+    .filter((l) => /emulator|googleapis|firebase\.js|\/app\b|sw\.js/.test(l));
+  if (!r.bien && pedido.length) visto('Lo pedido en ' + cual, pedido.slice(-45).join('\n'), 'warning');
   // Caben diez avisos de cada tipo por paso: si todo ha ido bien, basta el final, y de las que escriben
   if (!r.bien || /^test([236]|4Gir|9Saf)/.test(cual))
     resumen(registro())

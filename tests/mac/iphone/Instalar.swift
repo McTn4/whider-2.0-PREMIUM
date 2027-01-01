@@ -1211,7 +1211,12 @@ final class Instalar: XCTestCase {
     abre("Propia")
     guard ve(app, botonGoogle, 60) != nil else { guarda("falta", app); return XCTFail("desde el icono no se ve «\(botonGoogle)»") }
     toca(botonGoogle)
-    guard let fila = laCuenta(app) else { guarda("falta", app); return XCTFail("no se abre la página para entrar") }
+    guard let fila = laCuenta(app) else {
+      guarda("falta", app)
+      nota("no se abre la página para entrar: " + viva() + " · " + ultimos(4))
+      nota("medio minuto después: " + (laCuenta(app, 30) != nil ? "la lista de cuentas" : viva() + " · se ve: " + seVe(app)))
+      return XCTFail("no se abre la página para entrar")
+    }
     guarda("39-misma-ventana", app)
     let bien = entraCon(fila, app)
     guarda("39-misma-dentro", app)

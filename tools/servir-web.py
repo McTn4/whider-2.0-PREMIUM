@@ -6,6 +6,8 @@ origen exacto), para probar en local lo mismo que se publica.
 
 Con una tercera dirección (la del emulador de cuentas de Firebase), lo que es del acceso se le pide a ella y sale en la
 misma web que la app, como hace vercel.json con /__/auth/ cuando se entra por el dominio propio.
+
+Con WEB_REGISTRO=archivo apunta ahí lo que se le pide y lo que contesta, con la hora.
 """
 import http.server
 import json
@@ -13,12 +15,14 @@ import os
 import re
 import socketserver
 import sys
+import time
 import urllib.error
 import urllib.request
 
 REPO = sys.argv[1] if len(sys.argv) > 1 else '.'
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8650
 CUENTAS = sys.argv[3].rstrip('/') if len(sys.argv) > 3 else ''
+REGISTRO = os.environ.get('WEB_REGISTRO', '')
 DE_CUENTAS = ('/emulator/', '/identitytoolkit.googleapis.com/', '/securetoken.googleapis.com/')
 CONF = json.load(open(os.path.join(REPO, 'vercel.json'), encoding='utf-8'))
 DIST = os.path.join(REPO, CONF.get('outputDirectory', 'dist'))
@@ -42,6 +46,21 @@ class H(http.server.SimpleHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
+
+    def apunta(self, que):
+        if REGISTRO:
+            t = time.time()
+            with open(REGISTRO, 'a', encoding='utf-8') as f:
+                f.write('%s.%03d %s\n' % (time.strftime('%M:%S', time.gmtime(t)), t % 1 * 1000, que))
+
+    def parse_request(self):
+        bien = super().parse_request()
+        if bien:
+            self.apunta('pide %s %s' % (self.command, self.path[:60]))
+        return bien
+
+    def log_request(self, code='-', size='-'):
+        self.apunta('contesta %s a %s' % (int(code), self.path[:60]))
 
     def route(self):
         path, sep, query = self.path.partition('?')

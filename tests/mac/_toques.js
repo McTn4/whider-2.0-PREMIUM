@@ -86,6 +86,8 @@ function apunta(puerto, conversa) {
     // Con letra de menos de 16 puntos, Safari amplía la página al poner el cursor (y lo que se ve encoge: «ampliada»)
     const letra = t === 'focusin' ? parseFloat(getComputedStyle(e.target).fontSize) : 16;
     di(t + cual(e.target) + (letra < 16 ? ' · letra de ' + letra : ''));
+    // La página se va: lo que queda por mandar, ahora. Sin esta línea, lo siguiente que se cargue es que se ha caído
+    if (t === 'pagehide') envia(lineas.splice(0).join('\n') + '\n').catch(() => {});
   });
   oye('keydown keyup', (e, t) => {
     if (e.key.length > 1 && (t === 'keydown' || e.key === 'Shift'))
@@ -166,7 +168,8 @@ function apunta(puerto, conversa) {
     Notes.openPage(pagina.id);
   };
   // La página, parada: nada de lo que se toque llega hasta que sigue (si no se ve, es normal)
-  let antes = performance.now();
+  let antes = performance.now(),
+    acceso = '';
   setInterval(() => {
     const x = performance.now();
     if (x - antes > 600 && !document.hidden) di('parada ' + Math.round(x - antes) + ' ms');
@@ -185,6 +188,12 @@ function apunta(puerto, conversa) {
         ]);
     }
     if (document.body) mide('sin avisar');
+    // Al entrar con la cuenta, a qué espera el botón
+    const { Auth } = /** @type {any} */ (window).Whider || {};
+    if (!Auth || !Auth.configured()) return;
+    const vuelve = Auth.redirecting(),
+      y = (Auth.loaded() ? 'con' : 'sin') + ' Firebase' + (vuelve ? ', volviendo de ' + vuelve : '');
+    if (y !== acceso) di('acceso: ' + (acceso = y));
   }, 100);
   // Que sigue viva, cada segundo: si Xcode no ve nada en ella, así se sabe si es que se ha parado
   setInterval(() => envia('').catch(() => {}), 1000);
