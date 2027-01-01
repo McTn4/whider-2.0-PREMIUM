@@ -171,6 +171,12 @@ final class Instalar: XCTestCase {
       pausa(1)
     }
   }
+  /// Recién abierto Safari, con el Mac muy cargado, Xcode puede dar las medidas de todo él a un tercio (la página, de 134 puntos en
+  /// un iPhone de 402) y no encontrar sus botones donde están. No es de la página: al abrir Safari otra vez, las da bien
+  var encogido: Bool {
+    let pagina = safari.webViews.firstMatch
+    return pagina.exists && pagina.frame.width > 0 && pagina.frame.width < inicio.frame.width / 2
+  }
   /// ¿Está el teclado en la pantalla? Se le da un momento, para que termine de salir o de irse
   /// (con el Mac de GitHub muy cargado tarda en salir: se espera de sobra, y en cuanto está se sigue)
   func hayTeclado(_ segundos: Double = 15) -> Bool {
@@ -361,7 +367,9 @@ final class Instalar: XCTestCase {
       }
       guarda("2-menu", safari)
     }
-    guard let compartir = ve(safari, "Compartir") else { return falta("no se ve «Compartir»") }
+    guard let compartir = ve(safari, "Compartir") else {
+      return otraVez && encogido ? otra("Xcode mide Safari a un tercio de su tamaño") : falta("no se ve «Compartir»")
+    }
     pulsa(compartir)
     pausa(3)
     guarda("3-compartir", safari)
