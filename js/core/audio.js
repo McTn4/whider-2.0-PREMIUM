@@ -12,32 +12,40 @@ window.Whider = window.Whider || {};
 (function (W) {
   'use strict';
 
-  var ctx = null, master = null, unlocked = false, pending = null, lastClick = 0;
+  var ctx = null, master = null, unlocked = false, pending = [], timer = null, lastClick = 0;
   var STYLES = { soft: W.t('Suave'), click: W.t('Mecánico'), crystal: W.t('Cristal'), pop: W.t('Burbuja') };
 
   function settings() { return W.State ? W.State.settings : { sound: true, vibrate: true, sounds: { buttons: true, notify: true, events: true, volume: 70, style: 'soft' } }; }
   function cfg() { return settings().sounds || { buttons: true, notify: true, events: true, volume: 70, style: 'soft' }; }
   function quiet() { return W.Notify && W.Notify.isQuiet && W.Notify.isQuiet(); }
 
-  function getCtx() {
-    if (!unlocked) return null;
-    if (!ctx) {
-      var C = window.AudioContext || window.webkitAudioContext;
-      if (C) { try { ctx = new C(); master = ctx.createGain(); master.connect(ctx.destination); } catch (e) { ctx = null; } }
-    }
-    if (ctx && ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(function () {});
-    if (master) master.gain.value = Math.max(0, Math.min(1, (cfg().volume == null ? 70 : cfg().volume) / 100)) * 1.4;
-    return ctx;
+  function wake() { if (ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(function () {}); }
+
+  /*
+   * Preparar el sonido deja la página parada un momento; en un iPhone lento, más de un segundo. Con el dedo puesto no puede ser:
+   * Safari espera a la página, y el toque llega tarde o se pierde. Por eso se prepara detrás del primer clic, cuando el botón ya ha
+   * respondido, pero dentro del mismo gesto, que sin él Safari no lo deja sonar. Lo que tenga que sonar mientras tanto, espera.
+   */
+  function build() {
+    timer = null;
+    var C = window.AudioContext || window.webkitAudioContext, list = pending;
+    pending = [];
+    if (!C) return;
+    try { ctx = new C(); master = ctx.createGain(); master.connect(ctx.destination); } catch (e) { ctx = null; return; }
+    wake();
+    // El sonido de un botón que llega tarde ya no acompaña a nada
+    list.forEach(function (x) { if (x.kind !== 'ui' || Date.now() - x.at < 400) play(x.fn, x.kind); });
+  }
+  function prepare() {
+    if (!ctx && !timer && W.UI && settings().sound) timer = setTimeout(function () { W.UI.afterPress(build); }, 60);
   }
 
   // El navegador solo permite audio tras un gesto del usuario
   ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) {
-    window.addEventListener(ev, function unlock() {
-      if (unlocked) return;
-      unlocked = true;
-      getCtx();
-      if (pending) { var p = pending; pending = null; if (Audio[p]) Audio[p](); }
-    }, { capture: true, passive: true });
+    window.addEventListener(ev, function () { unlocked = true; }, { capture: true, passive: true });
+  });
+  ['click', 'touchend', 'keydown'].forEach(function (ev) {
+    window.addEventListener(ev, function () { if (ctx) wake(); else prepare(); }, { capture: true, passive: true });
   });
 
   /** Nota con envolvente suave (y, si se indica, deslizamiento de frecuencia) */
@@ -54,16 +62,18 @@ window.Whider = window.Whider || {};
   }
 
   /** kind: 'ui' (botones) · 'notify' (avisos) · 'event' (confirmaciones) */
-  function play(name, fn, kind) {
+  function play(fn, kind) {
     var s = settings(), c0 = cfg();
     if (!s.sound) return;
     if (kind === 'ui' && !c0.buttons) return;
     if (kind === 'notify' && (!c0.notify || quiet())) return;
     if (kind === 'event' && c0.events === false) return;
-    if (!unlocked) { if (kind !== 'ui') pending = name; return; }
-    var c = getCtx();
-    if (!c) return;
-    try { fn(c, c.currentTime); } catch (e) { /* audio no disponible */ }
+    var wait = { fn: fn, kind: kind, at: Date.now() };
+    if (!unlocked) { if (kind !== 'ui') pending = [wait]; return; }
+    if (!ctx) { pending.push(wait); prepare(); return; }
+    wake();
+    master.gain.value = Math.max(0, Math.min(1, (c0.volume == null ? 70 : c0.volume) / 100)) * 1.4;
+    try { fn(ctx, ctx.currentTime); } catch (e) { /* audio no disponible */ }
   }
 
   /** Toque de botón según el estilo elegido */
@@ -84,32 +94,32 @@ window.Whider = window.Whider || {};
       var now = Date.now();
       if (now - lastClick < 45) return;
       lastClick = now;
-      play('click', function (c, t) { clickSound(c, t, style || cfg().style); }, 'ui');
+      play(function (c, t) { clickSound(c, t, style || cfg().style); }, 'ui');
     },
 
     /* ---------- Confirmaciones ---------- */
     /** Tarea completada: un toque breve y suave */
     success: function () {
-      play('success', function (c, t) {
+      play(function (c, t) {
         tone(c, 1046.5, t, 0.16, 'sine', 0.07);
         tone(c, 1568, t + 0.045, 0.2, 'sine', 0.045);
       }, 'event');
     },
     /** Algo importante quedó hecho (contacto añadido, sistema instalado, nueva marca): tres notas tranquilas */
     complete: function () {
-      play('complete', function (c, t) {
+      play(function (c, t) {
         [783.99, 987.77, 1318.5].forEach(function (f, i) { tone(c, f, t + i * 0.09, 0.45, 'sine', 0.06); });
       }, 'event');
     },
     /** El personaje reacciona al tocarlo */
     boop: function () {
-      play('boop', function (c, t) { tone(c, 520, t, 0.09, 'sine', 0.06, 1040); tone(c, 1300, t + 0.08, 0.08, 'sine', 0.03); }, 'event');
+      play(function (c, t) { tone(c, 520, t, 0.09, 'sine', 0.06, 1040); tone(c, 1300, t + 0.08, 0.08, 'sine', 0.03); }, 'event');
     },
 
     /* ---------- Avisos ---------- */
     /** Alerta por incumplimiento: dos tonos de atención */
     warning: function () {
-      play('warning', function (c, t) {
+      play(function (c, t) {
         tone(c, 587.33, t, 0.22, 'triangle', 0.2);
         tone(c, 783.99, t + 0.18, 0.3, 'triangle', 0.22);
         tone(c, 587.33, t + 0.52, 0.22, 'triangle', 0.18);
@@ -118,19 +128,19 @@ window.Whider = window.Whider || {};
     },
     /** Recordatorio previo: campanilla suave */
     chime: function () {
-      play('chime', function (c, t) {
+      play(function (c, t) {
         tone(c, 880, t, 0.5, 'sine', 0.12);
         tone(c, 1318.5, t + 0.12, 0.6, 'sine', 0.08);
       }, 'notify');
     },
     /** Fin de una sesión de enfoque */
     bell: function () {
-      play('bell', function (c, t) {
+      play(function (c, t) {
         [1046.5, 1318.5, 1046.5, 1318.5].forEach(function (f, i) { tone(c, f, t + i * 0.22, 0.6, 'sine', 0.08); });
       }, 'notify');
     },
     tick: function () {
-      play('tick', function (c, t) { tone(c, 1400, t, 0.05, 'sine', 0.035); }, 'ui');
+      play(function (c, t) { tone(c, 1400, t, 0.05, 'sine', 0.035); }, 'ui');
     },
 
     /** Vibración: usa el puente nativo de Android si existe */

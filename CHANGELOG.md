@@ -36,9 +36,13 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
 - **En el iPhone y el iPad, un toque podía no hacer nada** si en ese instante llegaba un cambio: de otro de tus dispositivos, un
   mensaje, una foto o un aviso. Y en cualquier móvil, al deslizar una tarea para completarla, el gesto se cortaba. Ahora lo que
   llega espera a que levantes el dedo.
+- **El primer toque después de abrir WHIDER** podía llegar tarde, o no hacer nada, en un iPhone lento o muy ocupado. La app
+  preparaba el sonido justo al poner el dedo; ahora lo hace después.
 
 ### Para desarrolladores
 
+- El sonido (`AudioContext`) se crea detrás del primer clic, no al poner el dedo (`js/core/audio.js`). Pruebas: `sonido` y, en
+  el iPhone simulado, `test0Primero`.
 - Lo nuevo de la 2.0 está en la app, apagado (`W.Next.on()`, en `js/core/next.js`), y se ve antes de tiempo en `/app?v=2`.
   Qué trae, cómo se guarda y qué hacer el día que salga: [`docs/VERSION-2.0.md`](docs/VERSION-2.0.md). Con `WHIDER_NEXT=1`
   delante, las pruebas miran la app así.

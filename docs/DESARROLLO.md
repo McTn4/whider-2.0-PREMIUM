@@ -195,6 +195,9 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   toque (los textos pueden cambiar). Lo que pinta por su cuenta (un cambio de la nube, un mensaje, una foto que termina de
   bajar, un aviso) pasa por `W.UI.afterPress` (`js/ui/controls.js`), que espera a que se suelte, tres segundos como mucho.
   Pruebas: `a-medias` y, en un iPhone simulado, `test9Cambios` (`tests/mac/iphone/Instalar.swift`).
+- **Al poner el dedo, nada que tarde.** Si la página se para justo entonces, en el iPhone el toque llega tarde o se pierde. Lo que
+  necesita «un gesto de la persona», como el sonido, se hace detrás del clic con un `setTimeout` de menos de un segundo, que para
+  Safari sigue siendo el mismo gesto (`js/core/audio.js`). Pruebas: `sonido` y, en un iPhone simulado, `test0Primero`.
 - **Una página compartida en un chat** viaja dentro del mensaje: `Pages.forShare` la prepara (`ref.b`, sus bloques, de 200.000 letras como
   mucho; `ref.md`, lo mismo en Markdown, para las versiones anteriores) sin lo que solo existe en la cuenta de quien la envía, y
   `Pages.fromShare` la limpia y la convierte en una página nueva. Ese texto no se guarda con los chats del dispositivo: `Chat.pageOf` lo

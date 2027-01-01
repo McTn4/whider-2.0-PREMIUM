@@ -37,6 +37,19 @@ function apunta(puerto, conversa) {
     );
   if (sin === 'sonido') window.AudioContext = window.webkitAudioContext = undefined;
   if (sin === 'historial') History.prototype.pushState = () => {};
+  // Cuándo se prepara el sonido, lo que se para la página al hacerlo y si queda en marcha (fuera de un gesto, Safari no lo deja)
+  const Sonido = window.AudioContext;
+  if (Sonido)
+    window.AudioContext = class extends Sonido {
+      constructor(...a) {
+        const x = performance.now();
+        super(...a);
+        setTimeout(() =>
+          di('sonido preparado, la página se para ' + Math.round(performance.now() - x) + ' ms · ' + this.state)
+        );
+        this.addEventListener('statechange', () => di('sonido ' + this.state));
+      }
+    };
   if (con.get('con') === 'sonido')
     addEventListener(
       'pointerdown',

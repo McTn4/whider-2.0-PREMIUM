@@ -58,6 +58,7 @@ export const GRUPOS = {
     'cuaderno-movil',
     'teclado-movil',
     'mantener-pulsado',
+    'sonido',
     'hora',
     'haciendo',
     'recuento',
