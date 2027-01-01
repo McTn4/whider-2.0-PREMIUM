@@ -18,7 +18,8 @@ const PUERTO = 8653;
  * Va dentro de la página. Con ?sin=sonido o ?sin=historial se le quita a la app lo que hace en el primer toque; con ?como=chat
  * se le pone un campo al final de la pantalla y un botón que lleva a él, como al responder en un chat (que necesita una cuenta);
  * con ?como=mensajes, un chat con sus mensajes; con ?como=campos, una página del Cuaderno con los campos de letra más pequeña; con
- * ?como=cambios, unas tareas y, en cada toque, un cambio que llega de otro dispositivo y un aviso
+ * ?como=cambios, unas tareas y, en cada toque, un cambio que llega de otro dispositivo y un aviso; con ?como=quieta, los clics se
+ * cuentan y no hacen nada, para poder tocar lo mismo muchas veces
  */
 function apunta(puerto, conversa) {
   const con = new URLSearchParams(location.search),
@@ -27,7 +28,7 @@ function apunta(puerto, conversa) {
     mensajes = como === 'mensajes';
   // (sin la bienvenida, que si es lo primero que se abre en Safari taparía el chat o la página)
   if (
-    (mensajes || como === 'campos' || como === 'cambios') &&
+    (mensajes || como === 'campos' || como === 'cambios' || como === 'quieta') &&
     !/"onboarded":true/.test(localStorage.getItem('whider.meta.v1') || '')
   )
     localStorage.setItem(
@@ -93,6 +94,18 @@ function apunta(puerto, conversa) {
     // La página se va: lo que queda por mandar, ahora. Sin esta línea, lo siguiente que se cargue es que se ha caído
     if (t === 'pagehide') envia(lineas.splice(0).join('\n') + '\n').catch(() => {});
   });
+  // Cuando Safari da un toque por bueno, antes del clic pasa por encima un ratón que no existe. Con esto y sin clic, es que luego se
+  // ha echado atrás. Aquí no se manda nada: Safari esperaría a ese temporizador para hacer el clic
+  oye('mousemove mousedown', (e, t) => lineas.push(ahora() + ' ' + t + cual(e.target)));
+  if (como === 'quieta')
+    addEventListener(
+      'click',
+      (e) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      },
+      true
+    );
   /**
    * Un toque que no acaba en clic: qué hay ahora debajo del dedo y qué ha cambiado en la página desde que se puso. Safari no
    * hace el clic si lo que se toca ya no está al levantarlo, o si al tocar aparece algo nuevo
@@ -379,6 +392,12 @@ const cambios =
   PUERTO +
   ')</script>';
 
+/** La página de control de los toques: un botón y un enlace, y nada que cambie. Lleva el mismo registro que la app */
+const quieta =
+  '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Quieta</title>' +
+  '<style>body{margin:0;font:17px system-ui}a,button{position:absolute;left:20px;width:160px;height:44px}</style><body>' +
+  '<button style="top:80px">Un botón</button><a style="top:160px" href="#a">Un enlace</a>';
+
 /**
  * La página de control de los archivos, abierta desde su icono: una descarga como las de cualquier web, otra página de la misma
  * web, y el menú de compartir y el de imprimir. Con qué se vuelve de cada una lo mira la prueba (test6Archivos)
@@ -454,6 +473,7 @@ module.exports = {
   teclado,
   archivos,
   cambios,
+  quieta,
   codigo: '\n(' + apunta + ')(' + PUERTO + ', ' + chatSinNube + ');\n',
   /** Empieza a apuntar en ese archivo, en otro proceso (el de la prueba se queda esperando a Xcode) */
   escucha: (archivo) => spawn(process.execPath, [__filename, String(PUERTO), archivo], { stdio: 'ignore' }),
@@ -498,6 +518,44 @@ module.exports = {
     registro
       .split('\n')
       .filter((l) => / toque sin clic /.test(l) && Number((l.match(/ (\d+) ms · debajo/) || [])[1]) < 500),
+  /**
+   * Los toques de un experimento, cada uno tras su línea «caso …»: cuántos hay de cada caso, qué ha sido de ellos y cuánto ha
+   * estado puesto el dedo; y aparte, enteros, los que no han acabado en un clic
+   */
+  porCasos: (registro) => {
+    const casos = new Map(),
+      sueltos = [];
+    let uno = null;
+    for (const l of module.exports.porHoras(registro)) {
+      const c = l.match(/ caso (.*)$/);
+      if (c) {
+        uno = [];
+        casos.set(c[1], (casos.get(c[1]) || []).concat([uno]));
+      }
+      if (uno) uno.push(l);
+    }
+    const hay = (t, que) => t.some((l) => que.test(l)),
+      dura = (t) => {
+        const a = t.find((l) => / touchstart/.test(l)),
+          b = t.find((l) => / touch(end|cancel)/.test(l));
+        return a && b ? Math.round((cuando(b) - cuando(a)) * 1000) : NaN;
+      };
+    const cuenta = [...casos].map(([caso, todos]) => {
+      const sin = todos.filter((t) => !hay(t, / click/)),
+        n = (que) => sin.filter((t) => hay(t, que)).length,
+        ms = todos.map(dura).filter((x) => x >= 0);
+      for (const t of sin) sueltos.push(...t, '');
+      return (
+        `${caso}: ${todos.length - sin.length} de ${todos.length} son un clic` +
+        (sin.length
+          ? ` · anulados ${n(/ touchcancel/)} · con menú ${n(/ contextmenu/)} · sin dedo ${sin.filter((t) => !hay(t, / touchstart/)).length}` +
+            ` · con ratón ${n(/ mousemove/)}`
+          : '') +
+        (ms.length ? ` · el dedo, de ${Math.min(...ms)} a ${Math.max(...ms)} ms` : '')
+      );
+    });
+    return { cuenta, sueltos };
+  },
   /** ¿Se ha tocado algo de la página y no le ha llegado ni el dedo? Entonces el toque se lo ha quedado el simulador */
   sinDedo: (registro, que) => {
     const lineas = module.exports.porHoras(registro);

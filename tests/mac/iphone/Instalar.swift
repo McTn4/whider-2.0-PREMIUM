@@ -384,6 +384,51 @@ final class Instalar: XCTestCase {
     XCTAssertTrue(perdidos.isEmpty, "de \(van) toques en «Abrir WHIDER», no abren la app: " + perdidos.joined(separator: " · "))
   }
 
+  /// Otro, solo si se pide: ¿anula el iPhone algún toque (touchcancel) sin que el dedo se mueva? Se toca lo mismo una y otra vez en una
+  /// página que no es de WHIDER, en la portada y en la app, con el dedo puesto más o menos tiempo y con el Mac ocupado a propósito
+  func test0Cargado() throws {
+    safari.launch()
+    safari.open(URL(string: direccion("QUIETA") + "?como=quieta")!)
+    sinConsejo(20)
+    for (cual, que, pagina) in [
+      ("QUIETA", "Un botón", "otra web, un botón"), ("QUIETA", "Un enlace", "otra web, un enlace"),
+      ("PORTADA", "Abrir WHIDER", "la portada"), ("WEB", "Tu cuenta y tus ajustes", "la app"),
+    ] {
+      safari.open(URL(string: direccion(cual) + "?como=quieta")!)
+      guard let x = ve(safari, que, 60) else { nota("\(pagina): no se ve «\(que)»"); guarda("falta", safari); continue }
+      pausa(3)
+      let f = x.frame
+      let sitio = safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY))
+      // Cuántas tareas a la vez, cuánto está puesto el dedo (con 0, lo que tarde Xcode: un toque como los de las demás pruebas) y veces
+      let tandas: [(Int, Double, Int)] = [(0, 0, 3), (0, 0.15, 3), (0, 0.25, 3), (0, 0.4, 3), (6, 0, 4), (16, 0, 7), (16, 0.2, 3)]
+      for (tareas, cuanto, veces) in tandas {
+        let ocupados = ocupa(tareas)
+        let mac = tareas == 0 ? "Mac libre" : "Mac con \(tareas) tareas"
+        let dedo = cuanto == 0 ? "un toque" : "\(Int(cuanto * 1000)) ms"
+        for _ in 0..<veces {
+          apunta("caso \(pagina), \(mac), \(dedo)")
+          if cuanto == 0 { sitio.tap() } else { sitio.press(forDuration: cuanto) }
+          usleep(tareas == 0 ? 1_200_000 : 2_000_000)
+        }
+        ocupados.forEach { $0.cancel() }
+      }
+    }
+    pausa(3)
+    guarda("0-cargado", safari)
+  }
+  /// Tareas que no paran de hacer cuentas, con la misma prioridad que la pantalla: el iPhone simulado va a tirones
+  func ocupa(_ cuantas: Int) -> [Thread] {
+    (0..<cuantas).map { _ in
+      let t = Thread {
+        var n = 0
+        while !Thread.current.isCancelled { for i in 0..<200_000 { n &+= i } }
+      }
+      t.qualityOfService = .userInteractive
+      t.start()
+      return t
+    }
+  }
+
   // MARK: - Instalarla
 
   /// Los iconos con ese nombre. Si una prueba se repite ya está el de la primera vez, quizá con la sesión puesta: el de ahora es

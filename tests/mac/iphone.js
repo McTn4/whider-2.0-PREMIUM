@@ -177,7 +177,7 @@ const resumen = (t) =>
     .porHoras(t)
     .filter((l, i, a) => {
       if (/ focus(in|out)/.test(l)) return a.slice(Math.max(0, i - 8), i).some((x) => / click/.test(x));
-      if (!/ touch(start|end)/.test(l)) return true;
+      if (!/ (touch(start|end)|mouse(move|down))/.test(l)) return true;
       // Hasta el siguiente toque: si no, el clic del segundo escondía que el primero no lo había hecho
       const sigue = a.slice(i + 1, i + 9),
         otro = sigue.findIndex((x) => / (TOCA|touchstart)/.test(x));
@@ -323,6 +323,7 @@ async function instala() {
   fs.writeFileSync(path.join(RAIZ, 'dist/teclado.html'), toques.teclado);
   fs.writeFileSync(path.join(RAIZ, 'dist/ficheros.html'), toques.archivos);
   fs.writeFileSync(path.join(RAIZ, 'dist/cambios.html'), toques.cambios);
+  fs.writeFileSync(path.join(RAIZ, 'dist/quieta.html'), `${toques.quieta}<script>${toques.codigo}</script>`);
   // Con su manifiesto, como WHIDER: sin él, iOS pone una barra con «Cerrar» en lo que se abre desde el icono
   const ficheros = { name: 'Ficheros', id: 'ficheros', start_url: '/ficheros.html', scope: '/', display: 'standalone' };
   fs.writeFileSync(path.join(RAIZ, 'dist/ficheros.json'), JSON.stringify(ficheros));
@@ -332,6 +333,7 @@ async function instala() {
     PORTADA: WEB + '/',
     CONTROL: WEB + '/teclado.html',
     CAMBIOS: WEB + '/cambios.html',
+    QUIETA: WEB + '/quieta.html',
     ARCHIVOS: WEB + '/ficheros.html'
   });
   // Un experimento, solo si se pide: con otro iOS puede cambiar lo que pasa con la app al descargar
@@ -365,6 +367,14 @@ async function instala() {
         )
       );
     for (const t of trozos(cada)) visto('Toques en la portada', t, 'notice', true);
+  }
+  // Y otro: qué toques anula el iPhone con el dedo puesto más o menos tiempo y con el Mac ocupado a propósito
+  if (/test0Cargado/.test(process.env.PRUEBAS || '')) {
+    const antes = toques.lee(TOQUES).length;
+    prueba('test0Cargado', 'se hacen los toques con el Mac libre y con el Mac cargado');
+    const { cuenta, sueltos } = toques.porCasos(toques.lee(TOQUES).slice(antes));
+    for (const t of trozos(cuenta)) visto('Toques con el Mac cargado', t, 'notice', true);
+    for (const t of trozos(sueltos).slice(0, 5)) visto('Los que no son un clic', t, 'warning', true);
   }
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');
   // Si a la página no le ha llegado ni el dedo, el toque se lo ha quedado Safari, recién estrenado: se repite
