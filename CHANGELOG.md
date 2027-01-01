@@ -32,7 +32,7 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
 
 - **Un mensaje que llegaba justo al abrir un chat**, o al volver la conexión, podía no verse hasta entrar otra vez en él.
 - **La presentación** («Tu perfil») podía salir encima de la tarea que estabas escribiendo: al entrar en otro dispositivo sin
-  haberla hecho, cuando la conexión va lenta. Ahora espera a la próxima vez que abras WHIDER.
+  haberla hecho, cuando la conexión va lenta. Ahora espera a la próxima vez que abras WHIDER, o a que abras una invitación.
 
 ### Para desarrolladores
 

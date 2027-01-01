@@ -17,7 +17,7 @@
 //    dicho el sistema queda en Ayuda → Errores recientes.
 //  - Con mala conexión: a una cuenta nueva se le presenta la app nada más entrar, no segundos después encima de lo que
 //    esté escribiendo; a quien ya la usaba no se le presenta otra vez porque la nube tarde; y a quien entra en otro móvil sin
-//    haberla hecho no se le pone encima si ya está escribiendo: le sale la próxima vez.
+//    haberla hecho no se le pone encima si ya está escribiendo: le sale la próxima vez, o antes de una invitación.
 //  - Si el navegador es tan antiguo que no entiende el sistema de cuentas (en Android, la vista web sin actualizar), dice qué
 //    hay que actualizar, y no «Comprueba tu conexión».
 // La ventana y la redirección de cada proveedor se simulan (ver _cuentas.js); todo lo demás es lo de verdad.
@@ -375,8 +375,16 @@ const caducar = (p) =>
   const escribe = await L4.evaluate(() => ({ presentacion: Whider.Onboarding.isOpen(), escrito: document.activeElement.value }));
   ok(contesta && !escribe.presentacion && escribe.escrito === 'Regar las plantas', 'y si en otro móvil ya está escribiendo cuando contesta la nube, no se le pone encima', { contesta, ...escribe });
   await L4.unroute(/:8085\//);
-  await L4.goto(APP);
-  ok(await waitFor(L4, () => Whider.Onboarding.isOpen(), null, 20000), 'le sale la próxima vez que abre la app');
+  const otra = await L4.context().newPage();
+  await otra.goto(APP);
+  ok(await waitFor(otra, () => Whider.Onboarding.isOpen(), null, 20000), 'le sale la próxima vez que abre la app');
+  await otra.close();
+  // Una invitación necesita antes su nombre, que se pone en la presentación: no puede quedarse esperando a la próxima vez
+  await L4.evaluate(() => window.WhiderOpenLink('whider://i/?c=WH-ABC234&k=clave&t=f&n=Marta'));
+  const primero = await waitFor(L4, () => Whider.Onboarding.isOpen(), null, 5000);
+  await L4.evaluate(() => { const o = document.querySelector('#onboardingRoot .nav-btn'); if (o) o.click(); });
+  const invita = await waitFor(L4, () => /Marta te invita/.test((document.querySelector('.invite-sheet') || {}).innerText || ''), null, 8000);
+  ok(primero && invita, 'o al abrir una invitación: primero la presentación y después la invitación', { primero, invita });
 
   /* 7. Un navegador tan antiguo que no entiende la biblioteca de Firebase */
   const antiguo = () => { delete window.AbortController; };

@@ -79,7 +79,7 @@ window.Whider = window.Whider || {};
   function needAccount(inv) {
     var b = W.People.blocker();
     // Primero tu nombre, que es el que verá quien te invita. Al acabar se abre sola (App.openShared)
-    if ((!b || b.soft) && !S().meta.onboarded) { savePending(inv); return true; }
+    if ((!b || b.soft) && !S().meta.onboarded) { savePending(inv); W.App.introduce(); return true; }
     if (!b || b.soft) return false;
     savePending(inv);
     // Hay sesión y todavía se está abriendo (o caducó y ya se está pidiendo entrar): se abrirá sola en cuanto esté

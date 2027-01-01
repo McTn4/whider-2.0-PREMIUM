@@ -225,7 +225,7 @@ window.Whider = window.Whider || {};
         S.setMeta('exampleListsChecked', true);
       }
       // Quien entra en otro dispositivo sin haberla hecho puede estar ya escribiendo, o con algo abierto, cuando contesta la
-      // nube: no se le pone encima. Sale la próxima vez que abra WHIDER
+      // nube: no se le pone encima. Sale la próxima vez que abra WHIDER, o antes de una invitación (introduce)
       var busy = !!user && !fresh && (W.Sheet.isOpen() || W.UI.isField(document.activeElement));
       if (S.meta.onboarded || busy) openShared(); else W.Onboarding.start();
     };
@@ -234,6 +234,9 @@ window.Whider = window.Whider || {};
     if (fresh) { adoptGoogleProfile(user); go(); }
     else if (user) W.Sync.firstSync().then(go); else go();
   }
+
+  /** La presentación que no salió por no interrumpir: una invitación necesita antes tu nombre, que se pone ahí */
+  function introduce() { if (onboardingChecked && !S.meta.onboarded) W.Onboarding.start(); }
 
   /** Datos de Google (nombre y foto) solo si el perfil no tiene ninguno; nunca pisan los tuyos */
   function adoptGoogleProfile(user) {
@@ -576,7 +579,7 @@ window.Whider = window.Whider || {};
     W.Editor.open(null, { text: fit.text, notes: fit.notes.slice(0, 2000), date: null });
   }
 
-  W.App = { handleBack: handleBack, applyAppearance: applyAppearance, afterAuth: afterAuth, logout: logout, signInAgain: signInAgain, deleteAccount: deleteAccount, accountGone: accountGone, newTask: newTaskFromContext, hideSplash: hideSplash, receiveShare: receiveShare, openShared: openShared,
+  W.App = { handleBack: handleBack, applyAppearance: applyAppearance, afterAuth: afterAuth, introduce: introduce, logout: logout, signInAgain: signInAgain, deleteAccount: deleteAccount, accountGone: accountGone, newTask: newTaskFromContext, hideSplash: hideSplash, receiveShare: receiveShare, openShared: openShared,
     openTask: openTask, openScreen: openScreen, widgetActions: widgetActions, widgetPayload: widgetPayload };
 
   // En otro idioma, primero su catálogo (js/i18n/<idioma>.js); en español no hay que esperar a nada

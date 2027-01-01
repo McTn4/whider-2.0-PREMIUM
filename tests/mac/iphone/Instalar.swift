@@ -452,7 +452,8 @@ final class Instalar: XCTestCase {
     apunta(String(format: "abierta, tras %.1f s", Date().timeIntervalSince(desde)))
     // La pantalla de carga tapa la app, y Xcode ya ve lo que hay debajo: un toque antes de que se vaya no le llega a nadie
     guard conCarga else { return }
-    let hasta = Date().addingTimeInterval(30 * lento)
+    // (con el Mac de GitHub muy cargado ha llegado a tardar minuto y medio; en cuanto se va, se sigue)
+    let hasta = Date().addingTimeInterval(150 * lento)
     while !lista() && Date() < hasta { usleep(300_000) }
     if !lista() { nota("\(nombre) no ha dicho cuándo se va su pantalla de carga") }
     pausa(1)
