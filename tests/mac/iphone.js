@@ -368,7 +368,7 @@ async function instala() {
       );
     for (const t of trozos(cada)) visto('Toques en la portada', t, 'notice', true);
   }
-  // Y otro: qué toques anula el iPhone cuando Safari está recién abierto y el Mac va lento, en otra web y en WHIDER
+  // Y otro: qué toques se pierden con Safari recién abierto y el Mac lento, en otra web y en WHIDER, con sonido y sin él
   if (/test0Primero/.test(process.env.PRUEBAS || '')) {
     const antes = toques.lee(TOQUES).length;
     prueba('test0Primero', 'se hacen los toques con Safari recién abierto, con el Mac libre y con el Mac lento');

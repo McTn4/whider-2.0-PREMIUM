@@ -384,22 +384,23 @@ final class Instalar: XCTestCase {
     XCTAssertTrue(perdidos.isEmpty, "de \(van) toques en «Abrir WHIDER», no abren la app: " + perdidos.joined(separator: " · "))
   }
 
-  /// Otro más, solo si se pide: en los registros, los toques que el iPhone anula (touchcancel, sin clic) son siempre el primero desde
-  /// que se abre Safari, con el Mac muy cargado. Aquí Safari se abre de nuevo cada vez y se dan dos toques seguidos, con el Mac libre o
-  /// frenado a propósito, en una página que no es de WHIDER, en la portada y en la app. Con ?como=quieta, los clics no hacen nada
+  /// Otro más, solo si se pide: los toques que el iPhone anula o pierde con el Mac muy cargado son casi siempre el primero. Aquí Safari
+  /// se abre de nuevo cada vez y se dan dos toques seguidos, con el Mac libre o frenado a propósito: en la app, en la app sin sonido,
+  /// en una página que no es de WHIDER y en esa misma preparando el sonido al poner el dedo. Con ?como=quieta, los clics no hacen nada
   func test0Primero() throws {
     let hasta = Date().addingTimeInterval(11 * 60)
     var vuelta = 0
     while Date() < hasta && vuelta < 64 {
-      let (cual, que, pagina) = [
-        ("QUIETA", "Un botón", "otra web, un botón"), ("PORTADA", "Abrir WHIDER", "la portada"),
-        ("QUIETA", "Un enlace", "otra web, un enlace"), ("WEB", "Tu cuenta y tus ajustes", "la app"),
+      let (cual, que, mas, pagina) = [
+        ("WEB", "Tu cuenta y tus ajustes", "", "la app"), ("QUIETA", "Un botón", "", "otra web"),
+        ("WEB", "Tu cuenta y tus ajustes", "&sin=sonido", "la app sin sonido"),
+        ("QUIETA", "Un botón", "&con=sonido", "otra web que prepara el sonido al tocarla"),
       ][vuelta % 4]
-      let parte = [0.8, 0.9, 0, 0.95][vuelta / 4 % 4]
+      let parte = [0.85, 0, 0.85, 0.9][vuelta / 4 % 4]
       vuelta += 1
       safari.terminate()
       safari.launch()
-      safari.open(URL(string: direccion(cual) + "?como=quieta")!)
+      safari.open(URL(string: direccion(cual) + "?como=quieta" + mas)!)
       if vuelta == 1 { sinConsejo(20) }
       guard let x = ve(safari, que, 60) else { nota("\(pagina): no se ve «\(que)»"); continue }
       pausa(2)
@@ -413,6 +414,8 @@ final class Instalar: XCTestCase {
         usleep(parte == 0 ? 1_200_000 : 2_500_000)
       }
       ocupados.forEach { $0.cancel() }
+      // Que a la página le dé tiempo a contar lo que le ha llegado
+      if parte > 0 { usleep(2_500_000) }
     }
     pausa(2)
     nota("Safari abierto de nuevo \(vuelta) veces")

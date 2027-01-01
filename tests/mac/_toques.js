@@ -19,7 +19,7 @@ const PUERTO = 8653;
  * se le pone un campo al final de la pantalla y un botón que lleva a él, como al responder en un chat (que necesita una cuenta);
  * con ?como=mensajes, un chat con sus mensajes; con ?como=campos, una página del Cuaderno con los campos de letra más pequeña; con
  * ?como=cambios, unas tareas y, en cada toque, un cambio que llega de otro dispositivo y un aviso; con ?como=quieta, los clics se
- * cuentan y no hacen nada, para poder tocar lo mismo muchas veces
+ * cuentan y no hacen nada, para poder tocar lo mismo muchas veces; con ?con=sonido, la página prepara el sonido al poner el dedo
  */
 function apunta(puerto, conversa) {
   const con = new URLSearchParams(location.search),
@@ -37,6 +37,16 @@ function apunta(puerto, conversa) {
     );
   if (sin === 'sonido') window.AudioContext = window.webkitAudioContext = undefined;
   if (sin === 'historial') History.prototype.pushState = () => {};
+  if (con.get('con') === 'sonido')
+    addEventListener(
+      'pointerdown',
+      () => {
+        const c = new AudioContext();
+        c.createGain().connect(c.destination);
+        c.resume().catch(() => {});
+      },
+      { capture: true, passive: true, once: true }
+    );
   // La hora (minutos y segundos), que la prueba de Xcode pone también a sus toques
   const T = (window.__toques = { clics: 0, baja: 0, dura: null }),
     hora = (ms) => new Date(ms).toISOString().slice(14, 23),
