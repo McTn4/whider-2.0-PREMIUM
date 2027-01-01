@@ -179,13 +179,18 @@ final class Instalar: XCTestCase {
     return pagina.exists && pagina.frame.width > 0 && pagina.frame.width < inicio.frame.width / 2
   }
   /// ¿Está el teclado en la pantalla? Se le da un momento, para que termine de salir o de irse
-  /// (con el Mac de GitHub muy cargado tarda en salir: se espera de sobra, y en cuanto está se sigue)
-  func hayTeclado(_ segundos: Double = 15) -> Bool {
-    let hasta = Date().addingTimeInterval(segundos * lento)
+  /// (con el Mac de GitHub muy cargado, y el cursor ya puesto, ha llegado a tardar 22 segundos: se espera de sobra, se sigue en
+  /// cuanto está y, si ha tardado, se dice)
+  func hayTeclado(_ segundos: Double = 45) -> Bool {
+    let desde = Date()
     repeat {
       pausa(1)
-      if vista().teclado { return true }
-    } while Date() < hasta
+      if vista().teclado {
+        let tarda = Int(Date().timeIntervalSince(desde))
+        if tarda > 10 { nota("el teclado ha tardado \(tarda) segundos en salir") }
+        return true
+      }
+    } while Date().timeIntervalSince(desde) < segundos * lento
     return false
   }
   /// Cómo se ve WHIDER recién abierta: con su barra de abajo y sin teclado (lo que mide la página puede tardar en llegar)
