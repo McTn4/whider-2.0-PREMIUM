@@ -319,6 +319,39 @@ final class Instalar: XCTestCase {
     if con != 1 { nota("sin el sonido: \(hacenFalta("sonido")) · sin el historial: \(hacenFalta("historial"))") }
   }
 
+  /// Un experimento: ¿se pierde un toque si la página cambia mientras el dedo está puesto? Primero, en una página que solo hace eso
+  /// (tests/mac/_toques.js); después, en la app, a la que en cada toque le llega un cambio de otro dispositivo: tal como está y, con
+  /// «espera», si el pintado espera a que el toque acabe
+  func test0Cambios() throws {
+    safari.launch()
+    safari.open(URL(string: direccion("CAMBIOS"))!)
+    guard safari.buttons["Nada"].waitForExistence(timeout: 90 * lento) else { return XCTFail("no se abre la página de los cambios") }
+    sinConsejo(20)
+    for caso in ["Nada", "El mismo", "El mismo al soltar", "Los demás", "Los demás al soltar", "Los textos", "Lo tapado", "Se enseña"] {
+      guard let x = ve(safari, caso, 5) else { nota("no se ve «\(caso)»"); continue }
+      let f = x.frame
+      let sitio = safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY))
+      for _ in 0..<5 {
+        sitio.press(forDuration: 0.12)
+        usleep(900_000)
+      }
+    }
+    pausa(2)
+    guarda("0-cambios", safari)
+    for con in ["", "&con=espera"] {
+      safari.open(URL(string: direccion("WEB") + "?como=cambios" + con)!)
+      pausa(5)
+      guard ve(safari, "Completar: Regar", 60) != nil else { guarda("falta", safari); return XCTFail("no se ven las tareas") }
+      for t in ["Completar: Regar", "Completar: Leer", "Completar: Correr", "Completar: Llamar", "Tareas", "Calendario", "Cuaderno", "Inicio"] {
+        guard let x = ve(safari, t, 8) else { nota("no se ve «\(t)» \(con)"); continue }
+        apunta("TOCA «\(t)» \(con)")
+        x.press(forDuration: 0.12)
+        pausa(2)
+      }
+      guarda("0-cambios-app", safari)
+    }
+  }
+
   // MARK: - Instalarla
 
   /// Los iconos con ese nombre. Si una prueba se repite ya está el de la primera vez, quizá con la sesión puesta: el de ahora es

@@ -222,9 +222,9 @@ function prueba(cual, que, aMedias = (_registro) => false) {
     .filter((l) => /emulator|googleapis|firebase\.js|\/app\b|sw\.js/.test(l));
   if (!r.bien && pedido.length) visto('Lo pedido en ' + cual, pedido.slice(-45).join('\n'), 'warning');
   // Caben diez avisos de cada tipo por paso: si todo ha ido bien, basta el final, y de las que escriben
-  if (!r.bien || /^test([236]|4Gir|9Saf)/.test(cual))
+  if (!r.bien || /^test([236]|0Cam|4Gir|9Saf)/.test(cual))
     resumen(registro())
-      .slice(r.bien && !/^test6/.test(cual) ? -1 : -3)
+      .slice(r.bien && !/^test(6|0Cam)/.test(cual) ? -1 : -3)
       .forEach((t, i, a) => visto('Registro de ' + cual + (a.length > 1 ? ' ' + (i + 1) : ''), t));
   return r.bien;
 }
@@ -307,6 +307,7 @@ async function instala() {
   const apunta = toques.escucha(TOQUES);
   fs.writeFileSync(path.join(RAIZ, 'dist/teclado.html'), toques.teclado);
   fs.writeFileSync(path.join(RAIZ, 'dist/ficheros.html'), toques.archivos);
+  fs.writeFileSync(path.join(RAIZ, 'dist/cambios.html'), toques.cambios);
   // Con su manifiesto, como WHIDER: sin él, iOS pone una barra con «Cerrar» en lo que se abre desde el icono
   const ficheros = { name: 'Ficheros', id: 'ficheros', start_url: '/ficheros.html', scope: '/', display: 'standalone' };
   fs.writeFileSync(path.join(RAIZ, 'dist/ficheros.json'), JSON.stringify(ficheros));
@@ -315,6 +316,7 @@ async function instala() {
     WEB: WEB + '/app',
     PORTADA: WEB + '/',
     CONTROL: WEB + '/teclado.html',
+    CAMBIOS: WEB + '/cambios.html',
     ARCHIVOS: WEB + '/ficheros.html'
   });
   // Un experimento, solo si se pide: con otro iOS puede cambiar lo que pasa con la app al descargar
@@ -324,6 +326,16 @@ async function instala() {
     prueba('test6Descargas', 'qué hace Safari con una descarga que se acepta más tarde');
     const hay = ['prueba.json', 'suelta.json'].map((n) => n + ': ' + (enElDisco(n).length ? 'descargado' : 'NO ESTÁ'));
     visto('Descargas aceptadas más tarde', hay.join('\n'));
+  }
+  if (/test0Cambios/.test(process.env.PRUEBAS || '')) {
+    const antes = toques.lee(TOQUES).length;
+    prueba('test0Cambios', 'qué toques se pierden si la página cambia mientras el dedo está puesto');
+    const cuenta =
+      toques
+        .lee(TOQUES)
+        .slice(antes)
+        .match(/cambios ({.*})/g) || [];
+    visto('Toques con cambios', (cuenta.pop() || 'nada').replace(/},/g, '\n'));
   }
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');
   // Si a la página no le ha llegado ni el dedo, el toque se lo ha quedado Safari, recién estrenado: se repite

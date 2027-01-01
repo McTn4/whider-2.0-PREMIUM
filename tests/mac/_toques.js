@@ -17,7 +17,8 @@ const PUERTO = 8653;
 /**
  * Va dentro de la página. Con ?sin=sonido o ?sin=historial se le quita a la app lo que hace en el primer toque; con ?como=chat
  * se le pone un campo al final de la pantalla y un botón que lleva a él, como al responder en un chat (que necesita una cuenta);
- * con ?como=mensajes, un chat con sus mensajes; con ?como=campos, una página del Cuaderno con los campos de letra más pequeña
+ * con ?como=mensajes, un chat con sus mensajes; con ?como=campos, una página del Cuaderno con los campos de letra más pequeña; con
+ * ?como=cambios, unas tareas y, en cada toque, un cambio que llega de otro dispositivo
  */
 function apunta(puerto, conversa) {
   const con = new URLSearchParams(location.search),
@@ -25,7 +26,10 @@ function apunta(puerto, conversa) {
     como = con.get('como'),
     mensajes = como === 'mensajes';
   // (sin la bienvenida, que si es lo primero que se abre en Safari taparía el chat o la página)
-  if ((mensajes || como === 'campos') && !/"onboarded":true/.test(localStorage.getItem('whider.meta.v1') || ''))
+  if (
+    (mensajes || como === 'campos' || como === 'cambios') &&
+    !/"onboarded":true/.test(localStorage.getItem('whider.meta.v1') || '')
+  )
     localStorage.setItem(
       'whider.meta.v1',
       JSON.stringify({ onboarded: true, createdAt: Date.now(), firstSteps: { hidden: true } })
@@ -204,6 +208,44 @@ function apunta(puerto, conversa) {
     Notes.openPage(pagina.id);
   };
   /**
+   * Con el dedo puesto llega de otro dispositivo otro nombre para una tarea, y la app vuelve a pintar la pantalla. Con &con=espera,
+   * el pintado espera a que el toque acabe
+   */
+  const cambia = () => {
+    const { State, UI, U } = /** @type {any} */ (window).Whider,
+      pon = (tipos, fn) => {
+        for (const t of tipos.split(' ')) addEventListener(t, fn, { capture: true, passive: true });
+      },
+      otra = ['Regar', 'Leer', 'Correr', 'Llamar', 'Otra']
+        .map((text) => State.addTask({ text, date: U.today() }))
+        .pop();
+    let n = 0;
+    if (con.get('con') === 'espera') {
+      let puesto = false,
+        cola = [],
+        reloj;
+      const acaba = (ms) => {
+        clearTimeout(reloj);
+        reloj = setTimeout(() => {
+          puesto = false;
+          for (const fn of cola.splice(0)) fn();
+        }, ms);
+      };
+      pon('touchstart', () => {
+        puesto = true;
+        acaba(3000);
+      });
+      pon('touchend touchcancel', () => acaba(350));
+      pon('click', () => acaba(0));
+      UI.afterPress = (fn) => {
+        if (!puesto) fn();
+        else if (!cola.includes(fn)) cola.push(fn);
+      };
+    }
+    pon('touchstart', () => setTimeout(() => State.updateTask(otra.id, { text: 'Otra ' + ++n }), 30));
+    State.subscribe(() => di('hechas: ' + State.tasks.filter((t) => t.done).length + ' · en ' + State.activeScreen));
+  };
+  /**
    * Al volver de entrar, Firebase no contesta. Espera a dos cosas: a guardar en la base de datos del navegador y a lo que le
    * llega de Google (apis.google.com). Cuál de las dos no va
    */
@@ -245,6 +287,7 @@ function apunta(puerto, conversa) {
       di('se va la pantalla de carga');
       if (como === 'chat') chat();
       if (como === 'campos') campos();
+      if (como === 'cambios') cambia();
       if (mensajes)
         conversa([
           { by: 'otra', text: '¿Compras tú el pan?' },
@@ -274,6 +317,90 @@ const teclado =
   '<style>body{margin:0}main{position:fixed;inset:0;padding:8px}button{margin:4px}input{font-size:16px}</style><main>' +
   '<p><button onclick="c.focus()">En el toque</button><p><button onclick="setTimeout(()=>c.focus(),60)">Después</button>' +
   '<p><button onclick="c.blur()">Quitar</button><p><input id="c" aria-label="Campo"></main>';
+
+/**
+ * Un experimento (test0Cambios): ¿se pierde un toque si la página cambia mientras el dedo está puesto? Con cada botón cambia algo
+ * distinto, a los 30 ms de poner el dedo o nada más levantarlo: él mismo, los demás botones, unos textos o lo que queda tapado
+ */
+const cambios =
+  '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Cambios</title>' +
+  '<style>body{margin:0;font:17px system-ui}#casos button{display:block;width:90%;height:40px;margin:5px 5%;font-size:17px}' +
+  '#otros button,#detras button{width:20%;height:30px}.caja{position:relative;height:70px}.tapa{position:absolute;inset:0;background:#ccc}</style>' +
+  '<div id="casos"></div><div id="otros"></div><div id="textos"></div>' +
+  '<div class="caja"><div id="detras"></div><div class="tapa">Encima</div></div><script>(' +
+  function (puerto) {
+    const di = (x) =>
+        fetch('http://localhost:' + puerto, { method: 'POST', mode: 'no-cors', body: x + '\n' }).catch(() => {}),
+      por = (id) => document.getElementById(id),
+      llena = (id, cual) => () =>
+        por(id).replaceChildren(
+          ...[1, 2, 3].map((i) => {
+            const n = document.createElement(cual);
+            n.textContent = cual + ' ' + i;
+            if (cual === 'button') n.onclick = () => {};
+            return n;
+          })
+        );
+    const elMismo = (b) => b.isConnected && b.replaceWith(b.cloneNode(true)),
+      casos = {
+        Nada: [() => {}, 30],
+        'El mismo': [elMismo, 30],
+        'El mismo al soltar': [elMismo, 0],
+        'Los demás': [llena('otros', 'button'), 30],
+        'Los demás al soltar': [llena('otros', 'button'), 0],
+        'Los textos': [llena('textos', 'p'), 30],
+        'Lo tapado': [llena('detras', 'button'), 30],
+        // Lo mismo con una clase: lo que ya estaba pasa a verse
+        'Se enseña': [() => (por('otros').hidden = !por('otros').hidden), 30]
+      };
+    for (const k of Object.keys(casos)) {
+      const b = por('casos').appendChild(document.createElement('button'));
+      b.textContent = k;
+      b.dataset.caso = k;
+    }
+    for (const f of [llena('otros', 'button'), llena('textos', 'p'), llena('detras', 'button')]) f();
+    // La cuenta entera cada vez: si un envío no llega, va en el siguiente
+    const cuenta = {};
+    let baja = 0,
+      alza = 0,
+      espera;
+    const suma = (caso, que) => {
+      const c = (cuenta[caso] = cuenta[caso] || { toques: 0, clics: 0, dedo: 0, clic: 0 });
+      c[que]++;
+      c.dedo = Math.round(alza - baja);
+      c.clic = Math.round(performance.now() - alza);
+      clearTimeout(espera);
+      espera = setTimeout(() => di('cambios ' + JSON.stringify(cuenta)), 300);
+    };
+    addEventListener(
+      'touchstart',
+      (e) => {
+        const b = /** @type {HTMLElement} */ (e.target),
+          [cambia, cuando] = casos[b.dataset.caso] || [];
+        if (!cambia) return;
+        baja = performance.now();
+        if (cuando) setTimeout(() => cambia(b), cuando);
+        const arriba = () => {
+          alza = performance.now();
+          suma(b.dataset.caso, 'toques');
+          if (!cuando) setTimeout(() => cambia(b), 0);
+        };
+        b.addEventListener('touchend', arriba, { once: true });
+      },
+      { capture: true, passive: true }
+    );
+    addEventListener(
+      'click',
+      (e) => {
+        const { caso } = /** @type {HTMLElement} */ (e.target).dataset;
+        if (caso) suma(caso, 'clics');
+      },
+      true
+    );
+  } +
+  ')(' +
+  PUERTO +
+  ')</script>';
 
 /**
  * La página de control de los archivos, abierta desde su icono: una descarga como las de cualquier web, otra página de la misma
@@ -349,6 +476,7 @@ module.exports = {
   puerto: PUERTO,
   teclado,
   archivos,
+  cambios,
   codigo: '\n(' + apunta + ')(' + PUERTO + ', ' + chatSinNube + ');\n',
   /** Empieza a apuntar en ese archivo, en otro proceso (el de la prueba se queda esperando a Xcode) */
   escucha: (archivo) => spawn(process.execPath, [__filename, String(PUERTO), archivo], { stdio: 'ignore' }),
