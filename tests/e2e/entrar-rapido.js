@@ -191,6 +191,26 @@ const caducar = (p) =>
     await waitFor(M, () => Whider.AuthScreen.isOpen() && window.__marca === undefined && !document.querySelector('#authRoot .provider-btn.loading') && !document.querySelector('#authRoot .auth-error.show') && !sessionStorage.getItem('whider.googleRedirect')),
     'volver del proveedor sin entrar: sin error, se puede volver a intentar'
   );
+  // Volver atrás y que el navegador la enseñe como estaba, sin cargarla otra vez (lo normal en el iPhone)
+  const atras = await M.evaluate(async () => {
+    const b = document.querySelector('#authRoot .provider-btn.google'),
+      se = () => ({ parado: b.disabled, marca: sessionStorage.getItem('whider.googleRedirect'), error: !!document.querySelector('#authRoot .auth-error.show') }),
+      va = window.WFB.signInWithRedirect,
+      espera = (ms) => new Promise((r) => setTimeout(r, ms));
+    window.WFB.signInWithRedirect = () => new Promise(() => {});
+    b.click();
+    await espera(400);
+    // Con la página todavía cargando al pulsar, el aviso de que ha cargado llega después
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+    await espera(100);
+    const yendo = se();
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    await espera(100);
+    window.WFB.signInWithRedirect = va;
+    return { yendo, vuelta: se() };
+  });
+  ok(atras.yendo.parado && atras.yendo.marca === 'google.com', 'al irse al proveedor, el botón espera', atras.yendo);
+  ok(!atras.vuelta.parado && !atras.vuelta.marca && !atras.vuelta.error, 'al volver atrás con la página como estaba, los botones vuelven a servir', atras.vuelta);
   // Entrar: ida y vuelta en la misma pestaña
   await M.evaluate(() => {
     window.__marca = 1;
@@ -198,6 +218,41 @@ const caducar = (p) =>
   await entrar(M, 'eva@example.com', 'Eva', 'microsoft');
   ok(await waitFor(M, () => !!(Whider.Auth.user && !Whider.AuthScreen.isOpen() && Whider.Auth.providerName() === 'Microsoft' && window.__marca === undefined)), 'móvil: entra con Microsoft en la misma pestaña (ida y vuelta, la página se recarga)');
   ok(ventanas.length === 0, 'sin abrir ninguna ventana', ventanas);
+
+  // Al volver, Firebase tarda (o no contesta): el botón espera en vez de quedarse como si nada, y al final se dice
+  const Muda = await device(
+    b,
+    propio,
+    { viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true },
+    () => {
+      if (!sessionStorage.getItem('otraVez')) sessionStorage.setItem('whider.googleRedirect', 'google.com');
+      sessionStorage.setItem('otraVez', '1');
+      const { set, get } = Object.getOwnPropertyDescriptor(window, 'WFB');
+      Object.defineProperty(window, 'WFB', {
+        configurable: true,
+        get,
+        set(v) {
+          set(v);
+          get().getRedirectResult = () => new Promise(() => {});
+        }
+      });
+    },
+    'Móvil sin respuesta'
+  );
+  await Muda.clock.install();
+  await Muda.goto(APP);
+  const suBoton = () =>
+    Muda.evaluate(() => ({
+      espera: !!document.querySelector('#authRoot .provider-btn.google.loading'),
+      error: (document.querySelector('#authRoot .auth-error.show') || {}).textContent || ''
+    }));
+  for (let i = 0; i < 30 && !(await Muda.evaluate(() => window.Whider && Whider.Auth.loaded())); i++) await Muda.clock.runFor(200);
+  await Muda.clock.runFor(12000);
+  const tarda = await suBoton();
+  await Muda.clock.runFor(20000);
+  const nada = await suBoton();
+  ok(tarda.espera && !tarda.error, 'al volver, si Firebase tarda, el botón sigue esperando', tarda);
+  ok(!nada.espera && /internet/.test(nada.error), 'y si no contesta, se dice y se puede volver a intentar', nada);
 
   /* 3. Web en el ordenador con el dominio propio: la ventana de siempre (la app no se recarga) */
   const O = await device(b, propio, null, null, 'Ordenador');

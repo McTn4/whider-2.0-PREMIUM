@@ -25,7 +25,7 @@ window.Whider = window.Whider || {};
   var listeners = [], readyResolve, ready = new Promise(function (r) { readyResolve = r; });
   var loadPromise = null, initialized = false, nativeGoogle = null, browserWait = null;
   // Acceso por redirección (web): el proveedor con el que se empezó, para enseñarlo esperando a la vuelta
-  var REDIRECT_FLAG = 'whider.googleRedirect';
+  var REDIRECT_FLAG = 'whider.googleRedirect', REDIRECT_WAIT = 30000;
   var redirectPending = '', redirectDone, redirectResult = new Promise(function (r) {
     redirectDone = function (v) { redirectPending = ''; r(v); };
   });
@@ -265,7 +265,17 @@ window.Whider = window.Whider || {};
   }
   function redirectTo(provider, id) {
     try { sessionStorage.setItem(REDIRECT_FLAG, id); } catch (x) { /* sin almacenamiento */ }
-    return F.signInWithRedirect(auth, provider).then(function () { return new Promise(function () { /* la página se va al proveedor */ }); });
+    // La página se va al proveedor y esto no contesta nunca. Al volver atrás sin entrar, el navegador puede enseñarla tal
+    // como estaba, sin cargarla de nuevo: entonces se da por cancelado y los botones vuelven a servir
+    return new Promise(function (resolve, reject) {
+      window.addEventListener('pageshow', function back(e) {
+        if (!e.persisted) return; // la página, que acaba de cargar
+        window.removeEventListener('pageshow', back);
+        try { sessionStorage.removeItem(REDIRECT_FLAG); } catch (x) { /* sin almacenamiento */ }
+        reject(err('auth/redirect-cancelled-by-user'));
+      });
+      F.signInWithRedirect(auth, provider).catch(reject);
+    });
   }
 
   function setup() {
@@ -297,8 +307,11 @@ window.Whider = window.Whider || {};
     if (redirectPending && !isAndroid() && !isDesktopApp()) {
       try { sessionStorage.removeItem(REDIRECT_FLAG); } catch (e) { /* sin almacenamiento */ }
       F.getRedirectResult(auth).then(function (r) { redirectDone(r && r.user ? { user: r.user } : null); }, function (e) { redirectDone({ error: e }); });
+      // Con mala conexión, Firebase puede tardar en contestar: el botón espera, y si no llega a hacerlo se dice. (Si contesta
+      // más tarde, se entra igual)
+      setTimeout(function () { redirectDone({ error: err('auth/network-request-failed') }); }, REDIRECT_WAIT);
     } else redirectDone(null);
-    setTimeout(function () { redirectDone(null); if (first) { first = false; readyResolve(Auth.user); } }, 8000);
+    setTimeout(function () { if (first) { first = false; readyResolve(Auth.user); } }, 8000);
   }
 
   /** Espera a que Firebase esté cargado y la sesión restaurada */
