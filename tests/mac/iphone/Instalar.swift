@@ -321,6 +321,10 @@ final class Instalar: XCTestCase {
 
   // MARK: - Instalarla
 
+  /// Los iconos con ese nombre. Si una prueba se repite ya está el de la primera vez, quizá con la sesión puesta: el de ahora es
+  /// el último
+  func iconos(_ nombre: String) -> XCUIElementQuery { inicio.icons.matching(identifier: nombre) }
+
   /// Los pasos de la guía, desde una dirección en Safari hasta su icono en la pantalla de inicio. seVe: algo de su primera pantalla.
   /// Al iPhone simulado, recién encendido, a veces se le queda a medio cargar la ventana de añadirla: entonces se empieza otra vez
   func instala(_ direccion: String, seVe: String, icono: String, otraVez: Bool = true) -> Bool {
@@ -331,6 +335,9 @@ final class Instalar: XCTestCase {
       pausa(3)
       return instala(direccion, seVe: seVe, icono: icono, otraVez: false)
     }
+    XCUIDevice.shared.press(.home)
+    pausa(1)
+    let habia = iconos(icono).count
     safari.launch()
     safari.open(URL(string: direccion)!)
     guard safari.webViews.firstMatch.waitForExistence(timeout: 90 * lento) else { return falta("Safari no abre la página") }
@@ -395,7 +402,9 @@ final class Instalar: XCTestCase {
     si.tap()
 
     // «Abre WHIDER desde su icono»
-    guard inicio.icons[icono].waitForExistence(timeout: 30 * lento) else {
+    let sale = Date().addingTimeInterval(30 * lento)
+    while iconos(icono).count <= habia && Date() < sale { usleep(500_000) }
+    guard iconos(icono).count > habia else {
       guarda("7-inicio", inicio)
       return falta("no sale el icono de \(icono)")
     }
@@ -439,8 +448,10 @@ final class Instalar: XCTestCase {
   func abre(_ nombre: String = "WHIDER", conCarga: Bool = true) {
     XCUIDevice.shared.press(.home)
     pausa(1)
-    let icono = inicio.icons[nombre].firstMatch
-    XCTAssertTrue(icono.waitForExistence(timeout: 10 * lento), "no está el icono")
+    let hay = iconos(nombre)
+    XCTAssertTrue(hay.firstMatch.waitForExistence(timeout: 10 * lento), "no está el icono")
+    let cuantos = hay.count
+    let icono = cuantos > 1 ? hay.element(boundBy: cuantos - 1) : hay.firstMatch
     // En otra página del inicio, preguntar si se puede tocar ya da la prueba por fallida: se mira dónde está
     for _ in 0..<3 where !enPantalla(icono) {
       inicio.swipeLeft()

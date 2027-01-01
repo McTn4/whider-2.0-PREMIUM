@@ -196,17 +196,19 @@ const resumen = (t) =>
  * Una de las pruebas. De las que usan el teclado se cuenta qué le ha llegado a la página; si falla, además, lo último que
  * había en pantalla. aMedias(registro) dice si se ha quedado sin hacer por el simulador: entonces se repite una vez, como
  * cuando Xcode no encuentra el iPhone y no llega a empezar, no consigue abrir Safari, el iPhone no le contesta qué hay en
- * pantalla, o no ve un menú que está abierto. Se dice siempre
+ * pantalla, no llega a hacer un toque en el tiempo que se da, o no ve un menú que está abierto; o cuando a la página no le
+ * llega ni el dedo del toque en «Omitir» (con el dedo y sin clic, es un fallo). Se dice siempre
  */
 const SIMULADOR =
-  /Unable to find a device|Timed out while evaluating UI query|Failed to launch com\.apple\.mobilesafari/;
+  /Unable to find a device|Timed out while (evaluating UI query|synthesizing event)|Failed to launch com\.apple\.mobilesafari/;
 function prueba(cual, que, aMedias = (_registro) => false) {
   if (process.env.PRUEBAS && !process.env.PRUEBAS.split(/[\s,]+/).includes(cual)) return false;
   const antes = toques.lee(TOQUES).length,
     yaPedido = toques.lee(PEDIDO).length,
     registro = () => toques.lee(TOQUES).slice(antes);
   let r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
-  if (!r.bien && (SIMULADOR.test(r.por) || toques.menuSinVer(registro()) || aMedias(registro()))) {
+  const suyo = () => toques.menuSinVer(registro()) || toques.sinDedo(registro(), 'Omitir') || aMedias(registro());
+  if (!r.bien && (SIMULADOR.test(r.por) || suyo())) {
     visto('Se repite ' + cual, r.por, 'warning', true);
     orden('sleep', ['10']);
     r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
@@ -502,8 +504,7 @@ async function entra() {
   // Primero desde el icono: la sesión de Safari se queda abierta, y para instalarla hace falta ver la pantalla de entrar
   prueba(
     'test7EntrarIcono',
-    'desde el icono se entra con Google, se vuelve y la sesión se queda; cerrar la ventana sin entrar no lo bloquea',
-    (registro) => toques.sinDedo(registro, 'Omitir')
+    'desde el icono se entra con Google, se vuelve y la sesión se queda; cerrar la ventana sin entrar no lo bloquea'
   );
   prueba('test7EntrarMisma', 'con el dominio propio para entrar, desde el icono se entra en la misma ventana');
   prueba('test7EntrarSafari', 'en Safari se entra con Google y se vuelve a WHIDER');
