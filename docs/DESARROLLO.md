@@ -116,7 +116,7 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   los pasos de la portada. En un Mac con chip de Apple, esos pasos terminan en la contraseña del Mac, que en los de GitHub
   no se sabe: la prueba comprueba que macOS la pide y abre la app quitándole la marca de descargada. Se ejecuta en GitHub
   (**Actions → Probar en Mac y iPhone**) al publicar una versión o a mano, entera o por partes y con otro iOS si se elige;
-  con la casilla marcada, deja fotos en la página de la ejecución.
+  con la casilla marcada (o si falla en el iPhone), deja fotos en la página de la ejecución.
 - `tools/comprobar-acceso.js` (**Actions → Comprobar el acceso**): pregunta a Google, Microsoft y Apple si aceptan las
   direcciones desde las que se entra en WHIDER, sin cuenta ni claves. Sirve al cambiar de dominio
   ([CONFIGURAR-CUENTAS.md](CONFIGURAR-CUENTAS.md)).

@@ -70,31 +70,37 @@ async function prepara() {
   acaba(0);
 }
 
-/** Los elementos de la pantalla que tienen nombre, uno por línea (del «debugDescription» de Xcode) */
+/**
+ * Los elementos de la pantalla que tienen nombre, uno por línea (del «debugDescription» de Xcode). Los de la página, al final:
+ * si es larga no caben todos en un aviso, y lo que la tapa (un menú o un consejo de Safari) es lo que explica un fallo
+ */
 function elementos(f) {
+  const dentro = [];
+  let pagina = -1;
   return fs
     .readFileSync(f, 'utf8')
     .split('\n')
     .map((l) => {
-      const m = l.match(/^\s*(?:→)?\s*(\w+), 0x[0-9a-f]+, \{\{([-\d.]+), ([-\d.]+)\}, \{([-\d.]+), ([-\d.]+)\}\}(.*)$/);
-      return m && /label: '|identifier: '/.test(m[6]) && !/^(Other|Window)$/.test(m[1])
-        ? m[1] +
-            ' ' +
-            Math.round(+m[2]) +
-            ',' +
-            Math.round(+m[3]) +
-            ' ' +
-            Math.round(+m[4]) +
-            '×' +
-            Math.round(+m[5]) +
-            m[6]
-              .replace(/, (label|identifier|value|title): /g, ' $1=')
-              .replace(/label=|identifier=/g, (x) => (x[0] === 'l' ? '' : '#'))
-        : '';
+      const m = l.match(/^\s*(?:→)?\s*(\w+), 0x[0-9a-f]+, \{\{([-\d.]+), ([-\d.]+)\}, \{([-\d.]+), ([-\d.]+)\}\}(.*)$/),
+        sangria = l.search(/\S/);
+      if (sangria <= pagina) pagina = -1;
+      if (pagina < 0 && m && m[1] === 'WebView') pagina = sangria;
+      const t = linea(m);
+      if (!t || pagina < 0) return t;
+      dentro.push(t);
+      return '';
     })
     .filter(Boolean)
+    .concat(dentro)
     .join('\n');
 }
+const linea = (m) =>
+  m && /label: '|identifier: '/.test(m[6]) && !/^(Other|Window)$/.test(m[1])
+    ? `${m[1]} ${Math.round(+m[2])},${Math.round(+m[3])} ${Math.round(+m[4])}×${Math.round(+m[5])}` +
+      m[6]
+        .replace(/, (label|identifier|value|title): /g, ' $1=')
+        .replace(/label=|identifier=/g, (x) => (x[0] === 'l' ? '' : '#'))
+    : '';
 
 const CARPETA = path.join(process.env.RUNNER_TEMP || '', 'iphone'),
   PEDIDO = path.join(CARPETA, 'pedido.log');
@@ -140,7 +146,7 @@ async function sirve(carpeta, url, cuentas) {
     {
       cwd: RAIZ,
       stdio: 'ignore',
-      env: { ...process.env, WEB_REGISTRO: cuentas ? PEDIDO : '' }
+      env: { ...process.env, WEB_REGISTRO: PEDIDO }
     }
   );
   for (let i = 0; i < 60 && !(await responde(url)); i++) await sleep(250);
@@ -184,23 +190,24 @@ const resumen = (t) =>
       else a.push({ l, que, veces: 1 });
       return a;
     }, /** @type {{ l: string, que: string, veces: number }[]} */ ([]))
-    .map((x) => x.l + (x.veces > 1 ? ' ×' + x.veces : ''))
-    .reduce((a, l) => {
-      // En trozos que caben en un aviso de GitHub
-      const u = a[a.length - 1];
-      if (u && u.length + l.length < 3500) a[a.length - 1] = u + '\n' + l;
-      else a.push(l);
-      return a;
-    }, /** @type {string[]} */ ([]));
+    .map((x) => x.l + (x.veces > 1 ? ' ×' + x.veces : ''));
+/** En trozos que caben en un aviso de GitHub */
+const trozos = (lineas) =>
+  lineas.reduce((a, l) => {
+    const u = a[a.length - 1];
+    if (u && u.length + l.length < 3500) a[a.length - 1] = u + '\n' + l;
+    else a.push(l);
+    return a;
+  }, /** @type {string[]} */ ([]));
 /**
  * Una de las pruebas. De las que usan el teclado se cuenta qué le ha llegado a la página; si falla, además, lo último que
  * había en pantalla. aMedias(registro) dice si se ha quedado sin hacer por el simulador: entonces se repite una vez, como
  * cuando Xcode no encuentra el iPhone y no llega a empezar, no consigue abrir Safari, el iPhone no le contesta qué hay en
- * pantalla, no llega a hacer un toque en el tiempo que se da, o no ve un menú que está abierto; o cuando a la página no le
- * llega ni el dedo del toque en «Omitir» (con el dedo y sin clic, es un fallo). Se dice siempre
+ * pantalla (o qué apps hay abiertas), no llega a hacer un toque en el tiempo que se da, o no ve un menú que está abierto; o
+ * cuando a la página no le llega ni el dedo del toque en «Omitir» (con el dedo y sin clic, es un fallo). Se dice siempre
  */
 const SIMULADOR =
-  /Unable to find a device|Timed out while (evaluating UI query|synthesizing event)|Failed to launch com\.apple\.mobilesafari/;
+  /Unable to find a device|Timed out while (evaluating UI query|synthesizing event)|Failed to (launch com\.apple\.mobilesafari|get list of active applications: .*Timeout)/;
 function prueba(cual, que, aMedias = (_registro) => false) {
   if (process.env.PRUEBAS && !process.env.PRUEBAS.split(/[\s,]+/).includes(cual)) return false;
   const antes = toques.lee(TOQUES).length,
@@ -214,7 +221,7 @@ function prueba(cual, que, aMedias = (_registro) => false) {
     r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
   }
   if (!ok(r.bien, que, r.por)) ultimas.push(arboles().pop());
-  // Con el dominio propio para entrar: si se llegó a pedir la página de Google, y si contestó
+  // Si se llegó a pedir la app (o, con el dominio propio para entrar, la página de Google), y si contestó
   const pedido = toques
     .lee(PEDIDO)
     .slice(yaPedido)
@@ -223,7 +230,7 @@ function prueba(cual, que, aMedias = (_registro) => false) {
   if (!r.bien && pedido.length) visto('Lo pedido en ' + cual, pedido.slice(-45).join('\n'), 'warning');
   // Caben diez avisos de cada tipo por paso: si todo ha ido bien, basta el final, y de las que escriben
   if (!r.bien || /^test([236]|4Gir|9(Saf|Cam))/.test(cual))
-    resumen(registro())
+    trozos(resumen(registro()))
       .slice(r.bien && !/^test6/.test(cual) ? -1 : -3)
       .forEach((t, i, a) => visto('Registro de ' + cual + (a.length > 1 ? ' ' + (i + 1) : ''), t));
   return r.bien;
@@ -304,6 +311,14 @@ async function instala() {
     path.join(RAIZ, 'dist/js/config.js'),
     `window.WHIDER_CONFIG = { firebase: null, links: { base: '${WEB}' } };` + toques.codigo
   );
+  // La portada también cuenta qué le llega (con ?sin=registro, no: por si contarlo cambia lo que hace Safari)
+  const portada = path.join(RAIZ, 'dist/index.html'),
+    html = fs.readFileSync(portada, 'utf8');
+  if (!html.includes('</body>')) throw new Error('la portada no tiene dónde poner el registro');
+  fs.writeFileSync(
+    portada,
+    html.replace('</body>', () => `<script>if (!/sin=registro/.test(location.search))${toques.codigo}</script></body>`)
+  );
   const apunta = toques.escucha(TOQUES);
   fs.writeFileSync(path.join(RAIZ, 'dist/teclado.html'), toques.teclado);
   fs.writeFileSync(path.join(RAIZ, 'dist/ficheros.html'), toques.archivos);
@@ -336,6 +351,20 @@ async function instala() {
         .slice(antes)
         .match(/cambios ({.*})/g) || [];
     visto('Toques con cambios', (cuenta.pop() || 'nada').replace(/},/g, '\n'));
+  }
+  // Otro: los toques en la portada, uno por uno. Lo que le llega a ella y lo que se le pide a la web
+  if (/test0Portada/.test(process.env.PRUEBAS || '')) {
+    const antes = toques.lee(TOQUES).length,
+      yaPedido = toques.lee(PEDIDO).length;
+    prueba('test0Portada', 'cada toque en «Abrir WHIDER» de la portada abre la app');
+    const cada = toques
+      .porHoras(toques.lee(TOQUES).slice(antes) + '\n' + toques.lee(PEDIDO).slice(yaPedido))
+      .filter((l) =>
+        / (TOCA|touch\w+|click|contextmenu|pagehide|toque sin clic|parada|---|(pide GET|contesta \d+ a) \/app(\.html)?(\?|$))/.test(
+          l
+        )
+      );
+    for (const t of trozos(cada)) visto('Toques en la portada', t, 'notice', true);
   }
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');
   // Si a la página no le ha llegado ni el dedo, el toque se lo ha quedado Safari, recién estrenado: se repite
@@ -370,7 +399,11 @@ async function instala() {
     });
     prueba('test4Enlace', '«Pegar debajo» pone lo copiado en otra app, y un enlace se abre al tocarlo');
   }
-  const compra = prueba('test9Safari', 'en Safari, sin instalarla, ni su barra ni el teclado tapan las de WHIDER');
+  const compra = prueba(
+    'test9Safari',
+    'en Safari, sin instalarla, ni su barra ni el teclado tapan las de WHIDER',
+    (registro) => toques.sinDedo(registro, 'Abrir WHIDER')
+  );
   prueba('test9Mensaje', 'manteniendo pulsado un mensaje de un chat sale su menú, y se puede elegir en él');
   prueba('test9Campos', 'en Safari, al tocar un campo con la letra pequeña la página no se amplía');
   const yaTocado = toques.lee(TOQUES).length;

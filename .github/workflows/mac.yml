@@ -128,10 +128,14 @@ jobs:
       - name: Instalarla con los pasos de la guía y usarla, desde su icono y en Safari
         run: node tests/mac/iphone.js instala
       - name: Primera foto
-        if: ${{ !cancelled() && inputs.ver }}
+        if: ${{ !cancelled() && (inputs.ver || failure()) }}
+        env:
+          VER: 1
         run: node tests/mac/iphone.js ensena 1
       - name: Segunda foto
-        if: ${{ !cancelled() && inputs.ver }}
+        if: ${{ !cancelled() && (inputs.ver || failure()) }}
+        env:
+          VER: 1
         run: node tests/mac/iphone.js ensena 2
       - name: Tercera foto
         if: ${{ !cancelled() && inputs.ver }}
@@ -170,10 +174,14 @@ jobs:
       - name: Entrar con la cuenta, en Safari y desde el icono
         run: node tests/mac/iphone.js entrar
       - name: Primera foto
-        if: ${{ !cancelled() && inputs.ver }}
+        if: ${{ !cancelled() && (inputs.ver || failure()) }}
+        env:
+          VER: 1
         run: node tests/mac/iphone.js ensena 1
       - name: Segunda foto
-        if: ${{ !cancelled() && inputs.ver }}
+        if: ${{ !cancelled() && (inputs.ver || failure()) }}
+        env:
+          VER: 1
         run: node tests/mac/iphone.js ensena 2
       - name: Tercera foto
         if: ${{ !cancelled() && inputs.ver }}

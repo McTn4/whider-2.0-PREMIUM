@@ -20,7 +20,9 @@ final class Instalar: XCTestCase {
   // MARK: - Mirar, y apuntar lo que se ve
 
   /// Lo que hay en pantalla: la foto y, en texto, todos sus elementos
-  func guarda(_ que: String, _ a: XCUIApplication) {
+  /// («falta»: lo que había al fallar, con el nombre de la prueba)
+  func guarda(_ cual: String, _ a: XCUIApplication) {
+    let que = cual == "falta" ? "falta-" + (name.split(separator: " ").last.map { String($0.dropLast()) } ?? "") : cual
     // Con el Mac de GitHub muy cargado, a Xcode se le puede acabar el tiempo haciendo la foto, y da la prueba por fallida. Que falte
     // una foto no dice nada de WHIDER: ese fallo (y solo si ocurre aquí dentro) no cuenta
     _ = XCTExpectFailure("la foto de " + que, options: .nonStrict()) {
@@ -342,6 +344,45 @@ final class Instalar: XCTestCase {
     }
     pausa(2)
     guarda("0-cambios", safari)
+  }
+
+  /// Otro experimento, solo si se pide: ¿se pierde alguna vez el toque en «Abrir WHIDER» de la portada? Se abre y se toca muchas
+  /// veces, al poco de verse y más tarde, con Safari recién abierto o no. En la mitad, la portada no cuenta qué le llega
+  func test0Portada() throws {
+    safari.launch()
+    safari.open(URL(string: direccion("PORTADA"))!)
+    sinConsejo(20)
+    var van = 0
+    var perdidos: [String] = []
+    for espera in [0, 0.5, 1, 2, 5, 10, 20] {
+      for (nueva, sin) in [(false, ""), (true, ""), (false, "?sin=registro"), (true, "?sin=registro")] {
+        if nueva {
+          safari.terminate()
+          safari.launch()
+        }
+        safari.open(URL(string: direccion("PORTADA") + sin)!)
+        let caso = "a los \(espera) s" + (nueva ? ", Safari recién abierto" : "") + (sin.isEmpty ? "" : ", sin registro")
+        let abrir = safari.links["Abrir WHIDER"].firstMatch
+        guard abrir.waitForExistence(timeout: 60 * lento) else { nota("portada, \(caso): no se ve «Abrir WHIDER»"); continue }
+        usleep(UInt32(espera * 1_000_000))
+        let f = abrir.frame
+        let habia = safari.buttons["Omitir"].exists
+        let foto = XCUIScreen.main.screenshot()
+        apunta("TOCA «Abrir WHIDER» en \(Int(f.midX)),\(Int(f.midY)) · \(caso)" + (habia ? " · ya había un «Omitir»" : ""))
+        safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
+        apunta("tocado")
+        van += 1
+        if safari.buttons["Omitir"].firstMatch.waitForExistence(timeout: 15 * lento) { continue }
+        perdidos.append(caso)
+        nota("portada, toque \(van) (\(caso)): no abre WHIDER")
+        // Lo de antes del toque, por si había algo encima, y lo de después
+        try? foto.pngRepresentation.write(to: URL(fileURLWithPath: carpeta + "/falta-portada-\(van)-antes.png"))
+        try? ("antes del toque, " + caso).write(toFile: carpeta + "/falta-portada-\(van)-antes.txt", atomically: true, encoding: .utf8)
+        guarda("falta-portada-\(van)", safari)
+      }
+    }
+    nota("portada: \(van) toques, \(perdidos.count) sin abrir WHIDER")
+    XCTAssertTrue(perdidos.isEmpty, "de \(van) toques en «Abrir WHIDER», no abren la app: " + perdidos.joined(separator: " · "))
   }
 
   // MARK: - Instalarla
