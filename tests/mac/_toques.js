@@ -271,7 +271,18 @@ module.exports = {
   codigo: '\n(' + apunta + ')(' + PUERTO + ', ' + chatSinNube + ');\n',
   /** Empieza a apuntar en ese archivo, en otro proceso (el de la prueba se queda esperando a Xcode) */
   escucha: (archivo) => spawn(process.execPath, [__filename, String(PUERTO), archivo], { stdio: 'ignore' }),
-  lee: (archivo) => (fs.existsSync(archivo) ? fs.readFileSync(archivo, 'utf8') : '')
+  lee: (archivo) => (fs.existsSync(archivo) ? fs.readFileSync(archivo, 'utf8') : ''),
+  /**
+   * ¿Ha salido un menú y ha seguido ahí, con el cursor dentro, mientras Xcode lo buscaba? A veces el simulador no le cuenta a
+   * Xcode lo último que ha cambiado en la página. Si el menú se cierra solo, o no llega a salir, es cosa de WHIDER
+   */
+  menuSinVer: (registro) => {
+    const lineas = registro.split('\n'),
+      cuando = (l) => Number(l.slice(0, 2)) * 60 + parseFloat(l.slice(3)),
+      sale = lineas.map((l) => / focusin Opciones$/.test(l)).lastIndexOf(true),
+      cierra = lineas.find((l, n) => n > sale && / focusout Opciones$/.test(l));
+    return sale >= 0 && (!cierra || (cuando(cierra) - cuando(lineas[sale]) + 3600) % 3600 > 10);
+  }
 };
 
 if (require.main === module) {

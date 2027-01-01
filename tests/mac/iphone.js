@@ -190,16 +190,17 @@ const resumen = (t) =>
 /**
  * Una de las pruebas. De las que usan el teclado se cuenta qué le ha llegado a la página; si falla, además, lo último que
  * había en pantalla. aMedias(registro) dice si se ha quedado sin hacer por el simulador: entonces se repite una vez, como
- * cuando Xcode no encuentra el iPhone y no llega a empezar, no consigue abrir Safari, o el iPhone no le contesta qué hay en
- * pantalla. Se dice siempre
+ * cuando Xcode no encuentra el iPhone y no llega a empezar, no consigue abrir Safari, el iPhone no le contesta qué hay en
+ * pantalla, o no ve un menú que está abierto. Se dice siempre
  */
 const SIMULADOR =
   /Unable to find a device|Timed out while evaluating UI query|Failed to launch com\.apple\.mobilesafari/;
 function prueba(cual, que, aMedias = (_registro) => false) {
   if (process.env.PRUEBAS && !process.env.PRUEBAS.split(/[\s,]+/).includes(cual)) return false;
-  const antes = toques.lee(TOQUES).length;
+  const antes = toques.lee(TOQUES).length,
+    registro = () => toques.lee(TOQUES).slice(antes);
   let r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
-  if (!r.bien && (SIMULADOR.test(r.por) || aMedias(toques.lee(TOQUES).slice(antes)))) {
+  if (!r.bien && (SIMULADOR.test(r.por) || toques.menuSinVer(registro()) || aMedias(registro()))) {
     visto('Se repite ' + cual, r.por, 'warning', true);
     orden('sleep', ['10']);
     r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
@@ -207,7 +208,7 @@ function prueba(cual, que, aMedias = (_registro) => false) {
   if (!ok(r.bien, que, r.por)) ultimas.push(arboles().pop());
   // Caben diez avisos de cada tipo por paso: si todo ha ido bien, basta el final, y de las que escriben
   if (!r.bien || /^test([236]|4Gir|9Saf)/.test(cual))
-    resumen(toques.lee(TOQUES).slice(antes))
+    resumen(registro())
       .slice(r.bien && !/^test6/.test(cual) ? -1 : -3)
       .forEach((t, i, a) => visto('Registro de ' + cual + (a.length > 1 ? ' ' + (i + 1) : ''), t));
   return r.bien;
