@@ -158,6 +158,19 @@ const pushes = (p) => p.evaluate(() => window.__pushes);
   await D.evaluate(() => Whider.Chat.send(Whider.State.ui.chat, { text: 'Es sobre el presupuesto' }));
   ok(await waitFor(A, () => /sobre el presupuesto/.test((document.querySelector('#screen-chats .ct-msgs') || {}).textContent || ''), null, 6000), 'el segundo mensaje aparece solo en el chat abierto de A');
   ok(await waitFor(A, () => Whider.Chat.unreadCount() === 0, null, 4000), 'y queda leído');
+  // Un mensaje que llega justo al abrir el chat: Firestore ya lo tiene en la memoria (aquí, por otra escucha), lo da sin confirmar
+  // y, al confirmarlo la nube, no lo repite. Tiene que verse igual
+  await A.evaluate(() => {
+    const L = Whider.Auth.sdk(), c = Whider.State.ui.chat;
+    window.__otra = L.onSnapshot(L.collectionLive(Whider.Auth.liveDb(), 'chats', c, 'msgs'), (s) => { window.__enMemoria = s.size; });
+    Whider.Router.go('tasks');
+  });
+  await sleep(600);
+  await D.evaluate(() => Whider.Chat.send(Whider.State.ui.chat, { text: 'Y una cosa más' }));
+  ok(await waitFor(A, () => window.__enMemoria === 3, null, 6000), 'llega un mensaje mientras A está en otra sección', await A.evaluate(() => window.__enMemoria));
+  await A.evaluate(() => Whider.Router.go('chats'));
+  ok(await waitFor(A, () => /Y una cosa más/.test((document.querySelector('#screen-chats .ct-msgs') || {}).textContent || ''), null, 6000), 'y al volver al chat está, aunque Firestore ya lo tuviera en la memoria');
+  await A.evaluate(() => window.__otra());
   await A.evaluate(() => { const c = Whider.State.ui.chat, m = Whider.Chat.messages(c).filter((x) => x.by !== Whider.Chat.me()).pop(); Whider.Chat.react(c, m.id, 'like'); });
   ok(await waitFor(D, () => Whider.Chat.messages(Whider.State.ui.chat).some((m) => m.react && Object.values(m.react).indexOf('like') >= 0), null, 6000), 'Diego ve la reacción de Ana al momento');
   // Un ánimo: el buzón se lee y se vacía (con los avisos de mensajes que se habían quedado) sin repetir avisos

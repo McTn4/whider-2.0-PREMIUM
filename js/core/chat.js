@@ -437,11 +437,10 @@ window.Whider = window.Whider || {};
       var from = since(cid), col2 = L.collectionLive(d, 'chats', cid, 'msgs');
       return from ? L.queryLive(col2, L.whereLive('at', '>=', from), L.orderByLive('at', 'asc'))
         : L.queryLive(col2, L.orderByLive('at', 'desc'), L.limitLive(60));
-    }, function (snap) {
+    }, function (snap, docs) {
       if (msgsFor !== cid) return;
-      var got = [];
-      // Los que salen de la consulta (los más antiguos, al llegar nuevos) se quedan aquí
-      snap.docChanges().forEach(function (ch) { if (ch.type === 'removed') return; var x = ch.doc.data(); x.id = ch.doc.id; got.push(x); });
+      // Los que salen de la consulta (los más antiguos, al llegar nuevos) no vienen en `docs`: se quedan aquí
+      var got = docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
       if (got.length) { mergeMsgs(cid, got); persist(); emit('msgs', cid); }
       if (openCid === cid && S().activeScreen === 'chats' && !document.hidden) markRead(cid);
     });

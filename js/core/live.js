@@ -40,21 +40,29 @@ window.Whider = window.Whider || {};
     if (w.un) { try { w.un(); } catch (e) { /* ya parada */ } }
     w.un = null;
   }
+  /** Los documentos nuevos o cambiados de una consulta desde lo último que se entregó (los que salen de ella, no) */
+  function changed(w, snap) {
+    var all = w.late;
+    w.late = false;
+    if (!snap.docChanges) return [];
+    return all ? snap.docs : snap.docChanges().filter(function (c) { return c.type !== 'removed'; }).map(function (c) { return c.doc; });
+  }
   function attach(w) {
     var L = sdk(), d = db();
     if (!L || !d) return;
     var target;
     try { target = w.target(L, d); } catch (e) { fail(w, e); return; }
-    w.since = Date.now(); w.failed = false; w.paused = false;
+    w.since = Date.now(); w.failed = false; w.paused = false; w.late = false;
     try {
       w.un = L.onSnapshot(target, { includeMetadataChanges: true }, function (snap) {
         if (watches[w.key] !== w || w.paused) return;
         // Sin conexión, Firestore responde con lo que tiene en memoria: no cuenta como dato de la nube
         var server = !snap.metadata.fromCache;
         setLive(w, server);
-        if (!server) return;
+        // Lo que trae esa respuesta ya no sale como cambio cuando la nube lo confirma: entonces se entrega todo
+        if (!server) { if (snap.docChanges && snap.docChanges().length) w.late = true; return; }
         w.n = 0; w.at = Date.now(); w.events++;
-        try { w.onData(snap); } catch (e) { console.error(e); }
+        try { w.onData(snap, changed(w, snap)); } catch (e) { console.error(e); }
       }, function (e) { fail(w, e); });
     } catch (e) { fail(w, e); }
   }
@@ -78,13 +86,15 @@ window.Whider = window.Whider || {};
     /**
      * Escucha un documento o una consulta. key: nombre de la escucha (otra con la misma clave sustituye a esta).
      * target(L, db): la referencia o consulta, hecha con las funciones «Live» del SDK (L.docLive, L.queryLive…).
-     * onData(snap): solo con datos del servidor (al empezar, con cada cambio y al recuperar la conexión).
+     * onData(snap, docs): solo con datos del servidor (al empezar, con cada cambio y al recuperar la conexión).
+     * docs: en una consulta, los documentos nuevos o cambiados. No uses snap.docChanges(): le falta lo que Firestore
+     * haya dado antes «de la memoria» (pasa si el documento llega justo al empezar a escuchar o al reconectar).
      * opts: { onState(live), onError(e) }. Devuelve false si no se puede escuchar.
      */
     watch: function (key, target, onData, opts) {
       Live.stop(key);
       if (!db()) return false;
-      var w = { key: key, target: target, onData: onData, opts: opts || {}, un: null, live: false, failed: false, paused: false, error: '', since: Date.now(), at: 0, n: 0, events: 0, retryT: null };
+      var w = { key: key, target: target, onData: onData, opts: opts || {}, un: null, live: false, failed: false, paused: false, late: false, error: '', since: Date.now(), at: 0, n: 0, events: 0, retryT: null };
       watches[key] = w;
       if (document.hidden && hideT === null) w.paused = true; // ya en segundo plano: empieza al volver
       else attach(w);
