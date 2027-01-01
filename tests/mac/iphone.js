@@ -368,12 +368,12 @@ async function instala() {
       );
     for (const t of trozos(cada)) visto('Toques en la portada', t, 'notice', true);
   }
-  // Y otro: qué toques anula el iPhone con el dedo puesto más o menos tiempo y con el Mac ocupado a propósito
-  if (/test0Cargado/.test(process.env.PRUEBAS || '')) {
+  // Y otro: qué toques anula el iPhone cuando Safari está recién abierto y el Mac va lento, en otra web y en WHIDER
+  if (/test0Primero/.test(process.env.PRUEBAS || '')) {
     const antes = toques.lee(TOQUES).length;
-    prueba('test0Cargado', 'se hacen los toques con el Mac libre y con el Mac cargado');
+    prueba('test0Primero', 'se hacen los toques con Safari recién abierto, con el Mac libre y con el Mac lento');
     const { cuenta, sueltos } = toques.porCasos(toques.lee(TOQUES).slice(antes));
-    for (const t of trozos(cuenta)) visto('Toques con el Mac cargado', t, 'notice', true);
+    for (const t of trozos(cuenta)) visto('Toques con Safari recién abierto', t, 'notice', true);
     for (const t of trozos(sueltos).slice(0, 5)) visto('Los que no son un clic', t, 'warning', true);
   }
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');

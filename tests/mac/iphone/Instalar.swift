@@ -384,46 +384,66 @@ final class Instalar: XCTestCase {
     XCTAssertTrue(perdidos.isEmpty, "de \(van) toques en «Abrir WHIDER», no abren la app: " + perdidos.joined(separator: " · "))
   }
 
-  /// Otro, solo si se pide: ¿anula el iPhone algún toque (touchcancel) sin que el dedo se mueva? Se toca lo mismo una y otra vez en una
-  /// página que no es de WHIDER, en la portada y en la app, con el dedo puesto más o menos tiempo y con el Mac ocupado a propósito
-  func test0Cargado() throws {
-    safari.launch()
-    safari.open(URL(string: direccion("QUIETA") + "?como=quieta")!)
-    sinConsejo(20)
-    for (cual, que, pagina) in [
-      ("QUIETA", "Un botón", "otra web, un botón"), ("QUIETA", "Un enlace", "otra web, un enlace"),
-      ("PORTADA", "Abrir WHIDER", "la portada"), ("WEB", "Tu cuenta y tus ajustes", "la app"),
-    ] {
+  /// Otro más, solo si se pide: en los registros, los toques que el iPhone anula (touchcancel, sin clic) son siempre el primero desde
+  /// que se abre Safari, con el Mac muy cargado. Aquí Safari se abre de nuevo cada vez y se dan dos toques seguidos, con el Mac libre o
+  /// frenado a propósito, en una página que no es de WHIDER, en la portada y en la app. Con ?como=quieta, los clics no hacen nada
+  func test0Primero() throws {
+    let hasta = Date().addingTimeInterval(11 * 60)
+    var vuelta = 0
+    while Date() < hasta && vuelta < 64 {
+      let (cual, que, pagina) = [
+        ("QUIETA", "Un botón", "otra web, un botón"), ("PORTADA", "Abrir WHIDER", "la portada"),
+        ("QUIETA", "Un enlace", "otra web, un enlace"), ("WEB", "Tu cuenta y tus ajustes", "la app"),
+      ][vuelta % 4]
+      let parte = [0.8, 0.9, 0, 0.95][vuelta / 4 % 4]
+      vuelta += 1
+      safari.terminate()
+      safari.launch()
       safari.open(URL(string: direccion(cual) + "?como=quieta")!)
-      guard let x = ve(safari, que, 60) else { nota("\(pagina): no se ve «\(que)»"); guarda("falta", safari); continue }
-      pausa(3)
+      if vuelta == 1 { sinConsejo(20) }
+      guard let x = ve(safari, que, 60) else { nota("\(pagina): no se ve «\(que)»"); continue }
+      pausa(2)
       let f = x.frame
       let sitio = safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY))
-      // Cuántas tareas a la vez, cuánto está puesto el dedo (con 0, lo que tarde Xcode: un toque como los de las demás pruebas) y veces
-      let tandas: [(Int, Double, Int)] = [(0, 0, 3), (0, 0.15, 3), (0, 0.25, 3), (0, 0.4, 3), (6, 0, 4), (16, 0, 7), (16, 0.2, 3)]
-      for (tareas, cuanto, veces) in tandas {
-        let ocupados = ocupa(tareas)
-        let mac = tareas == 0 ? "Mac libre" : "Mac con \(tareas) tareas"
-        let dedo = cuanto == 0 ? "un toque" : "\(Int(cuanto * 1000)) ms"
-        for _ in 0..<veces {
-          apunta("caso \(pagina), \(mac), \(dedo)")
-          if cuanto == 0 { sitio.tap() } else { sitio.press(forDuration: cuanto) }
-          usleep(tareas == 0 ? 1_200_000 : 2_000_000)
-        }
-        ocupados.forEach { $0.cancel() }
+      let ocupados = ocupa(parte)
+      usleep(500_000)
+      for toque in ["el primero", "el segundo"] {
+        apunta("caso \(pagina), \(parte == 0 ? "Mac libre" : "Mac al \(Int(100 - parte * 100)) %"), \(toque)")
+        sitio.tap()
+        usleep(parte == 0 ? 1_200_000 : 2_500_000)
       }
+      ocupados.forEach { $0.cancel() }
     }
-    pausa(3)
-    guarda("0-cargado", safari)
+    pausa(2)
+    nota("Safari abierto de nuevo \(vuelta) veces")
+    guarda("0-primero", safari)
   }
-  /// Tareas que no paran de hacer cuentas, con la misma prioridad que la pantalla: el iPhone simulado va a tirones
-  func ocupa(_ cuantas: Int) -> [Thread] {
-    (0..<cuantas).map { _ in
+  /// Un hilo por procesador que lo tiene ocupado esa parte del tiempo, por delante de todo lo demás: el Mac entero va más lento, como
+  /// cuando a los de GitHub les quitan el procesador. (Hilos que solo hacen cuentas no lo frenan: la pantalla pasa por delante)
+  func ocupa(_ parte: Double) -> [Thread] {
+    guard parte > 0 else { return [] }
+    var reloj = mach_timebase_info_data_t()
+    mach_timebase_info(&reloj)
+    let cada = UInt64(50_000_000) * UInt64(reloj.denom) / UInt64(reloj.numer)
+    let trabaja = UInt64(Double(cada) * parte)
+    return (0..<ProcessInfo.processInfo.activeProcessorCount).map { _ in
       let t = Thread {
-        var n = 0
-        while !Thread.current.isCancelled { for i in 0..<200_000 { n &+= i } }
+        var p = thread_time_constraint_policy_data_t(
+          period: UInt32(cada), computation: UInt32(trabaja), constraint: UInt32(cada), preemptible: 1)
+        let n = MemoryLayout<thread_time_constraint_policy_data_t>.size / MemoryLayout<integer_t>.size
+        _ = withUnsafeMutablePointer(to: &p) {
+          $0.withMemoryRebound(to: integer_t.self, capacity: n) {
+            thread_policy_set(
+              pthread_mach_thread_np(pthread_self()), thread_policy_flavor_t(THREAD_TIME_CONSTRAINT_POLICY), $0,
+              mach_msg_type_number_t(n))
+          }
+        }
+        while !Thread.current.isCancelled {
+          let empieza = mach_absolute_time()
+          while mach_absolute_time() < empieza + trabaja {}
+          mach_wait_until(empieza + cada)
+        }
       }
-      t.qualityOfService = .userInteractive
       t.start()
       return t
     }
@@ -820,7 +840,8 @@ final class Instalar: XCTestCase {
       pulsa(x)
       pausa(5)
       guarda("23-archivos", app)
-      if let si = ve(app, "Guardar", 10) ?? ve(app, "Mover", 1) ?? ve(app, "OK", 1) { pulsa(si) } else { XCTFail("en Archivos no se ve «Guardar»") }
+      // La ventana de Archivos es de iOS y, con el Mac muy cargado, tarda en decir qué botones tiene aunque ya se vean
+      if let si = ve(app, "Guardar", 40) ?? ve(app, "Mover", 1) ?? ve(app, "OK", 1) { pulsa(si) } else { XCTFail("en Archivos no se ve «Guardar»") }
       pausa(5)
     } else {
       guarda("falta-inicio", inicio)
