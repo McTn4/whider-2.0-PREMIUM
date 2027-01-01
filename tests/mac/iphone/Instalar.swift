@@ -319,9 +319,8 @@ final class Instalar: XCTestCase {
     if con != 1 { nota("sin el sonido: \(hacenFalta("sonido")) · sin el historial: \(hacenFalta("historial"))") }
   }
 
-  /// Un experimento: ¿se pierde un toque si la página cambia mientras el dedo está puesto? Primero, en una página que solo hace eso
-  /// (tests/mac/_toques.js); después, en la app, a la que en cada toque le llega un cambio de otro dispositivo: tal como está y, con
-  /// «espera», si el pintado espera a que el toque acabe
+  /// Un experimento, solo si se pide: ¿qué toques pierde Safari si la página cambia mientras el dedo está puesto? En una página que
+  /// solo hace eso (tests/mac/_toques.js). Con iOS 18 y 26, todos, aunque lo que cambie sea otro botón o esté tapado; con textos, no
   func test0Cambios() throws {
     safari.launch()
     safari.open(URL(string: direccion("CAMBIOS"))!)
@@ -338,18 +337,6 @@ final class Instalar: XCTestCase {
     }
     pausa(2)
     guarda("0-cambios", safari)
-    for con in ["", "&con=espera"] {
-      safari.open(URL(string: direccion("WEB") + "?como=cambios" + con)!)
-      pausa(5)
-      guard ve(safari, "Completar: Regar", 60) != nil else { guarda("falta", safari); return XCTFail("no se ven las tareas") }
-      for t in ["Completar: Regar", "Completar: Leer", "Completar: Correr", "Completar: Llamar", "Tareas", "Calendario", "Cuaderno", "Inicio"] {
-        guard let x = ve(safari, t, 8) else { nota("no se ve «\(t)» \(con)"); continue }
-        apunta("TOCA «\(t)» \(con)")
-        x.press(forDuration: 0.12)
-        pausa(2)
-      }
-      guarda("0-cambios-app", safari)
-    }
   }
 
   // MARK: - Instalarla
@@ -1015,6 +1002,24 @@ final class Instalar: XCTestCase {
       XCTAssertFalse(vista().texto.contains("ampliada"), "al tocar «\(campo)», Safari amplía la página")
       guarda("47-" + String(campo.prefix(6)), safari)
     }
+  }
+
+  /// Cada vez que se pone el dedo, a la app le llega un cambio de otro dispositivo y sale un aviso. Si la pantalla se repintara
+  /// entonces, Safari se quedaría el toque: cuáles llegan lo apunta la página, y lo mira tests/mac/iphone.js
+  func test9Cambios() throws {
+    app = safari
+    safari.launch()
+    safari.open(URL(string: direccion("WEB") + "?como=cambios")!)
+    sinConsejo(3)
+    guard ve(safari, "Completar: Regar", 60) != nil else { guarda("falta", safari); return XCTFail("no se ven las tareas") }
+    for t in ["Completar: Regar", "Completar: Leer", "Completar: Correr", "Completar: Llamar", "Tareas", "Calendario", "Cuaderno", "Inicio"] {
+      guard let x = ve(safari, t, 8) else { guarda("falta", safari); return XCTFail("no se ve «\(t)»") }
+      apunta("TOCA «\(t)»")
+      x.press(forDuration: 0.12)
+      pausa(2)
+    }
+    guarda("47-cambios", safari)
+    XCTAssertTrue(ve(safari, "Completar: Llamar", 1) == nil, "después de tocar las tareas siguen sin hacer")
   }
 
   // MARK: - Entrar con la cuenta

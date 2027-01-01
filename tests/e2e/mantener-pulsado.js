@@ -4,6 +4,8 @@
 // queda elegida. Los avisos los pone la prueba: este navegador no los manda cuando el dedo es de mentira. En el iPhone, donde el tiempo
 // lo cuenta WHIDER, vale aunque el dedo se mueva un poco o el móvil se atasque justo al pulsar; al deslizar para leer, no.
 // Y si mientras se toca llega un cambio y la pantalla se redibuja, un toque corto sigue siendo un toque: ni sale el menú ni se elige nada.
+// (Lo normal es que espere a que se levante el dedo: a-medias.js. Pero a los tres segundos, o si la ventana pierde el foco, ya no espera:
+// eso último es lo que hace aquí la prueba.)
 const { chromium } = require('playwright');
 const { APP, sleep } = require('./_util');
 const { chatSinNube } = require('./_chat');
@@ -31,6 +33,7 @@ const SISTEMAS = {
       const quita = (e) => { if (e.isTrusted) { e.preventDefault(); e.stopImmediatePropagation(); } };
       window.addEventListener('contextmenu', quita, true);
       window.addEventListener('click', (e) => { if (window.__sinClic) quita(e); }, true);
+      window.__noEspera = () => window.dispatchEvent(new Event('blur'));
     });
     const p = await ctx.newPage(), errs = [];
     p.on('pageerror', (e) => errs.push(e.message));
@@ -105,6 +108,7 @@ const SISTEMAS = {
     // Llega un mensaje con el dedo puesto en otro
     const llega = () => p.evaluate(() => {
       const viejo = document.querySelector('[data-mid="m0"] .ct-bubble'), id = 'n' + Whider.Chat.messages().length;
+      window.__noEspera();
       Whider.Chat.messages().push({ id, by: 'otra', name: 'Contacto', kind: 'text', text: 'Y leche', at: Date.now() }); Whider.Router.refresh();
       return new Promise((f) => setTimeout(() => f(!viejo.isConnected), 60));
     });
@@ -136,7 +140,7 @@ const SISTEMAS = {
       const l = p.locator('[data-mid="m0"] .ct-bubble'), c = await l.boundingBox(), x = Math.round(c.x + 20), y = Math.round(c.y + 12);
       await p.evaluate(() => { window.__tocado = document.querySelector('[data-mid="m0"] .ct-bubble'); });
       await dedo.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-      await p.evaluate(() => { Whider.Chat.messages().push({ id: 'm3', by: 'otra', name: 'Contacto', kind: 'text', text: 'Y leche', at: Date.now() }); Whider.Router.refresh(); });
+      await p.evaluate(() => { window.__noEspera(); Whider.Chat.messages().push({ id: 'm3', by: 'otra', name: 'Contacto', kind: 'text', text: 'Y leche', at: Date.now() }); Whider.Router.refresh(); });
       await sleep(150);
       const fuera = await p.evaluate(() => !window.__tocado.isConnected);
       await dedo.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -159,7 +163,7 @@ const SISTEMAS = {
       await sleep(40);
       const rehecha = await p.evaluate(() => {
         const S = Whider.State, antes = [...document.querySelectorAll('.screen.active .task')].find((e) => /Dos/.test(e.textContent)), s = JSON.parse(JSON.stringify(S.snapshot()));
-        const t = s.tasks.find((x) => /^Uno/.test(x.text)); t.text += ' más'; t.updatedAt = Date.now() + 1; S.applySnapshot(s, 'sync');
+        const t = s.tasks.find((x) => /^Uno/.test(x.text)); t.text += ' más'; t.updatedAt = Date.now() + 1; window.__noEspera(); S.applySnapshot(s, 'sync');
         return new Promise((f) => setTimeout(() => f(!antes.isConnected), 60));
       });
       await sleep(dura);

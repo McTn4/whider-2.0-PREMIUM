@@ -2,7 +2,7 @@
 // llega de otro dispositivo o del equipo): en cada campo se escribe una frase entera mientras se repinta sin parar y tiene
 // que quedar igual, con el cursor en su sitio. Y los clics, como los de una persona (con el botón pulsado un instante): el
 // que saca de un campo hace lo suyo a la primera y lo escrito se guarda, y el de un botón llega aunque el cambio llegue con él
-// pulsado. Una ventana con algo escrito pregunta al cerrarla.
+// pulsado. Con el dedo, lo mismo: mientras está puesto no se redibuja nada. Una ventana con algo escrito pregunta al cerrarla.
 const { chromium, devices } = require('playwright');
 const { APP, escribeHora } = require('./_util');
 const { PANTALLA } = require('./_personas');
@@ -392,6 +392,70 @@ async function comunes(p, escribe, movil) {
     await ctx.close();
   };
 
+  /* ---------- Con el dedo puesto: en el iPhone, si cambia algo que se pueda tocar antes del clic, Safari se queda el toque ---------- */
+  const conElDedo = async () => {
+    const { ctx, p } = await abrir(b, MOVIL);
+    const cdp = await ctx.newCDPSession(p);
+    const dedo = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await p.evaluate(() => {
+      const S = Whider.State, td = Whider.U.today();
+      for (const t of ['Coser', 'Leer', 'Correr']) S.addTask({ text: t, date: td });
+      const otra = S.tasks.find((t) => t.text === 'Pedir cita').id;
+      let n = 0;
+      // De otro dispositivo llega el nombre de una tarea y sale un aviso
+      window.llega = () => {
+        const x = JSON.parse(JSON.stringify(S.snapshot())), t = x.tasks.find((y) => y.id === otra);
+        t.text = 'Cambio ' + ++n;
+        t.updatedAt = Date.now();
+        S.applySnapshot(x, 'sync');
+        Whider.Toast.show('Aviso ' + n);
+      };
+      window.esta = () => [document.querySelector('.screen.active').textContent.includes('Cambio ' + n), document.getElementById('toastRoot').textContent.includes('Aviso ' + n)].join();
+      const seToca = (x) => x.nodeType === 1 && (x.matches('button, .toast') || x.querySelector('button, .toast'));
+      new MutationObserver((l) => { for (const m of l) for (const x of m.addedNodes) if (seToca(x)) window.nuevos++; }).observe(document.body, { childList: true, subtree: true });
+      window.addEventListener('click', (e) => { window.clic = e.target; }, true);
+      window.pon = (sel, texto) => {
+        const e = [...document.querySelectorAll(sel)].find((x) => x.offsetParent && (!texto || (x.closest('.task') || x).textContent.includes(texto)));
+        e.scrollIntoView({ block: 'center' });
+        const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        Object.assign(window, { nuevos: 0, clic: null, tocado: document.elementFromPoint(x, y) });
+        return [x, y];
+      };
+    });
+    const nuevos = () => p.evaluate(() => window.nuevos), esta = () => p.evaluate(() => window.esta()), hecha = (t) => p.evaluate((x) => Whider.State.tasks.find((y) => y.text === x).done, t);
+    // Un toque, con el cambio en medio: no se dibuja nada hasta el clic, el clic es en lo tocado y, después, sale lo que ha llegado
+    const toques = [['.screen.active .task .check', 'Coser'], ['.tab[data-go="calendar"]'], ['.screen.active .task .check', 'Leer'], ['.tab[data-go="home"]']], mal = [];
+    for (const [sel, texto] of toques) {
+      const [x, y] = await p.evaluate(([s, t]) => window.pon(s, t), [sel, texto]);
+      await dedo('touchStart', x, y); await sleep(20);
+      await p.evaluate(() => window.llega()); await sleep(100);
+      const n = await nuevos();
+      await dedo('touchEnd'); await sleep(700);
+      const r = [n, await p.evaluate(() => window.clic === window.tocado), await esta(), texto ? await hecha(texto) : ''].join(' ');
+      if (r !== '0 true true,true ' + (texto ? 'true' : '')) mal.push([sel, texto, r]);
+    }
+    ok(!mal.length, 'con el dedo puesto no se redibuja nada: el toque llega y, después, sale lo que ha llegado', mal);
+    // Al deslizar una tarea para completarla, la tarjeta sigue siendo la misma hasta el final
+    const [x, y] = await p.evaluate(() => window.pon('.screen.active .task .task-title', 'Correr'));
+    await dedo('touchStart', x, y);
+    for (let i = 1; i <= 4; i++) { await dedo('touchMove', x + i * 12, y); await sleep(16); }
+    await p.evaluate(() => window.llega()); await sleep(80);
+    const quieto = await nuevos();
+    for (let i = 5; i <= 14; i++) { await dedo('touchMove', x + i * 12, y); await sleep(16); }
+    await dedo('touchEnd'); await sleep(60);
+    const enseguida = await esta();
+    await sleep(600);
+    ok(quieto === 0 && enseguida === 'true,true' && (await hecha('Correr')), 'al deslizar una tarea, tampoco: se completa, y lo que ha llegado sale al levantar el dedo', [quieto, enseguida, await hecha('Correr')]);
+    // Un dedo que se queda puesto no deja la pantalla parada
+    const [x2, y2] = await p.evaluate(() => window.pon('.screen.active h1'));
+    await dedo('touchStart', x2, y2); await p.evaluate(() => window.llega()); await sleep(3200);
+    const alRato = await esta();
+    await dedo('touchEnd');
+    ok(alRato === 'true,true', 'con el dedo quieto, lo que ha llegado sale a los tres segundos', alRato);
+    ok(!p.errs.length, 'con el dedo: sin errores', p.errs);
+    await ctx.close();
+  };
+
   /* ---------- Una ventana con algo escrito no se cierra sin preguntar ---------- */
   const ventanas = async (donde, opts) => {
     const { ctx, p } = await abrir(b, opts);
@@ -430,7 +494,7 @@ async function comunes(p, escribe, movil) {
 
   await Promise.all([ordenador(), movil()]);
   await Promise.all([tareas(), calendario(), cuaderno()]);
-  await Promise.all([barra(), redibujados(), ventanas('ordenador', PC), ventanas('móvil', MOVIL)]);
+  await Promise.all([barra(), redibujados(), conElDedo(), ventanas('ordenador', PC), ventanas('móvil', MOVIL)]);
   await b.close();
 
   /* ---------- La hora, escrita número a número (con reloj de 24 horas) ---------- */

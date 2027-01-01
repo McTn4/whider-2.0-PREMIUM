@@ -222,9 +222,9 @@ function prueba(cual, que, aMedias = (_registro) => false) {
     .filter((l) => /emulator|googleapis|firebase\.js|\/app\b|sw\.js/.test(l));
   if (!r.bien && pedido.length) visto('Lo pedido en ' + cual, pedido.slice(-45).join('\n'), 'warning');
   // Caben diez avisos de cada tipo por paso: si todo ha ido bien, basta el final, y de las que escriben
-  if (!r.bien || /^test([236]|0Cam|4Gir|9Saf)/.test(cual))
+  if (!r.bien || /^test([236]|4Gir|9(Saf|Cam))/.test(cual))
     resumen(registro())
-      .slice(r.bien && !/^test(6|0Cam)/.test(cual) ? -1 : -3)
+      .slice(r.bien && !/^test6/.test(cual) ? -1 : -3)
       .forEach((t, i, a) => visto('Registro de ' + cual + (a.length > 1 ? ' ' + (i + 1) : ''), t));
   return r.bien;
 }
@@ -329,7 +329,7 @@ async function instala() {
   }
   if (/test0Cambios/.test(process.env.PRUEBAS || '')) {
     const antes = toques.lee(TOQUES).length;
-    prueba('test0Cambios', 'qué toques se pierden si la página cambia mientras el dedo está puesto');
+    prueba('test0Cambios', 'qué toques pierde Safari si una página cualquiera cambia mientras el dedo está puesto');
     const cuenta =
       toques
         .lee(TOQUES)
@@ -373,6 +373,13 @@ async function instala() {
   const compra = prueba('test9Safari', 'en Safari, sin instalarla, ni su barra ni el teclado tapan las de WHIDER');
   prueba('test9Mensaje', 'manteniendo pulsado un mensaje de un chat sale su menú, y se puede elegir en él');
   prueba('test9Campos', 'en Safari, al tocar un campo con la letra pequeña la página no se amplía');
+  const yaTocado = toques.lee(TOQUES).length;
+  if (
+    prueba('test9Cambios', 'en Safari se completan tareas y se cambia de sección mientras no paran de llegar cambios')
+  ) {
+    const perdidos = toques.sinClic(toques.lee(TOQUES).slice(yaTocado));
+    ok(!perdidos.length, 'ningún toque se pierde aunque llegue un cambio con el dedo puesto', perdidos.join('\n'));
+  }
   if (prueba('test9Guardar', 'en Safari, la copia se descarga'))
     copiaGuardada('descargada en Safari', compra && 'Comprar pan');
   prueba('test9Invitacion', 'en Safari, el enlace de una invitación abre WHIDER');

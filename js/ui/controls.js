@@ -10,11 +10,12 @@ window.Whider = window.Whider || {};
   var PRIO_LEVEL = { star: 1, purple: 2, danger: 3 };
 
   /*
-   * Con el ratón pulsado no se puede repintar lo que hay debajo: si el botón cambia entre pulsar y soltar, el navegador
-   * no genera el clic y ese toque se pierde. Pasa al salir de un campo que guarda y repinta (se sale al pulsar): lo que
-   * haya que hacer entonces espera a que se suelte. Si nadie suelta (se sale de la ventana), sigue solo.
+   * Mientras se pulsa no se puede repintar. Con el ratón, si el botón cambia entre pulsar y soltar, el navegador no genera el clic
+   * (pasa al salir de un campo que guarda y repinta: se sale al pulsar). Con el dedo, en el iPhone y el iPad, basta con que cambie
+   * cualquier otra cosa que se pueda tocar, aunque esté tapada: Safari se queda el toque. Lo que haya que hacer entonces espera al
+   * clic. Si nadie suelta (se sale de la ventana), sigue solo.
    */
-  var pressed = false, presses = 0, waiting = [], waitTimer = null;
+  var pressed = false, presses = 0, waiting = [], waitTimer = null, finger = null;
   function released() {
     pressed = false;
     clearTimeout(waitTimer);
@@ -28,14 +29,24 @@ window.Whider = window.Whider || {};
     if (waiting.indexOf(fn) < 0) waiting.push(fn);
     if (!waitTimer) waitTimer = setTimeout(released, 3000);
   }
-  window.addEventListener('mousedown', function (e) { if (e.button === 0) { pressed = true; presses++; } }, true);
-  window.addEventListener('click', function () { pressed = false; }, true);
   // El clic llega justo después de soltar: lo que esperaba, detrás de él. Si para entonces ya se ha vuelto a pulsar (dos
   // clics seguidos con el ordenador apurado), espera a que se suelte esa vez
-  ['mouseup', 'dragend', 'drop', 'contextmenu'].forEach(function (type) {
-    window.addEventListener(type, function () { var n = presses; setTimeout(function () { if (n === presses) released(); }, 0); }, true);
-  });
+  function soon(ms) { var n = presses; setTimeout(function () { if (n === presses) released(); }, ms); }
+  window.addEventListener('mousedown', function (e) { if (e.button === 0) { pressed = true; presses++; } }, true);
+  window.addEventListener('click', function () { pressed = false; }, true);
+  ['mouseup', 'dragend', 'drop', 'contextmenu'].forEach(function (type) { window.addEventListener(type, function () { soon(0); }, true); });
   window.addEventListener('blur', released);
+  // El dedo que se ha movido (desplaza, desliza, arrastra) no hace clic; si no, el clic puede tardar un poco en llegar, o no llegar
+  function lifted(e) {
+    var t = e.changedTouches[0];
+    soon(e.type === 'touchend' && Math.abs(t.clientX - finger[0]) + Math.abs(t.clientY - finger[1]) < 12 ? 350 : 0);
+  }
+  window.addEventListener('touchstart', function (e) {
+    var t = e.changedTouches[0];
+    finger = [t.clientX, t.clientY]; pressed = true; presses++;
+    // Que se levanta se escucha en lo tocado: si desaparece mientras tanto, a la ventana no le llega
+    ['touchend', 'touchcancel'].forEach(function (type) { e.target.addEventListener(type, lifted, { passive: true, once: true }); });
+  }, { capture: true, passive: true });
 
   /* ---------- Intro y Mayús + Intro ---------- */
 
@@ -253,7 +264,7 @@ window.Whider = window.Whider || {};
       W.Toast.show({ text: W.t('Un título admite {n} letras como mucho', { n: max }), icon: 'alert' });
       return t;
     },
-    /** afterPress(fn): fn() ya o, si se está pulsando el ratón, en cuanto se suelte (y después del clic) */
+    /** afterPress(fn): fn() ya o, si se está pulsando (con el ratón o con el dedo), en cuanto se suelte y después del clic */
     afterPress: afterPress,
     /** shiftEnter(e): ¿es Mayús + Intro, de verdad? · lineBreak(): el salto de línea que pide */
     shiftEnter: shiftEnter,

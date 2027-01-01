@@ -190,6 +190,11 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
 - **Mantener pulsado.** Android avisa con `contextmenu` mientras el dedo sigue puesto (a los 400 ms o más, según la versión y los ajustes
   de accesibilidad); Windows, al levantarlo; el iPhone no avisa, y al soltar puede mandar un clic. Un menú que se abre con el dedo
   puesto no hace caso de nada de ese mismo toque (`js/ui/menu.js`). Prueba: `mantener-pulsado`.
+- **Nada se redibuja solo mientras se pulsa.** Con el ratón, si el botón cambia entre pulsar y soltar, no hay clic. Con el dedo, en el
+  iPhone y el iPad, basta con que cambie cualquier cosa que se pueda tocar, aunque esté en otro sitio o tapada: Safari se queda el
+  toque (los textos pueden cambiar). Lo que pinta por su cuenta (un cambio de la nube, un mensaje, un aviso) pasa por
+  `W.UI.afterPress` (`js/ui/controls.js`), que espera a que se suelte, tres segundos como mucho. Pruebas: `a-medias` y, en un
+  iPhone simulado, `test9Cambios` (`tests/mac/iphone/Instalar.swift`).
 - **Una página compartida en un chat** viaja dentro del mensaje: `Pages.forShare` la prepara (`ref.b`, sus bloques, de 200.000 letras como
   mucho; `ref.md`, lo mismo en Markdown, para las versiones anteriores) sin lo que solo existe en la cuenta de quien la envía, y
   `Pages.fromShare` la limpia y la convierte en una página nueva. Ese texto no se guarda con los chats del dispositivo: `Chat.pageOf` lo

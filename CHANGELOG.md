@@ -33,6 +33,9 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
 - **Un mensaje que llegaba justo al abrir un chat**, o al volver la conexión, podía no verse hasta entrar otra vez en él.
 - **La presentación** («Tu perfil») podía salir encima de la tarea que estabas escribiendo: al entrar en otro dispositivo sin
   haberla hecho, cuando la conexión va lenta. Ahora espera a la próxima vez que abras WHIDER, o a que abras una invitación.
+- **En el iPhone y el iPad, un toque podía no hacer nada** si en ese instante llegaba un cambio: de otro de tus dispositivos, un
+  mensaje o un aviso. Y en cualquier móvil, al deslizar una tarea para completarla, el gesto se cortaba. Ahora lo que llega
+  espera a que levantes el dedo.
 
 ### Para desarrolladores
 

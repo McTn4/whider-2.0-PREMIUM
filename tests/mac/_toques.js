@@ -18,7 +18,7 @@ const PUERTO = 8653;
  * Va dentro de la página. Con ?sin=sonido o ?sin=historial se le quita a la app lo que hace en el primer toque; con ?como=chat
  * se le pone un campo al final de la pantalla y un botón que lleva a él, como al responder en un chat (que necesita una cuenta);
  * con ?como=mensajes, un chat con sus mensajes; con ?como=campos, una página del Cuaderno con los campos de letra más pequeña; con
- * ?como=cambios, unas tareas y, en cada toque, un cambio que llega de otro dispositivo
+ * ?como=cambios, unas tareas y, en cada toque, un cambio que llega de otro dispositivo y un aviso
  */
 function apunta(puerto, conversa) {
   const con = new URLSearchParams(location.search),
@@ -122,7 +122,7 @@ function apunta(puerto, conversa) {
         if (T.clics > clics) return;
         const van = [...new Set(cambios)];
         di(
-          `toque sin clic en${cual(target) || ' (nada)'} · debajo del dedo: ${nombre(document.elementFromPoint(x, y))}` +
+          `toque sin clic en${cual(target) || ' (nada)'} · ${T.dura} ms · debajo del dedo: ${nombre(document.elementFromPoint(x, y))}` +
             ` · ${target.isConnected ? 'sigue' : 'ya no está'} · ${van.length ? 'cambia ' + van.slice(0, 8).join(', ') : 'no cambia nada'}`
         );
       }, 900);
@@ -207,42 +207,19 @@ function apunta(puerto, conversa) {
     Router.go('notes');
     Notes.openPage(pagina.id);
   };
-  /**
-   * Con el dedo puesto llega de otro dispositivo otro nombre para una tarea, y la app vuelve a pintar la pantalla. Con &con=espera,
-   * el pintado espera a que el toque acabe
-   */
+  /** Con el dedo puesto llega de otro dispositivo otro nombre para una tarea (la pantalla se vuelve a pintar) y sale un aviso */
   const cambia = () => {
-    const { State, UI, U } = /** @type {any} */ (window).Whider,
-      pon = (tipos, fn) => {
-        for (const t of tipos.split(' ')) addEventListener(t, fn, { capture: true, passive: true });
-      },
+    const { State, Toast, U } = /** @type {any} */ (window).Whider,
       otra = ['Regar', 'Leer', 'Correr', 'Llamar', 'Otra']
         .map((text) => State.addTask({ text, date: U.today() }))
         .pop();
     let n = 0;
-    if (con.get('con') === 'espera') {
-      let puesto = false,
-        cola = [],
-        reloj;
-      const acaba = (ms) => {
-        clearTimeout(reloj);
-        reloj = setTimeout(() => {
-          puesto = false;
-          for (const fn of cola.splice(0)) fn();
-        }, ms);
-      };
-      pon('touchstart', () => {
-        puesto = true;
-        acaba(3000);
-      });
-      pon('touchend touchcancel', () => acaba(350));
-      pon('click', () => acaba(0));
-      UI.afterPress = (fn) => {
-        if (!puesto) fn();
-        else if (!cola.includes(fn)) cola.push(fn);
-      };
-    }
-    pon('touchstart', () => setTimeout(() => State.updateTask(otra.id, { text: 'Otra ' + ++n }), 30));
+    oye('touchstart', () =>
+      setTimeout(() => {
+        State.updateTask(otra.id, { text: 'Otra ' + ++n });
+        Toast.show('Aviso ' + n);
+      }, 30)
+    );
     State.subscribe(() => di('hechas: ' + State.tasks.filter((t) => t.done).length + ' · en ' + State.activeScreen));
   };
   /**
@@ -513,6 +490,14 @@ module.exports = {
       .sort((a, b) => a.t - b.t || a.i - b.i)
       .map((x) => x.l);
   },
+  /**
+   * Los toques que no han acabado en clic. Con el Mac muy cargado, el simulador deja el dedo puesto tanto rato que Safari lo toma
+   * por una pulsación larga: esos no cuentan
+   */
+  sinClic: (registro) =>
+    registro
+      .split('\n')
+      .filter((l) => / toque sin clic /.test(l) && Number((l.match(/ (\d+) ms · debajo/) || [])[1]) < 500),
   /** ¿Se ha tocado algo de la página y no le ha llegado ni el dedo? Entonces el toque se lo ha quedado el simulador */
   sinDedo: (registro, que) => {
     const lineas = module.exports.porHoras(registro);

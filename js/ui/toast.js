@@ -41,8 +41,6 @@ window.Whider = window.Whider || {};
       if (typeof o === 'string') o = { text: o };
       var root = document.getElementById('toastRoot');
       if (!root) return null;
-      var live = U.$$('.toast:not(.out)', root);
-      while (live.length >= MAX) dismiss(live.shift());
       var node = U.el('div.toast' + (o.type ? '.' + o.type : ''), { attrs: { role: o.type === 'danger' ? 'alert' : 'status' } }, [
         o.icon === false ? null : U.el('span.toast-ic', [U.icon(o.icon || ICONS[o.type] || 'info')]),
         U.el('span.toast-text', { text: o.text })
@@ -54,9 +52,15 @@ window.Whider = window.Whider || {};
         } } }));
       }
       node.addEventListener('click', function (e) { if (!e.target.closest('.toast-action')) dismiss(node); });
-      place();
-      root.appendChild(node);
-      setTimeout(function () { dismiss(node); }, o.duration || (o.action ? 5500 : 2800));
+      // Los que salen solos (llega un mensaje, falla la nube) tampoco pueden salir a medio toque
+      W.UI.afterPress(function () {
+        if (node._gone) return;
+        var live = U.$$('.toast:not(.out)', root);
+        while (live.length >= MAX) dismiss(live.shift());
+        place();
+        root.appendChild(node);
+        setTimeout(function () { dismiss(node); }, o.duration || (o.action ? 5500 : 2800));
+      });
       return node;
     }
   };
