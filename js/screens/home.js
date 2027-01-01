@@ -7,6 +7,7 @@
  *    a igual importancia, primero lo vencido y después por hora. Lo que ya empezaste va delante.
  *  - Las hechas hoy, plegadas; después, la agenda de tus calendarios y los avisos.
  * En el ordenador, a la derecha: la agenda de hoy, los próximos días, quién te escribe y tus páginas.
+ * Desde la 2.0, arriba del todo (en el ordenador, a la derecha, en lugar del mes), el recuento del día: js/ui/daycount.js.
  */
 window.Whider = window.Whider || {};
 window.Whider.Screens = window.Whider.Screens || {};
@@ -24,10 +25,12 @@ window.Whider.Screens = window.Whider.Screens || {};
 
   /** Por hacer (sin las de cada día): lo empezado delante; después por importancia, lo vencido y la hora */
   function todo(st) {
-    var td = U.today();
+    var td = U.today(), now = W.Doing.now();
+    // Empezada; desde la 2.0, también la que has dejado en pausa hoy
+    var isOn = function (t) { return st.isDoing(t) || (W.Doing.on() && st.isPaused(t)); };
     // Cada clave se calcula una vez por tarea, no en cada comparación
-    return st.tasks.filter(function (t) { return !t.done && !isRoutine(t) && (t.date === td || st.isOverdue(t) || st.isDoing(t)); })
-      .map(function (t) { return { t: t, d: st.isDoing(t) ? 0 : 1, r: rank(st, t), o: st.isOverdue(t) ? 0 : 1 }; })
+    return st.tasks.filter(function (t) { return !t.done && !isRoutine(t) && (t.date === td || st.isOverdue(t) || isOn(t)); })
+      .map(function (t) { return { t: t, d: t === now ? -1 : isOn(t) ? 0 : 1, r: rank(st, t), o: st.isOverdue(t) ? 0 : 1 }; })
       .sort(function (a, b) { return (a.d - b.d) || (a.r - b.r) || (a.o - b.o) || st.compareDeadline(a.t, b.t); })
       .map(function (x) { return x.t; });
   }
@@ -221,9 +224,12 @@ window.Whider.Screens = window.Whider.Screens || {};
     },
     render: function (root) {
       var st = S(), s = st.stats(), td = U.today(), desk = W.Layout.desktop, show = st.settings.homeSections || {};
-      var progress = s.todayTotal ? W.t('{done} de {total} hechas', { done: s.todayDone, total: s.todayTotal }) : '';
+      var count = W.Next.on() && show.day !== false ? W.DayCount.card() : null;
+      // El recuento ya dice cuántas llevas: junto a la fecha no hace falta
+      var progress = s.todayTotal && !count ? W.t('{done} de {total} hechas', { done: s.todayDone, total: s.todayTotal }) : '';
       var head = W.UI.header({ title: W.t('Inicio'), sub: U.cap(U.fmtLong(td)) + (progress ? ' · ' + progress : '') });
       var main = [composer(st)], side = [], notices = [];
+      if (count && !desk) main.unshift(count);
 
       var moved = movedNotice(st);
       if (moved) main.push(moved);
@@ -306,7 +312,8 @@ window.Whider.Screens = window.Whider.Screens || {};
       }
 
       if (desk) {
-        if (show.cal !== false) side.unshift(miniCal(st));
+        if (count) side.unshift(count);
+        else if (show.cal !== false && !W.Next.on()) side.unshift(miniCal(st));
         if (show.upcoming !== false) side.push(upcoming(st));
         var m = show.messages !== false ? messagesCard() : null; if (m) side.push(m);
         var p = show.pages !== false ? pagesCard() : null; if (p) side.push(p);

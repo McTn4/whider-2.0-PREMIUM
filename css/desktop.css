@@ -65,8 +65,13 @@ html[data-layout="desktop"] .topbar {
  * Si no cabe todo, la barra se recoge por pasos (topbar.js mide si algo se pisa y pone tb-c1…tb-c5, que se suman):
  * el atajo de buscar; buscar y el logotipo, en icono; «Nueva tarea», en icono; tu nombre; las secciones, en icono.
  */
+/* La tarea que estás haciendo (js/ui/doing.js): con su nombre si cabe; lo primero que se recoge es ese nombre y, después, el de «Buscar» */
+.topbar .dg-pill { height: 36px; border-radius: 18px; }
+.topbar .dg-name { display: block; max-width: 13rem; overflow: hidden; text-overflow: ellipsis; color: var(--t2); font-weight: 500; }
+.topbar.tb-c0 .dg-name, .topbar.tb-c1 .dg-pill ~ .tb-search .tb-search-label { display: none; }
 .topbar.tb-c1 .tb-search kbd { display: none; }
 .topbar.tb-c1 .tb-search { padding: 0 14px 0 12px; }
+.topbar.tb-c1 .dg-pill ~ .tb-search { padding: 0 10px; }
 .topbar.tb-c2 .tb-search-label, .topbar.tb-c2 .tb-brand span { display: none; }
 .topbar.tb-c2 .tb-search { padding: 0 10px; }
 .topbar.tb-c3 .tb-new span { display: none; }

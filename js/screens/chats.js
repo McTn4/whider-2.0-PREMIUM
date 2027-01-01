@@ -5,6 +5,8 @@
  * Móvil: la lista y, al tocar, la conversación a pantalla completa.
  * En cada mensaje: responder, reaccionar, copiar, crear tarea, editar y borrar (los tuyos).
  * El botón + comparte una tarea, una página del Cuaderno o un ánimo.
+ *
+ * Desde la 2.0 esta es la pantalla de Personas entera: la lista es la de js/screens/people.js, con los contactos y los equipos.
  */
 window.Whider = window.Whider || {};
 window.Whider.Screens = window.Whider.Screens || {};
@@ -16,6 +18,8 @@ window.Whider.Screens = window.Whider.Screens || {};
 
   function openId() { return S().ui.chat || null; }
   function desk() { return W.Layout.desktop; }
+  /** La lista de personas y equipos de la 2.0, si se enseña */
+  function hub() { return W.PeopleHub && W.PeopleHub.on() ? W.PeopleHub : null; }
   function fmtTime(ts) { var d = new Date(ts); return U.fmtTime(U.pad(d.getHours()) + ':' + U.pad(d.getMinutes())); }
   function when(m) { return m.t || m.at; }
   function dayLabel(ts) { var d = U.ymd(new Date(ts)), td = U.today(); return d === td ? W.t('Hoy') : d === U.addDays(td, -1) ? W.t('Ayer') : U.cap(U.fmtDay(d)); }
@@ -33,6 +37,7 @@ window.Whider.Screens = window.Whider.Screens || {};
   /* ---------- Lista ---------- */
   function drawList() {
     if (!listEl) return;
+    if (hub()) { hub().list(listEl); return; }
     U.clear(listEl);
     var chats = C().list(), sel = openId();
     var head = U.el('div.ct-list-top', [
@@ -61,6 +66,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     });
   }
   function chatMenu(c, anchor) {
+    if (hub()) { hub().chatMenu(c, anchor); return; }
     var p = C().prefs(c.id);
     W.Menu.open(anchor, [
       { value: 'pin', label: p.pinned ? W.t('Dejar de fijar') : W.t('Fijar arriba'), icon: 'pin' },
@@ -69,19 +75,21 @@ window.Whider.Screens = window.Whider.Screens || {};
       c.type === 'dm' ? { value: 'hide', label: W.t('Ocultar el chat'), icon: 'eye', gap: true } : null,
       c.type === 'dm' ? { value: 'report', label: W.t('Denunciar…'), icon: 'flag' } : null,
       c.type === 'dm' ? { value: 'block', label: W.t('Bloquear'), icon: 'hand', destructive: true } : null
-    ].filter(Boolean), { title: C().title(c) }).then(function (v) {
-      var who = C().other(c);
-      if (v === 'report') { W.People.reportSheet({ who: who, name: C().title(c), where: 'chat ' + c.id }); return; }
-      if (v === 'block') { W.People.blockConfirm(who, C().title(c)).then(function (ok) { if (ok && openId() === c.id) openChat(null); drawList(); }); return; }
-      if (v === 'pin') C().setPrefs(c.id, { pinned: !p.pinned });
-      else if (v === 'mute') C().setPrefs(c.id, { muted: !p.muted });
-      else if (v === 'read') C().markRead(c.id);
-      else if (v === 'hide') {
-        C().hide(c.id); if (openId() === c.id) openChat(null);
-        W.Toast.show({ text: W.t('Chat oculto. Volverá a la lista con el próximo mensaje.'), icon: 'eye', action: { label: W.t('Deshacer'), fn: function () { C().setPrefs(c.id, { hidden: 0 }); drawList(); } } });
-      }
-      drawList();
-    });
+    ].filter(Boolean), { title: C().title(c) }).then(function (v) { chatDo(v, c); });
+  }
+  /** Lo elegido en el menú de un chat */
+  function chatDo(v, c) {
+    var p = C().prefs(c.id), who = C().other(c);
+    if (v === 'report') { W.People.reportSheet({ who: who, name: C().title(c), where: 'chat ' + c.id }); return; }
+    if (v === 'block') { W.People.blockConfirm(who, C().title(c)).then(function (ok) { if (ok && openId() === c.id) openChat(null); drawList(); }); return; }
+    if (v === 'pin') C().setPrefs(c.id, { pinned: !p.pinned });
+    else if (v === 'mute') C().setPrefs(c.id, { muted: !p.muted });
+    else if (v === 'read') C().markRead(c.id);
+    else if (v === 'hide') {
+      C().hide(c.id); if (openId() === c.id) openChat(null);
+      W.Toast.show({ text: W.PeopleHub.on() ? W.t('Chat oculto. Volverá con el próximo mensaje.') : W.t('Chat oculto. Volverá a la lista con el próximo mensaje.'), icon: 'eye', action: { label: W.t('Deshacer'), fn: function () { C().setPrefs(c.id, { hidden: 0 }); drawList(); } } });
+    }
+    drawList();
   }
   function newChat(anchor) {
     var people = W.People.contacts(), teams = W.People.teams();
@@ -296,16 +304,20 @@ window.Whider.Screens = window.Whider.Screens || {};
     grow();
     if (replyTo || editing) U.focusLater(function () { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 30);
   }
+  /** Elegir una de tus tareas pendientes para enviarla: la función que la envía a un chat o, si no se elige ninguna, null */
+  function pickTask() {
+    var tasks = W.State.tasks.filter(function (t) { return !t.done; }).sort(W.State.compareDeadline).slice(0, 40);
+    if (!tasks.length) { W.Toast.show({ text: W.t('No tienes tareas pendientes'), icon: 'info' }); return Promise.resolve(null); }
+    return W.Sheet.choose({ title: W.t('Compartir una tarea'), options: tasks.map(function (t) { return { value: t.id, label: t.text, icon: 'tasks', desc: t.date ? U.cap(U.fmtDay(t.date)) : W.t('Sin fecha') }; }) }).then(function (id) {
+      var t = id && W.State.find(id); if (!t) return null;
+      var ref = { text: t.text, date: t.date || null, time: t.time || null, highlight: t.highlight || 'none' };
+      return function (cid) { return C().send(cid, { kind: 'task', text: '', ref: ref }); };
+    });
+  }
   function attach(c, anchor) {
     W.Menu.open(anchor, [{ value: 'task', label: W.t('Compartir una tarea'), icon: 'tasks' }, { value: 'page', label: W.t('Compartir una página'), icon: 'page' }, { value: 'cheer', label: W.t('Enviar un ánimo'), icon: 'send' }]).then(function (v) {
-      if (v === 'task') {
-        var tasks = W.State.tasks.filter(function (t) { return !t.done; }).sort(W.State.compareDeadline).slice(0, 40);
-        if (!tasks.length) { W.Toast.show({ text: W.t('No tienes tareas pendientes'), icon: 'info' }); return; }
-        W.Sheet.choose({ title: W.t('Compartir una tarea'), options: tasks.map(function (t) { return { value: t.id, label: t.text, icon: 'tasks', desc: t.date ? U.cap(U.fmtDay(t.date)) : W.t('Sin fecha') }; }) }).then(function (id) {
-          var t = id && W.State.find(id); if (!t) return;
-          C().send(c.id, { kind: 'task', text: '', ref: { text: t.text, date: t.date || null, time: t.time || null, highlight: t.highlight || 'none' } }).catch(function () {});
-        });
-      } else if (v === 'page') {
+      if (v === 'task') pickTask().then(function (send) { if (send) send(c.id).catch(function () {}); });
+      else if (v === 'page') {
         var pages = W.Pages.recent(30);
         if (!pages.length) { W.Toast.show({ text: W.t('Tu Cuaderno está vacío'), icon: 'info' }); return; }
         W.Sheet.choose({ title: W.t('Compartir una página'), options: pages.map(function (p) { return { value: p.id, label: W.Pages.title(p), icon: p.icon || 'page', desc: p.team ? W.t('Página del equipo') : '' }; }) }).then(function (id) {
@@ -336,10 +348,10 @@ window.Whider.Screens = window.Whider.Screens || {};
   var headEl = null;
   function buildHead(c) {
     return U.el('div.ct-head', [
-      desk() ? null : U.el('button.nav-btn.back', { attrs: { 'aria-label': W.t('Chats') }, on: { click: function () { openChat(null); } } }, [U.icon('back'), U.el('span', { text: W.t('Chats') })]),
+      desk() ? null : U.el('button.nav-btn.back', { attrs: { 'aria-label': hub() ? W.t('Personas') : W.t('Chats') }, on: { click: function () { openChat(null); } } }, [U.icon('back'), U.el('span', { text: hub() ? W.t('Personas') : W.t('Chats') })]),
       avatarFor(c, 38),
       U.el('div.ct-head-t', [U.el('strong', { text: C().title(c) }), U.el('small', { text: statusText(c) })]),
-      c.type === 'team' ? U.el('button.nav-icon', { attrs: { 'aria-label': W.t('Ver el equipo'), title: W.t('Ver el equipo') }, on: { click: function () { W.State.ui.peopleTab = 'teams'; W.State.ui.team = c.sid; W.Router.go('friends'); } } }, [U.icon('team')]) : null,
+      c.type === 'team' ? U.el('button.nav-icon', { attrs: { 'aria-label': W.t('Ver el equipo'), title: W.t('Ver el equipo') }, on: { click: function () { if (hub()) { hub().team(c.sid); return; } W.State.ui.peopleTab = 'teams'; W.State.ui.team = c.sid; W.Router.go('friends'); } } }, [U.icon('team')]) : null,
       U.el('button.nav-icon', { attrs: { 'aria-label': W.t('Opciones del chat'), title: W.t('Opciones') }, on: { click: function (e) { chatMenu(c, e.currentTarget); } } }, [U.icon('dots')])
     ]);
   }
@@ -365,7 +377,8 @@ window.Whider.Screens = window.Whider.Screens || {};
     document.body.classList.toggle('chat-open', !desk() && !!c);
     C().setOpen(c ? cid : null);
     if (!c) {
-      if (desk()) convEl.appendChild(U.el('div.ct-none', [U.el('span.es-art', [U.icon('chat')]), U.el('strong', { text: W.t('Elige un chat') }), U.el('p', { text: W.t('O empieza uno nuevo con tus contactos o con tu equipo.') })]));
+      if (desk() && hub()) hub().panel(convEl);
+      else if (desk()) convEl.appendChild(U.el('div.ct-none', [U.el('span.es-art', [U.icon('chat')]), U.el('strong', { text: W.t('Elige un chat') }), U.el('p', { text: W.t('O empieza uno nuevo con tus contactos o con tu equipo.') })]));
       return;
     }
     headEl = buildHead(c);
@@ -376,18 +389,50 @@ window.Whider.Screens = window.Whider.Screens || {};
     if (desk()) { var ta = composerHost.querySelector('.ct-input'); if (ta) setTimeout(function () { ta.focus(); }, 30); }
   }
 
+  /** La lista de la 2.0 en el móvil. Al repintar solo cambian la cabecera y las filas: el buscador se queda como está */
+  function mobileHub(root, full) {
+    var h = hub().head(), inner = root.querySelector('.inner'), y = S().ui.peopleY || 0;
+    if (!full && listEl && inner && inner.contains(listEl) && !W.UI.arriving() && !inner.querySelector('.arriving')) {
+      root.replaceChild(h.nav, root.firstChild);
+      inner.replaceChild(h.lt, inner.firstChild);
+    } else {
+      listEl = U.el('div.ct-list.mobile.gn');
+      W.UI.mount(root, h, [listEl]);
+    }
+    drawList();
+    S().ui.peopleY = 0;
+    if (y && !full) root.scrollTop = y;
+    if (full) C().refreshList();
+  }
+  /** Ha cambiado la lista (un mensaje, una solicitud, un equipo): en el móvil, también lo que dice la cabecera */
+  function onList() {
+    drawList();
+    if (!hub() || S().activeScreen !== 'chats') return;
+    if (!desk() && !openId()) W.Router.refresh();
+    var c = openId() ? C().get(openId()) : null;
+    if (c && headEl && headEl.isConnected) W.UI.keepCaret(headEl.parentNode, function () { var x = buildHead(c); headEl.parentNode.replaceChild(x, headEl); headEl = x; });
+  }
+
   /* ---------- Pantalla ---------- */
   W.Screens.chats = {
-    title: W.t('Chats'),
+    get title() { return hub() ? W.t('Personas') : W.t('Chats'); },
+    // Lo que usa la lista de la 2.0: abrir una conversación, lo del menú de un chat y elegir una tarea para enviarla
+    open: openChat, act: chatDo, pickTask: pickTask,
     back: function () { if (!desk() && openId()) { openChat(null); return true; } return false; },
-    reset: function () { if (!desk() && openId()) { openChat(null); return true; } return false; },
+    // (En el ordenador, desde la 2.0, al volver a pulsar «Personas» se cierra la conversación y queda «Añadir» al lado)
+    reset: function () { if ((!desk() || hub()) && openId()) { openChat(null); return true; } return false; },
     render: function (root, full) {
       if (!unsub) unsub = C().subscribe(function (r, cid) {
         if (S().activeScreen !== 'chats') return;
-        if (r === 'list' || r === 'error') W.UI.afterPress(drawList);
+        if (r === 'list' || r === 'error') W.UI.afterPress(onList);
         if (r === 'msgs' && cid && cid === openId()) W.UI.afterPress(newMessages);
       });
-      if (!unsubPeople) unsubPeople = W.People.subscribe(function (r) { if (r === 'profiles') W.UI.afterPress(onProfiles); });
+      if (!unsubPeople) unsubPeople = W.People.subscribe(function (r) {
+        if (r === 'profiles') W.UI.afterPress(onProfiles);
+        // La lista de la 2.0 tiene también las solicitudes, los equipos y lo que les queda por hacer
+        else if (hub() && S().activeScreen === 'chats' && /^(requests|team|tasks|blocked|error)$/.test(r)) W.UI.afterPress(onList);
+      });
+      if (hub() && hub().gate(root)) { listEl = convEl = null; C().setOpen(null); document.body.classList.remove('chat-open'); return; }
       var b = W.People.blocker();
       if (b && !b.soft) {
         listEl = convEl = null;
@@ -408,7 +453,7 @@ window.Whider.Screens = window.Whider.Screens || {};
           drawList();
           var c0 = openId() && C().get(openId());
           if (c0 && convEl && convEl.querySelector('.ct-msgs') && lastRendered[c0.id] !== C().messages(c0.id).length) drawMessages(c0);
-          else if (!convEl.querySelector('.ct-head') !== !c0) drawConv();
+          else if (!convEl.querySelector('.ct-head') !== !c0 || (!c0 && hub() && hub().stale())) W.UI.keepCaret(convEl, drawConv);
         }
         return;
       }
@@ -418,6 +463,7 @@ window.Whider.Screens = window.Whider.Screens || {};
         // En la lista no hay ninguno abierto: si no, lo que llegara al último se daría por leído sin haberlo visto
         C().setOpen(null);
         document.body.classList.remove('chat-open');
+        if (hub()) { mobileHub(root, full); return; }
         var h = W.UI.header({ title: W.t('Chats'), back: { label: W.t('Personas'), onTap: function () { W.Router.go('friends'); } }, sub: C().unreadCount() ? U.plural(C().unreadCount(), 'chat sin leer', 'chats sin leer') : '', actions: [{ icon: 'edit', label: W.t('Nuevo chat'), onTap: function (e, btn) { newChat(btn); } }] });
         listEl = U.el('div.group.ct-list.mobile');
         W.UI.mount(root, h, [listEl]);

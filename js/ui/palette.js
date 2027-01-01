@@ -22,12 +22,16 @@ window.Whider = window.Whider || {};
       { icon: 'calendar', label: W.t('Ir al Calendario'), hint: '3', run: function () { W.Router.go('calendar'); } },
       { icon: 'notebook', label: W.t('Ir al Cuaderno'), hint: '4', run: function () { W.Router.go('notes'); } },
       { icon: 'users', label: W.t('Ir a Personas'), hint: '5', run: function () { W.Router.go('friends'); } },
-      { icon: 'chat', label: W.t('Ir a Chats'), run: function () { W.Router.go('chats'); } },
+      // (Desde la 2.0, los chats están en Personas)
+      W.PeopleHub.on() ? null : { icon: 'chat', label: W.t('Ir a Chats'), run: function () { W.Router.go('chats'); } },
       { icon: 'plus', label: W.t('Nueva página del Cuaderno'), hint: W.t('Alt N'), run: function () { W.Notes.open(null); } },
       { icon: 'database', label: W.t('Nueva base de datos'), run: function () { W.Notes.newPage({ kind: 'db' }); } },
       { icon: 'qr', label: W.t('Mi código QR para invitar'), run: function () { W.Invite.qrSheet({}); } },
       { icon: 'scan', label: W.t('Escanear una invitación'), run: function () { W.Invite.scan(); } },
-      { icon: 'team', label: W.t('Nuevo equipo'), run: function () { W.State.ui.peopleTab = 'teams'; W.Router.go('friends'); } },
+      { icon: 'team', label: W.t('Nuevo equipo'), run: function () {
+        if (W.PeopleHub.on() && !W.People.blocker() && W.State.social.enabled) { W.PeopleParts.newTeam(); return; }
+        W.State.ui.peopleTab = 'teams'; W.Router.go('friends');
+      } },
       { icon: 'user', label: W.t('Editar perfil'), run: function () { W.Profile.edit(); } },
       { icon: 'list', label: W.t('Nueva categoría'), run: function () { W.Lists.edit(null, function (l) { W.Sidebar && openList(l.id); }); } },
       { icon: 'filter', label: W.t('Nuevo filtro'), run: function () { W.Filters.edit(null, function (f) { W.Sidebar.openView({ type: 'filter', id: f.id }); }); } },
@@ -37,7 +41,7 @@ window.Whider = window.Whider || {};
       { icon: 'sliders', label: W.t('Personalización'), run: function () { W.Settings.open('custom'); } },
       { icon: 'gear', label: W.t('Ajustes'), hint: K(','), run: function () { W.Settings.open(); } },
       { icon: 'type', label: W.t('Atajos de teclado'), hint: '?', run: function () { W.Keys.help(); } }
-    ];
+    ].filter(Boolean);
   }
 
   function openList(id) {

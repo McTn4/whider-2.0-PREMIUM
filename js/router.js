@@ -8,7 +8,10 @@ window.Whider = window.Whider || {};
   'use strict';
   var U = W.U;
   var TABS = { home: 1, tasks: 1, calendar: 1, notes: 1, friends: 1 };
-  function isTab(id) { return TABS[id] === 1; }
+  // Desde la 2.0, Personas es una sola pantalla, la de los chats, con los contactos y los equipos en su lista (js/screens/people.js)
+  function oneScreen() { return !!W.PeopleHub && W.PeopleHub.on(); }
+  function real(id) { return id === 'friends' && oneScreen() ? 'chats' : id; }
+  function isTab(id) { return TABS[id] === 1 || (id === 'chats' && oneScreen()); }
   // Pantallas que cuelgan de una sección (su pestaña queda marcada): los chats, de Personas
   var PARENT = { chats: 'friends' };
   /*
@@ -129,6 +132,8 @@ window.Whider = window.Whider || {};
     },
 
     current: function () { return W.State.activeScreen; },
+    /** La pantalla que se abre de verdad con ese nombre */
+    real: real,
 
     go: function (id, opts) {
       opts = opts || {};
@@ -136,6 +141,9 @@ window.Whider = window.Whider || {};
       if (ALIASES[id]) { id = ALIASES[id][0]; if (W.State.activeScreen === id && !opts.initial) { Router.refresh(); return; } }
       if (!W.Screens[id]) id = 'home';
       var prev = W.State.activeScreen;
+      // Al ir a Personas se ve la lista entera y, en el móvil, aunque hubiera una conversación a medias
+      if (id === 'friends' && oneScreen() && prev !== 'chats') { W.State.ui.peopleQuery = ''; if (!W.Layout.desktop) W.State.ui.chat = null; }
+      id = real(id);
       var root = document.getElementById('screen-' + id);
       if (prev === id && !opts.initial) {
         // Volver a tocar la pestaña: primero a la portada, después arriba del todo

@@ -120,6 +120,54 @@ button.cl-copy:active { transform: scale(.92); }
 .cell.tinted .cell-icon { background: var(--tint); }
 .cell.tinted .cell-icon .ic { color: var(--on-color); }
 
+/* ---------- Inicio: el recuento del día y de la semana (desde la 2.0, js/ui/daycount.js) ---------- */
+.dy { padding: 16px; border-radius: var(--r-card); background: var(--s1); }
+.dy-top { display: flex; align-items: center; gap: 18px; }
+.dy-ring { position: relative; flex: none; display: grid; place-items: center; width: 7.25rem; height: 7.25rem; color: var(--t1); }
+.dy-ring svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.dy-seg { fill: none; stroke: currentColor; stroke-width: 10; stroke-linecap: round; }
+.dy-seg.danger { stroke: var(--imp-1); }
+.dy-seg.purple { stroke: var(--imp-2); }
+.dy-seg.star { stroke: var(--imp-3); }
+.dy-seg.none { stroke: var(--imp-0); }
+.dy-seg.danger, .dy-seg.purple, .dy-seg.star, .dy-seg.none { stroke-width: 4.5; }
+.dy-seg.empty { stroke: var(--fill); }
+.dy-seg.new { animation: dy-in .7s var(--ease-out); }
+@keyframes dy-in { from { opacity: .2; stroke-width: 18; } }
+.dy-num { position: relative; display: flex; flex-direction: column; align-items: center; }
+.dy-num b { font-size: 2.125rem; font-weight: 800; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.dy-num small { margin-top: 2px; font-size: var(--fs-foot); color: var(--t3); font-variant-numeric: tabular-nums; }
+.dy-text { flex: 1; min-width: 0; }
+.dy-h { font-size: 1.25rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+.dy-left { display: flex; flex-direction: column; margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--fs-sub); color: var(--t2); }
+.dy-left li { display: flex; align-items: center; gap: 8px; min-height: 1.5rem; }
+.dy-late { display: inline-flex; align-items: center; gap: 7px; min-height: 1.5rem; margin-left: -1px; color: var(--imp-1); font-weight: 600; }
+.dy-late .ic { width: .8125rem; height: .8125rem; stroke-width: 2.4; }
+.dy-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 14px -6px -6px; }
+.dy-cell { position: relative; }
+/* La letra del día está encima del botón, en el hueco que le deja arriba */
+.dy-day { display: flex; justify-content: center; width: 100%; padding: calc(var(--fs-cap) * 1.4 + 10px) 0 6px; border-radius: 12px; color: var(--t2); transition: background-color .15s; }
+.dy-wd { position: absolute; top: 6px; left: 0; right: 0; text-align: center; pointer-events: none; font-size: var(--fs-cap); line-height: 1.4; font-weight: 600; color: var(--t3); letter-spacing: 0; }
+.dy-mini { position: relative; display: grid; place-items: center; width: 2rem; height: 2rem; }
+.dy-mini svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.dy-mini b { position: relative; font-size: var(--fs-cap); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.dy-track, .dy-part { fill: none; stroke-width: 3; }
+.dy-track { stroke: var(--fill); }
+.dy-part { stroke: currentColor; stroke-linecap: round; }
+.dy-day.all .dy-part { stroke-linecap: butt; }
+.dy-day.today { color: var(--t1); }
+.dy-wd.today { color: var(--t1); font-weight: 800; }
+.dy-day.today .dy-mini b { font-weight: 800; }
+.dy-day:active { background: var(--fill-3); }
+@media (hover: hover) and (pointer: fine) { .dy-day:hover { background: var(--fill-3); } .dy-late:hover { text-decoration: underline; } }
+html[data-layout="mobile"] .dy { margin-bottom: 14px; padding: 14px 16px 12px; }
+html[data-layout="mobile"] .dy-ring { width: 5.5rem; height: 5.5rem; }
+html[data-layout="mobile"] .dy-num b { font-size: 1.625rem; }
+html[data-layout="mobile"] .dy-num small { margin-top: 0; font-size: var(--fs-cap); }
+html[data-layout="mobile"] .dy-left { flex-flow: row wrap; margin-top: 5px; }
+html[data-layout="mobile"] .dy-left li { gap: 6px; margin-right: 14px; }
+html[data-layout="mobile"] .dy-week { margin-top: 8px; }
+
 .done-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 2px; font-size: var(--fs-sub); font-weight: 600; color: var(--t3); letter-spacing: 0; }
 .done-toggle .ic { width: .8rem; height: .8rem; stroke-width: 2.6; }
 .done-toggle:active { opacity: .5; }
@@ -162,6 +210,7 @@ button.cl-copy:active { transform: scale(.92); }
 .editor-fields .cell + .cell::before { left: 16px; }
 .cal-inline { padding: 4px 6px 12px; }
 .time-row .cell-main { position: relative; }
+button.cell-main { align-items: flex-start; text-align: left; color: inherit; }
 .sub-row .check { margin-top: 1px; }
 .sub-row .cell-title { flex: 1; }
 .sub-row.done .cell-title { color: var(--t3); text-decoration: line-through; }
@@ -217,6 +266,42 @@ button.cl-copy:active { transform: scale(.92); }
 .cal-dots i.rep { background: transparent; box-shadow: inset 0 0 0 1.2px var(--t3); }
 .cal-dots i.done { background: var(--t4); }
 .cal-blank { display: block; }
+/* ---------- Elegir la hora (js/ui/timepicker.js): como el calendario, con las horas del día en lugar de los días del mes ---------- */
+.clk { display: flex; flex-direction: column; gap: 12px; width: 100%; padding: 2px 0 4px; }
+.clk-top { display: flex; flex-wrap: wrap; align-items: center; }
+.clk-field {
+  width: 3.5rem; height: 3rem; padding: 0; border: 0; border-radius: 12px; background: var(--fill-3); color: var(--t1); text-align: center;
+  font-size: 1.75rem; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; transition: background-color .15s, box-shadow .15s;
+}
+.clk-field::placeholder { color: var(--t3); opacity: 1; }
+.clk-field:focus { outline: none; background: var(--fill-2); box-shadow: inset 0 0 0 1.5px var(--t1); }
+.clk-colon { width: 1rem; text-align: center; font-size: 1.5rem; font-weight: 700; color: var(--t3); }
+.clk-half { display: flex; margin-left: 8px; padding: 2px; border-radius: 9px; background: var(--fill-2); }
+.clk-half button { min-width: 2.6rem; height: 2.25rem; padding: 0 6px; border-radius: 7px; font-size: var(--fs-foot); font-weight: 500; letter-spacing: 0; color: var(--t2); transition: background-color .15s, color .15s; }
+.clk-half button.on { background: var(--seg-thumb); color: var(--t1); font-weight: 600; }
+.clk-note { flex: 1; min-width: 5.75rem; padding-left: 8px; text-align: right; font-size: var(--fs-foot); color: var(--t3); letter-spacing: 0; }
+.clk-grid { display: grid; grid-template-columns: minmax(4rem, auto) repeat(6, minmax(0, 1fr)); row-gap: 2px; align-items: start; }
+.clk-lbl { padding-right: 4px; line-height: 2.3rem; font-size: var(--fs-cap); color: var(--t3); letter-spacing: 0; white-space: nowrap; }
+.clk-n { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; height: 2.8rem; padding-top: 1px; }
+.clk-n.min { height: 2.5rem; }
+.clk-n.past .cal-num { color: var(--t3); }
+/* La hora de ahora, con un aro; la elegida, rellena (como hoy y el día elegido en el calendario) */
+.clk-n.today .cal-num { color: var(--t1); font-weight: 800; box-shadow: inset 0 0 0 1.5px var(--t1); }
+.clk-n.selected .cal-num { background: var(--t1); color: var(--bg); font-weight: 700; box-shadow: none; }
+.clk-n:active .cal-num { transform: scale(.92); }
+.clk-n .cal-num { transition: background-color .15s, color .15s, transform .12s; }
+.clk-n:focus-visible { outline: none; }
+.clk-n:focus-visible .cal-num { outline: 2px solid var(--link); outline-offset: 2px; }
+.clk-n .cal-dots i.imp-danger { background: var(--imp-1); }
+.clk-n .cal-dots i.imp-purple { background: var(--imp-2); }
+.clk-n .cal-dots i.imp-star { background: var(--imp-3); }
+.clk-rule { grid-column: 1 / -1; margin: 2px 0 8px; border-top: var(--hair) solid var(--sep); }
+/* En un panel junto al botón (ordenador) y en su hoja (móvil) */
+.menu.clk-pop { width: 25rem; max-width: calc(100vw - 24px); max-height: none; }
+.clk-box { padding: 10px; }
+.clk-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.clk-foot .ghost { margin-right: auto; }
+
 /* Panel del día */
 .day-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 0 4px 10px; }
 .day-head strong { display: block; font-size: var(--fs-title3); font-weight: 800; letter-spacing: -.02em; }

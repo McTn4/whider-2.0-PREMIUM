@@ -7,7 +7,8 @@
  * La prioridad se ve de tres formas a la vez: a la derecha se rellenan una, dos o tres barras
  * (destacada · importante · urgente; las vacías quedan solo con su contorno), lo urgente y lo
  * importante lo dicen también con texto, y quien lo active en Ajustes la ve además en color.
- * Una tarea empezada («en curso») lleva media casilla rellena y lo dice en su línea.
+ * Una tarea empezada («en curso») lleva media casilla rellena y lo dice en su línea. Desde la 2.0, la que estás haciendo ahora
+ * lleva además su contador y un botón para pausarla (js/ui/doing.js).
  */
 window.Whider = window.Whider || {};
 
@@ -151,7 +152,10 @@ window.Whider = window.Whider || {};
         { value: 'edit', label: W.t('Editar…'), icon: 'edit' }
       ];
       if (!t.done) {
-        items.push({ value: 'doing', label: t.startedAt ? W.t('Quitar de «En curso»') : W.t('Marcar «En curso»'), icon: 'play' });
+        var run = W.Doing.is(t);
+        if (W.Doing.on()) items.push({ value: 'work', label: run ? W.t('Pausar') : st.workedMs(t) > 0 ? W.t('Seguir con ella') : W.t('Empezar'), icon: run ? 'pause' : 'play' });
+        // Empezada hace días (o en un dispositivo con la 1.0): también se puede dejar como estaba
+        if (!W.Doing.on() || (t.startedAt && !run)) items.push({ value: 'doing', label: t.startedAt ? W.t('Quitar de «En curso»') : W.t('Marcar «En curso»'), icon: W.Doing.on() ? 'close' : 'play' });
         items.push({ value: 'today', label: W.t('Para hoy'), icon: 'sun', gap: true, on: t.date === td });
         items.push({ value: 'tomorrow', label: W.t('Para mañana'), icon: 'calendar', on: t.date === U.addDays(td, 1) });
         items.push({ value: 'monday', label: W.t('Para el lunes'), desc: U.fmtLong(next), icon: 'week', on: t.date === next });
@@ -170,6 +174,7 @@ window.Whider = window.Whider || {};
         if (!v) return;
         if (v === 'toggle') Actions.toggle(id, false);
         else if (v === 'edit') W.Editor.open(id);
+        else if (v === 'work') W.Doing.toggle(id);
         else if (v === 'doing') st.setStarted(id, !t.startedAt);
         else if (v === 'today') st.updateTask(id, { date: td });
         else if (v === 'tomorrow') st.updateTask(id, { date: U.addDays(td, 1) });
@@ -251,11 +256,17 @@ window.Whider = window.Whider || {};
     if (t.done && t.doneOn && ctx === 'done') { day = W.t('Completada {day}', { day: U.inline(U.fmtDay(t.doneOn)) }); time = ''; }
     var pt = !t.done && PRIO_TEXT[t.highlight];
     if (pt) parts.push(U.el('span.m-prio' + pt.cls, { text: pt.text }));
-    if (st.isDoing(t)) parts.push(U.el('span.m-doing', { text: W.t('En curso') }));
+    // La que estás haciendo lo dice lo primero, con su contador
+    var work = W.Doing.on() ? W.Doing.state(t) : st.isDoing(t) ? { text: W.t('En curso'), cls: '' } : null;
+    if (work && work.cls === '.live') parts.unshift(U.el('span.m-doing.live', [U.el('i.dg-dot', { attrs: { 'aria-hidden': 'true' } }), U.el('span', { text: work.text }), W.Doing.counter(t)]));
+    else if (work) parts.push(U.el('span.m-doing' + work.cls, { text: work.text }));
     if (day || time) parts.push(U.el('span' + (late ? '.late' : ''), [day + (day && time ? ', ' : ''), time ? U.el('span.m-num', { text: time }) : null]));
     var list = t.listId ? st.getList(t.listId) : null;
     if (list && ctx !== 'list') parts.push(listLabel(list));
     if (t.subtasks.length) parts.push(U.el('span.m-num', { text: t.subtasks.filter(function (s) { return s.done; }).length + '/' + t.subtasks.length }));
+    // Lo que se le ha dedicado (si no lo dice ya «Haciendo» o «En pausa»)
+    var spent = !work || !work.cls ? W.Doing.spent(t) : '';
+    if (spent) parts.push(U.el('span.m-spent', { attrs: { title: W.t('Tiempo dedicado') } }, [U.icon('timer', 'xs'), spent]));
     var icons = [];
     if (ctx === 'alerts') icons = null;   // en Vencidas basta con la fecha resaltada
     else if (t.repeat !== 'none') icons.push(U.icon('repeat', 'xs'));
@@ -264,7 +275,8 @@ window.Whider = window.Whider || {};
     if (icons && icons.length) parts.push(U.el('span.m-icons', icons));
     if (!parts.length) return null;
     var line = U.el('div.task-meta');
-    parts.forEach(function (p, i) { if (i) line.appendChild(U.el('span.sep', { text: '·' })); line.appendChild(p); });
+    // (Detrás de «Haciendo» no hay punto: en el móvil, lo demás va en la línea de debajo)
+    parts.forEach(function (p, i) { if (i) line.appendChild(parts[i - 1].classList.contains('live') ? U.el('span.m-br') : U.el('span.sep', { text: '·' })); line.appendChild(p); });
     return line;
   }
 
@@ -328,8 +340,8 @@ window.Whider = window.Whider || {};
   /** create(tarea, { ctx: 'today'|'list'|'day'|'alerts'|'done', swipe, postpone, time, timeMeta }) */
   function create(t, opts) {
     opts = opts || {};
-    var doing = S().isDoing(t);
-    var extra = [PRIO_NAME[t.highlight], doing ? W.t('en curso') : ''].filter(Boolean).join(', ');
+    var doing = S().isDoing(t), running = W.Doing.is(t);
+    var extra = [PRIO_NAME[t.highlight], running ? W.t('haciendo') : doing ? W.t('en curso') : ''].filter(Boolean).join(', ');
     var check = U.el('button.check' + (PRIO_CLS[t.highlight] || '') + (t.done ? '.on' : '') + (doing ? '.doing' : ''), {
       attrs: { 'aria-label': (t.done ? W.t('Marcar como pendiente: {task}', { task: t.text }) : W.t('Completar: {task}', { task: t.text })) + (extra ? ' (' + extra + ')' : ''), 'aria-pressed': t.done ? 'true' : 'false' }
     });
@@ -343,12 +355,14 @@ window.Whider = window.Whider || {};
     if (opts.postpone && !t.done) {
       trail.push(U.el('button.btn.xs.soft', { text: W.t('Posponer'), on: { click: function (e) { e.stopPropagation(); Actions.postpone(t.id, e.currentTarget); } } }));
     }
+    // Empezarla (en Inicio y, en el ordenador, al pasar por encima en cualquier lista) o pausarla
+    if (W.Doing.on() && !t.done && (running || opts.ctx === 'today' || W.Layout.desktop)) trail.push(W.Doing.button(t, opts.ctx !== 'today'));
     var body = U.el('div.task-body', [
       opts.time !== undefined ? U.el('span.tl-time', { text: opts.time }) : null,
       check, main,
       trail.length ? U.el('div.task-trail', trail) : null
     ]);
-    var node = U.el('li.task' + (t.done ? '.is-done' : '') + (doing ? '.doing' : '') + (S().isOverdue(t) ? '.overdue' : '') + (W.Select && W.Select.has(t.id) ? '.selected' : ''), { attrs: { 'data-id': t.id } }, [body]);
+    var node = U.el('li.task' + (t.done ? '.is-done' : '') + (doing ? '.doing' : '') + (running ? '.running' : '') + (S().isOverdue(t) ? '.overdue' : '') + (W.Select && W.Select.has(t.id) ? '.selected' : ''), { attrs: { 'data-id': t.id } }, [body]);
     body.setAttribute('tabindex', '-1');
     node.addEventListener('contextmenu', function (e) {
       e.preventDefault();

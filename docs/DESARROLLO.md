@@ -100,7 +100,9 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   entra con una cuenta de prueba, y `_nube.js` lee lo que hay de verdad en los emuladores de Firebase e imita una nube que
   no contesta, que ha llegado a su límite de uso del día o que rechaza un documento con demasiadas entradas de índice (los emuladores
   no aplican ese límite ni el de los índices compuestos). `_chat.js` abre una conversación sin nube: la usan también las pruebas del
-  Android y del iPhone.
+  Android y del iPhone. Con `WHIDER_NEXT=1` delante, las mismas pruebas miran la app con lo que trae la 2.0
+  ([VERSION-2.0.md](VERSION-2.0.md)): `_nuevo.js` abre la app así, a una hora fija, y `_personas.js` se mueve por Personas de las dos
+  maneras.
 - `tests/run.mjs`: el lanzador y los grupos (`app`, `nube`, `web`, `escritorio`).
 - `tests/android/`: la app instalada en un Android 16 de verdad (un emulador), con toques, el teclado y las pantallas del
   sistema: permisos, avisos con la app cerrada, widget, cortes a la fuerza, la actualización desde la versión anterior y
@@ -135,6 +137,8 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
   almacén propio de la app y, al abrir, pone `localStorage` al día; en el ordenador pide que se escriba ya. No hay que
   hacer nada especial al guardar: basta con que la clave empiece por `whider`. Pruebas: `tests/unit/disco.test.js`,
   `corte-android` y `escritorio-corte`.
+- **La 2.0, apagada.** Lo nuevo está en el código y no se ve: `W.Next.on()` (`js/core/next.js`) dice si toca enseñarlo, y quien
+  quiera verlo antes abre `/app?v=2`. Qué trae, cómo se guarda y qué hacer el día que salga: [VERSION-2.0.md](VERSION-2.0.md).
 - **Personas y chats.** `js/core/community.js` lleva las solicitudes, los contactos, los equipos y los bloqueos, y
   `js/core/chat.js`, las conversaciones. Lo que se cambia ahí se guarda en la nube en ese momento: si no se puede, la app lo
   dice, lo deja como estaba y no promete enviarlo después. Solo dos cosas esperan en el dispositivo: los mensajes que no

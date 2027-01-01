@@ -43,6 +43,8 @@ window.Whider = window.Whider || {};
   var mergeTyped = X.mergeTyped;
   var changedFields = X.changedFields;
   var stampFields = X.stampFields;
+  /** Una tarea en marcha más tiempo que esto se quedó puesta: deja de contar (doingNow) */
+  var MAX_RUN = 12 * 3600000;
   var cleanTask = X.cleanTask;
   var cleanTasks = X.cleanTasks;
   var cleanLists = X.cleanLists;
@@ -212,6 +214,25 @@ window.Whider = window.Whider || {};
     if (snap.social) State.social = cleanSocial(snap.social);
     State.templates = cleanTemplates(snap.templates);
     return State.tasks.length !== incoming.length;
+  }
+
+  /**
+   * Los minutos de las veces anteriores. En una tarea de cada día, solo los de hoy: lo de un día que quedó sin hacer no pasa al
+   * siguiente (al juntarla con la de otro dispositivo, igual: mergeTask, en js/core/sync.js).
+   */
+  function banked(t) {
+    var min = t.focusMin || 0;
+    if (!min || t.done || !X.isRoutine(t) || (t.startedAt && State.doingNow() === t)) return min;
+    return X.workedOn(t) === U.today() ? min : 0;
+  }
+  /**
+   * Suma a la tarea que se está haciendo lo que va de esta vez, en minutos (`at`: hasta cuándo, si se completó hace un rato desde
+   * el widget). Va antes de quitarle `startedAt` o de completarla. En la 1.0 no se mide nada.
+   */
+  function bankTime(t, at) {
+    if (W.Next && !W.Next.on()) return;
+    var min = banked(t);
+    t.focusMin = State.doingNow() === t ? Math.round(min * 1000 + Math.max(0, (at || Date.now()) - t.startedAt) / 60) / 1000 : min;
   }
 
   var State = {
@@ -488,10 +509,10 @@ window.Whider = window.Whider || {};
         (State.syncMeta.doneLogAt = State.syncMeta.doneLogAt || {})[t.doneOn] = Date.now();
       }
       var at = typeof when === 'number' && when > 0 && when <= Date.now() && Date.now() - when < 90 * 86400000 ? when : Date.now();
+      if (done) { bankTime(t, at); t.startedAt = null; }
       t.done = !!done;
       t.doneOn = t.done ? U.ymd(new Date(at)) : null;
       t.doneAt = t.done ? at : null;
-      if (t.done) t.startedAt = null;
       stampFields(t, ['done', 'startedAt']);
       if (t.done) doneLog[t.doneOn] = (doneLog[t.doneOn] || 0) + 1;
       t.updatedAt = Date.now();
@@ -567,6 +588,47 @@ window.Whider = window.Whider || {};
       t.updatedAt = Date.now();
       State.notify(on ? 'started' : 'update');
       return t;
+    },
+    /* ---------- Haciendo: el tiempo de la tarea en la que estás (desde la 2.0; se ve en js/ui/doing.js) ---------- */
+    /*
+     * No hay nada nuevo que guardar: `startedAt` es cuándo empezó la cuenta y `focusMin`, los minutos de las veces anteriores (con
+     * decimales). Así los demás dispositivos la ven correr a la vez, y uno con la 1.0 la ve «En curso», como siempre. Solo cuenta
+     * una: si hay varias empezadas (en otros dispositivos, o con la 1.0), la última. Pasadas doce horas ya no es un cronómetro, es
+     * que se quedó puesta: sigue «En curso», pero ese rato no cuenta.
+     */
+    /** La tarea que se está haciendo ahora mismo, o null */
+    doingNow: function () {
+      var now = Date.now(), best = null;
+      State.tasks.forEach(function (t) { if (!t.done && t.startedAt && now - t.startedAt < MAX_RUN && (!best || t.startedAt > best.startedAt)) best = t; });
+      return best;
+    },
+    /** Lo que se le lleva dedicado, en milisegundos (con lo que va de esta vez, si es la que se está haciendo) */
+    workedMs: function (t) {
+      if (!t) return 0;
+      return banked(t) * 60000 + (t.startedAt && State.doingNow() === t ? Math.max(0, Date.now() - t.startedAt) : 0);
+    },
+    /** La dejaste a medias hoy: con tiempo hecho y sin estar en marcha */
+    isPaused: function (t) {
+      return !!(t && !t.done && !t.startedAt && t.focusMin > 0 && X.workedOn(t) === U.today());
+    },
+    /** Empieza (o sigue) con una tarea; la que se estuviera haciendo queda en pausa. Devuelve esa otra, si había */
+    startDoing: function (id) {
+      var t = State.find(id), was = State.doingNow();
+      if (!t || t.done || was === t) return null;
+      State.batch(function () {
+        if (was) State.pauseDoing(was.id);
+        t.startedAt = null;   // si se quedó puesta hace días, la cuenta empieza ahora
+        t.focusMin = banked(t);
+        State.setStarted(id, true);
+      });
+      return was;
+    },
+    /** La deja en pausa: suma lo que llevaba y deja de contar */
+    pauseDoing: function (id) {
+      var t = State.find(id);
+      if (!t || !t.startedAt) return t;
+      bankTime(t);
+      return State.setStarted(id, false);
     },
     /** En curso: la empezaste o ya tiene alguna subtarea hecha (pero no todas) */
     isDoing: function (t) {

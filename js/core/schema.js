@@ -69,7 +69,7 @@ window.Whider = window.Whider || {};
     reduceMotion: false,
     startScreen: 'home',
     // Lo que se ve en Inicio: las de cada día aparte, las hechas hoy y, en el ordenador, las tarjetas de la derecha
-    homeSections: { summary: true, actions: true, next: true, agenda: true, week: true, daily: true, done: true, cal: true, upcoming: true, pages: true, messages: true },
+    homeSections: { summary: true, actions: true, next: true, agenda: true, week: true, daily: true, done: true, cal: true, upcoming: true, pages: true, messages: true, day: true },
     dailyGoal: 5,
     weekStart: 1,
     timeFormat: '24',
@@ -581,6 +581,8 @@ window.Whider = window.Whider || {};
   function isRoutine(t) {
     return !!t && (t.repeat === 'daily' || t.repeat === 'weekdays' || (t.repeat === 'weekly' && !!t.days && t.days.length > 1));
   }
+  /** El último día que se empezó, se dejó en pausa o se completó («2026-11-20»), o '' */
+  function workedOn(t) { var at = t.ft && t.ft.startedAt; return at ? U.ymd(new Date(at)) : ''; }
 
   /*
    * Hábitos de versiones anteriores → tareas de cada día. La frecuencia «X veces por semana» se reparte en
@@ -674,6 +676,7 @@ window.Whider = window.Whider || {};
     repeatsOn: repeatsOn,
     firstDue: firstDue,
     isRoutine: isRoutine,
+    workedOn: workedOn,
     taskFromHabit: taskFromHabit,
     nextDate: nextDate
   };

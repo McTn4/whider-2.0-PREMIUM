@@ -26,12 +26,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // van en español salvo que pidan otro con «locale» (lo del idioma de la primera vez se prueba en ingles.js)
 const { chromium } = require('playwright');
 const launch = chromium.launch.bind(chromium);
+/** WHIDER_NEXT=1: las mismas pruebas, con lo que estrena la versión 2.0 a la vista (js/core/next.js) */
+const NEXT = process.env.WHIDER_NEXT === '1';
+async function conLoNuevo(x, si = NEXT) {
+  if (si)
+    await x.addInitScript(() => {
+      try {
+        localStorage.setItem('whider.next.v1', '1');
+      } catch {
+        /* una página sin almacenamiento (about:blank) */
+      }
+    });
+  return x;
+}
 chromium.launch = async (o) => {
   const b = await launch(o),
     contexto = b.newContext.bind(b),
     pagina = b.newPage.bind(b);
-  b.newContext = (c) => contexto(Object.assign({ locale: 'es-ES' }, c));
-  b.newPage = (c) => pagina(Object.assign({ locale: 'es-ES' }, c));
+  b.newContext = async (c) => conLoNuevo(await contexto(Object.assign({ locale: 'es-ES' }, c)));
+  b.newPage = async (c) => conLoNuevo(await pagina(Object.assign({ locale: 'es-ES' }, c)));
   return b;
 };
 
@@ -97,4 +110,23 @@ async function fixtures(browser) {
   await ctx.close();
 }
 
-module.exports = { BASE, APP, WEB, FX, OUT, AXE, DESK, sleep, fixtures, axePrep };
+/** «Nueva tarea»: la hora, escrita número a número, con el selector de cada versión */
+async function escribeHora(p, hhmm) {
+  const teclas = hhmm.replace(':', '');
+  if (!NEXT) {
+    await p.locator('.sheet-layer.open input[type=time]').focus();
+    await p.keyboard.type(teclas, { delay: 60 });
+    // Si este navegador la pide con «a. m.», falta escribirlo
+    if (!(await p.evaluate(() => (document.querySelector('.sheet-layer.open input[type=time]') || {}).value)))
+      await p.keyboard.type('a');
+    return;
+  }
+  await p.locator('.quick-add .chips .chip').nth(1).click();
+  await sleep(450);
+  await p.locator('.clk-field:visible').first().click();
+  await p.keyboard.type(teclas, { delay: 60 });
+  await p.keyboard.press('Enter');
+  await sleep(350);
+}
+
+module.exports = { BASE, APP, WEB, FX, OUT, AXE, DESK, NEXT, conLoNuevo, escribeHora, sleep, fixtures, axePrep };

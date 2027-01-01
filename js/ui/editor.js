@@ -65,7 +65,9 @@ window.Whider = window.Whider || {};
       } : JSON.parse(JSON.stringify(src));
       if (d.listId && !st.getList(d.listId)) d.listId = null;
       var original = JSON.stringify(d);
-      var calOpen = false;
+      var calOpen = false, clockOpen = false;
+      // Desde la 2.0, la hora se elige con el selector de WHIDER (js/ui/timepicker.js), que se abre debajo como el calendario
+      var next = W.Next.on();
 
       /* ----- Título y notas ----- */
       var title = U.el('textarea.cell-input.title', { attrs: { rows: 1, maxlength: 160, placeholder: W.t('Título'), enterkeyhint: 'done', 'aria-label': W.t('Título') } });
@@ -83,6 +85,7 @@ window.Whider = window.Whider || {};
       var dateTog = W.UI.toggle(!!d.date, function (v) {
         d.date = v ? (d.date || U.today()) : null;
         if (!v) { d.time = null; calOpen = false; } else calOpen = true;
+        clockOpen = false;
         renderWhen();
       }, W.t('Fecha'));
       var dateSub = U.el('span.cell-sub.accent');
@@ -92,9 +95,10 @@ window.Whider = window.Whider || {};
       ]);
       dateRow.addEventListener('click', function () {
         if (!d.date) { d.date = U.today(); calOpen = true; } else calOpen = !calOpen;
+        clockOpen = false;
         renderWhen();
       });
-      var picker = W.UI.datePicker(d.date, function (ds) { d.date = ds; renderWhen(true); });
+      var picker = W.UI.datePicker(d.date, function (ds) { d.date = ds; renderWhen('date'); });
       var calRow = U.el('div.cell.col', [picker]);
 
       /* ----- Hora ----- */
@@ -105,14 +109,32 @@ window.Whider = window.Whider || {};
         if (v) {
           if (!d.date) d.date = U.today();
           d.time = d.time || defaultTime(d.date);
+          if (next) { openClock(true); return; }
           renderWhen();
           timeInput.value = d.time;
           openPicker(timeInput);
-        } else { d.time = null; renderWhen(); }
+        } else { d.time = null; clockOpen = false; renderWhen(); }
       }, W.t('Hora'));
       var timeSub = U.el('span.cell-sub.accent');
-      var timeMain = U.el('span.cell-main', [U.el('span.cell-title', { text: W.t('Hora') }), timeSub, timeInput]);
+      var timeMain = U.el(next ? 'button.cell-main' : 'span.cell-main', next ? { attrs: { type: 'button', 'aria-expanded': 'false' } } : {}, [U.el('span.cell-title', { text: W.t('Hora') }), timeSub, next ? null : timeInput]);
       var timeRow = U.el('div.cell.has-icon.time-row', [W.UI.cellIcon('clock'), timeMain, timeTog]);
+      var clock = next ? W.UI.timePicker(d.time, function (hm) { d.time = hm; renderWhen('time'); },
+        { date: function () { return d.date; }, skip: taskId, onDone: function () { clockOpen = false; renderWhen(); timeMain.focus(); } }) : null;
+      var clockRow = clock ? U.el('div.cell.col.clock-row', [clock]) : null;
+      /** Abre o cierra el selector. En el ordenador, la hora queda lista para escribirla */
+      var openClock = function (open) {
+        clockOpen = open;
+        if (open) calOpen = false;
+        renderWhen();
+        if (open && W.Layout.desktop && window.matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(function () { clock.querySelector('input').focus({ preventScroll: true }); }, 0);
+        if (open) setTimeout(function () { if (clockRow.scrollIntoView) clockRow.scrollIntoView({ block: 'nearest', behavior: U.reducedMotion() ? 'auto' : 'smooth' }); }, 30);
+      };
+      if (next) timeRow.addEventListener('click', function () {
+        if (d.time) { openClock(!clockOpen); return; }
+        if (!d.date) d.date = U.today();
+        d.time = defaultTime(d.date);
+        openClock(true);
+      });
       var durRow = W.UI.cell({ icon: 'timer', title: W.t('Duración'), value: '', onTap: function (e, node) {
         W.Menu.choose(node.querySelector('.cell-value'), { value: d.duration || null, options: [{ value: null, label: W.t('Sin indicar') }].concat(DUR_OPTS) })
           .then(function (v) { if (v !== undefined) { d.duration = v; renderWhen(); } });
@@ -171,20 +193,57 @@ window.Whider = window.Whider || {};
       var doingRow = U.el('div.cell.has-icon', [W.UI.cellIcon('play'),
         U.el('span.cell-main', [U.el('span.cell-title', { text: W.t('En curso') }), U.el('span.cell-sub', { text: W.t('Ya la empezaste: en Inicio sale delante') })]), doingTog]);
       if (d.done) doingRow.style.display = 'none';
+      /*
+       * Desde la 2.0, con su contador (js/ui/doing.js). En una tarea que ya existe se empieza o se pausa al momento, sin esperar a
+       * guardar los demás cambios; una nueva se pone en marcha al crearla.
+       */
+      var startNow = false, workRow = null;
+      if (next && isNew) {
+        workRow = U.el('div.cell.has-icon', [W.UI.cellIcon('play'),
+          U.el('span.cell-main', [U.el('span.cell-title', { text: W.t('Empezar al crearla') }), U.el('span.cell-sub', { text: W.t('Queda en «Haciendo», con su contador') })]),
+          W.UI.toggle(false, function (v) { startNow = v; }, W.t('Empezar al crearla'))]);
+      } else if (next && !d.done) {
+        workRow = U.el('div.cell.has-icon.dg-row');
+        var drawWork = function () {
+          var t = st.find(src.id), run = W.Doing.is(t), ms = st.workedMs(t);
+          U.clear(workRow);
+          workRow.classList.toggle('on', run);
+          workRow.appendChild(W.UI.cellIcon(run ? 'timer' : 'play'));
+          workRow.appendChild(U.el('span.cell-main', [U.el('span.cell-title', { text: run ? W.t('Haciendo') : W.t('Hacerla ahora') }),
+            run ? W.Doing.counter(t) : U.el('span.cell-sub', { text: ms >= 60000 ? W.t('Le has dedicado {time}', { time: W.Doing.words(ms) }) : W.t('Cuenta el tiempo que le dedicas') })]));
+          // (Gris: en la ficha, el botón principal es «Guardar cambios»)
+          workRow.appendChild(U.el('button.btn.sm.soft', { attrs: { type: 'button' }, on: { click: function () {
+            W.Doing.toggle(src.id);
+            // Ya está guardado: no cuenta como un cambio de la ficha
+            var cur = st.find(src.id), was = JSON.parse(original);
+            ['startedAt', 'focusMin', 'ft', 'updatedAt'].forEach(function (k) { d[k] = was[k] = cur[k]; });
+            original = JSON.stringify(was);
+            drawWork();
+            workRow.querySelector('button').focus();
+          } } }, [U.icon(run ? 'pause' : 'play', 'sm'), run ? W.t('Pausar') : ms > 0 ? W.t('Seguir') : W.t('Empezar')]));
+        };
+        drawWork();
+      }
 
       var setValue = function (row, text) { var v = row.querySelector('.cell-value > span'); if (v) v.textContent = text; };
-      var renderWhen = function (keepCal) {
+      /** `from`: 'date' o 'time' si el cambio viene de su propio selector, que ya está al día */
+      var renderWhen = function (from) {
         dateTog.querySelector('input').checked = !!d.date;
         timeTog.querySelector('input').checked = !!d.time;
         dateSub.textContent = dateLabel(d.date);
         dateSub.style.display = d.date ? '' : 'none';
         calRow.style.display = d.date && calOpen ? '' : 'none';
-        if (!keepCal) picker.setValue(d.date);
+        if (from !== 'date') picker.setValue(d.date);
         timeSub.textContent = d.time ? U.fmtTime(d.time) : '';
         timeSub.style.display = d.time ? '' : 'none';
         timeInput.value = d.time || '';
         timeInput.style.display = d.time ? '' : 'none';
-        timeRow.classList.toggle('tap', !!d.time);
+        timeRow.classList.toggle('tap', next || !!d.time);
+        if (clock) {
+          if (from !== 'time') clock.setValue(d.time);
+          clockRow.style.display = d.time && clockOpen ? '' : 'none';
+          timeMain.setAttribute('aria-expanded', d.time && clockOpen ? 'true' : 'false');
+        }
         durRow.style.display = d.time ? '' : 'none';
         setValue(durRow, d.duration ? durLabel(d.duration) + (d.time ? ' · ' + W.t('hasta las {time}', { time: U.fmtTime(U.pad(Math.floor((U.hmToMin(d.time) + d.duration) / 60) % 24) + ':' + U.pad((U.hmToMin(d.time) + d.duration) % 60)) }) : '') : W.t('Sin indicar'));
         warnSub.textContent = !d.date && d.warn ? W.t('Elige una fecha para recibir avisos') : '';
@@ -244,6 +303,7 @@ window.Whider = window.Whider || {};
         pushSub();
         if (isNew) {
           var created = st.addTask(d);
+          if (created && startNow) W.Doing.start(created.id);
           if (created) {
             W.Audio.vibrate([8]);
             if (created.warn && created.date && W.Notify.permission() === 'default') W.Notify.request();
@@ -254,11 +314,12 @@ window.Whider = window.Whider || {};
 
       var body = [
         U.el('div.group.editor-fields', [U.el('label.cell', [title]), U.el('label.cell', [notes])]),
-        U.el('div.group', [dateRow, calRow, timeRow, durRow]),
+        next && !isNew && workRow ? U.el('div.group', [workRow]) : null,
+        U.el('div.group', [dateRow, calRow, timeRow, clockRow, durRow]),
         U.el('div.group', [warnRow, remindRow, repeatRow, daysRow]),
-        U.el('div.group', [listRow, prioRow, doingRow]),
+        U.el('div.group', [listRow, prioRow, next ? (isNew ? workRow : null) : doingRow]),
         W.UI.section({ header: W.t('Subtareas'), items: subGroup })
-      ];
+      ].filter(Boolean);
       var foot = [];
       if (!isNew) foot.push(U.el('button.btn.ghost', { attrs: { 'aria-label': W.t('Eliminar tarea'), title: W.t('Eliminar tarea') }, style: { padding: '0 16px' }, on: { click: function () {
         W.TaskCard.actions.confirmRemove(src.id).then(function (ok) { if (ok) sheet.close(); });

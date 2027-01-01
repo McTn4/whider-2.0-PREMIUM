@@ -32,7 +32,16 @@ window.Whider = window.Whider || {};
   function toggleCell(o) {
     return W.UI.cell({ icon: o.icon, title: o.title, sub: o.sub, right: W.UI.toggle(o.value, o.onChange, o.title) });
   }
-  function timePill(value, onChange) {
+  function timePill(value, label, onChange) {
+    // Desde la 2.0, con el selector de WHIDER (js/ui/timepicker.js)
+    if (W.Next.on()) {
+      var b = U.el('button.pill.accent', { attrs: { type: 'button' }, text: U.fmtTime(value), on: { click: function () {
+        W.UI.pickTime({ anchor: b, title: label, value: value, plain: true, onPick: function (hm) { value = hm; b.textContent = U.fmtTime(hm); name(); onChange(hm); } });
+      } } });
+      var name = function () { b.setAttribute('aria-label', label + ': ' + U.fmtTime(value)); };
+      name();
+      return b;
+    }
     var pill = U.el('span.pill.accent', { text: U.fmtTime(value) });
     var input = U.el('input.overlay-input', { attrs: { type: 'time', 'aria-label': W.t('Hora') } });
     input.value = value;
@@ -110,8 +119,11 @@ window.Whider = window.Whider || {};
       { id: 'adapt', icon: 'sliders', title: W.t('Adaptar WHIDER a ti'), sub: W.t('Vuelve a la presentación: tu perfil, con quién la usas y los avisos'), run: function (nav) { nav.close(); setTimeout(function () { W.Onboarding.start(); }, 300); } },
       { id: 'news', icon: 'star', title: W.t('Novedades'), sub: W.t('Qué ha cambiado en cada versión'), run: function () { W.WhatsNew.open(); } },
       { id: 'faq', icon: 'book', title: W.t('Preguntas frecuentes'), run: function () { W.Help.faq(); } },
-      { id: 'feedback', icon: 'send', title: W.t('Enviar comentarios'), sub: W.t('Una idea, algo que no funciona u otra cosa'), run: function () { W.Help.feedback(); } }
-    ];
+      { id: 'feedback', icon: 'send', title: W.t('Enviar comentarios'), sub: W.t('Una idea, algo que no funciona u otra cosa'), run: function () { W.Help.feedback(); } },
+      // Solo en un navegador donde se haya abierto …/app?v=2 antes de que salga (js/core/next.js)
+      W.Next.preview() ? { id: 'next', icon: 'reset', title: W.t('Volver a la versión {v}', { v: W.PUBLIC_VERSION }), sub: W.t('Ves lo nuevo de la 2.0 antes de que salga, solo en este navegador'), keys: 'beta 2.0',
+        run: function () { W.Next.leave(); } } : null
+    ].filter(Boolean);
   }
   function fold(s) { return W.Parse && W.Parse.fold ? W.Parse.fold(String(s || '')) : String(s || '').toLowerCase(); }
   /** Lo que coincide con lo buscado (todas las palabras, sin tildes ni mayúsculas) */
@@ -436,8 +448,8 @@ window.Whider = window.Whider || {};
     var permText = { granted: W.t('Activadas'), denied: W.t('Bloqueadas'), unsupported: W.t('No disponibles'), 'default': W.t('Desactivadas') }[perm] || perm;
     var quiet = [toggleCell({ icon: 'moon', title: W.t('Horas de silencio'), value: q.enabled, onChange: function (v) { q.enabled = v; st.saveSettings('settings:quiet'); nav.refresh(); } })];
     if (q.enabled) {
-      quiet.push(W.UI.cell({ title: W.t('Desde'), right: timePill(q.from, function (v) { q.from = v; st.saveSettings('settings:quiet'); }) }));
-      quiet.push(W.UI.cell({ title: W.t('Hasta'), right: timePill(q.to, function (v) { q.to = v; st.saveSettings('settings:quiet'); }) }));
+      quiet.push(W.UI.cell({ title: W.t('Desde'), right: timePill(q.from, W.t('Desde'), function (v) { q.from = v; st.saveSettings('settings:quiet'); }) }));
+      quiet.push(W.UI.cell({ title: W.t('Hasta'), right: timePill(q.to, W.t('Hasta'), function (v) { q.to = v; st.saveSettings('settings:quiet'); }) }));
     }
     return {
       title: W.t('Avisos'),
@@ -619,15 +631,17 @@ window.Whider = window.Whider || {};
       title: W.t('Inicio'),
       body: [
         W.UI.section({ header: W.t('Tus tareas'), items: [
+          // Desde la 2.0, en el móvil y en el ordenador; antes, en el ordenador, el calendario del mes
+          W.Next.on() ? t('day', 'target', W.t('Recuento del día'), W.t('Cuántas llevas hoy y cuántas tienes cada día de la semana')) : null,
           t('daily', 'repeat', W.t('Las de cada día, aparte'), W.t('Si lo apagas, van con el resto en «Por hacer»')),
           t('done', 'check', W.t('Hechas hoy'), W.t('Lo que ya has completado hoy, al final'))
-        ] }),
+        ].filter(Boolean) }),
         W.Layout.desktop ? W.UI.section({ header: W.t('A la derecha'), items: [
-          t('cal', 'calendar', W.t('Calendario del mes')),
+          W.Next.on() ? null : t('cal', 'calendar', W.t('Calendario del mes')),
           t('upcoming', 'week', W.t('Próximos días')),
           t('messages', 'chat', W.t('Mensajes sin leer')),
           t('pages', 'notebook', W.t('Páginas recientes del Cuaderno'))
-        ] }) : null
+        ].filter(Boolean) }) : null
       ].filter(Boolean)
     };
   }

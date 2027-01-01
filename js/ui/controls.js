@@ -272,6 +272,9 @@ window.Whider = window.Whider || {};
       // En el ordenador, tu foto, tu nombre y las secciones están en la barra superior
       var desk = W.Layout && W.Layout.desktop;
       var lead = U.el('div.nav-lead', [o.back ? navBtn({ icon: 'back', text: o.back.label, label: W.t('Volver a {label}', { label: o.back.label }), onTap: o.back.onTap, back: true }) : null]);
+      // En el móvil, la tarea que estás haciendo, con su contador (desde la 2.0)
+      var doing = !desk && !o.back && W.Doing ? W.Doing.pill() : null;
+      if (doing) lead.appendChild(doing);
       var trail = U.el('div.nav-trail', (o.actions || []).map(navBtn).concat(o.account === false || desk || !W.AccountMenu ? [] : [peopleBtn(), W.AccountMenu.button()]).filter(Boolean));
       var nav = U.el('header.nav', [lead, U.el('div.nav-title', { text: o.compact || o.title }), trail]);
       var lt = U.el('div.lt', [

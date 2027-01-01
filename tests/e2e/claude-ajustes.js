@@ -3,10 +3,10 @@
 // escribe la app tiene que estar permitido. Las conexiones las apunta el servidor (servidor/conexion.js) en
 // users/{uid}/conexiones/claude al conectar; aquí se escriben a mano, como lo haría él.
 // La sección llega con WHIDER 2.0: para probarla, WHIDER_CONFIG.claude = true; al final, que sin eso en la 1.0 (y en sus
-// correcciones) no aparece por ningún lado (y con claude: false, en ninguna versión).
+// correcciones) no aparece por ningún lado, salvo con lo nuevo a la vista (y con claude: false, en ninguna versión).
 const path = require('path');
 const { chromium } = require('playwright');
-const { APP, OUT } = require('./_util');
+const { APP, OUT, NEXT } = require('./_util');
 const { simular, entrar } = require('./_cuentas');
 const EMU = 'http://127.0.0.1:9099', FS = 'http://127.0.0.1:8085', PROJECT = 'demo-whider';
 const cfg = { firebase: { apiKey: 'demo-key', authDomain: 'demo-whider.firebaseapp.com', projectId: PROJECT, appId: '1:1:web:1' }, googleWebClientId: 'x', requireAccount: true, emulator: { auth: EMU, firestoreHost: '127.0.0.1', firestorePort: 8085 } };
@@ -252,6 +252,7 @@ async function confirmar(p, si) {
     ['sin «claude» en la configuración', cfg],
     ['una corrección de la 1.0 (simulada)', cfg, conVersion('2.3.9', '1.0')],
     ['la 2.0 (simulada)', cfg, siguiente],
+    ['con lo nuevo a la vista', Object.assign({}, cfg, { next: true })],
     ['claude: false', Object.assign({}, cfg, { claude: false })],
     ['claude: false en la 2.0', Object.assign({}, cfg, { claude: false }), siguiente]
   ];
@@ -259,7 +260,7 @@ async function confirmar(p, si) {
     const V = await mk({ viewport: { width: 390, height: 844 }, hasTouch: true }, conf, antes);
     await register(V, 'version@example.com', 'Prueba');
     const [version, publica] = await V.evaluate(() => [Whider.VERSION, Whider.PUBLIC_VERSION]);
-    const sale = conf.claude === false ? false : (parseInt(publica, 10) || 0) >= 2;
+    const sale = conf.claude === false ? false : NEXT || !!conf.next || (parseInt(publica, 10) || 0) >= 2;
     const donde = nombre + ', WHIDER ' + publica + ' (' + version + ')';
     ok(await V.evaluate(() => Whider.Claude.available()) === sale, donde + ': Ajustes → Claude ' + (sale ? 'se enseña' : 'no se enseña'));
     await V.evaluate(() => Whider.Settings.open()); await sleep(700);

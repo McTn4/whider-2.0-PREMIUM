@@ -32,6 +32,8 @@ window.Whider = window.Whider || {};
   var CHEERS = [W.t('¡Vamos, tú puedes!'), W.t('A por el día de hoy'), W.t('Te reto a completar 3 tareas hoy'), W.t('Gran semana, sigue así'), W.t('¡Buen trabajo en equipo!')];
 
   function uid() { return W.Auth && W.Auth.user ? W.Auth.user.uid : null; }
+  /** ¿Se está viendo Personas? (Desde la 2.0 es la misma pantalla que los chats) */
+  function looking() { var a = S().activeScreen; return a === 'friends' || (a === 'chats' && !!W.Next && W.Next.on()); }
   function ref() { var a = Array.prototype.slice.call(arguments); return F().doc.apply(null, [DB()].concat(a)); }
   function myName() { return (S().displayName() || (W.Auth.user && W.Auth.user.displayName) || W.t('Sin nombre')).slice(0, 40); }
   function canUse() { return !!uid() && W.Auth.isVerified() && !!DB(); }
@@ -190,7 +192,7 @@ window.Whider = window.Whider || {};
       if (Object.keys(inbox.requests).length) emit('requests');
       emit('poll');
       // Los perfiles de todos: al empezar y, después, cada minuto solo con Personas abierta (fuera de ella basta la copia guardada)
-      if (Date.now() - lastProfiles > 60000 && (!lastProfiles || S().activeScreen === 'friends')) return loadProfiles();
+      if (Date.now() - lastProfiles > 60000 && (!lastProfiles || looking())) return loadProfiles();
       // Contactos nuevos: su foto y su nombre, al momento
       if (fresh.length) return loadProfiles(fresh);
     }).catch(function (e) { try { fail(e); } catch (x) { /* ya avisado */ } }).then(function () {
@@ -462,7 +464,7 @@ window.Whider = window.Whider || {};
       // Vuelve a haber conexión: fuera el aviso (el buzón no trae nada nuevo que lo quite)
       if (errorState && navigator.onLine !== false) poll();
       // Escuchando: el buzón llega solo. Los perfiles de tus contactos, cada minuto con Personas abierta
-      if (S().activeScreen === 'friends' && lastPoll && Date.now() - lastProfiles > 60000) loadProfiles();
+      if (looking() && lastPoll && Date.now() - lastProfiles > 60000) loadProfiles();
       return;
     }
     var active = S().activeScreen === 'friends' || S().activeScreen === 'chats';
@@ -605,6 +607,7 @@ window.Whider = window.Whider || {};
       if (!d || !d.members || (had && (had.updatedAt || 0) > (d.updatedAt || 0))) return;
       teamData[id] = d;
       if (!had || JSON.stringify(had.members) !== JSON.stringify(d.members)) emit('team');
+      else if (JSON.stringify(had.tasks) !== JSON.stringify(d.tasks)) emit('tasks');
     },
     deleteRemote: deleteRemote, idle: idle, resume: resume,
     loadTeam: loadTeam, loadTeams: loadTeams, editTeam: editTeam, createTeam: createTeam, addToTeam: addToTeam, leaveTeam: leaveTeam, joinTeam: joinTeam, teamLink: teamLink, renewTeamLink: renewTeamLink, teamMembers: teamMembers,

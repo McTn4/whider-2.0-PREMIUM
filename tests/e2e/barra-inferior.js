@@ -3,6 +3,7 @@
 const { chromium, devices } = require('playwright');
 const path = require('path');
 const { APP, OUT: CAPTURAS } = require('./_util');
+const { PANTALLA } = require('./_personas'); // la de Personas: una en la 1.0 y otra con lo nuevo
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const OUT = process.argv[2] || path.join(CAPTURAS, 'barra-inferior'); require('fs').mkdirSync(OUT, { recursive: true });
 const DEVS = [['iPhone SE', devices['iPhone SE']], ['iPhone 12', devices['iPhone 12']], ['Pixel 7', devices['Pixel 7']], ['iPhone 14 Pro Max', devices['iPhone 14 Pro Max']], ['Tableta', { viewport: { width: 820, height: 1180 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: devices['Pixel 7'].userAgent }]];
@@ -27,7 +28,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
     // Personas: arriba, junto a tu foto
     ok(await p.evaluate(() => { const b = document.querySelector('#screen-home .people-btn'); return !!b && b.offsetWidth > 0; }), name + ': Personas está arriba, junto a tu foto');
     await p.tap('#screen-home .people-btn'); await sleep(350);
-    ok(await p.evaluate(() => Whider.State.activeScreen === 'friends'), name + ': el botón de Personas abre Personas');
+    ok(await p.evaluate((x) => Whider.State.activeScreen === x, PANTALLA), name + ': el botón de Personas abre Personas');
     ok((await actives()) === '', name + ': en Personas no se marca ninguna pestaña de abajo (' + await actives() + ')');
     const seq = ['tasks', 'calendar', 'notes', 'home', 'tasks', 'notes', 'calendar'];
     let good = true;

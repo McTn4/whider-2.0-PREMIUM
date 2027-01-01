@@ -101,6 +101,7 @@ window.Whider = window.Whider || {};
     ]));
     el.appendChild(nav);
     el.appendChild(U.el('div.tb-tools', [
+      W.Doing ? W.Doing.pill() : null,
       U.el('button.tb-search', { attrs: { type: 'button', title: W.t('Buscar tareas y acciones · {0}', { 0: W.Layout.keys('K') }) }, on: { click: function () { W.Palette.open(); } } },
         [U.icon('search', 'sm'), U.el('span.tb-search-label', { text: W.t('Buscar') }), U.el('kbd', { text: W.Layout.keys('K') })]),
       U.el('button.btn.primary.tb-new', { attrs: { type: 'button', title: W.t('Nueva tarea · N') }, on: { click: function () { W.App.newTask(); } } },
@@ -135,6 +136,9 @@ window.Whider = window.Whider || {};
   function fit() {
     if (!el || !W.Layout.desktop || !el.offsetWidth) return;
     STEPS.forEach(function (c) { el.classList.remove(c); });
+    // Lo primero que sobra es el nombre de la tarea que estás haciendo: queda su contador (js/ui/doing.js)
+    el.classList.remove('tb-c0');
+    if (el.querySelector('.dg-pill') && crowded()) el.classList.add('tb-c0');
     for (var i = 0; i < STEPS.length && crowded(); i++) el.classList.add(STEPS[i]);
   }
 

@@ -1,6 +1,7 @@
 // 7.0 con dos cuentas (emuladores): enlace de invitación, chat, equipo, enlace del equipo y páginas compartidas
 const { chromium } = require('playwright');
-const { APP } = require('./_util');
+const { APP, NEXT } = require('./_util');
+const PERSONAS = require('./_personas');
 const { simular, entrar } = require('./_cuentas');
 const { doc, todo } = require('./_nube');
 const base = process.argv[2] || APP, OUT = process.argv[3];
@@ -54,13 +55,13 @@ async function register(p, name, email) {
   const q = link.split('?')[1];
   // Un código a medio escribir sigue ahí aunque la pantalla se ponga al día (al llegar un mensaje, una solicitud…)
   await A.evaluate(() => Whider.Router.go('friends')); await sleep(900);
-  await A.click('.pp-add input');
+  await A.click(PERSONAS.CODIGO);
   await A.keyboard.type('WH-A2', { delay: 40 });
   await A.evaluate(() => Whider.Router.refresh()); await sleep(250);
   await A.keyboard.type('B3', { delay: 40 });
-  const codigo = await A.evaluate(() => { const i = document.querySelector('.pp-add input'); return { texto: i.value, dentro: document.activeElement === i }; });
+  const codigo = await A.evaluate(s => { const i = document.querySelector(s); return { texto: i.value, dentro: document.activeElement === i }; }, PERSONAS.CODIGO);
   ok('A: el código a medio escribir sigue ahí al ponerse al día la pantalla', codigo.texto === 'WH-A2B3' && codigo.dentro, codigo);
-  await A.fill('.pp-add input', '');
+  await A.fill(PERSONAS.CODIGO, '');
 
   // B (móvil, sin cuenta) abre el enlace: la invitación espera a que entre
   const B = await device(browser, { width: 390, height: 844 }, true, '#i=' + encodeURIComponent(q));
@@ -141,14 +142,16 @@ async function register(p, name, email) {
   ok('B: al copiar un mensaje, la app dice «Copiado»', copiado === 'Copiado', copiado);
   // Y el código de un contacto, en un móvil más pequeño
   await B.setViewportSize({ width: 740, height: 360 });
-  await B.evaluate(() => { Whider.State.ui.peopleTab = 'contacts'; Whider.Router.go('friends'); }); await sleep(900);
-  await B.locator('.pp-add input').first().tap();
+  await PERSONAS.ir(B, 'contacts'); await sleep(900);
+  if (NEXT) { await B.locator('.gn-add:visible').first().tap(); await sleep(700); }
+  await B.locator(NEXT ? '.gn-sheet .code-row input' : PERSONAS.CODIGO).first().tap();
   await B.setViewportSize({ width: 740, height: 110 }); await sleep(500);
-  const campo = await B.evaluate(() => { const a = document.activeElement, c = a.getBoundingClientRect(); return { es: a.matches('.pp-add input'), arriba: Math.round(c.top), abajo: Math.round(c.bottom), alto: innerHeight }; });
+  const campo = await B.evaluate(() => { const a = document.activeElement, c = a.getBoundingClientRect(); return { es: a.matches('.pp-add input, .code-row input'), arriba: Math.round(c.top), abajo: Math.round(c.bottom), alto: innerHeight }; });
   ok('B: y el código de un contacto se ve entero al escribirlo', campo.es && campo.arriba >= 0 && campo.abajo <= campo.alto, campo);
   await B.setViewportSize({ width: 390, height: 844 }); await sleep(500);
+  await B.evaluate(() => { while (Whider.Sheet.closeTop()); }); await sleep(400);
   // B edita su mensaje
-  await B.evaluate(() => { const c = Whider.State.ui.chat, m = Whider.Chat.messages(c).filter(x => x.by === Whider.Chat.me())[0]; return Whider.Chat.edit(c, m.id, '¡Hola Lucía! ¿Vemos el informe mañana a las 10?'); }); await sleep(1200);
+  await B.evaluate(c => { const m = Whider.Chat.messages(c).filter(x => x.by === Whider.Chat.me())[0]; return Whider.Chat.edit(c, m.id, '¡Hola Lucía! ¿Vemos el informe mañana a las 10?'); }, await A.evaluate(() => Whider.State.ui.chat)); await sleep(1200);
   await A.evaluate(() => Whider.Chat.loadMsgs(Whider.State.ui.chat)); await sleep(1200);
   ok('A: ve el mensaje editado', await A.evaluate(() => Whider.Chat.messages(Whider.State.ui.chat).some(m => /a las 10\?/.test(m.text) && m.edited)));
 
@@ -170,7 +173,8 @@ async function register(p, name, email) {
   await manda('¿Sigues ahí?');
   await waitFor(B, () => Whider.Chat.unreadCount() === 1, null, 9000); await sleep(500); const vuelve = await enLista();
   ok('B: un chat oculto sale de la lista, se puede deshacer y vuelve con el siguiente mensaje, sin leer',
-    !!habia[0] && !oculto[0] && /Volverá a la lista con el próximo mensaje/.test(dicho) && deshecho[0] === habia[0] && /¿Sigues ahí\?/.test(vuelve[0]) && vuelve[1] === 1, { habia, oculto, dicho, vuelve });
+    // (Con lo nuevo, el contacto sigue en la lista, sin lo que se ha dicho)
+    !!habia[0] && (NEXT ? !/¿Lo has visto\?/.test(oculto[0]) : !oculto[0]) && /Volverá (a la lista )?con el próximo mensaje/.test(dicho) && deshecho[0] === habia[0] && /¿Sigues ahí\?/.test(vuelve[0]) && vuelve[1] === 1, { habia, oculto, dicho, vuelve });
   await B.locator('#screen-chats .ct-row').first().tap(); await sleep(900); await B.locator('#screen-chats .nav-btn.back').first().tap(); await sleep(600);
   const leido = await enLista(); ok('B: y al leerlo sigue en la lista', /¿Sigues ahí\?/.test(leido[0]) && leido[1] === 0, leido);
 
@@ -255,9 +259,10 @@ async function register(p, name, email) {
   await A.evaluate(id => Whider.People.addToTeam(id, [{ uid: 'otracuenta', name: 'Carla' }]), sid2); await sleep(800);
   await B.evaluate(() => { document.querySelectorAll('.toast').forEach(t => t.remove()); Whider.Router.go('friends'); }); await sleep(600);
   const iniciales = s => B.evaluate(x => [...document.querySelectorAll(x)].map(e => e.innerText.trim()).sort().join(''), s);
-  await B.click('.pp-tabs button:has-text("Equipos")'); await waitFor(B, id => 'otracuenta' in ((Whider.People.team(id) || {}).members || {}), sid2, 8000); await sleep(400);
+  if (!NEXT) await B.click('.pp-tabs button:has-text("Equipos")');
+  await waitFor(B, id => 'otracuenta' in ((Whider.People.team(id) || {}).members || {}), sid2, 8000); await sleep(400);
   const enTarjeta = await iniciales('.pp-team:has(strong:first-child) .pp-team-avs .av');
-  await B.click('.pp-team:has-text("Marketing")'); await sleep(900);
+  await PERSONAS.equipo(B, 'Marketing'); await sleep(900);
   ok('B: en un equipo, quien no es contacto suyo sale con su inicial', await iniciales('.space-sheet .pp-member .av') === 'CCL' && !enTarjeta.includes('?'), { ventana: await iniciales('.space-sheet .pp-member .av'), tarjetas: enTarjeta });
   await B.click('.space-sheet button.pp-member:has-text("Lucía Martín")'); await sleep(400);
   const opciones = await B.evaluate(() => [...document.querySelectorAll('.menu .menu-item')].map(x => x.textContent.trim()).join());
@@ -277,7 +282,7 @@ async function register(p, name, email) {
   // Salir de un equipo, desde su ventana. Sin conexión no se puede, y la app lo dice (los demás te seguirían viendo dentro)
   const sal = async (p, nombre) => {
     await p.evaluate(() => { document.querySelectorAll('.toast').forEach(t => t.remove()); Whider.Router.go('friends'); }); await sleep(600);
-    if (!await p.$('.space-sheet')) { await p.click('.pp-tabs button:has-text("Equipos")'); await sleep(400); await p.click(`.pp-team:has-text("${nombre}")`); await sleep(900); }
+    if (!await p.$('.space-sheet')) { await PERSONAS.equipo(p, nombre); await sleep(900); }
     await p.click('.space-sheet .btn:has-text("Salir del equipo")'); await sleep(500);
     await p.click('.alert-layer .btn.danger-fill'); await sleep(1500);
   };

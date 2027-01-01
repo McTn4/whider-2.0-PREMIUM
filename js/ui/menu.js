@@ -32,9 +32,9 @@ window.Whider = window.Whider || {};
   /**
    * Coloca el menú junto a su ancla sin que se corte: dentro de lo que se ve (con el teclado del
    * móvil abierto, también), sin tapar la franja de título ni la muesca o la barra de gestos.
-   * Se abre por el lado con más sitio y, si no cabe entero, se desplaza por dentro.
+   * Se abre por el lado con más sitio y, si no cabe entero, se desplaza por dentro. Con `over`, antes de eso tapa su ancla.
    */
-  function place(menu, anchor) {
+  function place(menu, anchor, over) {
     var r = rectOf(anchor), lim = W.Layout.safeArea(8);
     menu.style.maxHeight = '';
     var mw = menu.offsetWidth, mh = menu.scrollHeight;
@@ -45,7 +45,7 @@ window.Whider = window.Whider || {};
     var gap = r.point ? 2 : 6;
     var spaceBelow = lim.bottom - (r.bottom + gap), spaceAbove = (r.top - gap) - lim.top;
     var below = mh <= spaceBelow || spaceBelow >= spaceAbove;
-    var room = Math.min(lim.bottom - lim.top, Math.max(120, below ? spaceBelow : spaceAbove));
+    var room = Math.min(lim.bottom - lim.top, Math.max(120, below ? spaceBelow : spaceAbove, over ? mh : 0));
     var h = Math.min(mh, room);
     menu.style.maxHeight = room + 'px';
     var top = below ? r.bottom + gap : r.top - gap - h;
@@ -61,7 +61,7 @@ window.Whider = window.Whider || {};
      * open(anchor, items, { title }) → Promise con el valor elegido (o undefined).
      * anchor: el botón que lo abre o un punto { x, y } de la pantalla.
      * items: [{ value, label, desc, icon, prio, on, destructive, gap, disabled }]  (prio: barras de prioridad; on: la que
-     * está puesta, con su marca). opts.multi: se pueden marcar varias
+     * está puesta, con su marca). opts.multi: se pueden marcar varias. opts.over: que se vea entero, aunque tape su ancla
      */
     open: function (anchor, items, opts) {
       opts = opts || {};
@@ -101,7 +101,7 @@ window.Whider = window.Whider || {};
           items[i].scrollIntoView({ block: 'nearest' });
         });
         root().appendChild(layer);
-        place(menu, anchor);
+        place(menu, anchor, opts.over);
 
         var closed = false, uncover = W.UI.cover(layer, { box: menu });
         var api = {

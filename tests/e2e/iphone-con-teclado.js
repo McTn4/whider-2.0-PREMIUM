@@ -3,7 +3,7 @@
 // coloca a mano (la barra del Cuaderno, los menús, la barra de formato) o deja abajo (los avisos) tiene que contar con ello.
 // Y cuando va a escribir él la mayúscula siguiente, avisa de que la tecla Mayús está pulsada: Intro sigue siendo Intro.
 const { chromium, devices } = require('playwright');
-const { APP } = require('./_util');
+const { APP, NEXT } = require('./_util');
 const { NORMA, TECLADO } = require('./_iphone');
 const { chatSinNube } = require('./_chat');
 
@@ -189,6 +189,8 @@ async function ventanas(p, donde, ordenador) {
  * El iPhone amplía la página al tocar un campo con la letra de menos de 16 px, y la deja así. Ninguno baja de ahí, tampoco con el
  * texto pequeño (el de Ajustes o el de una página)
  */
+// (En la 1.0, la hora es un campo del navegador encima de su botón; con lo nuevo, el selector de WHIDER)
+const HORA = NEXT ? '' : ' ¦ .overlay-input';
 const CAMPOS = [
   ['Inicio', '.composer input', (p) => p.evaluate(() => Whider.Router.go('home'))],
   ['Tareas', '.search input', (p) => p.evaluate(() => Whider.Router.go('tasks'))],
@@ -198,8 +200,15 @@ const CAMPOS = [
     await p.locator('#screen-calendar .hours').click({ position: { x: 200, y: 200 } });
   }],
   ['los ajustes', '.st-search-input', (p) => p.evaluate(() => Whider.Settings.open())],
-  ['«Nueva tarea»', '.qa-input ¦ .overlay-input', (p) => p.evaluate(() => Whider.QuickAdd.open())],
-  ['la ficha de una tarea', '.cell-input.title ¦ .cell-input.note ¦ .overlay-input', (p) => p.evaluate(() => Whider.Editor.open(null, { date: Whider.U.today(), time: '10:00' }))],
+  ['«Nueva tarea»', '.qa-input' + HORA, (p) => p.evaluate(() => Whider.QuickAdd.open())],
+  ['la ficha de una tarea', '.cell-input.title ¦ .cell-input.note' + HORA, (p) => p.evaluate(() => Whider.Editor.open(null, { date: Whider.U.today(), time: '10:00' }))],
+  ...(NEXT
+    ? [['el selector de hora', '.clk-field', async (p) => {
+      await p.evaluate(() => Whider.QuickAdd.open());
+      await sleep(500);
+      await p.locator('.quick-add .chips .chip').nth(1).tap();
+    }]]
+    : []),
   ['una página', '.pg-title ¦ .bk-p .bk-text ¦ .bk-cell ¦ .bk-codetext ¦ figcaption ¦ .bk-bm-t ¦ .bk-task-input ¦ .dbv-title ¦ .dbv-search', (p) => p.evaluate(() => { Whider.Router.go('notes'); Whider.Notes.openPage(window.pagina); })],
   ['la misma página, con «Texto pequeño»', '.pg-pane.small .bk-p .bk-text ¦ .bk-cell ¦ .bk-codetext', (p) => p.evaluate(() => Whider.Notes.openPage(window.pequena))],
   ['«Buscar en la página»', '.bk-find-q', async (p) => {

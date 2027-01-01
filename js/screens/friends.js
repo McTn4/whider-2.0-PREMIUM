@@ -51,18 +51,21 @@ window.Whider.Screens = window.Whider.Screens || {};
       { value: 'remove', label: W.t('Quitar de contactos'), icon: 'trash', destructive: true, gap: true },
       { value: 'report', label: W.t('Denunciar…'), icon: 'flag' },
       { value: 'block', label: W.t('Bloquear'), icon: 'hand', destructive: true }
-    ], { title: name }).then(function (v) {
-      if (v === 'report') { PE().reportSheet({ who: f.uid, name: name, where: 'contacto' }); return; }
-      if (v === 'block') { PE().blockConfirm(f.uid, name); return; }
-      if (v === 'move') { PE().setKind(f.uid, work ? 'friend' : 'work'); W.Toast.show({ text: work ? W.t('{name} ahora está en Amigos', { name: name }) : W.t('{name} ahora está en Trabajo', { name: name }), icon: 'users' }); }
-      // Quién creó cada equipo viene con sus datos: recién abierta la app pueden no haberse traído aún
-      else if (v === 'team') PE().loadTeams().then(function () {
-        var mine = PE().teams().filter(function (t) { var d = PE().team(t.id); return d && d.owner === PE().uid(); });
-        if (!mine.length) { W.Toast.show({ text: W.t('Crea un equipo primero (solo quien lo crea añade a otros; los demás comparten su enlace).'), icon: 'info', duration: 5000 }); return; }
-        W.Sheet.choose({ title: W.t('Añadir a {name} a', { name: name }), options: mine.map(function (t) { return { value: t.id, label: t.name, icon: 'team' }; }) }).then(function (sid) { if (sid) PE().addToTeam(sid, [{ uid: f.uid, name: name }]).then(function () { W.Toast.show({ text: W.t('{name} está en el equipo', { name: name }), icon: 'team', type: 'success' }); }).catch(function () { W.Toast.show({ text: W.t('No se pudo añadir'), type: 'danger' }); }); });
-      }, function () { W.Toast.show({ text: W.t('No se pudieron abrir tus equipos. Inténtalo con conexión.'), type: 'danger' }); });
-      else if (v === 'remove') W.Sheet.confirm({ title: W.t('¿Quitar a {name}?', { name: name }), ok: W.t('Quitar'), danger: true }).then(function (ok) { if (ok) PE().remove(f.uid); });
-    });
+    ], { title: name }).then(function (v) { contactDo(v, f, name); });
+  }
+  /** Lo elegido en el menú de un contacto (aquí o en la lista de la 2.0) */
+  function contactDo(v, f, name) {
+    var work = (f.kind || 'friend') === 'work';
+    if (v === 'report') { PE().reportSheet({ who: f.uid, name: name, where: 'contacto' }); return; }
+    if (v === 'block') { PE().blockConfirm(f.uid, name); return; }
+    if (v === 'move') { PE().setKind(f.uid, work ? 'friend' : 'work'); W.Toast.show({ text: work ? W.t('{name} ahora está en Amigos', { name: name }) : W.t('{name} ahora está en Trabajo', { name: name }), icon: 'users' }); }
+    // Quién creó cada equipo viene con sus datos: recién abierta la app pueden no haberse traído aún
+    else if (v === 'team') PE().loadTeams().then(function () {
+      var mine = PE().teams().filter(function (t) { var d = PE().team(t.id); return d && d.owner === PE().uid(); });
+      if (!mine.length) { W.Toast.show({ text: W.t('Crea un equipo primero (solo quien lo crea añade a otros; los demás comparten su enlace).'), icon: 'info', duration: 5000 }); return; }
+      W.Sheet.choose({ title: W.t('Añadir a {name} a', { name: name }), options: mine.map(function (t) { return { value: t.id, label: t.name, icon: 'team' }; }) }).then(function (sid) { if (sid) PE().addToTeam(sid, [{ uid: f.uid, name: name }]).then(function () { W.Toast.show({ text: W.t('{name} está en el equipo', { name: name }), icon: 'team', type: 'success' }); }).catch(function () { W.Toast.show({ text: W.t('No se pudo añadir'), type: 'danger' }); }); });
+    }, function () { W.Toast.show({ text: W.t('No se pudieron abrir tus equipos. Inténtalo con conexión.'), type: 'danger' }); });
+    else if (v === 'remove') W.Sheet.confirm({ title: W.t('¿Quitar a {name}?', { name: name }), ok: W.t('Quitar'), danger: true }).then(function (ok) { if (ok) PE().remove(f.uid); });
   }
   function requestRow(k, r) {
     var kind = r.kind === 'work' ? 'work' : 'friend';
@@ -196,6 +199,28 @@ window.Whider.Screens = window.Whider.Screens || {};
     teamTimer = setInterval(function () { if (!document.hidden && !saving) load().then(function () { if (!saving) W.UI.afterPress(redraw); }); }, 12000);
   }
 
+  /** Lo que falta para tener contactos (cuenta, verificar el correo, activarlo): lo pone en la pantalla y devuelve true */
+  function gate(root, head) {
+    var st = S(), content = [];
+    var b = PE().blocker();
+    if (b && !b.soft) {
+      var action = null;
+      if (b.id === 'guest' && W.Auth.configured()) action = U.el('button.btn.sm.primary', { on: { click: function () { W.AuthScreen.open(); } } }, [U.icon('user', 'sm'), W.t('Iniciar sesión')]);
+      else if (b.id === 'unverified') action = U.el('button.btn.sm.primary', { on: { click: function () { W.Auth.refresh().then(function () { W.Router.refresh(); }).catch(function () { W.Router.refresh(); }); } } }, [U.icon('check', 'sm'), W.t('Ya lo he verificado')]);
+      else if (b.id === 'permission') action = U.el('button.btn.sm.soft', { on: { click: function () { PE().poll(true); } } }, [U.icon('refresh', 'sm'), W.t('Reintentar')]);
+      content.push(U.el('div.group', [W.UI.empty('users', b.title, b.text, action)]));
+      W.UI.mount(root, head, content); return true;
+    }
+    if (!st.social.enabled) {
+      content.push(U.el('div.group.card.fr-hero', [U.el('span.es-art', [U.icon('users')]), U.el('strong', { text: W.t('Trabaja con otras personas') }),
+        U.el('p', { text: W.t('Chatea, crea equipos y comparte tareas y páginas. Tus contactos solo ven tu nombre y tu foto; nunca tus tareas ni tu Cuaderno (salvo lo que compartas).') }),
+        U.el('button.btn.primary', { on: { click: function (e) { e.currentTarget.disabled = true; PE().enable().then(function () { W.Router.refresh(); PE().poll(true); }).catch(function () { W.Router.refresh(); }); } } }, [U.icon('users', 'sm'), W.t('Activar')]),
+        U.el('p.auth-legal', W.tp('Al activar, aceptas las {rules}.', { rules: W.Legal.rules() }))]));
+      W.UI.mount(root, head, content); return true;
+    }
+    return false;
+  }
+
   /* ---------- Pantalla ---------- */
   W.Screens.friends = {
     title: W.t('Personas'),
@@ -208,22 +233,8 @@ window.Whider.Screens = window.Whider.Screens || {};
       }
       var head = W.UI.header({ title: W.t('Personas'), sub: W.t('Chats, contactos y equipos') });
       var content = [];
+      if (gate(root, head)) return;
       var b = PE().blocker();
-      if (b && !b.soft) {
-        var action = null;
-        if (b.id === 'guest' && W.Auth.configured()) action = U.el('button.btn.sm.primary', { on: { click: function () { W.AuthScreen.open(); } } }, [U.icon('user', 'sm'), W.t('Iniciar sesión')]);
-        else if (b.id === 'unverified') action = U.el('button.btn.sm.primary', { on: { click: function () { W.Auth.refresh().then(function () { W.Router.refresh(); }).catch(function () { W.Router.refresh(); }); } } }, [U.icon('check', 'sm'), W.t('Ya lo he verificado')]);
-        else if (b.id === 'permission') action = U.el('button.btn.sm.soft', { on: { click: function () { PE().poll(true); } } }, [U.icon('refresh', 'sm'), W.t('Reintentar')]);
-        content.push(U.el('div.group', [W.UI.empty('users', b.title, b.text, action)]));
-        W.UI.mount(root, head, content); return;
-      }
-      if (!st.social.enabled) {
-        content.push(U.el('div.group.card.fr-hero', [U.el('span.es-art', [U.icon('users')]), U.el('strong', { text: W.t('Trabaja con otras personas') }),
-          U.el('p', { text: W.t('Chatea, crea equipos y comparte tareas y páginas. Tus contactos solo ven tu nombre y tu foto; nunca tus tareas ni tu Cuaderno (salvo lo que compartas).') }),
-          U.el('button.btn.primary', { on: { click: function (e) { e.currentTarget.disabled = true; PE().enable().then(function () { W.Router.refresh(); PE().poll(true); }).catch(function () { W.Router.refresh(); }); } } }, [U.icon('users', 'sm'), W.t('Activar')]),
-          U.el('p.auth-legal', W.tp('Al activar, aceptas las {rules}.', { rules: W.Legal.rules() }))]));
-        W.UI.mount(root, head, content); return;
-      }
       if (b && b.soft) content.push(U.el('div.group', [W.UI.cell({ icon: 'cloud', title: b.title, sub: b.text, onTap: function () { PE().poll(true); } })]));
       // Tu tarjeta e invitar
       var code = st.social.code || '…';
@@ -272,4 +283,6 @@ window.Whider.Screens = window.Whider.Screens || {};
       if (Date.now() - (PE()._lastShown || 0) > 6000) { PE()._lastShown = Date.now(); setTimeout(function () { PE().poll(true); }, 60); }
     }
   };
+  // Lo que también usa la lista de personas de la 2.0 (js/screens/people.js)
+  W.PeopleParts = { gate: gate, teamSheet: teamSheet, newTeam: newTeam, contactDo: contactDo, personMenu: personMenu };
 })(window.Whider);

@@ -53,7 +53,8 @@ window.Whider = window.Whider || {};
     /** ¿Se enseña Ajustes → Claude en esta versión? */
     available: function () {
       var c = (window.WHIDER_CONFIG || {}).claude;
-      return c === true || c === false ? c : (parseInt(/** @type {any} */ (W).PUBLIC_VERSION, 10) || 0) >= DESDE;
+      if (c === true || c === false) return c;
+      return (parseInt(/** @type {any} */ (W).PUBLIC_VERSION, 10) || 0) >= DESDE || !!(W.Next && W.Next.on());
     },
     parse: parse,
     /**

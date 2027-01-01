@@ -178,7 +178,7 @@ window.Whider = window.Whider || {};
     var cur = W.Screens[S.activeScreen];
     if (cur && cur.back && cur.back(opts)) return true;
     if (opts && opts.keyboard && W.Layout.desktop) return false;
-    var start = S.settings.startScreen || 'home';
+    var start = W.Router.real(S.settings.startScreen || 'home');
     if (S.activeScreen !== start) { W.Router.go(start); return true; }
     return false;
   }
@@ -440,6 +440,8 @@ window.Whider = window.Whider || {};
   function init() {
     if (migrateFromFileOrigin()) return;
     // En otro idioma, los textos fijos de la página (barra inferior, nombres de cada pantalla…)
+    // Desde la 2.0, Personas es una sola pantalla: la de los chats
+    if (W.PeopleHub.on()) U.$('#screen-chats').setAttribute('aria-label', 'Personas');
     if (W.I18n && W.I18n.lang !== 'es') W.I18n.dom(document.body);
     // La app de escritorio (menús, bandeja y avisos) y Android (canal de avisos, widget y mensajes), en el mismo idioma
     var Dk = window.WhiderDesktop, An = window.WhiderAndroid;
@@ -475,6 +477,7 @@ window.Whider = window.Whider || {};
     S.subscribe(function () { pushWidget(); });
     W.Keys.init();
     W.Topbar.init();
+    W.Doing.init();
     W.People.init();
     W.Chat.init();
     // Los chats y las solicitudes cambian el contador de Personas (arriba en el móvil y en la barra superior)

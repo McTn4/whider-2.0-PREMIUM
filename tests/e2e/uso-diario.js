@@ -2,7 +2,7 @@
 // su fecha en rojo y lo hecho plegado), la importancia escrita y en color, colores de categoría, «En curso»
 // desde el menú y el editor, y el panel de Tareas del ordenador.
 const { chromium, devices } = require('playwright');
-const { APP } = require('./_util');
+const { APP, NEXT } = require('./_util');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -87,7 +87,8 @@ async function abrir(b, opts, meta) {
     const hoy = await p.evaluate(() => ({
       todo: [...document.querySelectorAll('#screen-home .todo-sec .task-title')].map((x) => x.textContent),
       hechas: (document.querySelector('#screen-home .done-toggle') || {}).textContent || '',
-      cuenta: document.querySelector('#screen-home .lt-sub').textContent
+      // (Con lo nuevo, en el recuento del día)
+      cuenta: (document.querySelector('#screen-home .dy .sr-only') || document.querySelector('#screen-home .lt-sub')).textContent
     }));
     ok(
       JSON.stringify(hoy.todo) === JSON.stringify(['Empezada', 'Urgente de anteayer', 'Urgente de hoy', 'Importante de hoy', 'Destacada de hoy', 'De anteayer', 'Normal de hoy']),
@@ -122,7 +123,7 @@ async function abrir(b, opts, meta) {
       const fila = [...document.querySelectorAll('#screen-home .task')].find((x) => x.querySelector('.task-title').textContent === 'Empezada');
       return { check: fila.querySelector('.check').classList.contains('doing'), meta: (fila.querySelector('.m-doing') || {}).textContent, aria: fila.querySelector('.check').getAttribute('aria-label') };
     });
-    ok(doing.check && doing.meta === 'En curso' && /en curso/.test(doing.aria), '«En curso»: medio círculo, texto y lectura', doing);
+    ok(doing.check && (NEXT ? /^Haciendo ?0:0\d$/.test(doing.meta) : doing.meta === 'En curso') && (NEXT ? /haciendo/ : /en curso/).test(doing.aria), '«En curso»: medio círculo, texto y lectura', doing);
     const etiq = await p.evaluate(() => {
       const t = getComputedStyle(document.querySelector('#screen-home .sec-t'));
       return { tt: t.textTransform, fs: parseFloat(t.fontSize), fw: +t.fontWeight };
@@ -206,7 +207,7 @@ async function abrir(b, opts, meta) {
     await sleep(700);
     await p.click('#screen-home .task:has-text("Repasar el tema 3") .task-title', { button: 'right' });
     await sleep(400);
-    await p.click('.menu .menu-item:has-text("Marcar «En curso»")');
+    await p.click(NEXT ? '.menu .menu-item:has-text("Empezar")' : '.menu .menu-item:has-text("Marcar «En curso»")');
     await sleep(600);
     const est = await p.evaluate((x) => ({
       started: !!Whider.State.find(x).startedAt,
@@ -215,9 +216,15 @@ async function abrir(b, opts, meta) {
     ok(est.started && est.primera === 'Repasar el tema 3', 'menú → «Marcar En curso» la pone delante de todo', est);
     await p.evaluate((x) => Whider.Editor.open(x), id);
     await sleep(600);
-    ok(await p.evaluate(() => document.querySelector('.sheet.editor input[aria-label="En curso"]').checked), 'el editor muestra el interruptor «En curso» encendido');
-    await p.click('.sheet.editor label.switch:has(input[aria-label="En curso"])');
-    await p.click('.sheet.editor button:has-text("Guardar cambios")');
+    if (NEXT) {
+      ok(/Haciendo/.test(await p.innerText('.sheet.editor .dg-row')), 'el editor muestra que se está haciendo');
+      await p.click('.sheet.editor .dg-row button');
+      await p.keyboard.press('Escape');
+    } else {
+      ok(await p.evaluate(() => document.querySelector('.sheet.editor input[aria-label="En curso"]').checked), 'el editor muestra el interruptor «En curso» encendido');
+      await p.click('.sheet.editor label.switch:has(input[aria-label="En curso"])');
+      await p.click('.sheet.editor button:has-text("Guardar cambios")');
+    }
     await sleep(600);
     ok(await p.evaluate((x) => Whider.State.find(x).startedAt === null, id), 'y desde el editor se vuelve a pendiente');
     ok(await p.evaluate(() => !!document.querySelector('.desk-side .side-card')), 'a la derecha de Hoy, los próximos días');

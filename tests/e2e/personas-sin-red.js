@@ -1,6 +1,7 @@
 // Personas y Chats cuando algo falla: sin conexión, con alguien que te ha bloqueado, con un reloj adelantado o con un mensaje que ha
 // cambiado cuando los demás ya lo tenían. Nada se pierde ni se queda a medias, y lo que no ha podido ser se dice.
 const { chromium } = require('playwright');
+const PERSONAS = require('./_personas');
 const { simular, entrar } = require('./_cuentas');
 const { EMU, PROJECT, RUTA, sleep, vacia, doc, todo, hasta, comoGoogle } = require('./_nube');
 const APP = 'http://127.0.0.1:8642/app';
@@ -34,7 +35,7 @@ const ok = (n, c, e) => { if (!c) fails++; console.log((c ? 'OK   ' : 'FAIL ') +
   const dice = p => p.evaluate(() => window.__dice.splice(0).join(' | '));
   const red = (p, si) => p.context().setOffline(!si);
   const pantalla = p => p.evaluate(() => document.querySelector('.screen.active').innerText.replace(/\s+/g, ' '));
-  const pestana = (p, t) => p.evaluate(x => { Whider.State.ui.peopleTab = x; Whider.Router.go('friends'); Whider.Router.refresh(); }, t);
+  const pestana = PERSONAS.ir, { SOLICITUD, SIN_NADIE, acepta } = PERSONAS;
   const reabre = async p => { await p.reload(); await p.waitForFunction(() => window.Whider && Whider.Auth && Whider.Auth.user && Whider.People.ready()); await sleep(1500); };
   const pedir = async (de, a) => de.evaluate(c => Whider.People.addByCode(c, 'friend'), await a.evaluate(() => Whider.State.social.code));
   const equipo = (p, nombre, gente) => p.evaluate(([n, g]) => Whider.People.createTeam(n, g), [nombre, (gente || []).map(x => ({ uid: x.uid, name: 'Bea' }))]);
@@ -56,7 +57,7 @@ const ok = (n, c, e) => { if (!c) fails++; console.log((c ? 'OK   ' : 'FAIL ') +
     await dice(C); await pedir(C, A); await sleep(400);
     const d2 = await dice(C);
     await pestana(C, 'contacts'); await sleep(500);
-    ok('la persona bloqueada no puede enviar una solicitud; no se le dice por qué, y Personas sigue ahí', /No se le puede enviar una solicitud/.test(d2) && !/bloque/i.test(d2) && /Tu código/.test(await pantalla(C)), d2);
+    ok('la persona bloqueada no puede enviar una solicitud; no se le dice por qué, y Personas sigue ahí', /No se le puede enviar una solicitud/.test(d2) && !/bloque/i.test(d2) && SIN_NADIE.test(await pantalla(C)), d2);
     // En otro dispositivo
     const A2 = await mk('uno@example.com', 'Ana');
     ok('en otro dispositivo también está bloqueada', await hasta(() => A2.evaluate(u => Whider.People.isBlocked(u), C.uid), 8000));
@@ -75,46 +76,46 @@ const ok = (n, c, e) => { if (!c) fails++; console.log((c ? 'OK   ' : 'FAIL ') +
   /* ---------- Solicitudes ---------- */
   const solicitudes = async () => {
     const [A, C] = await Promise.all([mk('tres@example.com', 'Ana'), mk('cuatro@example.com', 'Caco')]);
-    await pedir(C, A); await pestana(A, 'contacts'); await A.evaluate(() => Whider.People.poll(true)); await A.waitForSelector('.pp-req');
-    await red(A, false); await dice(A); await A.click('.pp-req .btn.primary'); await A.click('text=Aceptar como amigo'); await sleep(700);
+    await pedir(C, A); await pestana(A, 'contacts'); await A.evaluate(() => Whider.People.poll(true)); await A.waitForSelector(SOLICITUD);
+    await red(A, false); await dice(A); await acepta(A); await sleep(700);
     const d = await dice(A), t = await pantalla(A);
     ok('aceptar sin conexión: lo dice al momento y la solicitud sigue', /No se pudo aceptar la solicitud/.test(d) && /Quiere ser tu amigo/.test(t), d);
     ok('el aviso de arriba no promete enviarlo solo', /Sin conexión/.test(t) && !/se envía solo/.test(t), t.slice(40, 160));
-    await A.click('.pp-req .btn.soft'); await sleep(500); ok('rechazar sin conexión: también', /No se pudo rechazar la solicitud/.test(await dice(A)));
+    await A.click(SOLICITUD + ' .btn.soft'); await sleep(500); ok('rechazar sin conexión: también', /No se pudo rechazar la solicitud/.test(await dice(A)));
     await red(A, true);
     ok('al volver la conexión, el aviso de arriba se va solo', await hasta(async () => !/Sin conexión/.test(await pantalla(A)), 15000));
     // Se corta justo después de decírselo: la solicitud no se pierde y se puede repetir
     let n = 0; await A.route(RUTA, r => { if (/:commit$/.test(new URL(r.request().url()).pathname) && ++n > 1) return r.abort(); return r.continue(); });
-    await A.click('.pp-req .btn.primary'); await A.click('text=Aceptar como amigo');
+    await acepta(A);
     ok('se corta a mitad: lo dice y la solicitud sigue', await hasta(async () => /No se pudo aceptar la solicitud/.test(await dice(A)), 25000) && /Quiere ser tu amigo/.test(await pantalla(A)), { envios: n });
-    await A.unroute(RUTA); await sleep(300); await A.click('.pp-req .btn.primary'); await A.click('text=Aceptar como amigo');
-    const listo = await hasta(async () => (await A.evaluate(() => Whider.People.contacts().map(f => f.name).join())) === 'Caco' && !(await A.$('.pp-req')), 10000);
+    await A.unroute(RUTA); await sleep(300); await acepta(A);
+    const listo = await hasta(async () => (await A.evaluate(() => Whider.People.contacts().map(f => f.name).join())) === 'Caco' && !(await A.$(SOLICITUD)), 10000);
     ok('repetirlo los deja conectados a los dos', listo && await hasta(() => C.evaluate(() => { const f = Whider.People.contacts(); return f.length === 1 && !f[0].pending; }), 12000));
     // Quien la envió te ha bloqueado después
     await C.evaluate(u => { Whider.State.setFriend(u, { removed: true }); }, A.uid); await A.evaluate(u => Whider.People.remove(u), C.uid);
-    await pedir(C, A); await C.evaluate(u => Whider.People.block(u, 'Ana'), A.uid); await A.evaluate(() => Whider.People.poll(true)); await A.waitForSelector('.pp-req');
-    await dice(A); await A.click('.pp-req .btn.primary'); await A.click('text=Aceptar como amigo'); await hasta(async () => !(await A.$('.pp-req')), 8000);
-    const d3 = await dice(A); ok('aceptar a quien te ha bloqueado después: se dice, se quita y Personas sigue ahí', /Ya no se puede conectar/.test(d3) && /Tu código/.test(await pantalla(A)) && !(await A.evaluate(() => Whider.People.contacts().length)), d3);
+    await pedir(C, A); await C.evaluate(u => Whider.People.block(u, 'Ana'), A.uid); await A.evaluate(() => Whider.People.poll(true)); await A.waitForSelector(SOLICITUD);
+    await dice(A); await acepta(A); await hasta(async () => !(await A.$(SOLICITUD)), 8000);
+    const d3 = await dice(A); ok('aceptar a quien te ha bloqueado después: se dice, se quita y Personas sigue ahí', /Ya no se puede conectar/.test(d3) && SIN_NADIE.test(await pantalla(A)) && !(await A.evaluate(() => Whider.People.contacts().length)), d3);
     // Quien la envía puede ser alguien desconocido: también se le puede denunciar y bloquear. En un móvil estrecho cabe todo
     await A.evaluate(u => Whider.People.unblock(u), C.uid); await C.evaluate(u => Whider.People.unblock(u), A.uid); await hasta(async () => !(await bloqueo(C, A)), 8000);
-    await pedir(C, A); await A.evaluate(() => Whider.People.poll(true)); await A.waitForSelector('.pp-req'); await A.setViewportSize({ width: 320, height: 700 }); await sleep(400);
-    const fila = await A.evaluate(() => {
-      const r = document.querySelector('.pp-req'), m = r.querySelector('.cell-main').getBoundingClientRect(), t = r.querySelector('.cell-sub').getBoundingClientRect();
+    await pedir(C, A); await A.evaluate(() => Whider.People.poll(true)); await A.waitForSelector(SOLICITUD); await A.setViewportSize({ width: 320, height: 700 }); await sleep(400);
+    const fila = await A.evaluate(s => {
+      const r = document.querySelector(s), m = r.querySelector('.cell-main, .gn-req-main').getBoundingClientRect(), t = r.querySelector('.cell-sub, small').getBoundingClientRect();
       return { ancho: Math.round(m.width), encima: [...r.querySelectorAll('button')].some(b => { const x = b.getBoundingClientRect(); return x.right > innerWidth || (x.left < t.right && x.right > t.left && x.top < t.bottom && x.bottom > t.top); }) };
-    });
+    }, SOLICITUD);
     ok('una solicitud en un móvil de 320 px: el nombre se lee y ningún botón queda encima', fila.ancho > 120 && !fila.encima, fila);
-    await dice(A); await A.click('.pp-req [aria-label="Más opciones"]'); await A.click('.menu >> text=Denunciar…'); await A.click('text=Spam o publicidad');
+    await dice(A); await A.click(SOLICITUD + ' .nav-icon'); await A.click('.menu >> text=Denunciar…'); await A.click('text=Spam o publicidad');
     ok('denunciar a quien envía una solicitud: queda registrada', await hasta(async () => (await todo('')).some(d => d.p.startsWith('reports/') && d.t.includes(C.uid) && /spam/.test(d.t) && /solicitud/.test(d.t)), 8000) && /La denuncia queda registrada/.test(await dice(A)));
-    await A.click('.pp-req [aria-label="Más opciones"]'); await A.click('.menu >> text=Bloquear'); await A.click('.alert-layer .btn.danger-fill');
-    ok('…y bloquearle: la solicitud se quita y no puede enviar más', await hasta(async () => !(await A.$('.pp-req')) && !!(await bloqueo(A, C)), 8000));
-    await dice(C); await pedir(C, A); await sleep(400); const d4 = await dice(C); ok('…al volver a intentarlo no le deja', /No se le puede enviar una solicitud/.test(d4) && !(await A.$('.pp-req')), d4);
+    await A.click(SOLICITUD + ' .nav-icon'); await A.click('.menu >> text=Bloquear'); await A.click('.alert-layer .btn.danger-fill');
+    ok('…y bloquearle: la solicitud se quita y no puede enviar más', await hasta(async () => !(await A.$(SOLICITUD)) && !!(await bloqueo(A, C)), 8000));
+    await dice(C); await pedir(C, A); await sleep(400); const d4 = await dice(C); ok('…al volver a intentarlo no le deja', /No se le puede enviar una solicitud/.test(d4) && !(await A.$(SOLICITUD)), d4);
     await Promise.all([A, C].map(p => p.context().close()));
   };
 
   /* ---------- Equipos ---------- */
   const equipos = async () => {
     const A = await mk('cinco@example.com', 'Ana'); await A.evaluate(() => Whider.State.setFriend('alguien', { name: 'Bea', code: 'WH-AAAAAA', removed: false, pending: false, kind: 'friend' }));
-    await pestana(A, 'teams'); await A.click('text=Nuevo equipo'); await A.fill('.editor input.title', 'Casa'); await A.dblclick('text=Crear equipo'); await hasta(() => A.$('.space-sheet'), 6000); await sleep(1200);
+    await pestana(A, 'teams'); await PERSONAS.nuevoEquipo(A); await A.fill('.editor input.title', 'Casa'); await A.dblclick('text=Crear equipo'); await hasta(() => A.$('.space-sheet'), 6000); await sleep(1200);
     ok('dos toques en «Crear equipo»: un solo equipo', (await A.evaluate(() => Whider.People.teams().length)) === 1);
     for (const t of ['Pan', 'Leche']) { await A.fill('.space-add input', t); await A.click('.space-add .btn'); await A.waitForSelector(`.space-task:has-text("${t}")`); }
     const hechas = () => A.evaluate(() => Whider.People.team(Whider.People.teams()[0].id).tasks.filter(t => t.done).map(t => t.text).join());
@@ -133,9 +134,9 @@ const ok = (n, c, e) => { if (!c) fails++; console.log((c ? 'OK   ' : 'FAIL ') +
     ok('…y se guardan todas', await hasta(async () => (await hechas()) === 'Pan,Leche,Una tarea larga', 15000), await hechas());
     await A.unroute(RUTA);
     // Recién abierta la app
-    await reabre(A); await pestana(A, 'contacts'); await A.click('.pp-card .nav-icon'); await dice(A); await A.click('text=Añadir a un equipo…');
+    await reabre(A); await pestana(A, 'contacts'); await PERSONAS.opciones(A); await dice(A); await A.click('text=Añadir a un equipo…');
     ok('«Añadir a un equipo…» recién abierta la app: ofrece tus equipos', await hasta(() => A.evaluate(() => /Añadir a Bea a/.test(document.body.innerText)), 5000), await dice(A)); await A.keyboard.press('Escape'); await sleep(400);
-    await A.route(RUTA, r => r.abort()); await reabre(A); await pestana(A, 'teams'); await A.click('.pp-team:has-text("Casa")'); await sleep(1500);
+    await A.route(RUTA, r => r.abort()); await reabre(A); await pestana(A, 'teams'); await PERSONAS.equipo(A, 'Casa'); await sleep(1500);
     const v = await A.evaluate(() => document.querySelector('.space-body').innerText.replace(/\s+/g, ' ')); ok('abrir un equipo sin conexión: dice que hace falta, no que te han echado', /Se abrirá solo cuando vuelva la conexión/.test(v), v);
     await A.unroute(RUTA); ok('…y se abre solo al volver', await hasta(() => A.$('.space-task:has-text("Pan")'), 16000));
     await A.context().close();
@@ -212,7 +213,7 @@ const ok = (n, c, e) => { if (!c) fails++; console.log((c ? 'OK   ' : 'FAIL ') +
   const chatDeEquipo = async () => {
     const [A, B, C] = await Promise.all([mk('doce@example.com', 'Ana'), mk('trece@example.com', 'Bea'), mk('catorce@example.com', 'Caco')]);
     const sid = await equipo(A, 'Piso'), cid = 'tm_' + sid, enlace = await A.evaluate(id => Whider.People.teamLink(id), sid);
-    const abre = async p => { await pestana(p, 'teams'); await p.click('.pp-team:has-text("Piso")'); await p.click('.pp-team-acts .btn:has-text("Chat del equipo")'); };
+    const abre = async p => { await pestana(p, 'teams'); await PERSONAS.chatDeEquipo(p, 'Piso'); };
     const escribe = async (p, t) => { await p.waitForSelector('.ct-input'); await p.fill('.ct-input', t); await p.click('.ct-send'); };
     const ve = p => p.evaluate(() => [...document.querySelectorAll('.screen.active .ct-text')].map(x => x.textContent).join()), lista = p => p.evaluate(() => Whider.Chat.list().map(c => c.id).join());
     await abre(A); await escribe(A, 'Hola, equipo'); await sleep(700); await A.goto(APP.replace('/app', '/privacidad/'));

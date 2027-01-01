@@ -105,19 +105,28 @@ window.Whider = window.Whider || {};
      otra cambió después (según su hora, «ft») se conservan. Algunos campos van juntos. */
   var FIELD_GROUPS = { done: ['done', 'doneOn', 'doneAt', 'spawnedId'], date: ['date', 'dom', 'warnedAt', 'remindedAt'], repeat: ['repeat', 'days'] };
   function stampOf(x) { return x.updatedAt || x.createdAt || 0; }
+  /**
+   * El tiempo dedicado a una tarea solo suma: se queda el mayor. Menos en una de cada día, que empieza de cero cada día: ahí
+   * cuenta el de la última vez que se hizo, y solo entre los de ese mismo día, el mayor.
+   */
+  function spentIn(win, lose) {
+    var a = win.focusMin || 0, b = lose.focusMin || 0;
+    var X = W.Schema, da = X.isRoutine(win) ? X.workedOn(win) : '', db = X.isRoutine(win) ? X.workedOn(lose) : '';
+    return da === db ? Math.max(a, b) : da > db ? a : b;
+  }
   function mergeTask(x, y) {
     var sx = stampOf(x), sy = stampOf(y);
     var win = sy > sx ? y : x, lose = win === x ? y : x;
     var fw = win.ft || {}, fl = lose.ft || {};
     var keys = Object.keys(fl).filter(function (k) { return (fl[k] || 0) > (fw[k] || 0); });
-    if (!keys.length && (lose.focusMin || 0) <= (win.focusMin || 0)) return win;
+    var spent = spentIn(win, lose);
+    if (!keys.length && spent === (win.focusMin || 0)) return win;
     var out = Object.assign({}, win, { ft: Object.assign({}, fw) });
     keys.forEach(function (k) {
       (FIELD_GROUPS[k] || [k]).forEach(function (f) { out[f] = lose[f]; });
       out.ft[k] = fl[k];
     });
-    // El tiempo de enfoque dedicado solo suma: se queda el mayor
-    out.focusMin = Math.max(win.focusMin || 0, lose.focusMin || 0);
+    out.focusMin = spent;
     out.updatedAt = Math.max(sx, sy);
     return out;
   }

@@ -8,6 +8,7 @@ const chatSinNube = (mensajes) => {
     preview: (m) => m.text, loadMsgs: () => Promise.resolve(), messages: () => ms
   });
   Whider.People.blocker = () => null;
+  Whider.State.social.enabled = true;
   Whider.State.ui.chat = 'x1';
   Whider.Router.go('chats');
 };

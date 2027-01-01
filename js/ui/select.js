@@ -98,7 +98,7 @@ window.Whider = window.Whider || {};
     var copies = list.map(function (id) {
       var t = JSON.parse(JSON.stringify(st.find(id)));
       delete t.id; t.done = false; t.doneOn = null; t.doneAt = null; t.spawnedId = null; t.warnedAt = null; t.remindedAt = null;
-      t.focusMin = 0; t.createdAt = Date.now();
+      t.startedAt = null; t.focusMin = 0; t.createdAt = Date.now();
       t.subtasks = t.subtasks.map(function (s) { return { text: s.text, done: false }; });
       return t;
     });
@@ -126,20 +126,27 @@ window.Whider = window.Whider || {};
     });
   }
 
+  function applyTime(hm) { return apply(function (t) { return { time: hm, date: t.date || U.today() }; }, W.t('a las {time}', { time: U.fmtTime(hm) }), 'clock'); }
   function pickTime(anchorEl) {
+    // Desde la 2.0, con el selector de WHIDER: todas las horas a la vista
+    if (W.Next.on()) {
+      return W.UI.pickTime({ anchor: anchorEl, plain: true, ok: W.t('Aplicar'), clear: W.t('Sin hora'), onPick: function (hm) {
+        if (hm) applyTime(hm); else apply({ time: null }, W.t('sin hora'), 'clock');
+      } });
+    }
     var opts = ['09:00', '12:00', '15:00', '18:00', '20:00'].map(function (t) { return { value: t, label: U.fmtTime(t), icon: 'clock' }; });
     opts.push({ value: 'pick', label: W.t('Otra hora…'), icon: 'edit', gap: true });
     opts.push({ value: 'none', label: W.t('Sin hora'), icon: 'close' });
     return W.Menu.open(anchorEl, opts).then(function (v) {
       if (!v) return;
       if (v === 'none') return apply({ time: null }, W.t('sin hora'), 'clock');
-      if (v !== 'pick') return apply(function (t) { return { time: v, date: t.date || U.today() }; }, W.t('a las {time}', { time: U.fmtTime(v) }), 'clock');
+      if (v !== 'pick') return applyTime(v);
       var input = U.el('input.input', { attrs: { type: 'time', 'aria-label': W.t('Hora') } });
       input.value = '10:00';
       var s = W.Sheet.open({ title: W.t('Elegir la hora'), body: [input],
         foot: [U.el('button.btn.primary', { text: W.t('Aplicar'), on: { click: function () {
           var hm = input.value; s.close();
-          if (hm) apply(function (t) { return { time: hm, date: t.date || U.today() }; }, W.t('a las {time}', { time: U.fmtTime(hm) }), 'clock');
+          if (hm) applyTime(hm);
         } } })] });
       setTimeout(function () { input.focus(); }, 60);
     });

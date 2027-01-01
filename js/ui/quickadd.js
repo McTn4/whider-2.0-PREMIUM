@@ -118,24 +118,8 @@ window.Whider = window.Whider || {};
           });
         });
         chips.appendChild(dayChip);
-        var timeText = U.el('span', { text: time ? U.fmtTime(time) : W.t('Hora') });
-        var timeChip = U.el('span.chip' + (time ? '.on' : ''), [U.icon('clock'), timeText]);
-        var ti = U.el('input.overlay-input', { attrs: { type: 'time', 'aria-label': W.t('Hora') } });
-        ti.value = time || '';
-        ti.addEventListener('click', function () { try { if (ti.showPicker) ti.showPicker(); } catch (e) { /* lo abre el sistema */ } });
-        // Cada número que se escribe y cada toque en el selector ya es un cambio: el campo no se vuelve a crear, porque se
-        // cerraría a medio elegir («10:03» en vez de «10:30»)
-        ti.addEventListener('change', function () {
-          manual.time = ti.value || null;
-          timeText.textContent = manual.time ? U.fmtTime(manual.time) : W.t('Hora');
-          timeChip.classList.toggle('on', !!manual.time);
-          if (!manual.time || value('date')) return;
-          manual.date = U.today();
-          dayChip.querySelector('span').textContent = dayLabel(manual.date);
-          dayChip.classList.add('on');
-        });
-        timeChip.appendChild(ti);
-        chips.appendChild(timeChip);
+        // Desde la 2.0, con el selector de WHIDER (js/ui/timepicker.js); en la 1.0, con el del sistema
+        chips.appendChild(W.Next.on() ? chip('clock', time ? U.fmtTime(time) : W.t('Hora'), !!time, function (b) { pickTime(b, dayChip); }) : systemTime(time, dayChip));
         chips.appendChild(chip(l ? W.Lists.icon(l) : 'list', l ? l.name : W.t('Sin categoría'), !!l, function (b) {
           W.Menu.open(b, [{ value: '', label: W.t('Sin categoría'), on: !l }].concat(st.lists.map(function (x) { return { value: x.id, label: x.name, on: x.id === listId }; })))
             .then(function (v) { if (v !== undefined) { manual.listId = v || null; drawChips(); } });
@@ -150,6 +134,32 @@ window.Whider = window.Whider || {};
           W.Menu.open(b, Object.keys(st.REPEATS).map(function (k) { return { value: k, label: k === 'none' ? W.t('Nunca') : st.REPEATS[k], on: k === repeat }; }))
             .then(function (v) { if (v) { manual.repeat = v; drawChips(); } });
         }));
+      };
+
+      /**
+       * Pone la hora elegida. Cada toque en el selector (y cada número que se escribe en él) ya es un cambio: los botones se
+       * ponen al día sin volver a crearlos, porque el selector se cerraría a medio elegir («10:03» en vez de «10:30»)
+       */
+      var setTime = function (hm, timeChip, dayChip) {
+        manual.time = hm || null;
+        timeChip.querySelector('span').textContent = hm ? U.fmtTime(hm) : W.t('Hora');
+        timeChip.classList.toggle('on', !!hm);
+        if (!hm || value('date')) return;
+        manual.date = U.today();
+        dayChip.querySelector('span').textContent = dayLabel(manual.date);
+        dayChip.classList.add('on');
+      };
+      var pickTime = function (b, dayChip) {
+        W.UI.pickTime({ anchor: b, value: value('time'), date: value('date'), clear: value('time') ? W.t('Quitar la hora') : '', onPick: function (hm) { setTime(hm, b, dayChip); } });
+      };
+      var systemTime = function (time, dayChip) {
+        var timeChip = U.el('span.chip' + (time ? '.on' : ''), [U.icon('clock'), U.el('span', { text: time ? U.fmtTime(time) : W.t('Hora') })]);
+        var ti = U.el('input.overlay-input', { attrs: { type: 'time', 'aria-label': W.t('Hora') } });
+        ti.value = time || '';
+        ti.addEventListener('click', function () { try { if (ti.showPicker) ti.showPicker(); } catch (e) { /* lo abre el sistema */ } });
+        ti.addEventListener('change', function () { setTime(ti.value, timeChip, dayChip); });
+        timeChip.appendChild(ti);
+        return timeChip;
       };
 
       var pickDate = function (cur) {

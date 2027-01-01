@@ -1,6 +1,7 @@
 // Recorrer todas las pantallas en ordenador y móvil, sin errores, con capturas (opcional: carpeta en el argumento)
 const { chromium } = require('playwright');
 const { APP } = require('./_util');
+const PERSONAS = require('./_personas');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const URL = APP,
   OUT = process.argv[2];
@@ -72,7 +73,7 @@ async function setup(b, viewport, mobile) {
       ['2', 'tasks'],
       ['3', 'calendar'],
       ['4', 'notes'],
-      ['5', 'friends'],
+      ['5', PERSONAS.PANTALLA],
       ['1', 'home']
     ]) {
       await p.keyboard.press(k);
@@ -125,7 +126,7 @@ async function setup(b, viewport, mobile) {
     ok('Atrás vuelve a la portada del Cuaderno', await p.evaluate(() => Whider.State.activeScreen === 'notes' && !Whider.State.ui.page));
     await p.click('#screen-notes .people-btn');
     await sleep(450);
-    ok('Personas sin cuenta: explica qué falta', await p.evaluate(() => Whider.State.activeScreen === 'friends' && /cuenta|Cuentas/i.test(document.querySelector('#screen-friends').textContent)));
+    ok('Personas sin cuenta: explica qué falta', await p.evaluate((s) => Whider.State.activeScreen === s && /cuenta|Cuentas/i.test(document.querySelector('#screen-' + s).textContent), PERSONAS.PANTALLA));
     await p.evaluate(() => Whider.Router.go('chats'));
     await sleep(400);
     ok('Chats: ninguna sección de abajo marcada (Personas está arriba)', await p.evaluate(() => !document.querySelector('.dock .tab.active')));

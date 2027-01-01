@@ -15,13 +15,30 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
 
 ### Novedades
 
+- **La hora, con el selector de WHIDER**: al ponerle hora a una tarea eliges entre las horas del día y los minutos de cinco en
+  cinco, o la escribes. Señala las horas en las que ya tienes algo y dice cuánto falta.
+- **Haciendo**: pulsa ▶ en una tarea y WHIDER dice «Haciendo» y cuenta el tiempo. El contador está en su fila y arriba, en
+  todas las secciones. Lo pausas y sigues cuando quieras, y al completarla queda cuánto le has dedicado.
+- **El recuento del día, en Inicio**: cuántas llevas, cuántas te quedan y de qué importancia, lo que va con retraso y la
+  semana, de un vistazo.
+- **Personas, en una sola lista**: contactos, equipos y mensajes juntos, con buscador y filtros. Las solicitudes salen
+  arriba, y «Añadir» reúne tu código, tu QR y el código de otra persona.
 - **Claude, desde Ajustes**: en **Ajustes → Claude** («Apps conectadas») están los pasos para conectar WHIDER con
   Claude, la dirección del conector para copiar y un botón que abre Claude. Ahí ves si Claude está conectado, desde
   cuándo y cuándo lo usó por última vez, y lo desconectas al momento (o quitas solo una conexión si tienes varias, por
   ejemplo Claude y Claude Code). Necesita una cuenta de WHIDER.
 
+### Correcciones
+
+- **Un mensaje que llegaba justo al abrir un chat**, o al volver la conexión, podía no verse hasta entrar otra vez en él.
+
 ### Para desarrolladores
 
+- Lo nuevo de la 2.0 está en la app, apagado (`W.Next.on()`, en `js/core/next.js`), y se ve antes de tiempo en `/app?v=2`.
+  Qué trae, cómo se guarda y qué hacer el día que salga: [`docs/VERSION-2.0.md`](docs/VERSION-2.0.md). Con `WHIDER_NEXT=1`
+  delante, las pruebas miran la app así.
+- `W.Live.watch` da en `docs`, el segundo argumento, los documentos nuevos o cambiados de una consulta. `snap.docChanges()`
+  se dejaba los que Firestore había dado antes «de la memoria». Pruebas: `escuchas` (unitaria) y `tiempo-real`.
 - Ajustes → Claude (`js/core/claude.js` y `claudePage` en `js/screens/settings.js`) solo se enseña desde WHIDER 2.0
   (`W.Claude.available()`); `WHIDER_CONFIG.claude` la enseña (`true`) o la quita (`false`) en cualquier versión. En la
   1.0 y en sus correcciones no aparece, aunque el conector de Claude funciona igual.

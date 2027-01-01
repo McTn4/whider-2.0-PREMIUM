@@ -1,7 +1,7 @@
 // 1.0: enlace #cuenta (eliminar la cuenta desde la web), tamaño de letra del sistema en Android,
 // enlaces externos, página de privacidad y selector de hora de «Nueva tarea»
 const { chromium } = require('playwright');
-const { APP } = require('./_util');
+const { APP, NEXT, escribeHora } = require('./_util');
 const { simular, entrar } = require('./_cuentas');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const BASE = APP.replace(/app$/, ''), EMU = 'http://127.0.0.1:9099', PROJECT = 'demo-whider';
@@ -35,9 +35,12 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? 'OK   ' : 'FAIL ') + m
     await p.evaluate(() => { while (Whider.Sheet.closeTop()); }); await sleep(400);
     // Selector de hora en «Nueva tarea»: etiqueta con campo (no un campo dentro de un botón)
     await p.evaluate(() => Whider.QuickAdd.open({})); await sleep(700);
-    const chip = await p.evaluate(() => { const i = document.querySelector('.sheet-root .chips input[type=time]'); return i ? { tag: i.parentElement.tagName, inButton: !!i.closest('button') } : null; });
-    ok(chip && chip.tag === 'SPAN' && !chip.inButton, 'la hora es un campo dentro de una etiqueta', chip);
-    await p.fill('.sheet-root .chips input[type=time]', '17:45'); await p.dispatchEvent('.sheet-root .chips input[type=time]', 'change'); await sleep(300);
+    if (NEXT) await escribeHora(p, '17:45');
+    else {
+      const chip = await p.evaluate(() => { const i = document.querySelector('.sheet-root .chips input[type=time]'); return i ? { tag: i.parentElement.tagName, inButton: !!i.closest('button') } : null; });
+      ok(chip && chip.tag === 'SPAN' && !chip.inButton, 'la hora es un campo dentro de una etiqueta', chip);
+      await p.fill('.sheet-root .chips input[type=time]', '17:45'); await p.dispatchEvent('.sheet-root .chips input[type=time]', 'change'); await sleep(300);
+    }
     ok(await p.evaluate(() => /17:45/.test(document.querySelector('.sheet-root .chips').textContent)), 'elegir la hora la muestra en la etiqueta');
     ok(errs.length === 0, 'sin errores (Android simulado)', errs);
     await ctx.close();

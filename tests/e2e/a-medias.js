@@ -4,7 +4,8 @@
 // que saca de un campo hace lo suyo a la primera y lo escrito se guarda, y el de un botón llega aunque el cambio llegue con él
 // pulsado. Una ventana con algo escrito pregunta al cerrarla.
 const { chromium, devices } = require('playwright');
-const { APP } = require('./_util');
+const { APP, escribeHora } = require('./_util');
+const { PANTALLA } = require('./_personas');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -297,7 +298,7 @@ async function comunes(p, escribe, movil) {
     for (const s of ['tasks', 'calendar', 'notes', 'friends', 'home']) {
       await pulsa('#topbar [data-go="' + s + '"]');
       await sleep(250);
-      if (await p.evaluate(() => Whider.State.activeScreen) !== s) perdidos.push(s);
+      if (await p.evaluate(() => Whider.State.activeScreen) !== (s === 'friends' ? PANTALLA : s)) perdidos.push(s);
     }
     for (const [boton, abierta] of [['.tb-new', '.sheet-layer.open .quick-add'], ['.tb-search', '.sheet-layer.open .palette'], ['.tb-me', '.menu-layer.open']]) {
       await pulsa('#topbar ' + boton);
@@ -438,11 +439,7 @@ async function comunes(p, escribe, movil) {
   await p.evaluate(() => { Whider.QuickAdd.open({}); });
   await sleep(450);
   await p.keyboard.type('Llamar al taller');
-  await p.locator('.sheet-layer.open input[type=time]').focus();
-  await p.keyboard.type('0930', { delay: 60 });
-  const valor = await p.evaluate(() => (document.querySelector('.sheet-layer.open input[type=time]') || {}).value);
-  // Si este navegador la pide con «a. m.», falta escribirlo
-  if (!valor) await p.keyboard.type('a');
+  await escribeHora(p, '09:30');
   await p.locator('.sheet-layer.open .btn.primary').click(CLIC);
   await sleep(400);
   const h = await hay(p, 'Llamar al taller');
