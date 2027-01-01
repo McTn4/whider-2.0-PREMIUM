@@ -51,7 +51,8 @@ final class Instalar: XCTestCase {
         veces = 0
       }
       usleep(300_000)
-    } while Date() < hasta
+      // Con el Mac de GitHub muy cargado, cada mirada ha llegado a tardar varios segundos: si está, se termina de comprobar
+    } while Date() < hasta || (1...3).contains(veces)
     return nil
   }
   /// Un toque en su centro
