@@ -89,6 +89,42 @@ function apunta(puerto, conversa) {
     // La página se va: lo que queda por mandar, ahora. Sin esta línea, lo siguiente que se cargue es que se ha caído
     if (t === 'pagehide') envia(lineas.splice(0).join('\n') + '\n').catch(() => {});
   });
+  /**
+   * Un toque que no acaba en clic: qué hay ahora debajo del dedo y qué ha cambiado en la página desde que se puso. Safari no
+   * hace el clic si lo que se toca ya no está al levantarlo, o si al tocar aparece algo nuevo
+   */
+  const nombre = (n) =>
+      !n || !n.tagName ? '(nada)' : n.id ? '#' + n.id : [n.tagName.toLowerCase(), ...n.classList].slice(0, 2).join('.'),
+    vigila = {
+      attributes: true,
+      attributeFilter: ['class', 'style', 'hidden', 'inert'],
+      childList: true,
+      subtree: true
+    };
+  let cambios = [];
+  const mira = new MutationObserver((l) => {
+    for (const m of l) cambios.push((m.attributeName ? m.attributeName + ' de ' : '') + nombre(m.target));
+  });
+  oye('touchstart', ({ target }) => {
+    const clics = T.clics;
+    cambios = [];
+    mira.observe(document, vigila);
+    // Se escucha en lo que se ha tocado: si se quita de la página mientras tanto, a la ventana no le llega
+    const alza = (e) => {
+      for (const t of ['touchend', 'touchcancel']) target.removeEventListener(t, alza);
+      const { clientX: x, clientY: y } = e.changedTouches[0];
+      setTimeout(() => {
+        mira.disconnect();
+        if (T.clics > clics) return;
+        const van = [...new Set(cambios)];
+        di(
+          `toque sin clic en${cual(target) || ' (nada)'} · debajo del dedo: ${nombre(document.elementFromPoint(x, y))}` +
+            ` · ${target.isConnected ? 'sigue' : 'ya no está'} · ${van.length ? 'cambia ' + van.slice(0, 8).join(', ') : 'no cambia nada'}`
+        );
+      }, 900);
+    };
+    for (const t of ['touchend', 'touchcancel']) target.addEventListener(t, alza, { passive: true });
+  });
   oye('keydown keyup', (e, t) => {
     if (e.key.length > 1 && (t === 'keydown' || e.key === 'Shift'))
       di(
@@ -306,6 +342,9 @@ const archivos =
   PUERTO +
   ')</script>';
 
+/** La hora de una línea del registro, en segundos (minutos y segundos: cada hora vuelve a empezar) */
+const cuando = (l) => Number(l.slice(0, 2)) * 60 + parseFloat(l.slice(3));
+
 module.exports = {
   puerto: PUERTO,
   teclado,
@@ -320,10 +359,41 @@ module.exports = {
    */
   menuSinVer: (registro) => {
     const lineas = registro.split('\n'),
-      cuando = (l) => Number(l.slice(0, 2)) * 60 + parseFloat(l.slice(3)),
       sale = lineas.map((l) => / focusin Opciones$/.test(l)).lastIndexOf(true),
       cierra = lineas.find((l, n) => n > sale && / focusout Opciones$/.test(l));
     return sale >= 0 && (!cierra || (cuando(cierra) - cuando(lineas[sale]) + 3600) % 3600 > 10);
+  },
+  /**
+   * Las líneas por su hora. Las de la página llegan después que las de Xcode (las manda juntas y, si está ocupada, tarde), y así
+   * las de cada toque quedan detrás de su «TOCA»
+   */
+  porHoras: (registro) => {
+    let hora = 0,
+      antes = 0;
+    return registro
+      .split('\n')
+      .filter(Boolean)
+      .map((l, i) => {
+        // (las de las páginas de control no llevan hora: se quedan donde están)
+        const t = /^\d\d:\d\d/.test(l) ? cuando(l) : antes;
+        // De una línea a otra pueden ir unos segundos atrás; media hora, es que ha empezado otra
+        if (t < antes - 1800) hora += 3600;
+        if (t > antes + 1800 && hora) return { l, i, t: t + hora - 3600 };
+        antes = t;
+        return { l, i, t: t + hora };
+      })
+      .sort((a, b) => a.t - b.t || a.i - b.i)
+      .map((x) => x.l);
+  },
+  /** ¿Se ha tocado algo de la página y no le ha llegado ni el dedo? Entonces el toque se lo ha quedado el simulador */
+  sinDedo: (registro, que) => {
+    const lineas = module.exports.porHoras(registro);
+    return lineas.some((l, i) => {
+      if (!l.includes(' TOCA «' + que + '»')) return false;
+      const sigue = lineas.slice(i + 1),
+        otro = sigue.findIndex((x) => / TOCA /.test(x));
+      return !(otro < 0 ? sigue : sigue.slice(0, otro)).some((x) => / (touchstart|click)/.test(x));
+    });
   }
 };
 

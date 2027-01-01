@@ -167,13 +167,16 @@ const ultimas = [],
  * tiene el cursor solo se cuenta tras tocar algo, hasta que sale el teclado
  */
 const resumen = (t) =>
-  t
-    .split('\n')
-    .filter(
-      (l, i, a) =>
-        (!/ focus(in|out)/.test(l) || a.slice(Math.max(0, i - 8), i).some((x) => / click/.test(x))) &&
-        !(/ touch(start|end)/.test(l) && a.slice(i, i + 9).some((x) => / click/.test(x)))
-    )
+  toques
+    .porHoras(t)
+    .filter((l, i, a) => {
+      if (/ focus(in|out)/.test(l)) return a.slice(Math.max(0, i - 8), i).some((x) => / click/.test(x));
+      if (!/ touch(start|end)/.test(l)) return true;
+      // Hasta el siguiente toque: si no, el clic del segundo escondía que el primero no lo había hecho
+      const sigue = a.slice(i + 1, i + 9),
+        otro = sigue.findIndex((x) => / (TOCA|touchstart)/.test(x));
+      return !(otro < 0 ? sigue : sigue.slice(0, otro)).some((x) => / click/.test(x));
+    })
     .reduce((a, l) => {
       const que = l.replace(/^[\d:.]+ /, ''),
         u = a[a.length - 1];
@@ -499,7 +502,8 @@ async function entra() {
   // Primero desde el icono: la sesión de Safari se queda abierta, y para instalarla hace falta ver la pantalla de entrar
   prueba(
     'test7EntrarIcono',
-    'desde el icono se entra con Google, se vuelve y la sesión se queda; cerrar la ventana sin entrar no lo bloquea'
+    'desde el icono se entra con Google, se vuelve y la sesión se queda; cerrar la ventana sin entrar no lo bloquea',
+    (registro) => toques.sinDedo(registro, 'Omitir')
   );
   prueba('test7EntrarMisma', 'con el dominio propio para entrar, desde el icono se entra en la misma ventana');
   prueba('test7EntrarSafari', 'en Safari se entra con Google y se vuelve a WHIDER');

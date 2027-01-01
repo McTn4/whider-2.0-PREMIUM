@@ -448,8 +448,11 @@ final class Instalar: XCTestCase {
     let desde = Date()
     apunta("TOCA el icono de \(nombre)")
     icono.tap()
-    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30 * lento), "no se abre como una app")
-    apunta(String(format: "abierta, tras %.1f s", Date().timeIntervalSince(desde)))
+    // Abrirla es cosa del iPhone. Con el Mac de GitHub muy cargado ha llegado a tardar 106 segundos; en cuanto se abre, se sigue
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 150 * lento), "no se abre como una app")
+    let tarda = Date().timeIntervalSince(desde)
+    apunta(String(format: "abierta, tras %.1f s", tarda))
+    if tarda > 30 * lento { nota(String(format: "el iPhone tarda %.0f s en abrir \(nombre)", tarda)) }
     // La pantalla de carga tapa la app, y Xcode ya ve lo que hay debajo: un toque antes de que se vaya no le llega a nadie
     guard conCarga else { return }
     // (con el Mac de GitHub muy cargado ha llegado a tardar minuto y medio; en cuanto se va, se sigue)
