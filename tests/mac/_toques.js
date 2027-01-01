@@ -167,9 +167,37 @@ function apunta(puerto, conversa) {
     Router.go('notes');
     Notes.openPage(pagina.id);
   };
+  /**
+   * Al volver de entrar, Firebase no contesta. Espera a dos cosas: a guardar en la base de datos del navegador y a lo que le
+   * llega de Google (apis.google.com). Cuál de las dos no va
+   */
+  const sondea = () => {
+    const t = performance.now(),
+      { gapi } = /** @type {any} */ (window),
+      cuenta = (x) => di('sonda: ' + x + ', en ' + Math.round(performance.now() - t) + ' ms'),
+      deGoogle = performance.getEntriesByType('resource').filter((e) => /apis\.google/.test(e.name));
+    di(
+      `sonda: lo de Google ${gapi ? (gapi.iframes ? 'está' : 'a medias') : 'no ha llegado'} (${deGoogle.length} archivos)` +
+        ` · ${document.querySelectorAll('iframe').length} marcos`
+    );
+    const q = indexedDB.open('firebaseLocalStorageDb');
+    q.onerror = () => cuenta('la base de datos no se abre');
+    q.onblocked = () => cuenta('la base de datos está ocupada');
+    q.onsuccess = () => {
+      cuenta('la base de datos se abre');
+      for (const modo of /** @type {IDBTransactionMode[]} */ (['readonly', 'readwrite'])) {
+        const tx = q.result.transaction('firebaseLocalStorage', modo);
+        tx.oncomplete = () => cuenta(modo === 'readonly' ? 'se lee' : 'se escribe');
+        tx.onabort = tx.onerror = () => cuenta('no se puede: ' + tx.error);
+        if (modo === 'readonly') tx.objectStore('firebaseLocalStorage').count();
+        else tx.objectStore('firebaseLocalStorage').delete('sonda');
+      }
+    };
+  };
   // La página, parada: nada de lo que se toque llega hasta que sigue (si no se ve, es normal)
   let antes = performance.now(),
-    acceso = '';
+    acceso = '',
+    sondas = null;
   setInterval(() => {
     const x = performance.now();
     if (x - antes > 600 && !document.hidden) di('parada ' + Math.round(x - antes) + ' ms');
@@ -192,8 +220,13 @@ function apunta(puerto, conversa) {
     const { Auth } = /** @type {any} */ (window).Whider || {};
     if (!Auth || !Auth.configured()) return;
     const vuelve = Auth.redirecting(),
-      y = (Auth.loaded() ? 'con' : 'sin') + ' Firebase' + (vuelve ? ', volviendo de ' + vuelve : '');
+      y =
+        (Auth.loaded() ? 'con' : 'sin') +
+        ' Firebase' +
+        (Auth.user ? ', dentro' : '') +
+        (vuelve ? ', volviendo de ' + vuelve : '');
     if (y !== acceso) di('acceso: ' + (acceso = y));
+    if (vuelve && !sondas) for (const ms of (sondas = [4000, 20000])) setTimeout(() => Auth.user || sondea(), ms);
   }, 100);
   // Que sigue viva, cada segundo: si Xcode no ve nada en ella, así se sabe si es que se ha parado
   setInterval(() => envia('').catch(() => {}), 1000);
