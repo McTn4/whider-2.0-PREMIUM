@@ -16,7 +16,8 @@
 //    «Entrar con Google en el navegador». Cerrarla no es un error; y si falla, el mensaje es para quien usa la app: lo que ha
 //    dicho el sistema queda en Ayuda → Errores recientes.
 //  - Con mala conexión: a una cuenta nueva se le presenta la app nada más entrar, no segundos después encima de lo que
-//    esté escribiendo; y a quien ya la usaba no se le presenta otra vez porque la nube tarde.
+//    esté escribiendo; a quien ya la usaba no se le presenta otra vez porque la nube tarde; y a quien entra en otro móvil sin
+//    haberla hecho no se le pone encima si ya está escribiendo: le sale la próxima vez.
 //  - Si el navegador es tan antiguo que no entiende el sistema de cuentas (en Android, la vista web sin actualizar), dice qué
 //    hay que actualizar, y no «Comprueba tu conexión».
 // La ventana y la redirección de cada proveedor se simulan (ver _cuentas.js); todo lo demás es lo de verdad.
@@ -334,11 +335,11 @@ const caducar = (p) =>
   ok(st.cancel, '/entrar/: en Android, que ya tiene la barra del navegador para cerrarla, no sale «Cancelar»', st);
 
   /* 6. Con mala conexión (cada petición a la nube tarda), la presentación sale a su hora o no sale */
-  const lenta = async (p) => {
-    await p.route(/:8085\//, async (r) => { await sleep(2500); await r.continue().catch(() => {}); });
+  const lenta = async (p, quien = 'Nieves', tarda = 2500) => {
+    if (tarda) await p.route(/:8085\//, async (r) => { await sleep(tarda); await r.continue().catch(() => {}); });
     await p.goto(APP);
     await waitFor(p, () => Whider.AuthScreen.isOpen());
-    await entrar(p, 'nieves@example.com', 'Nieves');
+    await entrar(p, quien.toLowerCase() + '@example.com', quien);
     await p.waitForFunction(() => !Whider.AuthScreen.isOpen(), null, { timeout: 15000 });
   };
   const movil = { viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true };
@@ -359,6 +360,23 @@ const caducar = (p) =>
   const sigue = await L2.evaluate(() => ({ presentacion: Whider.Onboarding.isOpen(), escrito: document.activeElement.value }));
   ok(!sigue.presentacion && sigue.escrito === 'Regar las plantas', 'a quien ya la usaba no se le presenta otra vez porque la nube tarde: sigue escribiendo', sigue);
   ok(await waitFor(L2, () => Whider.State.tasks.some((t) => t.text === 'De antes') && Whider.State.meta.onboarded && !Whider.Onboarding.isOpen(), null, 20000), 'y al contestar la nube, están sus tareas');
+  // Quien se fue sin hacerla y entra en otro móvil: si ya está escribiendo cuando contesta la nube, tampoco se le pone encima
+  const L3 = await device(b, cfg, movil, null, 'cuenta sin presentación');
+  await lenta(L3, 'Olga', 0);
+  ok(await waitFor(L3, () => Whider.Onboarding.isOpen() && Whider.Sync.status === 'synced', null, 20000), 'una cuenta nueva se va sin hacer la presentación');
+  await sleep(3500);
+  await L3.context().close();
+  const L4 = await device(b, cfg, movil, null, 'cuenta sin presentación, otro móvil');
+  await lenta(L4, 'Olga', 1200);
+  await L4.locator('.screen.active input[aria-label="Nueva tarea para hoy"]').tap();
+  await L4.keyboard.type('Regar las plantas');
+  const contesta = await waitFor(L4, () => Whider.Sync.status === 'synced', null, 30000);
+  await sleep(700);
+  const escribe = await L4.evaluate(() => ({ presentacion: Whider.Onboarding.isOpen(), escrito: document.activeElement.value }));
+  ok(contesta && !escribe.presentacion && escribe.escrito === 'Regar las plantas', 'y si en otro móvil ya está escribiendo cuando contesta la nube, no se le pone encima', { contesta, ...escribe });
+  await L4.unroute(/:8085\//);
+  await L4.goto(APP);
+  ok(await waitFor(L4, () => Whider.Onboarding.isOpen(), null, 20000), 'le sale la próxima vez que abre la app');
 
   /* 7. Un navegador tan antiguo que no entiende la biblioteca de Firebase */
   const antiguo = () => { delete window.AbortController; };
@@ -386,7 +404,7 @@ const caducar = (p) =>
   ok(enAndroid.every((t) => /actualiza Chrome y «Android System WebView» en Google Play/.test(t)), 'y en la app de Android, qué hay que actualizar y dónde', enAndroid);
   ok(!/conexión|antiguo|actualiza/i.test(sinRed[0]) && /Comprueba tu conexión/.test(sinRed[1]) && !/antiguo|actualiza/i.test(sinRed[1]), 'sin conexión, al pulsar, sigue diciendo que compruebes la conexión', sinRed);
 
-  const errs = [].concat(A.errs, N.errs, G.errs, M.errs, O.errs, I.errs, And.errs, And2.errs, E.errs, E2.errs, L.errs, L2.errs);
+  const errs = [].concat(A.errs, N.errs, G.errs, M.errs, O.errs, I.errs, And.errs, And2.errs, E.errs, E2.errs, L.errs, L2.errs, L3.errs, L4.errs);
   ok(errs.length === 0, 'sin errores', errs);
   await b.close();
   console.log(fails ? fails + ' FALLOS' : 'TODO OK');

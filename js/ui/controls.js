@@ -261,6 +261,7 @@ window.Whider = window.Whider || {};
     keepCaret: keepCaret,
     trail: trail,
     cover: cover,
+    isField: isField,
     keepInside: keepInside,
 
     /**

@@ -1180,7 +1180,13 @@ final class Instalar: XCTestCase {
     guard seguidas >= 3 else { guarda("falta", app); return XCTFail("tras entrar no se ve Inicio") }
     // La cuenta es la misma en todas: cada icono, su tarea
     let tarea = "Regar las plantas de " + icono
-    campo.tap()
+    // Con el Mac muy cargado, la nube puede contestar, y salir la presentación, justo al ir a tocar el campo
+    for i in 1...3 {
+      if let sitio = escrito("Nueva tarea para hoy", 5) { pulsa(sitio, app) }
+      if ve(app, "Omitir", 3) == nil { break }
+      nota("la presentación sale al ir a escribir (\(i))")
+      omite()
+    }
     app.typeText(tarea + "\n")
     XCTAssertNotNil(ve(app, tarea, 10), "la tarea no sale en la lista")
     pausa(4)

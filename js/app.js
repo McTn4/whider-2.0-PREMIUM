@@ -224,7 +224,10 @@ window.Whider = window.Whider || {};
         S.dropExampleLists();
         S.setMeta('exampleListsChecked', true);
       }
-      if (!S.meta.onboarded) W.Onboarding.start(); else openShared();
+      // Quien entra en otro dispositivo sin haberla hecho puede estar ya escribiendo, o con algo abierto, cuando contesta la
+      // nube: no se le pone encima. Sale la próxima vez que abra WHIDER
+      var busy = !!user && !fresh && (W.Sheet.isOpen() || W.UI.isField(document.activeElement));
+      if (S.meta.onboarded || busy) openShared(); else W.Onboarding.start();
     };
     // Con cuenta, se espera a la primera sincronización: si ya hiciste la presentación en otro
     // dispositivo, no se repite (ni se piden de nuevo nombre y color). Una cuenta nueva no tiene nada que esperar
