@@ -360,7 +360,7 @@ async function instala() {
     const cada = toques
       .porHoras(toques.lee(TOQUES).slice(antes) + '\n' + toques.lee(PEDIDO).slice(yaPedido))
       .filter((l) =>
-        / (TOCA|touch\w+|click|contextmenu|pagehide|toque sin clic|parada|---|(pide GET|contesta \d+ a) \/app(\.html)?(\?|$))/.test(
+        / (caso \d+|TOCA|touch\w+|click|contextmenu|pagehide|toque sin clic|parada|---|(pide GET|contesta \d+ a) \/app(\.html)?(\?|$))/.test(
           l
         )
       );

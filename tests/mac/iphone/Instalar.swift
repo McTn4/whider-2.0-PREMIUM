@@ -362,16 +362,15 @@ final class Instalar: XCTestCase {
         }
         safari.open(URL(string: direccion("PORTADA") + sin)!)
         let caso = "a los \(espera) s" + (nueva ? ", Safari recién abierto" : "") + (sin.isEmpty ? "" : ", sin registro")
-        let abrir = safari.links["Abrir WHIDER"].firstMatch
-        guard abrir.waitForExistence(timeout: 60 * lento) else { nota("portada, \(caso): no se ve «Abrir WHIDER»"); continue }
+        // Se busca y se toca como en test9Safari: con la página aún en blanco, Xcode puede dar antes otro enlace con ese nombre, de
+        // mucho más abajo, y «ve» solo da el que está en la pantalla. Tras esperar se busca otra vez, por si se ha movido
+        guard ve(safari, "Abrir WHIDER", 60) != nil else { nota("portada, \(caso): no se ve «Abrir WHIDER»"); continue }
         usleep(UInt32(espera * 1_000_000))
-        let f = abrir.frame
-        let habia = safari.buttons["Omitir"].exists
+        guard let abrir = ve(safari, "Abrir WHIDER", 10) else { nota("portada, \(caso): deja de verse «Abrir WHIDER»"); continue }
         let foto = XCUIScreen.main.screenshot()
-        apunta("TOCA «Abrir WHIDER» en \(Int(f.midX)),\(Int(f.midY)) · \(caso)" + (habia ? " · ya había un «Omitir»" : ""))
-        safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
-        apunta("tocado")
         van += 1
+        apunta("caso \(van): \(caso)" + (safari.buttons["Omitir"].exists ? " · ya había un «Omitir»" : ""))
+        pulsa(abrir)
         if safari.buttons["Omitir"].firstMatch.waitForExistence(timeout: 15 * lento) { continue }
         perdidos.append(caso)
         nota("portada, toque \(van) (\(caso)): no abre WHIDER")
