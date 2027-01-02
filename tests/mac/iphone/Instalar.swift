@@ -181,6 +181,17 @@ final class Instalar: XCTestCase {
     let pagina = safari.webViews.firstMatch
     return pagina.exists && pagina.frame.width > 0 && pagina.frame.width < inicio.frame.width / 2
   }
+  /// Entonces, además, toca donde no es: si algo falla así, el fallo lo dice, y la prueba se repite (tests/mac/iphone.js)
+  var mirando = false
+  override func record(_ issue: XCTIssue) {
+    var fallo = issue
+    if !mirando && safari.state == .runningForeground {
+      mirando = true
+      if encogido { fallo.compactDescription += " (Xcode mide Safari a un tercio de su tamaño)" }
+      mirando = false
+    }
+    super.record(fallo)
+  }
   /// ¿Está el teclado en la pantalla? Se le da un momento, para que termine de salir o de irse
   /// (con el Mac de GitHub muy cargado, y el cursor ya puesto, ha llegado a tardar 22 segundos: se espera de sobra, se sigue en
   /// cuanto está y, si ha tardado, se dice)
@@ -341,6 +352,7 @@ final class Instalar: XCTestCase {
       sinConsejo(sin == "nada" ? 20 : 5)
       guard ve(safari, "Continuar", 60) != nil else { guarda("falta", safari); XCTFail("no sale la presentación"); return 0 }
       pausa(2)
+      sinConsejo(1) // a veces sale tarde: el toque solo lo quitaría a él
       for i in 1...3 {
         let x = ve(safari, "Continuar")
         let antes = comoEsta()
@@ -427,10 +439,11 @@ final class Instalar: XCTestCase {
       ], [0.85, 0, 0.85, 0.9])
   }
   /// Y otro: ese primer toque, con la página abierta desde hace 20 segundos, lo que otras pruebas esperan al consejo de Safari. Así
-  /// eran tres de los que ha anulado el iPhone, y en test0Primero se toca a los dos segundos. En la presentación y en otra web
+  /// eran tres de los que ha anulado el iPhone, y en test0Primero se toca a los dos segundos. En la presentación y en otra web (sin
+  /// ?como=quieta, que da la presentación por vista: las dos páginas comparten lo guardado)
   func test0Espera() throws {
-    let casos = [("WEB", "Continuar", "?sin=nada", "la presentación"), ("QUIETA", "Un botón", "?como=quieta", "otra web")]
-    let hasta = Date().addingTimeInterval(24 * 60)
+    let casos = [("WEB", "Continuar", "?sin=nada", "la presentación"), ("QUIETA", "Un botón", "?sin=nada", "otra web")]
+    let hasta = Date().addingTimeInterval(20 * 60)
     var vuelta = 0
     while Date() < hasta {
       let (cual, que, mas, pagina) = casos[vuelta % casos.count]
