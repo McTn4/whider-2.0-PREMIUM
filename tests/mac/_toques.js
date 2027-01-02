@@ -22,7 +22,8 @@ const PUERTO = 8653;
  * cuentan y no hacen nada, para poder tocar lo mismo muchas veces; con ?con=sonido, la página prepara el sonido al poner el dedo; con
  * ?sin=previa, sus enlaces y sus fotos no tienen la vista previa que Safari enseña al mantenerlos pulsados (con ?sin=arrastre
  * tampoco se pueden arrastrar; con ?sin=seleccion, ni elegir su texto; y con ?sin=todo, ninguna de las tres cosas); con
- * ?con=largo, el clic de una pulsación larga en un enlace lo hace la página; con ?con=foto, el perfil de la app tiene una foto
+ * ?con=largo, el clic de una pulsación larga en un enlace lo hace la página; con ?con=foto, el perfil de la app tiene una foto; con
+ * ?con=directo, en sus enlaces y botones Safari no espera un segundo toque, el de ampliar
  */
 function apunta(puerto, conversa) {
   const con = new URLSearchParams(location.search),
@@ -61,6 +62,8 @@ function apunta(puerto, conversa) {
       'beforeend',
       `<style>a, img, button { -webkit-touch-callout: none; ${estilos[sin]} }</style>`
     );
+  if (con.get('con') === 'directo')
+    document.head.insertAdjacentHTML('beforeend', '<style>a, button { touch-action: manipulation; }</style>');
   if (con.get('con') === 'largo') {
     let t = 0,
       x = 0,

@@ -384,7 +384,8 @@ async function instala() {
       'Toques con Safari recién abierto'
     ],
     ['test0Enlace', 'se hacen en un enlace toques cada vez más largos', 'Toques en un enlace'],
-    ['test0PrimerEnlace', 'se toca un enlace con Safari recién abierto y el Mac lento', 'El primer toque en un enlace']
+    ['test0PrimerEnlace', 'se toca un enlace con Safari recién abierto y el Mac lento', 'El primer toque en un enlace'],
+    ['test0Seguidos', 'se toca un enlace muchas veces, con el Mac libre y con el Mac lento', 'Toques en un enlace']
   ]) {
     if (!(process.env.PRUEBAS || '').split(/[\s,]+/).includes(cual)) continue;
     const antes = toques.lee(TOQUES).length;

@@ -402,6 +402,15 @@ final class Instalar: XCTestCase {
   ]
   /// Lo mismo que test0Primero, en un enlace
   func test0PrimerEnlace() throws { primeros(enlaces, [0.6, 0.75, 0, 0.85]) }
+  /// Muchos toques cortos seguidos en un enlace: ¿se pierde alguno? En la portada y en otra web; y también sin que Safari espere un
+  /// segundo toque, el de ampliar
+  func test0Seguidos() throws {
+    primeros(
+      [
+        ("PORTADA", "Abrir WHIDER", "", "la portada"), ("PORTADA", "Abrir WHIDER", "&con=directo", "la portada directa"),
+        ("QUIETA", "Un enlace", "&sin=todo", "otra web"), ("QUIETA", "Un enlace", "&sin=todo&con=directo", "otra web directa"),
+      ], [0, 0.6, 0, 0.75], ["el primero", "el segundo"] + Array(repeating: "los demás", count: 10))
+  }
   /// Si el dedo tarda en levantarse de un enlace, Safari le quita el toque a la página a los 160 ms y a los 400 o 500 enseña su vista
   /// previa. Sin ella, elige su texto (a partir de 500 ms, y la vez siguiente desde los 200) o lo arrastra (a partir de 650), y
   /// tampoco hay clic. Los botones de la web no tienen ninguna de las tres cosas, ni la foto del perfil su menú: con toques cada vez
@@ -434,7 +443,9 @@ final class Instalar: XCTestCase {
     }
     nota("páginas abiertas: \(vuelta)")
   }
-  func primeros(_ casos: [(String, String, String, String)], _ partes: [Double]) {
+  func primeros(
+    _ casos: [(String, String, String, String)], _ partes: [Double], _ toques: [String] = ["el primero", "el segundo"]
+  ) {
     let hasta = Date().addingTimeInterval(11 * 60)
     var vuelta = 0
     while Date() < hasta && vuelta < 64 {
@@ -451,7 +462,7 @@ final class Instalar: XCTestCase {
       let sitio = safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY))
       let ocupados = ocupa(parte)
       usleep(500_000)
-      for toque in ["el primero", "el segundo"] {
+      for toque in toques {
         apunta("caso \(pagina), \(parte == 0 ? "Mac libre" : "Mac al \(Int(100 - parte * 100)) %"), \(toque)")
         sitio.tap()
         usleep(parte == 0 ? 1_200_000 : 2_500_000)
