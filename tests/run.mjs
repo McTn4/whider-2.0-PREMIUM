@@ -83,6 +83,7 @@ export const GRUPOS = {
     'entrar',
     'entrar-rapido',
     'correo-cuenta',
+    'iphone-sin-conexion',
     'cerrar-sesion',
     'compartir-e-invitar',
     'idioma',

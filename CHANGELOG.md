@@ -40,6 +40,8 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
   preparaba el sonido justo al poner el dedo; ahora lo hace después.
 - **En el iPhone y el iPad, un toque lento** podía no hacer nada en los botones de la web, como «Abrir WHIDER» o los de una
   invitación, y en una foto que se toca, como la del perfil, sacaba el menú de Safari. Ahora responden siempre.
+- **Al entrar con tu cuenta en el iPhone o el iPad**, a veces WHIDER se quedaba sin conexión aunque la hubiera, y no se entraba o
+  tardaba más de un minuto. Pasaba con otra pestaña de WHIDER abierta en Safari, y también desde el icono.
 
 ### Para desarrolladores
 
@@ -49,6 +51,9 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
   simulado (`test0Enlace`): con el dedo en un enlace, Safari le quita el toque a la página a los 160 ms, para su vista previa; sin
   ella, elige el texto (a partir de 500 ms, y la vez siguiente desde los 200) o arrastra el enlace (a partir de 650). En la app, donde
   el texto no se elige, lo primero va en `button`, por las fotos. Prueba: `toque-lento` (unitaria).
+- El service worker lo pone y lo quita `W.Offline` (`js/core/offline.js`): en el iPhone y el iPad, solo con la cuenta dentro. Mientras
+  se entraba, el iPhone podía dormirlo con la página que lo llevaba (otra pestaña, o la de `entrar/`), y todo lo que piden las demás
+  pasa por él. Pruebas: `iphone-sin-conexion` y, en el iPhone simulado, `test0Vuelta` y `test0VueltaIcono`.
 - Lo nuevo de la 2.0 está en la app, apagado (`W.Next.on()`, en `js/core/next.js`), y se ve antes de tiempo en `/app?v=2`.
   Qué trae, cómo se guarda y qué hacer el día que salga: [`docs/VERSION-2.0.md`](docs/VERSION-2.0.md). Con `WHIDER_NEXT=1`
   delante, las pruebas miran la app así.

@@ -69,6 +69,7 @@ window.Whider = window.Whider || {};
 
   /** Entrar con Google, Microsoft o Apple: lo único con lo que se puede usar WHIDER */
   function renderProviders() {
+    W.Offline.off();
     var errorBox = errorArea();
     var byId = {};
     /** ¿Fuera este botón? Solo si Firebase lo rechaza y queda otro con el que entrar (nunca una pantalla sin botones) */
@@ -246,6 +247,8 @@ window.Whider = window.Whider || {};
       if (!uncover) uncover = W.UI.cover(root, { under: true });
       requestAnimationFrame(function () { root.classList.add('open'); });
     },
+    /** Con los botones a la vista y sin que nadie esté entrando: la página se puede cargar otra vez (W.Offline) */
+    isIdle: function () { return Screen.isOpen() && view === 'form' && mode === 'providers' && !busy && !W.Sheet.isOpen(); },
     showVerify: function () { view = 'verify'; if (!Screen.isOpen()) Screen.open({ view: 'verify' }); else render(); },
     close: function () {
       if (!root) return;

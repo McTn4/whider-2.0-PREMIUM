@@ -340,7 +340,8 @@ window.Whider = window.Whider || {};
       ALL_KEYS.forEach(remove);
       ['whider.focus.timer', 'whider.unsynced', 'whider.lastPage'].forEach(remove);
       if (W.Pages) W.Pages.clearLocal();
-      if (W.Files) W.Files.clearLocal();
+      // (los archivos tardan un poco más: hasta entonces la página no se carga otra vez, W.Offline)
+      State.cleared = W.Files ? W.Files.clearLocal() : null;
       State.forgetAside();
       profile = {};
       State.tasks = []; State.lists = cleanLists(null); State.settings = clone(DEFAULT_SETTINGS);

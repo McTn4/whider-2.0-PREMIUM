@@ -1368,10 +1368,21 @@ final class Instalar: XCTestCase {
       pulsa(boton)
       elige(laCuenta(safari, 40), safari, vuelta)
       ocupados.forEach { $0.cancel() }
-      usleep(3_000_000)
+      esperaFuera()
     }
     apunta("caso -")
     nota("Se ha intentado entrar \(vuelta) veces")
+  }
+  /// La página cierra la sesión sola un poco después de entrar: se espera a que vuelva a pedir la cuenta
+  func esperaFuera() {
+    let limite = Date().addingTimeInterval(15)
+    while Date() < limite && !haSalido() { usleep(300_000) }
+    usleep(2_500_000)
+  }
+  func haSalido() -> Bool {
+    let t = (try? String(contentsOfFile: carpeta + "/toques.log", encoding: .utf8)) ?? ""
+    guard let acceso = t.split(separator: "\n").last(where: { $0.contains(" acceso: ") }) else { return false }
+    return !acceso.contains(", dentro")
   }
   /// Se elige la cuenta y se espera a que la página diga que está dentro. Si la lista sigue abierta, se toca otra vez
   func elige(_ fila: Pieza?, _ a: XCUIApplication, _ vuelta: Int) {
@@ -1389,7 +1400,9 @@ final class Instalar: XCTestCase {
         pulsa(otra, a)
       }
     }
-    if !entrado() { nota("\(vuelta): no se entra · \(viva()) · se ve: \(seVe(a))") }
+    guard !entrado() else { return }
+    nota("\(vuelta): no se entra · \(viva()) · se ve: \(seVe(a))")
+    guarda("falta-entrar-\(vuelta)", a)
   }
 
   /// Lo mismo desde el icono: WHIDER abre su página para entrar y esa, la ventana de Google
@@ -1411,7 +1424,7 @@ final class Instalar: XCTestCase {
       apunta("caso \(vuelta), \(parte == 0 ? "Mac libre" : "Mac al \(Int(100 - parte * 100)) %")")
       if abreGoogle("0-icono") { elige(laCuenta(app, 40), app, vuelta) }
       ocupados.forEach { $0.cancel() }
-      usleep(3_000_000)
+      esperaFuera()
     }
     apunta("caso -")
     nota("Se ha intentado entrar \(vuelta) veces")

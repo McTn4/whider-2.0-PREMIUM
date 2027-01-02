@@ -198,6 +198,11 @@ algo falla, los registros y las capturas quedan como artefacto de esa ejecución
 - **Al poner el dedo, nada que tarde.** Si la página se para justo entonces, en el iPhone el toque llega tarde o se pierde. Lo que
   necesita «un gesto de la persona», como el sonido, se hace detrás del clic con un `setTimeout` de menos de un segundo, que para
   Safari sigue siendo el mismo gesto (`js/core/audio.js`). Pruebas: `sonido` y, en un iPhone simulado, `test0Primero`.
+- **Abrirse sin conexión.** El service worker (`sw.js`) lo pone `W.Offline` (`js/core/offline.js`) al abrir WHIDER. En el iPhone y el
+  iPad, solo con la cuenta dentro; al pedirla otra vez se quita, y la página se carga de nuevo. Todo lo que pide una página que tiene
+  service worker pasa antes por él, y allí vive dentro de una de las páginas de WHIDER: si el iPhone la duerme (otra pestaña que queda
+  detrás de la ventana de Google; desde el icono, la de `entrar/` al cerrarse), a las demás no les llega nada de la red. Pruebas:
+  `iphone-sin-conexion` y, en un iPhone simulado, `test0Vuelta` y `test0VueltaIcono`.
 - **Una página compartida en un chat** viaja dentro del mensaje: `Pages.forShare` la prepara (`ref.b`, sus bloques, de 200.000 letras como
   mucho; `ref.md`, lo mismo en Markdown, para las versiones anteriores) sin lo que solo existe en la cuenta de quien la envía, y
   `Pages.fromShare` la limpia y la convierte en una página nueva. Ese texto no se guarda con los chats del dispositivo: `Chat.pageOf` lo

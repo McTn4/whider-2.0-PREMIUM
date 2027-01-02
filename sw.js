@@ -6,6 +6,7 @@
  *    directamente los guardados.
  *  - Solo se guardan direcciones sin «?»: las que llevan datos (un texto compartido, un código de acceso) no se quedan
  *    aquí. Tampoco lo que el servidor marca como «no-store».
+ *  - Lo pone y lo quita js/core/offline.js: en el iPhone y el iPad, solo está con la cuenta dentro.
  */
 var CACHE_NAME = 'whider-v1.1-14';
 var ASSETS = [
@@ -51,6 +52,7 @@ var ASSETS = [
   './js/core/live.js',
   './js/core/next.js',
   './js/core/notify.js',
+  './js/core/offline.js',
   './js/core/pages.js',
   './js/core/pagesync.js',
   './js/core/parse.js',

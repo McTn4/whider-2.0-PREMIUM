@@ -403,12 +403,13 @@ function apunta(puerto, conversa) {
     if (dice !== aviso) di('aviso: ' + (aviso = dice));
     if (!Auth.user || sale) return;
     sale = true;
+    // (da tiempo a que se ponga el service worker, que en el iPhone espera a que se entre)
     setTimeout(() => {
       di('cierra la sesión');
       Auth.logout()
         .catch(() => {})
         .then(() => (sale = false));
-    }, 1500);
+    }, 6000);
   }, 100);
   // Que sigue viva, cada segundo: si Xcode no ve nada en ella, así se sabe si es que se ha parado
   setInterval(() => envia('').catch(() => {}), 1000);

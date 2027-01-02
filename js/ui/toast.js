@@ -5,7 +5,7 @@ window.Whider = window.Whider || {};
 
 (function (W) {
   'use strict';
-  var U = W.U, MAX = 2, muted = false;
+  var U = W.U, MAX = 2, KEPT = 'whider.toasts', muted = false;
   var ICONS = { success: 'check', danger: 'alert', info: 'info' };
 
   function dismiss(node) {
@@ -52,6 +52,7 @@ window.Whider = window.Whider || {};
         } } }));
       }
       node.addEventListener('click', function (e) { if (!e.target.closest('.toast-action')) dismiss(node); });
+      if (!o.action) node._said = { text: o.text, type: o.type, icon: o.icon, duration: o.duration };
       // Los que salen solos (llega un mensaje, falla la nube) tampoco pueden salir a medio toque
       W.UI.afterPress(function () {
         if (node._gone) return;
@@ -62,6 +63,16 @@ window.Whider = window.Whider || {};
         setTimeout(function () { dismiss(node); }, o.duration || (o.action ? 5500 : 2800));
       });
       return node;
+    },
+    /** La página se va a cargar otra vez: lo que se esté diciendo se dice también después (menos lo que lleva un botón) */
+    keep: function () {
+      var said = U.$$('.toast:not(.out)').map(function (n) { return n._said; }).filter(Boolean);
+      try { if (said.length) sessionStorage.setItem(KEPT, JSON.stringify(said)); } catch (e) { /* sin almacenamiento */ }
+    },
+    again: function () {
+      var said = null;
+      try { said = JSON.parse(sessionStorage.getItem(KEPT) || 'null'); sessionStorage.removeItem(KEPT); } catch (e) { /* sin almacenamiento */ }
+      (said || []).forEach(W.Toast.show);
     }
   };
 })(window.Whider);

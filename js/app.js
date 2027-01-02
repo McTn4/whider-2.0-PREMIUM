@@ -261,6 +261,7 @@ window.Whider = window.Whider || {};
   function onUser(user) {
     if (user) {
       var wasOpen = W.AuthScreen.isOpen();
+      W.Offline.on();
       W.Sync.start(user).then(function () {
         adoptGoogleProfile(user);
         if (W.Auth.isVerified()) {
@@ -403,14 +404,6 @@ window.Whider = window.Whider || {};
     return true;
   }
 
-  function initServiceWorker() {
-    if (window.WhiderAndroid) return; // En el APK la app ya se sirve desde el propio teléfono
-    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { /* opcional */ });
-    if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
-    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
-    navigator.serviceWorker.register('./sw.js').catch(function (err) { console.warn('Service Worker no registrado:', err); });
-  }
-
   /** App de escritorio: órdenes del menú, de la bandeja y de los atajos del sistema */
   function initDesktopApp() {
     var D = window.WhiderDesktop;
@@ -538,12 +531,13 @@ window.Whider = window.Whider || {};
       setTimeout(function () {
         W.Notify.init();
         if (accounts) { W.Auth.onChange(onUser); W.Auth.init(); }
-        initServiceWorker();
+        W.Offline.start();
         if (W.Invite) W.Invite.ready();
       }, 0);
     });
     document.documentElement.classList.add('ready');
     hideSplash();
+    W.Toast.again();
     // Lista para abrir lo que pidan el widget, los accesos directos o los avisos; y lo marcado en el widget
     booted = true;
     widgetActions();
