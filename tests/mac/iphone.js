@@ -388,6 +388,11 @@ async function instala() {
       'se hacen los toques con Safari recién abierto, con el Mac libre y con el Mac lento',
       'Toques con Safari recién abierto'
     ],
+    [
+      'test0Espera',
+      'se da el primer toque con la página abierta desde hace 20 segundos',
+      'El primer toque, a los 20 segundos'
+    ],
     ['test0Enlace', 'se hacen en un enlace toques cada vez más largos', 'Toques en un enlace'],
     ['test0PrimerEnlace', 'se toca un enlace con Safari recién abierto y el Mac lento', 'El primer toque en un enlace'],
     ['test0Seguidos', 'se toca un enlace muchas veces, con el Mac libre y con el Mac lento', 'Toques en un enlace']

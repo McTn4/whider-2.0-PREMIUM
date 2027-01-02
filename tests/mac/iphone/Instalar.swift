@@ -343,6 +343,8 @@ final class Instalar: XCTestCase {
       for i in 1...3 {
         if let x = ve(safari, "Continuar") { pulsa(x) }
         if ve(safari, "Tu perfil", 6) != nil { return i }
+        // Por si es que había algo de Safari encima
+        if i == 1 && sin == "nada" { guarda("falta-al-primer-toque", safari) }
       }
       guarda("falta-primer-toque", safari)
       return 0
@@ -421,6 +423,46 @@ final class Instalar: XCTestCase {
         ("WEB", "Tu cuenta y tus ajustes", "&sin=sonido", "la app sin sonido"),
         ("QUIETA", "Un botón", "&con=sonido", "otra web que prepara el sonido al tocarla"),
       ], [0.85, 0, 0.85, 0.9])
+  }
+  /// Y otro: ese primer toque, con la página abierta desde hace 20 segundos, lo que otras pruebas esperan al consejo de Safari. Así
+  /// eran tres de los que ha anulado el iPhone, y en test0Primero se toca a los dos segundos. En la presentación y en otra web; de
+  /// los que no son un clic, la foto y lo que hay en la pantalla
+  func test0Espera() throws {
+    let casos = [("WEB", "Continuar", "?sin=nada", "la presentación"), ("QUIETA", "Un botón", "?como=quieta", "otra web")]
+    let hasta = Date().addingTimeInterval(24 * 60)
+    var vuelta = 0
+    while Date() < hasta {
+      let (cual, que, mas, pagina) = casos[vuelta % casos.count]
+      let parte = [0, 0.6, 0, 0.75][vuelta / casos.count % 4]
+      vuelta += 1
+      safari.terminate()
+      safari.launch()
+      safari.open(URL(string: direccion(cual) + mas)!)
+      sinConsejo(20)
+      guard let x = ve(safari, que, 60) else { nota("\(pagina): no se ve «\(que)»"); guarda("falta-\(vuelta)", safari); continue }
+      pausa(2)
+      let ocupados = ocupa(parte)
+      usleep(500_000)
+      apunta("caso \(pagina), \(parte == 0 ? "Mac libre" : "Mac al \(Int(100 - parte * 100)) %"), el primero")
+      pulsa(x)
+      let limite = Date().addingTimeInterval(6)
+      while Date() < limite && !desdeElCaso().contains(" click ") { usleep(300_000) }
+      if !desdeElCaso().contains(" click ") {
+        guarda("falta-\(vuelta)", safari)
+        let hay = piezas(safari).filter { $0.marco.height > 0 && !$0.nombre.isEmpty }.map { $0.tipo + " " + $0.nombre }
+        nota("\(pagina), vuelta \(vuelta), no es un clic. En la pantalla: " + hay.joined(separator: ", ").prefix(500))
+      }
+      ocupados.forEach { $0.cancel() }
+      if parte > 0 { usleep(2_500_000) }
+      apunta("caso -")
+    }
+    nota("Safari abierto de nuevo \(vuelta) veces")
+    guarda("0-espera", safari)
+  }
+  /// Lo que hay en el registro desde la última línea «caso …»
+  func desdeElCaso() -> String {
+    let t = (try? String(contentsOfFile: carpeta + "/toques.log", encoding: .utf8)) ?? ""
+    return t.components(separatedBy: " caso ").last ?? ""
   }
   /// Un enlace, en la portada y en otra web, con su vista previa (la que Safari enseña al mantenerlo pulsado) y sin ella
   let enlaces = [

@@ -257,6 +257,8 @@ function apunta(puerto, conversa) {
     if (e.inputType !== 'insertText') di('pide ' + e.inputType);
   });
   document.addEventListener('visibilitychange', () => di('visible: ' + document.visibilityState));
+  // Si Safari enseña algo suyo encima, la ventana de la página se queda sin el foco
+  addEventListener('blur', () => di('la ventana pierde el foco'));
   addEventListener('error', (e) =>
     di(
       'ERROR ' +
