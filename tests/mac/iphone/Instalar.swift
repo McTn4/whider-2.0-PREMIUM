@@ -411,6 +411,7 @@ final class Instalar: XCTestCase {
       ("PORTADA", "Abrir WHIDER", "", "la portada"), ("WEB", "Tu cuenta y tus ajustes", "&con=foto", "la foto del perfil"),
       ("INVITACION", "Abrir WHIDER", "&c=WH-ABC123&k=clave&t=f&n=Ana", "una invitación"),
       ("CUENTA", "Abrir WHIDER", "", "la página de la cuenta"),
+      ("PORTADA", "¿WHIDER es gratis?", "#ayuda", "una pregunta de la ayuda"),
     ]
     let hasta = Date().addingTimeInterval(7 * 60)
     var vuelta = 0

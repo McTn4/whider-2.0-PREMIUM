@@ -37,6 +37,10 @@ test('en el iPhone, los botones de la web no enseñan una vista previa, ni dejan
   }
   for (const f of ['sitio/index.html', 'sitio/en/index.html', 'i/index.html', 'cuenta/index.html'])
     assert.ok(con.includes(f), 'se ha mirado ' + f + ': ' + con.join(', '));
+  // Las preguntas de la ayuda, que también se tocan: solo las hay en la portada
+  assert.match(regla(leer('sitio/portada.css'), 'summary'), /-webkit-user-select: none; user-select: none;/);
+  for (const pagina of paginas.filter((f) => /<summary/.test(leer(f))))
+    assert.match(leer(pagina), /portada\.css/, pagina);
 });
 
 test('en el iPhone, la foto que hace de botón en la app no enseña el menú de Safari, y el texto no se elige', () => {
