@@ -204,7 +204,8 @@ const trozos = (lineas) =>
  * había en pantalla. aMedias(registro) dice si se ha quedado sin hacer por el simulador: entonces se repite una vez, como
  * cuando Xcode no encuentra el iPhone y no llega a empezar, no consigue abrir Safari, el iPhone no le contesta qué hay en
  * pantalla (o qué apps hay abiertas), no llega a hacer un toque en el tiempo que se da, o no ve un menú que está abierto; o
- * cuando a la página no le llega ni el dedo del toque en «Omitir» (con el dedo y sin clic, es un fallo). Se dice siempre
+ * cuando a la página no le llega ni el dedo del toque en «Omitir» (con el dedo y sin clic, es un fallo; lo mismo mira aMedias en
+ * «Continuar con Google»). Se dice siempre
  */
 const SIMULADOR =
   /Unable to find a device|Timed out while (evaluating UI query|synthesizing event)|Failed to (launch com\.apple\.mobilesafari|get list of active applications: .*Timeout)/;
@@ -387,12 +388,7 @@ async function instala() {
     ['test0PrimerEnlace', 'se toca un enlace con Safari recién abierto y el Mac lento', 'El primer toque en un enlace'],
     ['test0Seguidos', 'se toca un enlace muchas veces, con el Mac libre y con el Mac lento', 'Toques en un enlace']
   ]) {
-    if (!(process.env.PRUEBAS || '').split(/[\s,]+/).includes(cual)) continue;
-    const antes = toques.lee(TOQUES).length;
-    prueba(cual, que);
-    const { cuenta, sueltos } = toques.porCasos(toques.lee(TOQUES).slice(antes));
-    for (const t of trozos(cuenta)) visto(titulo, t, 'notice', true);
-    for (const t of trozos(sueltos).slice(0, 5)) visto('Los que no son un clic', t, 'warning', true);
+    experimento(cual, que, titulo);
   }
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');
   // Si a la página no le ha llegado ni el dedo, el toque se lo ha quedado Safari, recién estrenado: se repite
@@ -472,6 +468,16 @@ async function instala() {
     process.env.IPHONE_ES +
       ': se instala con los pasos de la guía, se abre desde su icono, guarda lo que se escribe, nada queda tapado (tampoco en Safari) y funciona sin conexión'
   );
+}
+
+/** Un experimento con los toques, solo si se pide: de cada caso, cuántos son un clic; y lo que les pasa a los que no */
+function experimento(cual, que, titulo) {
+  if (!(process.env.PRUEBAS || '').split(/[\s,]+/).includes(cual)) return;
+  const antes = toques.lee(TOQUES).length;
+  prueba(cual, que);
+  const casos = toques.porCasos(toques.lee(TOQUES).slice(antes));
+  for (const t of trozos(casos.cuenta)) visto(titulo, t, 'notice', true);
+  for (const t of trozos(casos.sueltos).slice(0, 5)) visto('Los que no son un clic', t, 'warning', true);
 }
 
 /** Una copia de la web con las cuentas de los emuladores de Firebase y otro nombre, para que su icono no se confunda */
@@ -581,10 +587,18 @@ async function entra() {
       'qué ventanas encuentran a la app que las abre desde su icono',
       (registro) => !/la app (no )?tiene la ventana/.test(registro)
     );
-  // Primero desde el icono: la sesión de Safari se queda abierta, y para instalarla hace falta ver la pantalla de entrar
+  // Otro: alguna vez, al primer toque en «Continuar con Google», el iPhone le ha quitado el dedo a la página (touchcancel)
+  experimento(
+    'test0Google',
+    'se toca «Continuar con Google» muchas veces, con Safari recién abierto',
+    'El primer toque para entrar'
+  );
+  // Primero desde el icono: la sesión de Safari se queda abierta, y para instalarla hace falta ver la pantalla de entrar. (Si a la
+  // página no le llega ni el dedo, el toque se lo ha quedado el simulador, como con «Omitir»)
   prueba(
     'test7EntrarIcono',
-    'desde el icono se entra con Google, se vuelve y la sesión se queda; cerrar la ventana sin entrar no lo bloquea'
+    'desde el icono se entra con Google, se vuelve y la sesión se queda; cerrar la ventana sin entrar no lo bloquea',
+    (registro) => toques.sinDedo(registro, 'Continuar con Google')
   );
   prueba('test7EntrarMisma', 'con el dominio propio para entrar, desde el icono se entra en la misma ventana');
   prueba('test7EntrarSafari', 'en Safari se entra con Google y se vuelve a WHIDER');

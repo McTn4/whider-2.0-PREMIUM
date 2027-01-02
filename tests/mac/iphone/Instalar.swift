@@ -1317,6 +1317,34 @@ final class Instalar: XCTestCase {
     return false
   }
 
+  /// Ese primer toque en «Continuar con Google», con Safari recién abierto, muchas veces: con el Mac libre y con el Mac lento. Los
+  /// clics no hacen nada, para poder tocar lo mismo otra vez
+  func test0Google() throws {
+    let hasta = Date().addingTimeInterval(15 * 60)
+    var vuelta = 0
+    while Date() < hasta && vuelta < 60 {
+      let parte = [0, 0.6, 0.75][vuelta % 3]
+      vuelta += 1
+      safari.terminate()
+      safari.launch()
+      safari.open(URL(string: direccion("CUENTAS") + "?como=quieta")!)
+      sinConsejo(vuelta == 1 ? 20 : 2)
+      guard let boton = ve(safari, botonGoogle, 60) else { nota("no se ve «\(botonGoogle)»"); continue }
+      guarda("0-google", safari)
+      let ocupados = ocupa(parte)
+      for toque in ["el primero", "el segundo"] {
+        apunta("caso la pantalla de entrar, \(parte == 0 ? "Mac libre" : "Mac al \(Int(100 - parte * 100)) %"), \(toque)")
+        boton.tap()
+        apunta("tocado")
+        usleep(parte == 0 ? 1_200_000 : 2_500_000)
+      }
+      ocupados.forEach { $0.cancel() }
+      if parte > 0 { usleep(2_500_000) }
+    }
+    pausa(2)
+    nota("Safari abierto de nuevo \(vuelta) veces")
+  }
+
   /// En Safari: la ventana de Google es otra pestaña, y al terminar se vuelve a WHIDER con la sesión puesta
   func test7EntrarSafari() throws {
     safari.launch()
