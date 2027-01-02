@@ -20,7 +20,8 @@ const PUERTO = 8653;
  * con ?como=mensajes, un chat con sus mensajes; con ?como=campos, una página del Cuaderno con los campos de letra más pequeña; con
  * ?como=cambios, unas tareas y, en cada toque, un cambio que llega de otro dispositivo y un aviso; con ?como=quieta, los clics se
  * cuentan y no hacen nada, para poder tocar lo mismo muchas veces; con ?con=sonido, la página prepara el sonido al poner el dedo; con
- * ?sin=previa, sus enlaces no tienen la vista previa que Safari enseña al mantenerlos pulsados
+ * ?sin=previa, sus enlaces y sus fotos no tienen la vista previa que Safari enseña al mantenerlos pulsados (y con ?sin=arrastre
+ * tampoco se pueden arrastrar)
  */
 function apunta(puerto, conversa) {
   const con = new URLSearchParams(location.search),
@@ -38,8 +39,11 @@ function apunta(puerto, conversa) {
     );
   if (sin === 'sonido') window.AudioContext = window.webkitAudioContext = undefined;
   if (sin === 'historial') History.prototype.pushState = () => {};
-  if (sin === 'previa')
-    document.head.insertAdjacentHTML('beforeend', '<style>a { -webkit-touch-callout: none }</style>');
+  if (sin === 'previa' || sin === 'arrastre')
+    document.head.insertAdjacentHTML(
+      'beforeend',
+      `<style>a, img { -webkit-touch-callout: none${sin === 'arrastre' ? '; -webkit-user-drag: none' : ''} }</style>`
+    );
   // Cuándo se prepara el sonido, lo que se para la página al hacerlo y si queda en marcha (fuera de un gesto, Safari no lo deja)
   const Sonido = window.AudioContext;
   if (Sonido)
@@ -419,11 +423,13 @@ const cambios =
   PUERTO +
   ')</script>';
 
-/** La página de control de los toques: un botón y un enlace, y nada que cambie. Lleva el mismo registro que la app */
+/** La página de control de los toques: un botón, un enlace y un botón con una foto, y nada que cambie. Con el registro de la app */
 const quieta =
   '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Quieta</title>' +
   '<style>body{margin:0;font:17px system-ui}a,button{position:absolute;left:20px;width:160px;height:44px}</style><body>' +
-  '<button style="top:80px">Un botón</button><a style="top:160px" href="#a">Un enlace</a>';
+  '<button style="top:80px">Un botón</button><a style="top:160px" href="#a">Un enlace</a>' +
+  '<button style="top:240px;padding:0" aria-label="Una foto"><img alt="" draggable="false" style="width:100%;height:100%" src="data:image/png;base64,' +
+  'iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAH0lEQVR42mOoWHCHKohh1KBRg0YNGjVo1KBRgwbeIACjX2U9BCDfEgAAAABJRU5ErkJggg=="></button>';
 
 /**
  * La página de control de los archivos, abierta desde su icono: una descarga como las de cualquier web, otra página de la misma
@@ -548,7 +554,7 @@ module.exports = {
   /**
    * Los toques de un experimento, cada uno tras su línea «caso …»: cuántos hay de cada caso, qué ha sido de ellos, cuánto ha estado
    * puesto el dedo y, si con alguno se prepara el sonido, cuánto se para la página y si suena; y aparte, enteros, los que no han
-   * acabado en un clic
+   * acabado en un clic. Lo que va tras «caso -» no es de ninguno
    */
   porCasos: (registro) => {
     const casos = new Map(),
@@ -556,7 +562,8 @@ module.exports = {
     let uno = null;
     for (const l of module.exports.porHoras(registro)) {
       const c = l.match(/ caso (.*)$/);
-      if (c) {
+      if (c && c[1] === '-') uno = null;
+      else if (c) {
         const otro = [];
         if (uno) uno.sigue = otro;
         uno = /** @type {string[] & { sigue?: string[] }} */ (otro);
