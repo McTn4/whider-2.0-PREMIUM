@@ -404,14 +404,13 @@ final class Instalar: XCTestCase {
   func test0PrimerEnlace() throws { primeros(enlaces, [0.6, 0.75, 0, 0.85]) }
   /// Si el dedo tarda en levantarse de un enlace, Safari le quita el toque a la página a los 160 ms y a los 400 o 500 enseña su vista
   /// previa. Sin ella, elige su texto (a partir de 500 ms, y la vez siguiente desde los 200) o lo arrastra (a partir de 650), y
-  /// tampoco hay clic. ¿Responde siempre sin las tres cosas? Con toques cada vez más largos y el Mac libre
+  /// tampoco hay clic. Los botones de la web no tienen ninguna de las tres cosas, ni la foto del perfil su menú: con toques cada vez
+  /// más largos y el Mac libre, tienen que responder siempre
   func test0Enlace() throws {
     let casos = [
-      ("PORTADA", "Abrir WHIDER", "&sin=todo", "la portada sin las tres cosas"),
-      ("QUIETA", "Un botón", "&sin=todo", "un botón sin las tres cosas"),
-      ("WEB", "Tu cuenta y tus ajustes", "&con=foto", "la foto del perfil"),
-      ("WEB", "Tu cuenta y tus ajustes", "&con=foto&sin=previa", "la foto del perfil sin su menú"),
-      ("QUIETA", "Un enlace", "&sin=todo", "un enlace sin las tres cosas"),
+      ("PORTADA", "Abrir WHIDER", "", "la portada"), ("WEB", "Tu cuenta y tus ajustes", "&con=foto", "la foto del perfil"),
+      ("INVITACION", "Abrir WHIDER", "&c=WH-ABC123&k=clave&t=f&n=Ana", "una invitación"),
+      ("CUENTA", "Abrir WHIDER", "", "la página de la cuenta"),
     ]
     let hasta = Date().addingTimeInterval(7 * 60)
     var vuelta = 0

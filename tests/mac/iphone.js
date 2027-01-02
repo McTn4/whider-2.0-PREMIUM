@@ -311,14 +311,19 @@ async function instala() {
     path.join(RAIZ, 'dist/js/config.js'),
     `window.WHIDER_CONFIG = { firebase: null, links: { base: '${WEB}' } };` + toques.codigo
   );
-  // La portada también cuenta qué le llega (con ?sin=registro, no: por si contarlo cambia lo que hace Safari)
-  const portada = path.join(RAIZ, 'dist/index.html'),
-    html = fs.readFileSync(portada, 'utf8');
-  if (!html.includes('</body>')) throw new Error('la portada no tiene dónde poner el registro');
-  fs.writeFileSync(
-    portada,
-    html.replace('</body>', () => `<script>if (!/sin=registro/.test(location.search))${toques.codigo}</script></body>`)
-  );
+  // Estas páginas de la web también cuentan qué les llega (con ?sin=registro, no: por si contarlo cambia lo que hace Safari)
+  for (const pagina of ['index.html', 'i/index.html', 'cuenta/index.html']) {
+    const f = path.join(RAIZ, 'dist', pagina),
+      html = fs.readFileSync(f, 'utf8');
+    if (!html.includes('</body>')) throw new Error(pagina + ' no tiene dónde poner el registro');
+    fs.writeFileSync(
+      f,
+      html.replace(
+        '</body>',
+        () => `<script>if (!/sin=registro/.test(location.search))${toques.codigo}</script></body>`
+      )
+    );
+  }
   const apunta = toques.escucha(TOQUES);
   fs.writeFileSync(path.join(RAIZ, 'dist/teclado.html'), toques.teclado);
   fs.writeFileSync(path.join(RAIZ, 'dist/ficheros.html'), toques.archivos);
@@ -331,6 +336,8 @@ async function instala() {
   variables({
     WEB: WEB + '/app',
     PORTADA: WEB + '/',
+    INVITACION: WEB + '/i/',
+    CUENTA: WEB + '/cuenta/',
     CONTROL: WEB + '/teclado.html',
     CAMBIOS: WEB + '/cambios.html',
     QUIETA: WEB + '/quieta.html',
