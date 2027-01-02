@@ -33,8 +33,11 @@ h1, h2, h3 { color: var(--t1); font-family: var(--display); margin: 0; }
 [hidden] { display: none !important; }
 
 /* ---------- Botones ---------- */
+/* En el iPhone responden por mucho que el dedo tarde en levantarse: sin la vista previa de Safari (casi todos son enlaces), sin texto
+   que elegir y sin arrastre. Con cualquiera de los tres, un toque lento se quedaba en nada */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 24px; border-radius: var(--r-btn);
-  font: 700 16px/1.1 var(--font); text-decoration: none; cursor: pointer; transition: transform .15s var(--ease), background-color .2s, box-shadow .2s; }
+  font: 700 16px/1.1 var(--font); text-decoration: none; cursor: pointer; transition: transform .15s var(--ease), background-color .2s, box-shadow .2s;
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
 .btn:active { transform: scale(.98); }
 .btn.primary { background: var(--accent); color: #121316; }
 .btn.primary:hover { background: var(--accent-hover); }

@@ -38,7 +38,8 @@
     .eye { position: absolute; right: 5px; top: 5px; height: 40px; padding: 0 11px; border: 0; border-radius: 9px; background: transparent; color: var(--t1); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
     .hint { margin: 7px 0 0; color: var(--t3); font-size: 13.5px; }
     .error { margin-top: 12px; color: var(--bad); }
-    .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; margin-top: 18px; padding: 0 20px; border: 0; border-radius: 999px; background: #FFFFFF; color: #121316; font: inherit; font-size: 16px; font-weight: 700; text-decoration: none; cursor: pointer; }
+    /* En el iPhone, sin vista previa, ni texto que elegir ni arrastre: con ellos, si el dedo tardaba en levantarse podía no pasar nada */
+    .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; margin-top: 18px; padding: 0 20px; border: 0; border-radius: 999px; background: #FFFFFF; color: #121316; font: inherit; font-size: 16px; font-weight: 700; text-decoration: none; cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
     .btn:disabled { opacity: .5; cursor: default; }
     .btn:focus-visible, .eye:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 3px; }
   </style>

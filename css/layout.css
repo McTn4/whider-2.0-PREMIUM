@@ -25,7 +25,8 @@ html, body {
 }
 body { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
-button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
+/* En el iPhone, la foto que hace de botón (la del perfil, las de una galería) no enseña el menú de Safari al tardar en levantar el dedo */
+button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; -webkit-appearance: none; appearance: none; -webkit-touch-callout: none; }
 input, select, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
 h1, h2, h3, h4, p { margin: 0; font-weight: inherit; }
 ul, ol { margin: 0; padding: 0; list-style: none; }

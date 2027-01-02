@@ -32,7 +32,8 @@
     b, strong { color: var(--t1); font-weight: 600; }
     a { color: var(--t1); }
     .card { margin: 14px 0; padding: 18px 18px 6px; background: var(--s1); border-radius: 14px; box-shadow: 0 0 0 1px rgba(255,255,255,.07) inset; }
-    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 20px; margin: 4px 0 14px; border-radius: 12px; background: #F2F2F2; color: #000; font-weight: 650; text-decoration: none; }
+    /* En el iPhone, sin vista previa, ni texto que elegir ni arrastre: con ellos, si el dedo tardaba en levantarse podía no pasar nada */
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 20px; margin: 4px 0 14px; border-radius: 12px; background: #F2F2F2; color: #000; font-weight: 650; text-decoration: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
     footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--rule); color: var(--t3); font-size: 14px; }
   </style>
 </head>

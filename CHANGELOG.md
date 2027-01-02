@@ -38,11 +38,17 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
   llega espera a que levantes el dedo.
 - **El primer toque después de abrir WHIDER** podía llegar tarde, o no hacer nada, en un iPhone lento o muy ocupado. La app
   preparaba el sonido justo al poner el dedo; ahora lo hace después.
+- **En el iPhone y el iPad, un toque lento** podía no hacer nada en los botones de la web, como «Abrir WHIDER» o los de una
+  invitación, y en una foto que se toca, como la del perfil, sacaba el menú de Safari. Ahora responden siempre.
 
 ### Para desarrolladores
 
 - El sonido (`AudioContext`) se crea detrás del primer clic, no al poner el dedo (`js/core/audio.js`). Pruebas: `sonido` y, en
   el iPhone simulado, `test0Primero`.
+- Los botones de la web (`.btn`) llevan `-webkit-touch-callout`, `user-select` y `-webkit-user-drag` en `none`. Medido en el iPhone
+  simulado (`test0Enlace`): con el dedo en un enlace, Safari le quita el toque a la página a los 160 ms, para su vista previa; sin
+  ella, elige el texto (a partir de 500 ms, y la vez siguiente desde los 200) o arrastra el enlace (a partir de 650). En la app, donde
+  el texto no se elige, lo primero va en `button`, por las fotos. Prueba: `toque-lento` (unitaria).
 - Lo nuevo de la 2.0 está en la app, apagado (`W.Next.on()`, en `js/core/next.js`), y se ve antes de tiempo en `/app?v=2`.
   Qué trae, cómo se guarda y qué hacer el día que salga: [`docs/VERSION-2.0.md`](docs/VERSION-2.0.md). Con `WHIDER_NEXT=1`
   delante, las pruebas miran la app así.
