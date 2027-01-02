@@ -120,8 +120,9 @@ function apunta(puerto, conversa) {
   // Cuando Safari da un toque por bueno, antes del clic pasa por encima un ratón que no existe. Con esto y sin clic, es que luego se
   // ha echado atrás. Aquí no se manda nada: Safari esperaría a ese temporizador para hacer el clic
   oye('mousemove mousedown', (e, t) => lineas.push(ahora() + ' ' + t + cual(e.target)));
+  // Los clics no hacen nada en la página, pero a la ventana le llegan: a ella atienden el sonido y lo que espera al dedo
   if (como === 'quieta')
-    addEventListener(
+    document.addEventListener(
       'click',
       (e) => {
         e.preventDefault();
@@ -553,24 +554,28 @@ module.exports = {
     for (const l of module.exports.porHoras(registro)) {
       const c = l.match(/ caso (.*)$/);
       if (c) {
-        uno = [];
+        const otro = [];
+        if (uno) uno.sigue = otro;
+        uno = /** @type {string[] & { sigue?: string[] }} */ (otro);
         casos.set(c[1], (casos.get(c[1]) || []).concat([uno]));
       }
       if (uno) uno.push(l);
     }
     const hay = (t, que) => t.some((l) => que.test(l)),
-      dura = (t) => {
-        const a = t.find((l) => / touchstart/.test(l)),
-          b = t.find((l) => / touch(end|cancel)/.test(l));
+      pasan = (t, desde, hasta) => {
+        const a = t.find((l) => desde.test(l)),
+          b = t.find((l) => hasta.test(l));
         return a && b ? Math.round((cuando(b) - cuando(a)) * 1000) : NaN;
       };
     const cuenta = [...casos].map(([caso, todos]) => {
       const sin = todos.filter((t) => !hay(t, / click/)),
         n = (que) => sin.filter((t) => hay(t, que)).length,
-        ms = todos.map(dura).filter((x) => x >= 0),
+        ms = todos.map((t) => pasan(t, / touchstart/, / touch(end|cancel)/)).filter((x) => x >= 0),
+        tras = todos.map((t) => pasan(t, / touchend/, / click/)).filter((x) => x >= 0),
         sonido = todos.filter((t) => hay(t, / sonido preparado/)),
         para = sonido.map((t) => Number(t.find((l) => / sonido preparado/.test(l)).match(/ (\d+) ms/)[1]));
-      for (const t of sin) sueltos.push(...t, '');
+      // De un primer toque perdido interesa también qué pasa hasta el segundo, que es de la misma página
+      for (const t of sin) sueltos.push(...t, ...(/ el primero$/.test(t[0]) ? t.sigue || [] : []), '');
       return (
         `${caso}: ${todos.length - sin.length} de ${todos.length} son un clic` +
         (sin.length
@@ -578,6 +583,7 @@ module.exports = {
             ` · con ratón ${n(/ mousemove/)}`
           : '') +
         (ms.length ? ` · el dedo, de ${Math.min(...ms)} a ${Math.max(...ms)} ms` : '') +
+        (tras.length ? ` · y el clic, de ${Math.min(...tras)} a ${Math.max(...tras)} ms después` : '') +
         (para.length
           ? ` · al preparar el sonido se para de ${Math.min(...para)} a ${Math.max(...para)} ms` +
             `, y suena en ${sonido.filter((t) => hay(t, / sonido .*running/)).length} de ${sonido.length}`
