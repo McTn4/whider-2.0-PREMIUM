@@ -810,6 +810,40 @@ module.exports = {
     return { cuenta, lentas };
   },
   /**
+   * Las veces que se ha puesto el cursor en la página de control, cada una tras su línea «caso …»: en cuántas sale el teclado y lo que
+   * tarda desde el clic; y aparte, enteras, las que no sale o tarda más de cinco segundos
+   */
+  teclados: (registro) => {
+    const casos = new Map(),
+      lentas = /** @type {string[]} */ ([]);
+    let uno = /** @type {string[] | null} */ (null);
+    for (const l of module.exports.porHoras(registro)) {
+      const c = l.match(/ caso (.*)$/);
+      if (c) uno = c[1] === '-' ? null : [];
+      if (c && uno) casos.set(c[1], (casos.get(c[1]) || []).concat([uno]));
+      if (uno) uno.push(l);
+    }
+    const cuenta = [...casos].map(([caso, todos]) => {
+      const ms = todos.map((t) => {
+        const clic = t.find((l) => / click /.test(l)),
+          sale = t.find((l) => / vista .*teclado sí/.test(l)),
+          x = clic && sale ? Math.round(((cuando(sale) - cuando(clic) + 3600) % 3600) * 1000) : NaN;
+        if (!(x < 5000)) lentas.push(...t, '');
+        return x;
+      });
+      const salen = ms.filter((x) => x >= 0).sort((a, b) => a - b),
+        sin = (que) => todos.filter((t) => !t.some((l) => que.test(l))).length;
+      return (
+        `${caso}: sale en ${salen.length} de ${ms.length}` +
+        (salen.length
+          ? ` · tarda de ${salen[0]} a ${salen[salen.length - 1]} ms, la mitad de las veces menos de ${salen[salen.length >> 1]}`
+          : '') +
+        (salen.length < ms.length ? ` · sin dedo ${sin(/ touchstart/)} · sin clic ${sin(/ click /)}` : '')
+      );
+    });
+    return { cuenta, lentas };
+  },
+  /**
    * ¿Tenía Safari la primera página que abre este iPhone y ha estado más de 45 segundos sin empezar a leerla? Recién creado y con el
    * Mac muy cargado, le pasa: la pantalla sigue en blanco y no pide ni sus estilos, que van al principio. Solo la primera: no hay
    * nada guardado de antes, ni un service worker que la pueda retener

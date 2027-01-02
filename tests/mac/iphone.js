@@ -330,7 +330,7 @@ async function instala() {
     );
   }
   const apunta = toques.escucha(TOQUES);
-  fs.writeFileSync(path.join(RAIZ, 'dist/teclado.html'), toques.teclado);
+  fs.writeFileSync(path.join(RAIZ, 'dist/teclado.html'), `${toques.teclado}<script>${toques.codigo}</script>`);
   fs.writeFileSync(path.join(RAIZ, 'dist/ficheros.html'), toques.archivos);
   fs.writeFileSync(path.join(RAIZ, 'dist/cambios.html'), toques.cambios);
   fs.writeFileSync(path.join(RAIZ, 'dist/quieta.html'), `${toques.quieta}<script>${toques.codigo}</script>`);
@@ -394,7 +394,15 @@ async function instala() {
   ]) {
     experimento(cual, que, titulo);
   }
-  prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');
+  prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque', (registro) =>
+    toques.sinDedo(registro, 'En el toque')
+  );
+  entradas(
+    'test0Teclados',
+    'se pone el cursor durante el toque muchas veces seguidas',
+    toques.teclados,
+    'El teclado, muchas veces'
+  );
   // Si a la página no le ha llegado ni el dedo, el toque se lo ha quedado Safari, recién estrenado: se repite
   prueba(
     'test0Toques',

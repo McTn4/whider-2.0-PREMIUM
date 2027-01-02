@@ -293,15 +293,41 @@ final class Instalar: XCTestCase {
     sinConsejo(20)
     var sale: [String: Bool] = [:]
     for b in ["Después", "En el toque"] {
-      safari.buttons[b].firstMatch.tap()
-      pausa(1)
-      sale[b] = safari.keyboards.firstMatch.waitForExistence(timeout: 5 * lento)
-      safari.buttons["Quitar"].firstMatch.tap()
-      pausa(2)
+      pulsa(safari.buttons[b].firstMatch)
+      sale[b] = b == "Después" ? hayTeclado(10) : hayTeclado()
+      quitaTeclado()
     }
     nota("teclado al poner el cursor durante el toque: \(sale["En el toque"]!) · un momento después: \(sale["Después"]!)")
     XCTAssertTrue(sale["En el toque"]!, "ni durante el toque sale el teclado")
     guarda("0-foco", safari)
+  }
+  /// En esa página: fuera el cursor, y a esperar a que el teclado se haya ido
+  func quitaTeclado() {
+    pulsa(safari.buttons["Quitar"].firstMatch)
+    pausa(2)
+    for _ in 0..<40 where vista().teclado { pausa(0.5) }
+  }
+  /// Un experimento, solo si se pide: el cursor, durante el toque, muchas veces seguidas, con el Mac libre y con el Mac lento. ¿Sale
+  /// siempre el teclado, y cuánto tarda? Lo dice la propia página
+  func test0Teclados() throws {
+    safari.launch()
+    safari.open(URL(string: direccion("CONTROL"))!)
+    guard safari.buttons["En el toque"].waitForExistence(timeout: 90 * lento) else { return XCTFail("no se abre la página de control") }
+    sinConsejo(20)
+    let partes: [Double] = [0, 0.6, 0, 0.75]
+    let hasta = Date().addingTimeInterval(8 * 60)
+    var vuelta = 0
+    while Date() < hasta {
+      let parte = partes[vuelta / 5 % partes.count]
+      vuelta += 1
+      let ocupados = ocupa(parte)
+      apunta("caso \(parte == 0 ? "Mac libre" : "Mac al \(Int(100 - parte * 100)) %")")
+      pulsa(safari.buttons["En el toque"].firstMatch)
+      if !hayTeclado() { guarda("sin-teclado", safari) }
+      ocupados.forEach { $0.cancel() }
+      apunta("caso -")
+      quitaTeclado()
+    }
   }
 
   /// Un toque, un clic. El primero es el que más hace (deja sonar a la app y prepara «Atrás») y no se puede perder. Si se
