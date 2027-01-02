@@ -481,14 +481,14 @@ function experimento(cual, que, titulo) {
 }
 
 /** Otro, también solo si se pide: entrar con la cuenta muchas veces seguidas. Cada vez, lo que se tarda; y enteras, las lentas */
-function entradas(cual, que) {
+function entradas(cual, que, lee = toques.entradas, titulo = 'Entrar muchas veces') {
   if (!(process.env.PRUEBAS || '').split(/[\s,]+/).includes(cual)) return;
   const antes = toques.lee(TOQUES).length,
     yaPedido = toques.lee(PEDIDO).length;
   prueba(cual, que);
-  const casos = toques.entradas(toques.lee(TOQUES).slice(antes) + '\n' + toques.lee(PEDIDO).slice(yaPedido));
-  for (const t of trozos(casos.cuenta)) visto('Entrar muchas veces', t, 'notice', true);
-  for (const t of trozos(casos.lentas).slice(0, 8)) visto('Las que tardan en entrar', t, 'warning', true);
+  const casos = lee(toques.lee(TOQUES).slice(antes) + '\n' + toques.lee(PEDIDO).slice(yaPedido));
+  for (const t of trozos(casos.cuenta)) visto(titulo, t, 'notice', true);
+  for (const t of trozos(casos.lentas).slice(0, 8)) visto('Las que tardan', t, 'warning', true);
 }
 
 /** Una copia de la web con las cuentas de los emuladores de Firebase y otro nombre, para que su icono no se confunda */
@@ -511,7 +511,10 @@ function conCuentas(nombre, url, mas) {
     emulator: { auth: mas ? url : EMULADOR, firestoreHost: '127.0.0.1', firestorePort: 8085 },
     ...mas
   };
-  cambia('js/config.js', () => 'window.WHIDER_CONFIG = ' + JSON.stringify(config) + ';' + toques.codigo);
+  // Desde el icono no se abre con «?como=vuelta»: lo dice la configuración
+  const icono = /test0VueltaIcono(Sin)?/.exec(process.env.PRUEBAS || '') || [],
+    opciones = icono[0] ? `window.TOQUES = 'como=vuelta${icono[1] ? '&sin=trabajador' : ''}';` : '';
+  cambia('js/config.js', () => 'window.WHIDER_CONFIG = ' + JSON.stringify(config) + ';' + opciones + toques.codigo);
   cambia('app.html', (t) =>
     t.replace(
       'name="apple-mobile-web-app-title" content="WHIDER"',
@@ -520,7 +523,7 @@ function conCuentas(nombre, url, mas) {
   );
   cambia('manifest.json', (t) => t.replace(/"(name|short_name)": "WHIDER"/g, `"$1": "${nombre}"`));
   // Lo del emulador va siempre directo a él, como /__/auth/ en la publicada
-  const mide = /test0Vuelta/.test(process.env.PRUEBAS || '') ? toques.trabajador : '';
+  const mide = /test0(Vuelta|Fuera)/.test(process.env.PRUEBAS || '') ? toques.trabajador : '';
   cambia('sw.js', (t) => t.replace('(__|api)', '(__|api|emulator)') + mide);
   return copia;
 }
@@ -608,6 +611,14 @@ async function entra() {
   // Y otro: una vez, al volver de Google en Safari, la red de la página se quedó parada más de un minuto («Sin conexión»)
   entradas('test0Vuelta', 'se entra con Google muchas veces seguidas desde Safari');
   entradas('test0VueltaSin', 'se entra con Google muchas veces seguidas desde Safari, sin el service worker');
+  entradas('test0VueltaIcono', 'se entra con Google muchas veces seguidas desde el icono');
+  entradas('test0VueltaIconoSin', 'se entra con Google muchas veces seguidas desde el icono, sin el service worker');
+  // ¿Y si se sale de Safari un rato y se vuelve?
+  for (const [cual, con] of [
+    ['test0Fuera', ''],
+    ['test0FueraSin', ', sin el service worker']
+  ])
+    entradas(cual, 'se sale de Safari y se vuelve muchas veces' + con, toques.salidas, 'Salir de Safari y volver');
   // Primero desde el icono: la sesión de Safari se queda abierta, y para instalarla hace falta ver la pantalla de entrar. (Si a la
   // página no le llega ni el dedo, el toque se lo ha quedado el simulador, como con «Omitir»)
   prueba(

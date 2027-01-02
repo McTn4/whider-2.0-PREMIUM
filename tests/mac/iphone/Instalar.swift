@@ -1366,29 +1366,86 @@ final class Instalar: XCTestCase {
       let ocupados = ocupa(parte)
       apunta("caso \(vuelta), \(parte == 0 ? "Mac libre" : "Mac al \(Int(100 - parte * 100)) %")")
       pulsa(boton)
-      if let fila = laCuenta(safari, 40) {
-        pulsa(fila, safari)
-        apunta("cuenta elegida")
-        let limite = Date().addingTimeInterval(110)
-        var otraVez = Date().addingTimeInterval(20)
-        while Date() < limite && !entrado() {
-          usleep(500_000)
-          guard Date() > otraVez else { continue }
-          otraVez = Date().addingTimeInterval(25)
-          if let otra = laCuenta(safari, 2) {
-            apunta("la lista sigue abierta: se toca otra vez")
-            pulsa(otra, safari)
-          }
-        }
-        if !entrado() { nota("\(vuelta): no se entra · \(viva()) · se ve: \(seVe(safari))") }
-      } else {
-        nota("\(vuelta): no sale la cuenta · \(viva()) · se ve: \(seVe(safari))")
-      }
+      elige(laCuenta(safari, 40), safari, vuelta)
       ocupados.forEach { $0.cancel() }
       usleep(3_000_000)
     }
     apunta("caso -")
     nota("Se ha intentado entrar \(vuelta) veces")
+  }
+  /// Se elige la cuenta y se espera a que la página diga que está dentro. Si la lista sigue abierta, se toca otra vez
+  func elige(_ fila: Pieza?, _ a: XCUIApplication, _ vuelta: Int) {
+    guard let fila = fila else { return nota("\(vuelta): no sale la cuenta · \(viva()) · se ve: \(seVe(a))") }
+    pulsa(fila, a)
+    apunta("cuenta elegida")
+    let limite = Date().addingTimeInterval(110)
+    var otraVez = Date().addingTimeInterval(20)
+    while Date() < limite && !entrado() {
+      usleep(500_000)
+      guard Date() > otraVez else { continue }
+      otraVez = Date().addingTimeInterval(25)
+      if let otra = laCuenta(a, 2) {
+        apunta("la lista sigue abierta: se toca otra vez")
+        pulsa(otra, a)
+      }
+    }
+    if !entrado() { nota("\(vuelta): no se entra · \(viva()) · se ve: \(seVe(a))") }
+  }
+
+  /// Lo mismo desde el icono: WHIDER abre su página para entrar y esa, la ventana de Google
+  func test0VueltaIcono() throws { vueltasIcono() }
+  func test0VueltaIconoSin() throws { vueltasIcono() }
+  func vueltasIcono() {
+    guard instala(direccion("CUENTAS"), seVe: botonGoogle, icono: "Cuentas") else { return }
+    let hasta = Date().addingTimeInterval(18 * 60)
+    var vuelta = 0
+    while Date() < hasta {
+      let parte = [0, 0.6][vuelta % 2]
+      vuelta += 1
+      vuelve("Cuentas")
+      guard ve(app, botonGoogle, 60) != nil else {
+        nota("\(vuelta): no se ve «\(botonGoogle)» · \(viva()) · se ve: \(seVe(app))")
+        continue
+      }
+      let ocupados = ocupa(parte)
+      apunta("caso \(vuelta), \(parte == 0 ? "Mac libre" : "Mac al \(Int(100 - parte * 100)) %")")
+      if abreGoogle("0-icono") { elige(laCuenta(app, 40), app, vuelta) }
+      ocupados.forEach { $0.cancel() }
+      usleep(3_000_000)
+    }
+    apunta("caso -")
+    nota("Se ha intentado entrar \(vuelta) veces")
+  }
+
+  /// Con otra pestaña de WHIDER detrás, se sale de Safari un rato (al inicio del iPhone) y se vuelve, muchas veces. Lo que tarda la red
+  /// ya de vuelta lo cuenta la página
+  func test0Fuera() throws { salidas("?como=vuelta") }
+  func test0FueraSin() throws { salidas("?como=vuelta&sin=trabajador") }
+  func salidas(_ con: String) {
+    let hasta = Date().addingTimeInterval(20 * 60)
+    var vuelta = 0
+    while Date() < hasta {
+      let parte = [0, 0.6][vuelta % 2], fuera = [6, 6, 30, 30, 75, 75][vuelta % 6]
+      if vuelta % 6 == 0 {
+        safari.terminate()
+        safari.launch()
+        safari.open(URL(string: direccion("CUENTAS") + con)!)
+        sinConsejo(vuelta == 0 ? 20 : 2)
+        if ve(safari, botonGoogle, 60) == nil { nota("no se ve «\(botonGoogle)» · \(viva())") }
+        usleep(4_000_000)
+      }
+      vuelta += 1
+      let ocupados = ocupa(parte)
+      apunta("caso \(vuelta), \(parte == 0 ? "Mac libre" : "Mac al \(Int(100 - parte * 100)) %"), \(fuera) s fuera")
+      XCUIDevice.shared.press(.home)
+      usleep(UInt32(fuera) * 1_000_000)
+      safari.activate()
+      usleep(14_000_000)
+      ocupados.forEach { $0.cancel() }
+      usleep(1_000_000)
+    }
+    apunta("caso -")
+    nota("Se ha salido y vuelto \(vuelta) veces")
   }
   /// ¿Ha dicho la página que ya está dentro, desde el último «caso»?
   func entrado() -> Bool {

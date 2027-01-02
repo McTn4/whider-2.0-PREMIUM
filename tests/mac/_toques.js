@@ -28,7 +28,8 @@ const PUERTO = 8653;
  * (con ?sin=trabajador, la app no pone su service worker)
  */
 function apunta(puerto, conversa) {
-  const con = new URLSearchParams(location.search),
+  // (desde el icono no se abre con «?…»: lo que se quiera probar va en la configuración, en TOQUES)
+  const con = new URLSearchParams(location.search + '&' + /** @type {any} */ (window.TOQUES || '')),
     sin = con.get('sin'),
     como = con.get('como'),
     mensajes = como === 'mensajes';
@@ -762,6 +763,39 @@ module.exports = {
           ' · la red, hasta ' +
           Math.max(0, ...red) +
           ' ms'
+        );
+      });
+    return { cuenta, lentas };
+  },
+  /**
+   * Las veces que se ha salido de Safari y se ha vuelto, cada una tras su línea «caso …»: lo que más tarda la red en lo que se pide ya
+   * de vuelta (lo que estaba a medias al salir espera a que se vuelva); y aparte, enteras, las que tardan más de cinco segundos
+   */
+  salidas: (registro) => {
+    const casos = /** @type {string[][]} */ ([]),
+      lentas = /** @type {string[]} */ ([]);
+    for (const l of module.exports.porHoras(registro)) {
+      if (/ caso /.test(l)) casos.push([]);
+      if (casos.length) casos[casos.length - 1].push(l);
+    }
+    const cuenta = casos
+      .filter((t) => !/ caso -$/.test(t[0]))
+      .map((t) => {
+        const vuelve = t.filter((l) => / visible: visible$/.test(l)).pop() || '',
+          yo = (vuelve.match(/ (\[\w+\]) /) || [])[1],
+          red = t
+            .filter((l) => yo && l.includes(yo) && / red /.test(l))
+            .map((l) => ({ l, ms: Number((l.match(/ en (\d+) ms$/) || [0, 5000])[1]) }))
+            .filter(({ l, ms }) => (cuando(l) - ms / 1000 - cuando(vuelve) + 3600.3) % 3600 < 1800)
+            .map((x) => x.ms),
+          peor = Math.max(0, ...red);
+        if (peor >= 5000)
+          lentas.push(...t.filter((l) => !/ (pide GET|contesta \d+ a|le piden) .*icon\.svg/.test(l)), '');
+        return (
+          t[0].replace(/^.* caso /, '') +
+          ': ' +
+          (yo ? 'la red, hasta ' + peor + ' ms' : 'no dice que se ve') +
+          (t.some((l) => / --- Safari /.test(l)) ? ' · se ha cargado otra vez' : '')
         );
       });
     return { cuenta, lentas };
