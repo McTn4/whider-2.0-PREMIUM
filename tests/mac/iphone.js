@@ -205,8 +205,8 @@ const trozos = (lineas) =>
  * cuando Xcode no encuentra el iPhone y no llega a empezar, no consigue abrir Safari, el iPhone no le contesta qué hay en
  * pantalla (o qué apps hay abiertas), no llega a hacer un toque en el tiempo que se da, mide Safari a un tercio de su tamaño y
  * toca donde no es, o no ve un menú que está abierto; cuando Safari, recién creado el iPhone, tiene la primera página y no
- * empieza a leerla; o cuando a la página no le llega ni el dedo del toque en «Omitir» (con el dedo y sin clic, es un fallo; lo
- * mismo mira aMedias en «Continuar con Google»). Se dice siempre
+ * empieza a leerla; cuando Safari, recién abierto, anula el primer toque (toques.anulado); o cuando a la página no le llega ni el
+ * dedo del toque en «Omitir» (con el dedo y sin clic, es un fallo; lo mismo mira aMedias en «Continuar con Google»). Se dice siempre
  */
 const SIMULADOR =
   /Unable to find a device|Timed out while (evaluating UI query|synthesizing event)|Failed to (launch com\.apple\.mobilesafari|get list of active applications: .*Timeout)|Xcode mide Safari a un tercio/;
@@ -219,6 +219,7 @@ function prueba(cual, que, aMedias = (_registro) => false) {
   const suyo = () =>
     toques.menuSinVer(registro()) ||
     toques.sinDedo(registro(), 'Omitir') ||
+    toques.anulado(registro()) ||
     (!yaPedido && toques.sinLeer(toques.lee(PEDIDO))) ||
     aMedias(registro());
   if (!r.bien && (SIMULADOR.test(r.por) || suyo())) {
@@ -434,11 +435,10 @@ async function instala() {
     'El teclado, muchas veces'
   );
   // Si a la página no le ha llegado ni el dedo, el toque se lo ha quedado Safari, recién estrenado: se repite
-  prueba(
-    'test0Toques',
-    'cada toque es un clic, también el primero',
-    (registro) => !/ (touchstart|click)/.test(registro.split('sin=sonido')[0])
-  );
+  prueba('test0Toques', 'cada toque es un clic, también el primero', (registro) => {
+    const primera = registro.split('sin=sonido')[0];
+    return !/ (touchstart|click)/.test(primera) || toques.sinDedo(primera, 'Continuar');
+  });
   prueba('test1Instalar', 'se instala con los pasos de la guía, se abre desde su icono y guarda la tarea');
   // Con la app puesta, lo demás se prueba igual aunque algo de la instalación haya fallado
   const hayIcono = fs.existsSync(path.join(CARPETA, '10-tarea.png'));

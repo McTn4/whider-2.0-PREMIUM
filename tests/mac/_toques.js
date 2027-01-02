@@ -856,6 +856,27 @@ module.exports = {
       sigue = lineas.slice(llega + 1).find((l) => / pide GET /.test(l));
     return llega >= 0 && (!sigue || (cuando(sigue) - cuando(lineas[llega]) + 3600) % 3600 > 45);
   },
+  /**
+   * ¿Ha anulado Safari el primer toque que recibe recién abierto? A la página le llegan el dedo y «touchcancel», y no el clic. Le pasa
+   * alguna vez también en una web que no es de WHIDER (test0Espera), y en los siguientes no se ha visto. Solo el primero de la prueba,
+   * solo en Safari (desde el icono no se ha visto), y solo si con el dedo puesto la página ni se ha parado ni ha cambiado nada: si no,
+   * podría ser cosa de WHIDER
+   */
+  anulado: (registro) => {
+    const lineas = module.exports.porHoras(registro),
+      desde = lineas.findIndex((l) => / TOCA /.test(l)),
+      pagina = lineas.slice(0, Math.max(desde, 0)).filter((l) => l.includes(' --- ')),
+      sigue = lineas.slice(desde + 1),
+      otro = sigue.findIndex((l) => / TOCA /.test(l)),
+      toque = (otro < 0 ? sigue : sigue.slice(0, otro)).join('\n');
+    return (
+      desde >= 0 &&
+      / --- Safari /.test(pagina.pop() || '') &&
+      / touchcancel /.test(toque) &&
+      / toque sin clic .* · sigue · no cambia nada/.test(toque) &&
+      !/ (click|parada|sonido) /.test(toque)
+    );
+  },
   /** ¿Se ha tocado algo de la página y no le ha llegado ni el dedo? Entonces el toque se lo ha quedado el simulador */
   sinDedo: (registro, que) => {
     const lineas = module.exports.porHoras(registro);

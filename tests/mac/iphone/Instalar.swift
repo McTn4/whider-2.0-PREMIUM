@@ -440,7 +440,9 @@ final class Instalar: XCTestCase {
   }
   /// Y otro: ese primer toque, con la página abierta desde hace 20 segundos, lo que otras pruebas esperan al consejo de Safari. Así
   /// eran tres de los que ha anulado el iPhone, y en test0Primero se toca a los dos segundos. En la presentación y en otra web (sin
-  /// ?como=quieta, que da la presentación por vista: las dos páginas comparten lo guardado)
+  /// ?como=quieta, que da la presentación por vista: las dos páginas comparten lo guardado). Medido el 2 de enero de 2027 en cuatro
+  /// iPhone simulados: es un clic 35 de 37 veces en la presentación (uno anulado y uno que no llegó a la página) y 50 de 51 en la
+  /// otra web (uno anulado), sin nada de Safari encima. Así que no es de WHIDER: lo mira toques.anulado (tests/mac/_toques.js)
   func test0Espera() throws {
     let casos = [("WEB", "Continuar", "?sin=nada", "la presentación"), ("QUIETA", "Un botón", "?sin=nada", "otra web")]
     let hasta = Date().addingTimeInterval(20 * 60)
@@ -471,7 +473,8 @@ final class Instalar: XCTestCase {
     guarda("0-espera", safari)
   }
   /// Y uno más: Safari, en un iPhone recién creado, tapa la página con un consejo suyo. ¿Cuándo sale, y qué le llega a la página del
-  /// toque que lo quita? En una que no es de WHIDER, y cada vez en otro iPhone: el consejo solo sale una vez
+  /// toque que lo quita? En una que no es de WHIDER, y cada vez en otro iPhone: el consejo solo sale una vez. Salió en uno de cuatro, a
+  /// los 2 segundos: el toque lo cerró y la página vio el dedo, pero no el clic. Sin él en la pantalla, 11 de 11 toques fueron un clic
   func test0Consejo() throws {
     safari.launch()
     safari.open(URL(string: direccion("QUIETA") + "?sin=nada")!)
