@@ -1367,7 +1367,7 @@ final class Instalar: XCTestCase {
       apunta("caso \(vuelta), \(parte == 0 ? "Mac libre" : "Mac al \(Int(100 - parte * 100)) %")")
       pulsa(boton)
       if let fila = laCuenta(safari, 40) {
-        pulsa(fila)
+        pulsa(fila, safari)
         apunta("cuenta elegida")
         let limite = Date().addingTimeInterval(110)
         var otraVez = Date().addingTimeInterval(20)
@@ -1377,7 +1377,7 @@ final class Instalar: XCTestCase {
           otraVez = Date().addingTimeInterval(25)
           if let otra = laCuenta(safari, 2) {
             apunta("la lista sigue abierta: se toca otra vez")
-            pulsa(otra)
+            pulsa(otra, safari)
           }
         }
         if !entrado() { nota("\(vuelta): no se entra · \(viva()) · se ve: \(seVe(safari))") }
