@@ -114,12 +114,13 @@ final class Instalar: XCTestCase {
     pattern: "^\\s*(?:→)?\\s*(\\w+), 0x[0-9a-f]+, \\{\\{([-\\d.]+), ([-\\d.]+)\\}, \\{([-\\d.]+), ([-\\d.]+)\\}\\}(.*)$")
   static let etiqueta = try! NSRegularExpression(pattern: "label: '(.*?)'(?:, |$)")
   /// Todo lo que hay en la app, de una vez. Se saca del texto que da Xcode: app.snapshot() no enseña nada de una web instalada
-  func piezas(_ a: XCUIApplication? = nil) -> [Pieza] {
+  func piezas(_ a: XCUIApplication? = nil) -> [Pieza] { piezas(en: (a ?? app).debugDescription) }
+  func piezas(en arbol: String) -> [Pieza] {
     func trozo(_ l: String, _ m: NSTextCheckingResult, _ i: Int) -> String {
       guard let r = Range(m.range(at: i), in: l) else { return "" }
       return String(l[r])
     }
-    return (a ?? app).debugDescription.components(separatedBy: "\n").compactMap { l -> Pieza? in
+    return arbol.components(separatedBy: "\n").compactMap { l -> Pieza? in
       guard let m = Instalar.linea.firstMatch(in: l, range: NSRange(l.startIndex..., in: l)) else { return nil }
       let n = (2...5).map { Double(trozo(l, m, $0)) ?? 0 }
       let resto = trozo(l, m, 6)
@@ -341,10 +342,11 @@ final class Instalar: XCTestCase {
       guard ve(safari, "Continuar", 60) != nil else { guarda("falta", safari); XCTFail("no sale la presentación"); return 0 }
       pausa(2)
       for i in 1...3 {
-        if let x = ve(safari, "Continuar") { pulsa(x) }
+        let x = ve(safari, "Continuar")
+        let antes = comoEsta()
+        if let x = x { pulsa(x) }
         if ve(safari, "Tu perfil", 6) != nil { return i }
-        // Por si es que había algo de Safari encima
-        if i == 1 && sin == "nada" { guarda("falta-al-primer-toque", safari) }
+        if i == 1 && sin == "nada" { perdido(antes, "al-primer-toque", "el primer toque") }
       }
       guarda("falta-primer-toque", safari)
       return 0
@@ -425,8 +427,7 @@ final class Instalar: XCTestCase {
       ], [0.85, 0, 0.85, 0.9])
   }
   /// Y otro: ese primer toque, con la página abierta desde hace 20 segundos, lo que otras pruebas esperan al consejo de Safari. Así
-  /// eran tres de los que ha anulado el iPhone, y en test0Primero se toca a los dos segundos. En la presentación y en otra web; de
-  /// los que no son un clic, la foto y lo que hay en la pantalla
+  /// eran tres de los que ha anulado el iPhone, y en test0Primero se toca a los dos segundos. En la presentación y en otra web
   func test0Espera() throws {
     let casos = [("WEB", "Continuar", "?sin=nada", "la presentación"), ("QUIETA", "Un botón", "?como=quieta", "otra web")]
     let hasta = Date().addingTimeInterval(24 * 60)
@@ -441,23 +442,37 @@ final class Instalar: XCTestCase {
       sinConsejo(20)
       guard let x = ve(safari, que, 60) else { nota("\(pagina): no se ve «\(que)»"); guarda("falta-\(vuelta)", safari); continue }
       pausa(2)
+      let antes = comoEsta()
       let ocupados = ocupa(parte)
       usleep(500_000)
       apunta("caso \(pagina), \(parte == 0 ? "Mac libre" : "Mac al \(Int(100 - parte * 100)) %"), el primero")
       pulsa(x)
       let limite = Date().addingTimeInterval(6)
       while Date() < limite && !desdeElCaso().contains(" click ") { usleep(300_000) }
-      if !desdeElCaso().contains(" click ") {
-        guarda("falta-\(vuelta)", safari)
-        let hay = piezas(safari).filter { $0.marco.height > 0 && !$0.nombre.isEmpty }.map { $0.tipo + " " + $0.nombre }
-        nota("\(pagina), vuelta \(vuelta), no es un clic. En la pantalla: " + hay.joined(separator: ", ").prefix(500))
-      }
+      if !desdeElCaso().contains(" click ") { perdido(antes, "\(vuelta)", "\(pagina), vuelta \(vuelta)") }
       ocupados.forEach { $0.cancel() }
       if parte > 0 { usleep(2_500_000) }
       apunta("caso -")
     }
     nota("Safari abierto de nuevo \(vuelta) veces")
     guarda("0-espera", safari)
+  }
+  /// Cómo estaba la pantalla justo antes de un toque
+  struct Antes {
+    let foto: XCUIScreenshot
+    let arbol: String
+  }
+  func comoEsta() -> Antes { Antes(foto: XCUIScreen.main.screenshot(), arbol: safari.debugDescription) }
+  /// Un toque que no ha hecho nada: la pantalla de antes y la de después, y lo que había y ya no está. Si el toque ha cerrado algo de
+  /// Safari que estaba encima (un consejo, una ventana), es eso
+  func perdido(_ antes: Antes, _ cual: String, _ que: String) {
+    try? antes.foto.pngRepresentation.write(to: URL(fileURLWithPath: carpeta + "/falta-\(cual)-antes.png"))
+    try? antes.arbol.write(toFile: carpeta + "/falta-\(cual)-antes.txt", atomically: true, encoding: .utf8)
+    guarda("falta-\(cual)", safari)
+    func nombres(_ l: [Pieza]) -> [String] { l.filter { $0.marco.height > 0 && !$0.nombre.isEmpty }.map { $0.tipo + " " + $0.nombre } }
+    let habia = nombres(piezas(en: antes.arbol)), hay = Set(nombres(piezas(safari)))
+    let yaNo = habia.filter { !hay.contains($0) }
+    nota(que + ", no es un clic. Había y ya no está: " + (yaNo.isEmpty ? "nada" : String(yaNo.joined(separator: ", ").prefix(300))))
   }
   /// Lo que hay en el registro desde la última línea «caso …»
   func desdeElCaso() -> String {
