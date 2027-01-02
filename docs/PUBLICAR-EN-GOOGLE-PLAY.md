@@ -4,13 +4,25 @@ La versión 1.0 ya cumple lo técnico que pide Google Play hoy: apunta a **Andro
 
 ## 1. Crear tu clave de subida (una sola vez)
 
-Google firma la app que reciben los usuarios con su propia clave («Firma de apps de Google Play»). Tú solo necesitas una **clave de subida** para firmar los paquetes que le envías. Créala en tu ordenador (hace falta Java; viene con Android Studio):
+Google firma la app que reciben los usuarios con su propia clave («Firma de apps de Google Play»). Tú solo necesitas una **clave de subida** para firmar los paquetes que le envías.
+
+Créala en [Cloud Shell](https://console.cloud.google.com/?project=whider&cloudshell=true), la terminal de Google en el navegador: no hay que instalar nada, porque [ya trae Java](https://docs.cloud.google.com/shell/docs/how-cloud-shell-works). También vale tu ordenador, si tiene Java (viene con Android Studio).
 
 ```bash
 keytool -genkeypair -v -keystore whider-subida.jks -alias whider -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-Te pedirá una contraseña y tus datos (nombre, ciudad, país). **Guarda el archivo `whider-subida.jks` y la contraseña en un lugar seguro**: sin ellos no podrás publicar actualizaciones (Google puede restablecer la clave de subida, pero tarda días). Nunca lo subas al repositorio.
+1. Pide una **contraseña**, dos veces: de 6 caracteres o más. No se ve al escribirla.
+2. Pide tus datos (nombre, ciudad, país). Basta con el nombre; en lo demás puedes pulsar Intro.
+3. Pregunta si son correctos: responde `yes`, o `sí` si te habla en español. Si pulsas Intro sin más, los vuelve a pedir.
+
+Si lo has hecho en Cloud Shell, descarga el archivo a tu ordenador:
+
+```bash
+cloudshell download whider-subida.jks
+```
+
+**Guarda el archivo `whider-subida.jks` y la contraseña en un lugar seguro**: sin ellos no podrás publicar actualizaciones (Google puede restablecer la clave de subida, pero tarda días). Nunca lo subas al repositorio.
 
 ## 2. Dar la clave a GitHub (secretos del repositorio)
 
@@ -23,15 +35,31 @@ En GitHub: repositorio **→ Settings → Secrets and variables → Actions → 
 | `ANDROID_UPLOAD_KEY_ALIAS` | `whider` (el alias que pusiste) |
 | `ANDROID_UPLOAD_KEY_PASSWORD` | La contraseña de la clave (con `keytool` suele ser la misma) |
 
-Para obtener el base64 del archivo:
+Para obtener el base64 del archivo, en Cloud Shell:
 
 ```bash
-base64 -w0 whider-subida.jks
+base64 -w0 whider-subida.jks > clave.txt && cloudshell download clave.txt
 ```
 
-(En macOS: `base64 -i whider-subida.jks`; en Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("whider-subida.jks"))`.)
+Abre `clave.txt` en tu ordenador, copia todo lo que hay dentro (una sola línea muy larga) y pégalo en el secreto.
 
-Los secretos solo los lee la compilación; nadie los ve, ni siquiera en los registros.
+Si creaste la clave en tu ordenador, estas órdenes la dejan ya copiada, lista para pegar. En macOS:
+
+```bash
+base64 -i whider-subida.jks | pbcopy
+```
+
+En Windows (PowerShell):
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\whider-subida.jks")) | Set-Clipboard
+```
+
+Los secretos solo los lee la compilación; nadie los ve, ni siquiera en los registros. Cuando estén los cuatro y tengas guardado `whider-subida.jks`, borra `clave.txt` de tu ordenador y los dos archivos de Cloud Shell:
+
+```bash
+rm whider-subida.jks clave.txt
+```
 
 ## 3. Generar el paquete para Google Play
 
