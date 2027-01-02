@@ -7,7 +7,7 @@
  * La prioridad se ve de tres formas a la vez: a la derecha se rellenan una, dos o tres barras
  * (destacada · importante · urgente; las vacías quedan solo con su contorno), lo urgente y lo
  * importante lo dicen también con texto, y quien lo active en Ajustes la ve además en color.
- * Una tarea empezada («en curso») lleva media casilla rellena y lo dice en su línea. Desde la 2.0, la que estás haciendo ahora
+ * Una tarea empezada («en curso») lleva media casilla rellena y lo dice en su línea. Con lo nuevo, la que estás haciendo ahora
  * lleva además su contador y un botón para pausarla (js/ui/doing.js).
  */
 window.Whider = window.Whider || {};
@@ -27,7 +27,8 @@ window.Whider = window.Whider || {};
       var willBeDone = !t.done;
       if (willBeDone) { W.Audio.success(); W.Audio.vibrate([12]); }
       else W.Audio.select();
-      var apply = function () { S().setDone(id, willBeDone); };
+      // Una rutina ya hecha tiene su siguiente esperando: volver a dejarla sin hacer solo quita lo de ese día
+      var apply = function () { if (willBeDone || !W.Next.on() || !W.Routines.undo(id)) S().setDone(id, willBeDone); };
       if (animated && !U.reducedMotion()) setTimeout(apply, 280); else apply();
     },
     remove: function (id) {
@@ -345,7 +346,7 @@ window.Whider = window.Whider || {};
     var check = U.el('button.check' + (PRIO_CLS[t.highlight] || '') + (t.done ? '.on' : '') + (doing ? '.doing' : ''), {
       attrs: { 'aria-label': (t.done ? W.t('Marcar como pendiente: {task}', { task: t.text }) : W.t('Completar: {task}', { task: t.text })) + (extra ? ' (' + extra + ')' : ''), 'aria-pressed': t.done ? 'true' : 'false' }
     });
-    check.appendChild(U.svg('svg', { viewBox: '0 0 24 24' }, [U.svg('path', { d: 'm5 12.6 4.5 4.5L19 7.6' })]));
+    check.appendChild(U.svg('svg', { viewBox: '0 0 24 24' }, [U.svg('path', { d: W.Next.on() ? W.Mark.TICK : 'm5 12.6 4.5 4.5L19 7.6' })]));
     var title = U.el('span.task-title', { text: t.text });
     var main = U.el('div.task-main', [title]);
     var meta = metaLine(t, opts.ctx, opts.timeMeta);

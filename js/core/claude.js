@@ -8,7 +8,7 @@
  * corta al momento: Claude ya no puede ver ni cambiar tus tareas hasta que vuelvas a conectarlo desde Claude.
  * Se lee al abrir la página y se escucha mientras está abierta (W.Live; sin él, se vuelve a leer al volver a la app).
  *
- * Ajustes → Claude llega con WHIDER 2.0: en la 1.0, con todas sus correcciones, no se enseña (available()), aunque el
+ * Ajustes → Claude llega con lo nuevo de la 1.0 (js/core/next.js); hasta entonces no se enseña (available()), aunque el
  * conector de Claude funcione igual. WHIDER_CONFIG.claude la enseña (true) o la quita (false) en cualquier versión.
  */
 window.Whider = window.Whider || {};
@@ -16,8 +16,6 @@ window.Whider = window.Whider || {};
 (function (W) {
   'use strict';
   var n = 0;
-  /** La primera versión con Ajustes → Claude: WHIDER 2.0 (también sus versiones de prueba, «2.0 beta 1») */
-  var DESDE = 2;
 
   function base() { return ((window.WHIDER_CONFIG || {}).links || {}).base || 'https://whider.com'; }
   function F() { return W.Auth && W.Auth.sdk ? W.Auth.sdk() : null; }
@@ -54,7 +52,7 @@ window.Whider = window.Whider || {};
     available: function () {
       var c = (window.WHIDER_CONFIG || {}).claude;
       if (c === true || c === false) return c;
-      return (parseInt(/** @type {any} */ (W).PUBLIC_VERSION, 10) || 0) >= DESDE || !!(W.Next && W.Next.on());
+      return !!(W.Next && W.Next.on());
     },
     parse: parse,
     /**

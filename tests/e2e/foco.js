@@ -2,7 +2,7 @@
 // Intro vuelve a pulsar el botón de detrás ni el tabulador recorre lo que no se ve, y un lector de pantalla tampoco lo lee.
 // Al cerrarlo, el foco vuelve adonde estaba; y si la pantalla se redibuja, sigue en el mismo botón.
 const { chromium, devices } = require('playwright');
-const { APP } = require('./_util');
+const { APP, CAMPO } = require('./_util');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -235,11 +235,11 @@ async function seLee(p) {
   const dedo = async () => {
     const { ctx, p } = await abrir(b, MOVIL);
     // Con el teclado del móvil abierto en un campo, lo que se abre encima no se lo quita
-    await p.locator('#screen-home .composer input').tap();
+    await p.locator('#screen-home ' + CAMPO).tap();
     await p.keyboard.type('Comprar');
     await p.evaluate(() => { Whider.Settings.open(); });
     await sleep(600);
-    ok(await p.evaluate(() => document.activeElement.matches('#screen-home .composer input')), 'móvil: con el teclado abierto en un campo, el foco no se mueve solo', await foco(p));
+    ok(await p.evaluate((x) => document.activeElement.matches('#screen-home ' + x), CAMPO), 'móvil: con el teclado abierto en un campo, el foco no se mueve solo', await foco(p));
     await p.evaluate(() => { Whider.Sheet.closeTop(); document.activeElement.blur(); });
     await sleep(500);
     // Sin él, sí: así un lector de pantalla anuncia el diálogo y no lee lo de detrás

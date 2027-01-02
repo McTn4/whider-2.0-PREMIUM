@@ -241,7 +241,7 @@ que la app (tareas de cada día, repeticiones, importancia), y lo que cambia lle
 2. **Conectar**: entra con tu cuenta de WHIDER y pulsa **Permitir**.
 3. En cada conversación, actívalo en **+ → Conectores**.
 
-Con WHIDER 2.0, **Ajustes → Claude** tendrá estos pasos con la dirección
+Con la próxima actualización, **Ajustes → Claude** tendrá estos pasos con la dirección
 para copiar y un botón que abre Claude; ahí verás si está conectado (desde cuándo y su último uso) y lo desconectarás al
 momento. Hasta entonces, para desconectarlo, quita el conector en Claude.
 
@@ -344,7 +344,7 @@ Cómo instalar, ejecutar, probar y compilar todo desde cero: [docs/DESARROLLO.md
 ## 🚀 Para quien publica la app
 
 - **Versiones**: la versión está en `package.json` y se cambia con `node tools/version.js 1.2.0`; al subirla a `main`, GitHub publica la versión con todos los instaladores y las notas de [`CHANGELOG.md`](CHANGELOG.md). Paso a paso: [`docs/PUBLICAR-UNA-VERSION.md`](docs/PUBLICAR-UNA-VERSION.md).
-- **La 2.0**: lo que trae, cómo verla antes de que salga y qué hacer ese día está en [`docs/VERSION-2.0.md`](docs/VERSION-2.0.md).
+- **Lo nuevo de la 1.0**: cómo verlo antes de que esté para todo el mundo y qué hacer ese día está en [`docs/LO-NUEVO.md`](docs/LO-NUEVO.md); qué se está haciendo y por qué, en [`docs/PLAN-1.0.md`](docs/PLAN-1.0.md).
 - **Google Play**: la guía paso a paso (clave de subida, secretos de GitHub, Play Console, seguridad de los datos y las huellas de la firma de Google) está en [`docs/PUBLICAR-EN-GOOGLE-PLAY.md`](docs/PUBLICAR-EN-GOOGLE-PLAY.md).
 - **Cuentas y nube**: [`docs/CONFIGURAR-CUENTAS.md`](docs/CONFIGURAR-CUENTAS.md) (Google, Microsoft y Apple). Publica las reglas de [`firestore.rules`](firestore.rules) en *Firebase → Firestore Database → Reglas* (y [`storage.rules`](storage.rules), si usas Storage) cada vez que cambien.
 - **Archivos del Cuaderno**: se guardan en Firestore en trozos de menos de 1 MB, sin Cloud Storage (que exige el plan de pago de Firebase); en el plan gratuito caben 1 GB de datos en total. Si crecen mucho, pueden ir a Firebase Storage con `storage: true` en `js/config.js` (preparado y probado; pasos en [`docs/CONFIGURAR-CUENTAS.md`](docs/CONFIGURAR-CUENTAS.md)).

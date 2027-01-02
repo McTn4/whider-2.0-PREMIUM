@@ -1,5 +1,5 @@
 /**
- * WHIDER · Personas (desde la 2.0): una sola lista con tus contactos y tus equipos
+ * WHIDER · Personas (con lo nuevo): una sola lista con tus contactos y tus equipos
  *
  *  - Cada persona y cada equipo sale una vez, con lo último que se ha dicho; primero, lo más reciente. Debajo, con quien aún no
  *    has hablado y quien todavía no ha aceptado. Un toque abre la conversación; lo demás está en su menú.

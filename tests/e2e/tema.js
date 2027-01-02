@@ -7,10 +7,15 @@
 //  - El alto contraste también funciona en claro.
 const { chromium } = require('playwright');
 const fs = require('fs');
-const { APP, AXE: AXE_RUTA, axePrep } = require('./_util');
+const { APP, AXE: AXE_RUTA, NEXT, axePrep } = require('./_util');
 
 const AXE = fs.readFileSync(AXE_RUTA, 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Los colores de cada tema: los de siempre y los de lo nuevo (Pure Dark, css/trazo.css) */
+const COLOR = NEXT
+  ? { oscuro: 'rgb(10, 10, 11)', oscuroHex: '#0A0A0B', claro: 'rgb(251, 251, 251)', claroHex: '#FBFBFB', texto: '#0F0F11', textoRgb: 'rgb(15, 15, 17)', hoja: 'rgb(242, 242, 244)', segundo: '#34343B', barra: /^rgb\(251, 251, 251/ }
+  : { oscuro: 'rgb(18, 19, 22)', oscuroHex: '#121316', claro: 'rgb(246, 247, 249)', claroHex: '#F6F7F9', texto: '#14161A', textoRgb: 'rgb(20, 22, 26)', hoja: 'rgb(255, 255, 255)', segundo: '#2F3A44', barra: /^rgba?\(255, 255, 255/ };
+const igual = (a, b) => String(a).toUpperCase() === b;
 let fails = 0;
 const ok = (c, m, x) => { console.log((c ? 'OK   ' : 'FAIL ') + m + (!c && x !== undefined ? '  → ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const state = (p) => p.evaluate(() => ({
@@ -55,7 +60,7 @@ async function contrast(p, label, bad) {
     await p.evaluate(() => { const S = Whider.State, td = Whider.U.today(); S.addTask({ text: 'Enviar el presupuesto', date: td, time: '10:00', highlight: 'danger' }); S.addTask({ text: 'Revisar el informe', date: td, highlight: 'purple' }); Whider.Router.refresh(); });
 
     let s = await state(p);
-    ok(s.th === 'dark' && s.atBody === 'dark' && s.bg === 'rgb(18, 19, 22)' && s.meta === '#121316', nombre + ': por defecto, el tema oscuro (fondo grafito)', s);
+    ok(s.th === 'dark' && s.atBody === 'dark' && s.bg === COLOR.oscuro && s.meta === COLOR.oscuroHex, nombre + ': por defecto, el tema oscuro', s);
 
     // Ajustes → Apariencia → Tema → Claro
     await p.evaluate(() => Whider.Settings.open('appearance'));
@@ -64,28 +69,29 @@ async function contrast(p, label, bad) {
     ok(opts === 'Oscuro Claro Como el sistema', nombre + ': Apariencia empieza por el tema (Oscuro, Claro, Como el sistema)', opts);
     await pick(p, 'Claro');
     s = await state(p);
-    ok(s.th === 'light' && s.bg === 'rgb(246, 247, 249)' && s.meta === '#F6F7F9', nombre + ': «Claro» se aplica al momento (fondo y barra del navegador)', s);
+    ok(s.th === 'light' && s.bg === COLOR.claro && s.meta === COLOR.claroHex, nombre + ': «Claro» se aplica al momento (fondo y barra del navegador)', s);
     ok(s.saved === 'light' && s.ui.th === 'light' && !s.ui.sys, nombre + ': y queda guardado', s);
     const hoja = () => p.evaluate(() => { const el = document.querySelector('#sheetRoot .sheet-layer:last-child .sheet'), cs = getComputedStyle(el); return { bg: cs.backgroundColor, cell: cs.getPropertyValue('--cell').trim(), t1: getComputedStyle(document.documentElement).getPropertyValue('--t1').trim() }; });
     let sheet = await hoja();
     if (nombre !== 'móvil') {
       // En el ordenador, Ajustes ocupa la ventana: lleva el fondo de la app y celdas blancas, como las demás pantallas
-      ok(sheet.bg === 'rgb(246, 247, 249)' && /^#FFFFFF$/i.test(sheet.cell), nombre + ': Ajustes, con el fondo de la app y celdas blancas', sheet);
+      // (Con lo nuevo, Ajustes se abre como las demás ventanas y sus filas no llevan fondo)
+      ok(NEXT ? sheet.bg === COLOR.hoja : sheet.bg === COLOR.claro && /^#FFFFFF$/i.test(sheet.cell), nombre + ': Ajustes, con su fondo claro', sheet);
       await closeAll(p);
       await sleep(400);
       await p.evaluate(() => Whider.QuickAdd.open());
       await sleep(600);
       sheet = await hoja();
     }
-    ok(sheet.bg === 'rgb(255, 255, 255)' && /^#F3F4F6$/i.test(sheet.cell) && /^#14161A$/i.test(sheet.t1), nombre + ': hojas blancas con celdas grises claras y texto casi negro', sheet);
+    ok(sheet.bg === COLOR.hoja && (NEXT || /^#F3F4F6$/i.test(sheet.cell)) && igual(sheet.t1, COLOR.texto), nombre + ': hojas claras con texto casi negro', sheet);
     await closeAll(p);
     await sleep(400);
     if (nombre === 'móvil') {
       const dock = await p.evaluate(() => getComputedStyle(document.querySelector('.dock')).backgroundColor);
-      ok(/^rgba?\(255, 255, 255/.test(dock), 'móvil: la barra flotante, clara (translúcida)', dock);
+      ok(COLOR.barra.test(dock), 'móvil: la barra de abajo, clara', dock);
     } else {
       const logo = await p.evaluate(() => getComputedStyle(document.querySelector('#topbar .tb-brand svg')).color);
-      ok(logo === 'rgb(20, 22, 26)', 'ordenador: el logotipo de la barra superior se ve (oscuro sobre claro)', logo);
+      ok(logo === COLOR.textoRgb, 'ordenador: el logotipo de la barra superior se ve (oscuro sobre claro)', logo);
     }
 
     // Sin destello: al recargar, el tema ya está puesto cuando aparece <body>
@@ -127,7 +133,7 @@ async function contrast(p, label, bad) {
     await p.evaluate(() => Whider.State.setSetting('contrast', 'high'));
     await sleep(300);
     const t3 = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--t3').trim());
-    ok(/^#2F3A44$/i.test(t3), nombre + ': alto contraste en claro (texto secundario más oscuro)', t3);
+    ok(igual(t3, COLOR.segundo), nombre + ': alto contraste en claro (texto secundario más oscuro)', t3);
     await p.evaluate(() => Whider.State.setSetting('contrast', 'normal'));
 
     // «Como el sistema»: sigue al dispositivo, también con la app abierta
@@ -139,7 +145,7 @@ async function contrast(p, label, bad) {
     await p.emulateMedia({ colorScheme: 'light' });
     await sleep(300);
     s = await state(p);
-    ok(s.th === 'light' && s.meta === '#F6F7F9', nombre + ': el dispositivo pasa a claro con la app abierta → claro al momento', s);
+    ok(s.th === 'light' && s.meta === COLOR.claroHex, nombre + ': el dispositivo pasa a claro con la app abierta → claro al momento', s);
     await closeAll(p);
     await p.reload();
     await sleep(1500);
@@ -154,7 +160,7 @@ async function contrast(p, label, bad) {
     await sleep(600);
     await pick(p, 'Oscuro');
     s = await state(p);
-    ok(s.th === 'dark' && s.bg === 'rgb(18, 19, 22)' && s.saved === 'dark', nombre + ': «Oscuro» vuelve al tema de siempre', s);
+    ok(s.th === 'dark' && s.bg === COLOR.oscuro && s.saved === 'dark', nombre + ': «Oscuro» vuelve al tema de siempre', s);
 
     ok(!errs.length, nombre + ': sin errores', errs.slice(0, 3));
     await ctx.close();

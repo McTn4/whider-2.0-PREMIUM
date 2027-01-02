@@ -205,7 +205,7 @@ window.Whider = window.Whider || {};
    * meta.deleting queda puesto mientras tanto: si algo falla, o se cierra la app a mitad, se vuelve a subir todo (resume).
    */
   function eraseCloud(u) {
-    var parts = [W.Files, W.PageSync, W.Sync, W.People, W.Claude].filter(function (M) { return M && M.deleteRemote; });
+    var parts = [W.Files, W.PageSync, W.Vault, W.Sync, W.People, W.Claude].filter(function (M) { return M && M.deleteRemote; });
     // Nada debe volver a subirse mientras se borra: se espera a lo que esté a medias
     return step(Promise.all(parts.map(function (M) { return M.idle ? M.idle() : null; }))).then(function () {
       // Si la nube no le deja ni leer lo suyo (cuentas de antes, con el correo sin verificar), nunca le ha dejado guardar nada
@@ -630,7 +630,7 @@ window.Whider = window.Whider || {};
     resume: function (lost) {
       Auth.quiet = false;
       if (W.State.meta.deleting) { lost = true; W.State.setMeta('deleting', false); }
-      [W.Sync, W.PageSync, W.Files, W.People].forEach(function (M) { if (M && M.resume) M.resume(lost); });
+      [W.Sync, W.PageSync, W.Vault, W.Files, W.People].forEach(function (M) { if (M && M.resume) M.resume(lost); });
     },
     /**
      * Borra documentos de la nube, o falla: nadie debe dar por borrado lo que sigue ahí. Un lote demasiado grande para la

@@ -33,7 +33,7 @@ window.Whider = window.Whider || {};
     return W.UI.cell({ icon: o.icon, title: o.title, sub: o.sub, right: W.UI.toggle(o.value, o.onChange, o.title) });
   }
   function timePill(value, label, onChange) {
-    // Desde la 2.0, con el selector de WHIDER (js/ui/timepicker.js)
+    // Con lo nuevo, con el selector de WHIDER (js/ui/timepicker.js)
     if (W.Next.on()) {
       var b = U.el('button.pill.accent', { attrs: { type: 'button' }, text: U.fmtTime(value), on: { click: function () {
         W.UI.pickTime({ anchor: b, title: label, value: value, plain: true, onPick: function (hm) { value = hm; b.textContent = U.fmtTime(hm); name(); onChange(hm); } });
@@ -120,8 +120,8 @@ window.Whider = window.Whider || {};
       { id: 'news', icon: 'star', title: W.t('Novedades'), sub: W.t('Qué ha cambiado en cada versión'), run: function () { W.WhatsNew.open(); } },
       { id: 'faq', icon: 'book', title: W.t('Preguntas frecuentes'), run: function () { W.Help.faq(); } },
       { id: 'feedback', icon: 'send', title: W.t('Enviar comentarios'), sub: W.t('Una idea, algo que no funciona u otra cosa'), run: function () { W.Help.feedback(); } },
-      // Solo en un navegador donde se haya abierto …/app?v=2 antes de que salga (js/core/next.js)
-      W.Next.preview() ? { id: 'next', icon: 'reset', title: W.t('Volver a la versión {v}', { v: W.PUBLIC_VERSION }), sub: W.t('Ves lo nuevo de la 2.0 antes de que salga, solo en este navegador'), keys: 'beta 2.0',
+      // Solo en un navegador donde se haya abierto …/app?nuevo antes de que esté para todo el mundo (js/core/next.js)
+      W.Next.preview() ? { id: 'next', icon: 'reset', title: W.t('Volver a WHIDER como estaba'), sub: W.t('Ves lo nuevo antes de que salga, solo en este navegador'), keys: 'beta nuevo',
         run: function () { W.Next.leave(); } } : null
     ].filter(Boolean);
   }
@@ -631,16 +631,16 @@ window.Whider = window.Whider || {};
       title: W.t('Inicio'),
       body: [
         W.UI.section({ header: W.t('Tus tareas'), items: [
-          // Desde la 2.0, en el móvil y en el ordenador; antes, en el ordenador, el calendario del mes
-          W.Next.on() ? t('day', 'target', W.t('Recuento del día'), W.t('Cuántas llevas hoy y cuántas tienes cada día de la semana')) : null,
-          t('daily', 'repeat', W.t('Las de cada día, aparte'), W.t('Si lo apagas, van con el resto en «Por hacer»')),
+          // Con lo nuevo, en el móvil y en el ordenador; si no, en el ordenador, el calendario del mes
+          W.Next.on() ? t('day', 'target', W.t('Recuento del día'), W.t('La W y cuántas llevas hechas')) : null,
+          t('daily', 'repeat', W.Next.on() ? W.t('Rutinas') : W.t('Las de cada día, aparte'), W.t('Si lo apagas, van con el resto en «Por hacer»')),
           t('done', 'check', W.t('Hechas hoy'), W.t('Lo que ya has completado hoy, al final'))
         ].filter(Boolean) }),
         W.Layout.desktop ? W.UI.section({ header: W.t('A la derecha'), items: [
           W.Next.on() ? null : t('cal', 'calendar', W.t('Calendario del mes')),
           t('upcoming', 'week', W.t('Próximos días')),
           t('messages', 'chat', W.t('Mensajes sin leer')),
-          t('pages', 'notebook', W.t('Páginas recientes del Cuaderno'))
+          W.Next.on() ? null : t('pages', 'notebook', W.t('Páginas recientes del Cuaderno'))
         ].filter(Boolean) }) : null
       ].filter(Boolean)
     };

@@ -18,6 +18,96 @@ window.Whider = window.Whider || {};
     return ds === td ? W.t('Hoy') : ds === U.addDays(td, 1) ? W.t('Mañana') : U.fmtShort(ds);
   }
 
+  function chip(icon, label, on, onTap, extra) {
+    var b = U.el('button.chip' + (on ? '.on' : ''), { attrs: { type: 'button' } }, [extra || U.icon(icon), U.el('span', { text: label })]);
+    b.addEventListener('click', function () { onTap(b); });
+    return b;
+  }
+
+  /**
+   * Los botones con lo que se puede decir de la tarea que se escribe. Lo que se elige con uno manda sobre lo que diga el texto.
+   * chipRow({ value: fn(k), set: fn(k, v), days: fn(repeat), kinds, done }) → { el, draw }
+   *  - kinds: cuáles y en qué orden (todos). done: al terminar de elegir (para volver al campo)
+   */
+  function chipRow(o) {
+    var st = S(), chips = U.el('div.chips'), value = o.value, done = o.done || function () {};
+    var draw = function () {
+      var back = W.UI.trail();
+      U.clear(chips);
+      var date = value('date'), time = value('time'), listId = value('listId'), hl = value('highlight'), repeat = value('repeat');
+      var l = listId ? st.getList(listId) : null, made = {};
+      made.date = function () {
+        return chip('calendar', dayLabel(date), !!date, function (b) {
+          var opts = [{ value: U.today(), label: W.t('Hoy'), icon: 'sun' }, { value: U.addDays(U.today(), 1), label: W.t('Mañana'), icon: 'calendar' },
+            { value: U.addDays(U.today(), (8 - new Date().getDay()) % 7 || 7), label: W.t('Próximo lunes'), icon: 'week' },
+            { value: '', label: W.t('Sin fecha'), icon: 'inbox' }, { value: 'pick', label: W.t('Elegir día…'), icon: 'today', gap: true }];
+          W.Menu.open(b, opts.map(function (x) { return Object.assign({ on: x.value === (date || '') }, x); })).then(function (v) {
+            if (v === undefined) return;
+            if (v === 'pick') { pickDate(date, function (ds) { o.set('date', ds); draw(); done(); }); return; }
+            o.set('date', v || null); if (!v) o.set('time', null); draw(); done();
+          });
+        });
+      };
+      // Con lo nuevo, con el selector de WHIDER (js/ui/timepicker.js); si no, con el del sistema
+      made.time = function () {
+        return W.Next.on() ? chip('clock', time ? U.fmtTime(time) : W.t('Hora'), !!time, function (b) {
+          W.UI.pickTime({ anchor: b, value: value('time'), date: value('date'), clear: value('time') ? W.t('Quitar la hora') : '', onPick: function (hm) { setTime(hm, b); } });
+        }) : systemTime(time);
+      };
+      made.list = function () {
+        return chip(l ? W.Lists.icon(l) : 'list', l ? l.name : o.kinds ? W.t('Categoría') : W.t('Sin categoría'), !!l, function (b) {
+          W.Menu.open(b, [{ value: '', label: W.t('Sin categoría'), on: !l }].concat(st.lists.map(function (x) { return { value: x.id, label: x.name, on: x.id === listId }; })))
+            .then(function (v) { if (v !== undefined) { o.set('listId', v || null); draw(); done(); } });
+        });
+      };
+      made.prio = function () {
+        var prio = W.Editor.PRIO_OPTS.filter(function (x) { return x.value === hl; })[0] || W.Editor.PRIO_OPTS[0];
+        return chip('flag', hl === 'none' ? W.t('Prioridad') : prio.label, hl !== 'none', function (b) {
+          W.Menu.open(b, W.Editor.PRIO_OPTS.map(function (x) { return Object.assign({ prio: x.value }, x, { on: x.value === hl }); }))
+            .then(function (v) { if (v) { o.set('highlight', v); draw(); done(); } });
+        }, hl !== 'none' ? W.UI.prio(hl) : null);
+      };
+      made.repeat = function () {
+        return chip('repeat', repeat === 'none' ? W.t('Repetir') : W.Schema.repeatLabel({ repeat: repeat, days: o.days(repeat) }, st.settings.weekStart), repeat !== 'none', function (b) {
+          W.Menu.open(b, Object.keys(st.REPEATS).map(function (k) { return { value: k, label: k === 'none' ? W.t('Nunca') : st.REPEATS[k], on: k === repeat }; }))
+            .then(function (v) { if (v) { o.set('repeat', v); draw(); done(); } });
+        });
+      };
+      (o.kinds ? o.kinds() : ['date', 'time', 'list', 'prio', 'repeat']).forEach(function (k) { var b = made[k](); b.setAttribute('data-kind', k); chips.appendChild(b); });
+      back();
+    };
+
+    /**
+     * Pone la hora elegida. Cada toque en el selector (y cada número que se escribe en él) ya es un cambio: los botones se
+     * ponen al día sin volver a crearlos, porque el selector se cerraría a medio elegir («10:03» en vez de «10:30»)
+     */
+    var setTime = function (hm, timeChip) {
+      var dayChip = chips.querySelector('[data-kind="date"]');
+      o.set('time', hm || null);
+      timeChip.querySelector('span').textContent = hm ? U.fmtTime(hm) : W.t('Hora');
+      timeChip.classList.toggle('on', !!hm);
+      if (!hm || value('date')) return;
+      o.set('date', U.today());
+      if (!dayChip) return;
+      dayChip.querySelector('span').textContent = dayLabel(U.today());
+      dayChip.classList.add('on');
+    };
+    var systemTime = function (time) {
+      var timeChip = U.el('span.chip' + (time ? '.on' : ''), [U.icon('clock'), U.el('span', { text: time ? U.fmtTime(time) : W.t('Hora') })]);
+      var ti = U.el('input.overlay-input', { attrs: { type: 'time', 'aria-label': W.t('Hora') } });
+      ti.value = time || '';
+      ti.addEventListener('click', function () { try { if (ti.showPicker) ti.showPicker(); } catch (e) { /* lo abre el sistema */ } });
+      ti.addEventListener('change', function () { setTime(ti.value, timeChip); });
+      timeChip.appendChild(ti);
+      return timeChip;
+    };
+    return { el: chips, draw: draw };
+  }
+  function pickDate(cur, onPick) {
+    var picker = W.UI.datePicker(cur || U.today(), function (ds) { onPick(ds); ps.close(); });
+    var ps = W.Sheet.open({ title: W.t('Elegir día'), body: [U.el('div.group', [U.el('div.cell.col', [picker])])] });
+  }
+
   var QuickAdd = {
     isOpen: function () { return !!current; },
 
@@ -26,6 +116,7 @@ window.Whider = window.Whider || {};
      * Entiende fecha, hora, #lista y prioridad; lo que no se escriba sale de `preset`.
      */
     inline: function (preset, placeholder) {
+      if (W.Next.on()) return QuickAdd.line({ preset: preset, placeholder: placeholder });
       var st = S();
       var input = U.el('input', { attrs: { type: 'text', maxlength: 200, placeholder: placeholder || W.t('Añadir una tarea…'), enterkeyhint: 'done', 'aria-label': placeholder || W.t('Añadir una tarea') } });
       // Lo escrito a medias (uno por lista) sigue ahí al repintar o al volver
@@ -54,6 +145,60 @@ window.Whider = window.Whider || {};
       return U.el('label.inline-add', [U.icon('plus'), input, U.el('span.ia-hint', [U.el('kbd', { text: W.t('Intro') })])]);
     },
 
+    /**
+     * La línea para apuntar (con lo nuevo, en Inicio, Tareas y Calendario): se escribe y, con Intro, queda creada y lista para la
+     * siguiente. Debajo, lo que ha entendido —el día, la hora, la importancia y la categoría—, que ahí mismo se cambia; sin nada
+     * escrito no está.
+     * line({ preset: { date, listId, highlight, repeat }, placeholder, label, here: fn(tarea) })
+     *  - here: si la tarea creada se ve en la pantalla (si no, se dice dónde ha quedado)
+     */
+    line: function (o) {
+      var st = S(), preset = o.preset || {}, label = o.label || o.placeholder || W.t('Nueva tarea');
+      var base = { date: preset.date !== undefined ? preset.date : null, time: null, listId: preset.listId || st.defaultListId(), highlight: preset.highlight || 'none', repeat: preset.repeat || 'none' };
+      // Lo escrito y lo elegido a medias (uno por sitio) siguen ahí al repintar o al volver
+      var key = 'line:' + label, d = st.ui.drafts[key] || (st.ui.drafts[key] = { text: '', manual: {}, open: false }), parsed = null;
+      var value = function (k) { return d.manual[k] !== undefined ? d.manual[k] : parsed && parsed[k] !== undefined ? parsed[k] : base[k]; };
+      var read = function () { var raw = input.value.trim(); parsed = raw ? W.Parse.task(raw, { lists: st.lists }) : null; return parsed; };
+      var input = U.el('input', { attrs: { type: 'text', maxlength: 200, autocomplete: 'off', placeholder: o.placeholder || W.t('Añade algo por hacer'), enterkeyhint: 'done', 'aria-label': label } });
+      input.value = d.text;
+      var row = chipRow({
+        value: value, set: function (k, v) { d.manual[k] = v; }, days: function (repeat) { return parsed && parsed.repeat === repeat ? parsed.days : null; },
+        // La repetición solo si se ha escrito: las rutinas tienen su sitio
+        kinds: function () { return ['date', 'time', 'prio'].concat(st.lists.length ? ['list'] : [], value('repeat') !== 'none' ? ['repeat'] : []); },
+        done: function () { if (!W.Sheet.isOpen()) input.focus(); }
+      });
+      var busy = function () { return !!input.value.trim() || Object.keys(d.manual).length > 0 || box.contains(document.activeElement) || W.Sheet.isOpen(); };
+      var settle = function () { d.open = busy(); box.classList.toggle('open', d.open); };
+      var add = function () {
+        var p = read();
+        if (!p || !p.text) { input.focus(); return; }
+        var f = { text: p.text, date: value('date'), time: value('time'), listId: value('listId'), highlight: value('highlight'), repeat: value('repeat'),
+          days: p.repeat && p.repeat === value('repeat') ? p.days : undefined, warn: st.settings.defaultWarn, notes: '', subtasks: [] };
+        if (f.time && !f.date) f.date = U.today();
+        // Vacía desde ya: un doble Intro no la añade dos veces (la pantalla tarda un instante en volver a pintarse)
+        input.value = '';
+        st.ui.drafts[key] = d = { text: '', manual: {}, open: true };
+        var t = st.addTask(f);
+        W.Audio.vibrate([8]);
+        if (t && o.here && !o.here(t)) W.Toast.show({ text: t.date ? W.t('Apuntada: {day}', { day: U.inline(dayLabel(t.date)) }) : W.t('Apuntada, sin fecha'), icon: 'check', action: { label: W.t('Abrir'), fn: function () { W.Editor.open(t.id); } } });
+        // La pantalla se vuelve a pintar: el foco vuelve al campo para seguir escribiendo
+        var release = U.holdKeyboard();
+        requestAnimationFrame(function () { requestAnimationFrame(function () { var i = U.$('.screen.active .al input'); if (i) i.focus(); release(); }); });
+      };
+      input.addEventListener('input', function () { d.text = input.value; read(); settle(); row.draw(); });
+      input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+      var box = U.el('div.al' + (d.open ? '.open' : ''), [
+        U.el('div.al-row', [U.icon('plus'), input, U.el('button.al-send', { attrs: { type: 'button', 'aria-label': W.t('Añadir'), title: W.t('Añadir (Intro)') }, on: { click: add } }, [U.icon('arrow-up')])]),
+        U.el('div.al-more', [U.el('div', [row.el])])
+      ]);
+      box.addEventListener('focusin', settle);
+      // Al salir se pliega, pero nunca a medio clic: lo de debajo se movería justo cuando lo estás tocando
+      box.addEventListener('focusout', function () { setTimeout(function () { W.UI.afterPress(settle); }, 0); });
+      read();
+      row.draw();
+      return box;
+    },
+
     /** open({ date, time, listId, highlight, repeat }) — valores de partida según la pantalla */
     open: function (preset) {
       if (current) return current;
@@ -73,7 +218,6 @@ window.Whider = window.Whider || {};
 
       var input = U.el('textarea.qa-input', { attrs: { rows: 1, maxlength: 200, placeholder: preset.placeholder || W.t('Escribe una tarea'), enterkeyhint: 'send', 'aria-label': W.t('Nueva tarea') } });
       var detected = U.el('div.qa-detected', { attrs: { 'aria-live': 'polite' } });
-      var chips = U.el('div.chips');
       var help = U.el('p.qa-help', [W.t('Ej.: '), U.el('code', { text: W.t('Llamar a Ana mañana a las 10 #trabajo !!') }), U.el('br'),
         W.t('Fecha y hora en el texto · # categoría · ! a !!! prioridad · «cada semana» repite.')]);
       var addedNote = U.el('span.qa-added');
@@ -98,74 +242,10 @@ window.Whider = window.Whider || {};
         drawChips();
       };
 
-      var chip = function (icon, label, on, onTap, extra) {
-        var b = U.el('button.chip' + (on ? '.on' : ''), { attrs: { type: 'button' } }, [extra || U.icon(icon), U.el('span', { text: label })]);
-        b.addEventListener('click', function () { onTap(b); });
-        return b;
-      };
-      var drawChips = function () {
-        U.clear(chips);
-        var date = value('date'), time = value('time'), listId = value('listId'), hl = value('highlight'), repeat = value('repeat');
-        var l = listId ? st.getList(listId) : null;
-        var dayChip = chip('calendar', dayLabel(date), !!date, function (b) {
-          var opts = [{ value: U.today(), label: W.t('Hoy'), icon: 'sun' }, { value: U.addDays(U.today(), 1), label: W.t('Mañana'), icon: 'calendar' },
-            { value: U.addDays(U.today(), (8 - new Date().getDay()) % 7 || 7), label: W.t('Próximo lunes'), icon: 'week' },
-            { value: '', label: W.t('Sin fecha'), icon: 'inbox' }, { value: 'pick', label: W.t('Elegir día…'), icon: 'today', gap: true }];
-          W.Menu.open(b, opts.map(function (o) { return Object.assign({ on: o.value === (date || '') }, o); })).then(function (v) {
-            if (v === undefined) return;
-            if (v === 'pick') { pickDate(date); return; }
-            manual.date = v || null; if (!v) manual.time = null; drawChips();
-          });
-        });
-        chips.appendChild(dayChip);
-        // Desde la 2.0, con el selector de WHIDER (js/ui/timepicker.js); en la 1.0, con el del sistema
-        chips.appendChild(W.Next.on() ? chip('clock', time ? U.fmtTime(time) : W.t('Hora'), !!time, function (b) { pickTime(b, dayChip); }) : systemTime(time, dayChip));
-        chips.appendChild(chip(l ? W.Lists.icon(l) : 'list', l ? l.name : W.t('Sin categoría'), !!l, function (b) {
-          W.Menu.open(b, [{ value: '', label: W.t('Sin categoría'), on: !l }].concat(st.lists.map(function (x) { return { value: x.id, label: x.name, on: x.id === listId }; })))
-            .then(function (v) { if (v !== undefined) { manual.listId = v || null; drawChips(); } });
-        }));
-        var prio = W.Editor.PRIO_OPTS.filter(function (o) { return o.value === hl; })[0] || W.Editor.PRIO_OPTS[0];
-        chips.appendChild(chip('flag', hl === 'none' ? W.t('Prioridad') : prio.label, hl !== 'none', function (b) {
-          W.Menu.open(b, W.Editor.PRIO_OPTS.map(function (o) { return Object.assign({ prio: o.value }, o, { on: o.value === hl }); }))
-            .then(function (v) { if (v) { manual.highlight = v; drawChips(); } });
-        }, hl !== 'none' ? W.UI.prio(hl) : null));
-        var pdays = parsed && parsed.repeat === repeat ? parsed.days : null;
-        chips.appendChild(chip('repeat', repeat === 'none' ? W.t('Repetir') : W.Schema.repeatLabel({ repeat: repeat, days: pdays }, st.settings.weekStart), repeat !== 'none', function (b) {
-          W.Menu.open(b, Object.keys(st.REPEATS).map(function (k) { return { value: k, label: k === 'none' ? W.t('Nunca') : st.REPEATS[k], on: k === repeat }; }))
-            .then(function (v) { if (v) { manual.repeat = v; drawChips(); } });
-        }));
-      };
-
-      /**
-       * Pone la hora elegida. Cada toque en el selector (y cada número que se escribe en él) ya es un cambio: los botones se
-       * ponen al día sin volver a crearlos, porque el selector se cerraría a medio elegir («10:03» en vez de «10:30»)
-       */
-      var setTime = function (hm, timeChip, dayChip) {
-        manual.time = hm || null;
-        timeChip.querySelector('span').textContent = hm ? U.fmtTime(hm) : W.t('Hora');
-        timeChip.classList.toggle('on', !!hm);
-        if (!hm || value('date')) return;
-        manual.date = U.today();
-        dayChip.querySelector('span').textContent = dayLabel(manual.date);
-        dayChip.classList.add('on');
-      };
-      var pickTime = function (b, dayChip) {
-        W.UI.pickTime({ anchor: b, value: value('time'), date: value('date'), clear: value('time') ? W.t('Quitar la hora') : '', onPick: function (hm) { setTime(hm, b, dayChip); } });
-      };
-      var systemTime = function (time, dayChip) {
-        var timeChip = U.el('span.chip' + (time ? '.on' : ''), [U.icon('clock'), U.el('span', { text: time ? U.fmtTime(time) : W.t('Hora') })]);
-        var ti = U.el('input.overlay-input', { attrs: { type: 'time', 'aria-label': W.t('Hora') } });
-        ti.value = time || '';
-        ti.addEventListener('click', function () { try { if (ti.showPicker) ti.showPicker(); } catch (e) { /* lo abre el sistema */ } });
-        ti.addEventListener('change', function () { setTime(ti.value, timeChip, dayChip); });
-        timeChip.appendChild(ti);
-        return timeChip;
-      };
-
-      var pickDate = function (cur) {
-        var picker = W.UI.datePicker(cur || U.today(), function (ds) { manual.date = ds; drawChips(); ps.close(); });
-        var ps = W.Sheet.open({ title: W.t('Elegir día'), body: [U.el('div.group', [U.el('div.cell.col', [picker])])] });
-      };
+      var row = chipRow({
+        value: value, set: function (k, v) { manual[k] = v; },
+        days: function (repeat) { return parsed && parsed.repeat === repeat ? parsed.days : null; }
+      }), chips = row.el, drawChips = row.draw;
 
       /** Crea la tarea; con `close`, cierra al terminar (si no, queda lista para la siguiente) */
       var submit = function (close) {

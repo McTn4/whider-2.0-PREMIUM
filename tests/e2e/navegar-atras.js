@@ -2,7 +2,7 @@
 // página del Cuaderno a la portada y de cualquier sección al inicio, y solo sale de WHIDER cuando ya no queda nada.
 // Y el doble clic: ni «Añadir», ni la flecha de Inicio, ni Intro crean dos tareas; ni «Crear» dos categorías.
 const { chromium, devices } = require('playwright');
-const { APP } = require('./_util');
+const { APP, CAMPO, NEXT } = require('./_util');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -117,11 +117,11 @@ const ir = async (p, id) => { await p.locator(`[data-go="${id}"]:visible`).first
     await p.locator('.qa-input').fill('Desde la hoja');
     await doble(p.locator('.sheet-foot .btn.primary')); await sleep(700);
     ok(await n('Desde la hoja') === 1, nombre + ': doble clic en «Añadir» crea una tarea', await n('Desde la hoja'));
-    await p.locator('.composer input').fill('Desde Inicio');
-    await doble(p.locator('.cp-send')); await sleep(400);
+    await p.locator(CAMPO).fill('Desde Inicio');
+    await doble(p.locator(NEXT ? '.al .al-send' : '.cp-send')); await sleep(400);
     ok(await n('Desde Inicio') === 1, nombre + ': doble clic en la flecha de Inicio, también una', await n('Desde Inicio'));
-    await p.locator('.composer input').fill('Con dos Intro');
-    await p.evaluate(() => { const i = document.querySelector('.composer input'); for (let k = 0; k < 2; k++) i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }); await sleep(400);
+    await p.locator(CAMPO).fill('Con dos Intro');
+    await p.evaluate((x) => { const i = document.querySelector(x); for (let k = 0; k < 2; k++) i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }, CAMPO); await sleep(400);
     ok(await n('Con dos Intro') === 1, nombre + ': dos Intro seguidos, una', await n('Con dos Intro'));
     await p.evaluate(() => Whider.Lists.edit(null)).catch(() => {}); await sleep(700);
     const campo = p.locator('.sheet-layer.open input[type="text"]').first();

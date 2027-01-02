@@ -279,19 +279,22 @@ window.Whider = window.Whider || {};
      * Cabecera de pantalla: barra superior fija + título.
      * header({ title, sub, back: { label, onTap }, actions: [spec], account })
      *  - account: tu foto de perfil (tu cuenta y los ajustes), arriba a la derecha; account: false la quita
+     *  - twins: la pantalla que es, para poner a su lado el título de sus hermanas (W.Router.family), con lo nuevo
      */
     header: function (o) {
       // En el ordenador, tu foto, tu nombre y las secciones están en la barra superior
       var desk = W.Layout && W.Layout.desktop;
       var lead = U.el('div.nav-lead', [o.back ? navBtn({ icon: 'back', text: o.back.label, label: W.t('Volver a {label}', { label: o.back.label }), onTap: o.back.onTap, back: true }) : null]);
-      // En el móvil, la tarea que estás haciendo, con su contador (desde la 2.0)
+      // En el móvil, la tarea que estás haciendo, con su contador (con lo nuevo)
       var doing = !desk && !o.back && W.Doing ? W.Doing.pill() : null;
       if (doing) lead.appendChild(doing);
       var trail = U.el('div.nav-trail', (o.actions || []).map(navBtn).concat(o.account === false || desk || !W.AccountMenu ? [] : [peopleBtn(), W.AccountMenu.button()]).filter(Boolean));
       var nav = U.el('header.nav', [lead, U.el('div.nav-title', { text: o.compact || o.title }), trail]);
+      var family = o.twins && W.Next.on() ? W.Router.family(o.twins) : [];
       var lt = U.el('div.lt', [
         U.el('div.lt-text', [
-          U.el('h1', { text: o.title }),
+          U.el('h1' + (family.length > 1 ? '.sr-only' : ''), { text: o.title }),
+          family.length > 1 ? W.Mark.twins(family, o.twins, function (id) { W.Router.go(id); }) : null,
           o.sub ? U.el('span.lt-sub', o.sub.nodeType ? [o.sub] : { text: o.sub }) : null
         ])
       ]);

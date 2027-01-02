@@ -19,10 +19,12 @@ window.Whider = window.Whider || {};
       { icon: 'plus', label: W.t('Nueva tarea'), hint: 'N', run: function () { W.App.newTask(); } },
       { icon: 'home', label: W.t('Ir a Inicio'), hint: '1', run: function () { W.Router.go('home'); } },
       { icon: 'tasks', label: W.t('Ir a Tareas'), hint: '2', run: function () { W.Router.go('tasks'); } },
+      W.Next.on() ? { icon: 'repeat', label: W.t('Ir a Rutinas'), run: function () { W.Router.go('routines'); } } : null,
+      W.Next.on() ? { icon: 'plus', label: W.t('Nueva rutina'), run: function () { W.RoutineTable.add(); } } : null,
       { icon: 'calendar', label: W.t('Ir al Calendario'), hint: '3', run: function () { W.Router.go('calendar'); } },
       { icon: 'notebook', label: W.t('Ir al Cuaderno'), hint: '4', run: function () { W.Router.go('notes'); } },
       { icon: 'users', label: W.t('Ir a Personas'), hint: '5', run: function () { W.Router.go('friends'); } },
-      // (Desde la 2.0, los chats están en Personas)
+      // (Con lo nuevo, los chats están en Personas)
       W.PeopleHub.on() ? null : { icon: 'chat', label: W.t('Ir a Chats'), run: function () { W.Router.go('chats'); } },
       { icon: 'plus', label: W.t('Nueva página del Cuaderno'), hint: W.t('Alt N'), run: function () { W.Notes.open(null); } },
       { icon: 'database', label: W.t('Nueva base de datos'), run: function () { W.Notes.newPage({ kind: 'db' }); } },

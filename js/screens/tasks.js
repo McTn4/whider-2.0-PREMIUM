@@ -31,6 +31,8 @@ window.Whider.Screens = window.Whider.Screens || {};
     { value: 'alpha', label: W.t('Título') }
   ];
   var showDone = {}, homeScroll = 0, rootEl = null;
+  /** Las vistas automáticas. Con lo nuevo, las de cada día son las rutinas, que tienen su pantalla */
+  function smartIds() { return Object.keys(SMART).filter(function (id) { return id !== 'daily' || !W.Next.on(); }); }
   /** La vista de Tareas en el ordenador cuando no has elegido otra */
   var DEFAULT_VIEW = { type: 'smart', id: 'all' };
 
@@ -550,7 +552,7 @@ window.Whider.Screens = window.Whider.Screens || {};
   function home(root) {
     var st = S();
     var pendingAll = st.tasks.filter(function (t) { return !t.done; }).length;
-    var head = W.UI.header({ title: W.t('Tareas'), sub: pendingAll ? U.plural(pendingAll, 'tarea pendiente', 'tareas pendientes') : W.Sync.missing() ? '' : W.t('Todo al día') });
+    var head = W.UI.header({ title: W.t('Tareas'), twins: 'tasks', sub: pendingAll ? U.plural(pendingAll, 'tarea pendiente', 'tareas pendientes') : W.Sync.missing() ? '' : W.t('Todo al día') });
     var input = U.el('input.input', { attrs: { type: 'search', placeholder: W.t('Buscar'), 'aria-label': W.t('Buscar tareas'), enterkeyhint: 'search', autocomplete: 'off' } });
     input.value = st.ui.query || '';
     var search = U.el('div.search' + (input.value ? '.has-value' : ''), [U.icon('search'), input,
@@ -558,7 +560,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     var resHost = U.el('div');
     var browse = U.el('div');
 
-    var grid = U.el('div.smart-grid', Object.keys(SMART).map(function (id) {
+    var grid = U.el('div.smart-grid', smartIds().map(function (id) {
       var m = SMART[id];
       return U.el('button.smart', { attrs: { type: 'button' }, on: { click: function () { Screen.open({ type: 'smart', id: id }); } } }, [
         U.el('span.smart-top', [W.UI.cellIcon(m.icon), U.el('span.smart-count', { text: smartCount(st, id) })]),
@@ -638,7 +640,8 @@ window.Whider.Screens = window.Whider.Screens || {};
     input.addEventListener('input', keep);
 
     var kids = [search];
-    Object.keys(SMART).forEach(function (id) {
+    if (W.Next.on()) kids.push(paneItem({ label: W.t('Rutinas'), icon: 'repeat', onTap: function () { W.Router.go('routines'); } }));
+    smartIds().forEach(function (id) {
       kids.push(paneItem({ label: SMART[id].title, icon: SMART[id].icon, count: counts ? smartCount(st, id) : 0, on: on('smart', id), onTap: go({ type: 'smart', id: id }),
         drop: id === 'today' ? function (tid) {
           var t = st.find(tid); if (!t) return;
@@ -699,6 +702,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     SORTS: SORTS, GROUPS: GROUPS,
     title: W.t('Tareas'),
     open: function (v) {
+      if (v && v.id === 'daily' && W.Next.on()) { W.Router.go('routines'); return; }
       homeScroll = rootEl ? rootEl.scrollTop : 0;
       S().ui.taskView = v;
       if (W.Layout.desktop) S().ui.query = '';

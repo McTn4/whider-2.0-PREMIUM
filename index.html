@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="css/screens.css">
   <link rel="stylesheet" href="css/social.css">
   <link rel="stylesheet" href="css/desktop.css" media="(min-width: 1000px)">
+  <link rel="stylesheet" href="css/trazo.css">
   <script src="js/core/disk.js"></script>
   <script>
     /* Ningún atributo on…="" se ejecuta, venga de donde venga el texto (la primera barrera es Pages.cleanBlock). Se pone
@@ -41,9 +42,14 @@
       try {
         var ui = JSON.parse(localStorage.getItem('whider.ui') || 'null');
         if (ui && ui.t) html.setAttribute('data-text', ui.t);
+        if (ui && ui.m) html.setAttribute('data-motion', 'reduced');
         var light = ui && (ui.sys ? window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches : ui.th === 'light');
         html.setAttribute('data-theme', light ? 'light' : 'dark');
-        if (light) { var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', '#F6F7F9'); }
+        // Quien ve lo nuevo antes de que salga (js/core/next.js), con sus colores desde el primer momento
+        var chosen = (window.WHIDER_CONFIG || {}).next, fresh = chosen === undefined ? localStorage.getItem('whider.next.v1') === '1' : chosen === true;
+        if (fresh) html.setAttribute('data-next', '2');
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m && (light || fresh)) m.setAttribute('content', light ? (fresh ? '#FBFBFB' : '#F6F7F9') : '#0A0A0B');
       } catch (e) { /* valores por defecto */ }
       html.setAttribute('data-layout', window.matchMedia && window.matchMedia('(min-width: 1000px)').matches ? 'desktop' : 'mobile');
       if (window.WhiderDesktop) html.className += ' desktop-app os-' + window.WhiderDesktop.platform;
@@ -52,10 +58,51 @@
 </head>
 <body>
 
-<!-- ========== PANTALLA DE CARGA: la W, quieta, mientras arranca ========== -->
-<div class="splash" id="splash" aria-hidden="true">
-  <svg class="splash-w" viewBox="4 8 56 46"><path pathLength="100" d="M12.5 22.5 23 45l9-15.5L41 45l11-28"/></svg>
+<!-- ========== PANTALLA DE CARGA: la W se dibuja en sus dos ✓ mientras la app arranca, y se va en cuanto está lista ========== -->
+<div class="splash" id="splash">
+  <svg class="splash-w" viewBox="4 8 56 46" aria-hidden="true"><path class="sp-all" d="M12.5 22.5 23 45l9-15.5L41 45l11-28"/><path class="sp-a" pathLength="100" d="M12.5 22.5 23 45l9-15.5"/><path class="sp-b" pathLength="100" d="M32 29.5 41 45l11-28"/></svg>
+  <p class="splash-say" id="splashSay">Dale forma a lo que importa.</p>
+  <div class="splash-slow" id="splashSlow" role="status"></div>
 </div>
+<script>
+  /* Antes de que llegue el resto de la app: la frase en su idioma y, si algo tarda o no llega, qué pasa y cómo seguir */
+  (function () {
+    var html = document.documentElement, box = document.getElementById('splashSlow'), en = false, lost = false, started = Date.now();
+    try { var l = localStorage.getItem('whider.lang'); en = l ? l === 'en' : !localStorage.getItem('whider.meta.v1') && /^en\b/i.test(navigator.language || ''); } catch (e) { /* español */ }
+    if (/[?&]lang=en(&|$)/.test(location.search)) en = true;
+    if (en) document.getElementById('splashSay').textContent = 'Give shape to what matters.';
+    if (!html.hasAttribute('data-next')) return;
+    function say(es, english, retry) {
+      if (html.classList.contains('ready')) return;
+      box.textContent = en ? english : es;
+      if (!retry) return;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn sm soft'; b.textContent = en ? 'Try again' : 'Reintentar';
+      b.onclick = function () { location.reload(); };
+      box.appendChild(b);
+      window.addEventListener('online', function () { location.reload(); });
+    }
+    function stuck() {
+      if (html.classList.contains('ready')) return;
+      // Están todos los archivos y aun así no ha arrancado: se enseña lo que haya, que es más útil que esta pantalla
+      if (!lost && window.Whider && window.Whider.App) { document.getElementById('splash').classList.add('hide'); return; }
+      if (navigator.onLine === false) say('Esta vez WHIDER necesita conexión para abrirse.', 'WHIDER needs a connection to open this time.', true);
+      else say('Está tardando más de la cuenta. Puede ser la conexión.', 'This is taking longer than usual. It may be your connection.', true);
+    }
+    setTimeout(function () {
+      if (navigator.onLine === false) say('Sin conexión. Abriendo lo que tienes guardado aquí…', 'You’re offline. Opening what’s saved here…');
+      else say('Abriendo WHIDER…', 'Opening WHIDER…');
+    }, 2500);
+    setTimeout(stuck, 9000);
+    // Un archivo que no llega: se dice en cuanto se sabe
+    window.addEventListener('error', function (e) {
+      var t = e.target;
+      if (!t || t.tagName !== 'SCRIPT' || html.classList.contains('ready')) return;
+      if (!lost) setTimeout(stuck, Math.max(0, 1500 - (Date.now() - started)));
+      lost = true;
+    }, true);
+  })();
+</script>
 
 <!-- ========== ICONOS (trazo redondeado, como los de Apple; rejilla de 24; relleno en la pestaña activa) ========== -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -228,6 +275,7 @@
   <main class="stage" id="stage">
     <section class="screen" id="screen-home" data-screen="home" aria-label="Inicio"></section>
     <section class="screen" id="screen-tasks" data-screen="tasks" aria-label="Tareas"></section>
+    <section class="screen" id="screen-routines" data-screen="routines" aria-label="Rutinas"></section>
     <section class="screen" id="screen-calendar" data-screen="calendar" aria-label="Calendario"></section>
     <section class="screen" id="screen-notes" data-screen="notes" aria-label="Cuaderno"></section>
     <section class="screen" id="screen-chats" data-screen="chats" aria-label="Chats"></section>
@@ -259,6 +307,7 @@
 <script src="js/core/schema.js"></script>
 <script src="js/core/store.js"></script>
 <script src="js/core/parse.js"></script>
+<script src="js/core/routines.js"></script>
 <script src="js/core/importer.js"></script>
 <script src="js/core/ical.js"></script>
 <script src="js/core/calendars.js"></script>
@@ -266,6 +315,7 @@
 <script src="js/ui/toast.js"></script>
 <script src="js/ui/menu.js"></script>
 <script src="js/ui/sheet.js"></script>
+<script src="js/ui/mark.js"></script>
 <script src="js/ui/controls.js"></script>
 <script src="js/ui/timepicker.js"></script>
 <script src="js/core/notify.js"></script>
@@ -274,6 +324,7 @@
 <script src="js/core/live.js"></script>
 <script src="js/core/sync.js"></script>
 <script src="js/core/backup.js"></script>
+<script src="js/core/vault.js"></script>
 <script src="js/core/pages.js"></script>
 <script src="js/core/pagesync.js"></script>
 <script src="js/core/files.js"></script>
@@ -288,6 +339,7 @@
 <script src="js/ui/doing.js"></script>
 <script src="js/ui/daycount.js"></script>
 <script src="js/ui/taskcard.js"></script>
+<script src="js/ui/routines.js"></script>
 <script src="js/ui/select.js"></script>
 <script src="js/ui/filters.js"></script>
 <script src="js/ui/avatar.js"></script>
@@ -302,6 +354,7 @@
 <script src="js/ui/keys.js"></script>
 <script src="js/screens/home.js"></script>
 <script src="js/screens/tasks.js"></script>
+<script src="js/screens/routines.js"></script>
 <script src="js/screens/calendar.js"></script>
 <script src="js/screens/notes.js"></script>
 <script src="js/screens/chats.js"></script>

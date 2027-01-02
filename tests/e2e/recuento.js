@@ -1,40 +1,39 @@
-// El recuento del día en Inicio (js/ui/daycount.js), en lugar del calendario del mes: cuántas llevas, cuántas te quedan y de qué
-// importancia, lo vencido y la semana.
+// Cómo va el día, arriba en Inicio (js/ui/daycount.js): la W que se va dibujando con lo que haces, cuántas llevas y lo urgente o
+// importante que queda. Y la línea para apuntar (js/ui/quickadd.js: line), que dice lo que ha entendido.
 const { HOY, pruebas, abrir, sleep } = require('./_nuevo');
 const { ok, pasa } = pruebas('RECUENTO');
 
 const mira = (p) =>
   p.evaluate(() => {
-    const d = document.querySelector('.screen.active .dy');
+    const d = document.querySelector('.screen.active .dl');
     if (!d) return null;
-    const cl = [...d.querySelectorAll('.dy-seg')].map((x) => x.getAttribute('class').replace('dy-seg ', ''));
+    const on = d.querySelector('.mk-w-now'),
+      raya = on && parseFloat(getComputedStyle(on).strokeDasharray);
     return {
-      num: d.querySelector('.dy-num').innerText.replace(/\s+/g, ' '),
-      dice: d.querySelector('.dy-h').textContent,
-      leido: (d.querySelector('.sr-only') || {}).textContent,
-      lineas: [...d.querySelectorAll('.dy-left li')].map((x) => x.textContent),
-      tramos: cl.map((x) => x.split(' ')[0]).join(' '),
-      nuevos: cl.filter((x) => / new/.test(x)).length,
-      semana: [...d.querySelectorAll('.dy-day')].map((x) => x.getAttribute('aria-label')),
-      dias: [...d.querySelectorAll('.dy-wd')].map((x) => x.textContent).join(''),
-      hoy: [...d.querySelectorAll('.dy-day')].findIndex((x) => x.getAttribute('aria-current') === 'date')
+      n: d.querySelector('.dl-n').textContent,
+      sub: d.querySelector('.dl-sub').textContent,
+      queda: [...d.querySelectorAll('.dl-left span')].map((x) => x.textContent).join(', '),
+      w: d.querySelector('svg') ? d.querySelector('svg').getBoundingClientRect().width > 40 : false,
+      hecho: raya
     };
   });
 
-/** Hoy: dos hechas (una era de otro día) y cinco por hacer. El lunes, tres hechas y una sin hacer. El sábado, dos */
+/** Hoy: dos hechas (una era de otro día) y cinco por hacer; una vencida */
 async function pon(p) {
   await p.evaluate((hoy) => {
-    const S = Whider.State,
-      U = Whider.U;
+    const S = Whider.State;
     S.batch(() => {
-      for (const [text, highlight] of [['Informe', 'danger'], ['Presupuesto', 'purple'], ['Llamar', 'star'], ['Pan', 'none'], ['Correo', 'none']])
+      for (const [text, highlight] of [
+        ['Informe', 'danger'],
+        ['Presupuesto', 'purple'],
+        ['Llamar', 'star'],
+        ['Pan', 'none'],
+        ['Correo', 'none']
+      ])
         S.addTask({ text, highlight, date: hoy });
       S.setDone(S.addTask({ text: 'Regar', date: hoy }).id, true);
       S.setDone(S.addTask({ text: 'Del miércoles', date: '2027-01-13' }).id, true);
-      for (const n of [1, 2, 3]) S.setDone(S.addTask({ text: 'Lunes ' + n, date: '2027-01-11' }).id, true, U.parse('2027-01-11').getTime() + 10 * 3600000);
       S.addTask({ text: 'Se quedó', date: '2027-01-11' });
-      S.addTask({ text: 'Sábado 1', date: '2027-01-16' });
-      S.addTask({ text: 'Sábado 2', date: '2027-01-16' });
     });
     Whider.Router.refresh();
   }, HOY);
@@ -42,82 +41,45 @@ async function pon(p) {
 }
 const completa = (p, texto) => p.locator('#screen-home .task', { hasText: texto }).locator('.check').click();
 
-/* 1. Ordenador */
+/* 1. Ordenador: la cuenta */
 async function ordenador(b) {
   const p = await abrir(b);
   let m = await mira(p);
-  ok(m && m.dice === 'Nada para hoy' && m.num === '0 tareas' && m.tramos === 'none', 'sin tareas: «Nada para hoy»', m);
+  ok(m && m.n === 'Nada para hoy' && /15 de enero/.test(m.sub) && m.w, 'sin tareas: «Nada para hoy» y la fecha', m);
   await pon(p);
   m = await mira(p);
-  ok(m.num === '2 de 7' && m.dice === 'Te quedan 5 hoy' && m.leido === '2 de 7 hechas', 'llevas 2 de 7 y te quedan 5', m);
-  ok(m.lineas.join() === '1 urgente,1 importante,1 destacada,2 normales,1 vencida', 'de qué importancia son, y lo vencido', m.lineas);
-  ok(m.tramos === 'done done danger purple star none none', 'un tramo por tarea, con su color', m.tramos);
-  ok(m.semana.length === 7 && m.dias === 'LMXJVSD' && m.hoy === 4, 'la semana, con hoy señalado', m);
-  ok(/^Lunes, 11 de enero: 3 de 4 hechas$/.test(m.semana[0]) && /: 2 tareas$/.test(m.semana[5]) && /: sin tareas$/.test(m.semana[6]), 'cada día, sus tareas', m.semana);
-  const sitio = await p.evaluate(() => {
-    const d = document.querySelector('.dy').getBoundingClientRect(),
-      c = document.querySelector('#screen-home .composer').getBoundingClientRect();
-    return { aLaDerecha: d.left > c.right, arriba: Math.round(d.top - c.top), cal: document.querySelectorAll('#screen-home .mini-cal').length };
-  });
-  ok(sitio.aLaDerecha && Math.abs(sitio.arriba) < 40 && !sitio.cal, 'arriba a la derecha, donde estaba el calendario', sitio);
-
+  ok(m.n === '2 de 7' && m.queda === '1 urgente, 1 importante', 'llevas 2 de 7, y lo que no puede esperar', m);
+  ok(/1 con retraso/.test(await p.locator('#screen-home .todo-sec').innerText()), 'lo vencido se dice en «Por hacer»');
+  const antes = m.hecho;
   await completa(p, 'Informe');
-  await sleep(700);
+  await sleep(900);
   m = await mira(p);
-  ok(m.num === '3 de 7' && m.dice === 'Te quedan 4 hoy' && m.nuevos === 1, 'al completar una, el recuento sube y su tramo se nota', m);
-
-  await p.locator('.dy-day').nth(5).click();
-  await sleep(450);
-  const cal = await p.evaluate(() => [Whider.State.activeScreen, Whider.State.ui.calSelected]);
-  ok(cal.join() === 'calendar,2027-01-16', 'tocar un día lo abre en el calendario', cal);
-  await p.evaluate(() => Whider.Router.go('home'));
-  await sleep(300);
-  await p.click('.dy-late');
-  await sleep(450);
-  ok(await p.evaluate(() => Whider.State.activeScreen === 'tasks' && /Se quedó/.test(document.querySelector('#screen-tasks').textContent)), 'y lo vencido lleva a sus tareas');
-
+  ok(m.n === '3 de 7' && m.queda === '1 importante' && m.hecho !== antes, 'al completar una, la cuenta sube y la W avanza', [antes, m]);
   await p.evaluate((hoy) => {
-    Whider.Router.go('home');
     const S = Whider.State;
     S.batch(() => S.tasks.filter((t) => t.date === hoy && !t.done).forEach((t) => S.setDone(t.id, true)));
   }, HOY);
-  await sleep(500);
+  await sleep(900);
   m = await mira(p);
-  ok(m.dice === 'Todo hecho por hoy' && m.num === '7 de 7' && m.tramos === 'done', 'con todo hecho, el anillo se cierra', m);
-  await p.evaluate((hoy) => {
-    const S = Whider.State;
-    S.batch(() => {
-      for (let i = 0; i < 20; i++) S.addTask({ text: 'Tarea ' + i, date: hoy, highlight: i % 2 ? 'none' : 'star' });
-    });
-  }, HOY);
-  await sleep(500);
-  m = await mira(p);
-  ok(m.num === '7 de 27' && m.tramos === 'done star none', 'con muchas, un tramo por grupo', m);
+  ok(m.n === 'Día completo' && /^7 hechas · /.test(m.sub) && !m.queda, 'con todo hecho, el día está completo', m);
   ok(!p.errs.length, 'ordenador: sin errores', p.errs);
   await p.context().close();
 }
 
-/* 2. Móvil: lo primero de Inicio; la semana desde el domingo; y se puede quitar en Ajustes */
+/* 2. Móvil: lo primero de Inicio, y se puede quitar en Ajustes */
 async function movil(b) {
-  const p = await abrir(b, { movil: true, ajustes: { weekStart: 0 } });
+  const p = await abrir(b, { movil: true });
   await pon(p);
   const s = await p.evaluate(() => {
-    const d = document.querySelector('.dy').getBoundingClientRect(),
-      c = document.querySelector('#screen-home .composer').getBoundingClientRect();
-    return {
-      antes: d.bottom <= c.top,
-      cabe: d.left >= 0 && d.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth,
-      dias: Math.min(...[...document.querySelectorAll('.dy-day')].map((x) => Math.min(x.getBoundingClientRect().width, x.getBoundingClientRect().height)))
-    };
+    const d = document.querySelector('.dl').getBoundingClientRect(),
+      c = document.querySelector('#screen-home .al').getBoundingClientRect();
+    return { antes: d.bottom <= c.top, cabe: d.left >= 0 && d.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth };
   });
   ok(s.antes && s.cabe, 'en el móvil, lo primero de Inicio', s);
-  ok(s.dias >= 40, 'los días, fáciles de tocar', s.dias);
-  const m = await mira(p);
-  ok(m.dias === 'DLMXJVS' && m.hoy === 5, 'la semana empieza donde se haya elegido', m);
   await p.evaluate(() => Whider.Settings.open('home'));
   await sleep(600);
-  const filas = (await p.locator('.sheet-layer.open .cell-title, .screen .settings .cell-title').allInnerTexts()).map((x) => x.trim());
-  ok(filas.includes('Recuento del día') && !filas.includes('Calendario del mes'), 'en Ajustes → Inicio, el recuento en lugar del calendario', filas);
+  const filas = (await p.locator('.sheet-layer.open .cell-title').allInnerTexts()).map((x) => x.trim());
+  ok(filas.includes('Recuento del día') && filas.includes('Rutinas') && !filas.includes('Calendario del mes'), 'en Ajustes → Inicio, el recuento y las rutinas', filas);
   await p.locator('.cell:has-text("Recuento del día") .switch').first().click();
   await p.evaluate(() => Whider.Sheet.closeTop());
   await sleep(600);
@@ -128,13 +90,47 @@ async function movil(b) {
   await p.context().close();
 }
 
-/* 3. La 1.0 sigue igual: el calendario del mes */
-async function antes(b) {
-  const p = await abrir(b, { next: false });
-  await pon(p);
-  ok((await mira(p)) === null && (await p.locator('#screen-home .mini-cal').count()) === 1, 'en la 1.0, el calendario del mes');
-  ok(!p.errs.length, '1.0: sin errores', p.errs);
+/* 3. Apuntar: lo que se escribe se entiende, se ve y se puede cambiar a mano */
+async function apuntar(b) {
+  const p = await abrir(b, { movil: true });
+  const chips = () => p.locator('#screen-home .al .chip').evaluateAll((l) => l.map((x) => x.getAttribute('data-kind') + ':' + x.innerText.trim() + (x.classList.contains('on') ? '*' : '')));
+  const campo = p.locator('#screen-home .al input');
+  await campo.tap();
+  await campo.pressSequentially('Llamar a Ana mañana a las 10 !!');
+  await sleep(250);
+  const c = await chips();
+  ok(c.includes('date:Mañana*') && c.includes('time:10:00*') && c.includes('prio:Importante*'), 'mientras escribes, dice lo que entiende', c);
+  await p.locator('#screen-home .al .chip[data-kind="time"]').tap();
+  await sleep(400);
+  ok((await p.locator('.clk').count()) > 0, 'la hora se cambia con el selector de WHIDER');
+  await p.evaluate(() => (Whider.Menu.isOpen() ? Whider.Menu.close() : Whider.Sheet.closeTop()));
+  await sleep(400);
+  await p.locator('#screen-home .al .al-send').tap();
+  await sleep(450);
+  const t = await p.evaluate(() => {
+    const x = Whider.State.tasks.find((y) => y.text === 'Llamar a Ana');
+    return x && [x.date, x.time, x.highlight].join(' ');
+  });
+  ok(t === '2027-01-16 10:00 purple', 'y así se guarda', t);
+  ok(/Apuntada: mañana/.test(await p.locator('.toast').last().innerText()), 'como no es para hoy, dice dónde ha quedado');
+  ok((await campo.inputValue()) === '', 'y la línea queda lista para otra');
+  await campo.fill('A medias');
+  await p.evaluate(() => Whider.Router.go('tasks'));
+  await sleep(300);
+  await p.evaluate(() => Whider.Router.go('home'));
+  await sleep(300);
+  ok((await p.locator('#screen-home .al input').inputValue()) === 'A medias', 'lo que dejas a medias sigue ahí al volver');
+  ok(!p.errs.length, 'apuntar: sin errores', p.errs);
   await p.context().close();
 }
 
-pasa([ordenador, movil, antes]);
+/* 4. Con lo nuevo apagado, el calendario del mes de siempre */
+async function antes(b) {
+  const p = await abrir(b, { next: false });
+  await pon(p);
+  ok((await mira(p)) === null && (await p.locator('#screen-home .mini-cal').count()) === 1, 'apagado, el calendario del mes');
+  ok(!p.errs.length, 'apagado: sin errores', p.errs);
+  await p.context().close();
+}
+
+pasa([ordenador, movil, apuntar, antes]);

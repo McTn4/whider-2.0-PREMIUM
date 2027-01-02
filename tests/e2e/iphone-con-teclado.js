@@ -3,7 +3,7 @@
 // coloca a mano (la barra del Cuaderno, los menús, la barra de formato) o deja abajo (los avisos) tiene que contar con ello.
 // Y cuando va a escribir él la mayúscula siguiente, avisa de que la tecla Mayús está pulsada: Intro sigue siendo Intro.
 const { chromium, devices } = require('playwright');
-const { APP, NEXT } = require('./_util');
+const { APP, NEXT, CAMPO } = require('./_util');
 const { NORMA, TECLADO } = require('./_iphone');
 const { chatSinNube } = require('./_chat');
 
@@ -32,7 +32,7 @@ async function abrir(b, ancho, alto, tapa) {
   };
   p.on('pageerror', (e) => p.errs.push(e.message));
   await p.goto(APP);
-  await p.waitForSelector('.screen.active .composer input');
+  await p.waitForSelector('.screen.active ' + CAMPO);
   await p.evaluate(() => { Whider.Notify.check = function () {}; Whider.Notify.ask = function () { return Promise.resolve(false); }; });
   return { ctx, p };
 }
@@ -192,7 +192,7 @@ async function ventanas(p, donde, ordenador) {
 // (En la 1.0, la hora es un campo del navegador encima de su botón; con lo nuevo, el selector de WHIDER)
 const HORA = NEXT ? '' : ' ¦ .overlay-input';
 const CAMPOS = [
-  ['Inicio', '.composer input', (p) => p.evaluate(() => Whider.Router.go('home'))],
+  ['Inicio', CAMPO, (p) => p.evaluate(() => Whider.Router.go('home'))],
   ['Tareas', '.search input', (p) => p.evaluate(() => Whider.Router.go('tasks'))],
   ['el mes', '.cal-new input', (p) => p.evaluate(() => { Whider.State.ui.calView = 'month'; Whider.Router.go('calendar'); })],
   ['el día por horas', '.cal-new.slot input', async (p) => {
@@ -261,7 +261,7 @@ async function letra(b) {
 
   /* Inicio: el campo está arriba y la página no sube */
   const avisa = () => p.evaluate(() => { Whider.Toast.show({ text: 'No se ha podido guardar', type: 'danger' }); });
-  await p.tap('.screen.active .composer input');
+  await p.tap('.screen.active ' + CAMPO);
   await p.keyboard.type('Comprar pan');
   await quieta();
   await avisa();

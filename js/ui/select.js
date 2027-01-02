@@ -128,7 +128,7 @@ window.Whider = window.Whider || {};
 
   function applyTime(hm) { return apply(function (t) { return { time: hm, date: t.date || U.today() }; }, W.t('a las {time}', { time: U.fmtTime(hm) }), 'clock'); }
   function pickTime(anchorEl) {
-    // Desde la 2.0, con el selector de WHIDER: todas las horas a la vista
+    // Con lo nuevo, con el selector de WHIDER: todas las horas a la vista
     if (W.Next.on()) {
       return W.UI.pickTime({ anchor: anchorEl, plain: true, ok: W.t('Aplicar'), clear: W.t('Sin hora'), onPick: function (hm) {
         if (hm) applyTime(hm); else apply({ time: null }, W.t('sin hora'), 'clock');

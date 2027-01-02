@@ -1,4 +1,4 @@
-// El tiempo de la tarea que se está haciendo (desde la 2.0): js/core/store.js y cómo se junta entre dispositivos
+// El tiempo de la tarea que se está haciendo: js/core/store.js y cómo se junta entre dispositivos
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { cargar } = require('./_cargar');

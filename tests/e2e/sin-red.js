@@ -9,7 +9,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
-require('./_util'); // con WHIDER_NEXT=1, lo de la 2.0 a la vista
+require('./_util'); // con WHIDER_NEXT=1, lo nuevo a la vista
 
 const DIST = path.join(__dirname, '..', '..', 'dist');
 const PUERTO = 8767, WEB = 'http://localhost:' + PUERTO;

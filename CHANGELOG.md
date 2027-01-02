@@ -30,12 +30,12 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
 
 ### Para desarrolladores
 
-- Lo nuevo de la 2.0 está en la app, apagado (`W.Next.on()`, en `js/core/next.js`), y se ve antes de tiempo en `/app?v=2`.
-  Qué trae, cómo se guarda y qué hacer el día que salga: [`docs/VERSION-2.0.md`](docs/VERSION-2.0.md). Con `WHIDER_NEXT=1`
+- Lo nuevo está en la app, apagado (`W.Next.on()`, en `js/core/next.js`), y se ve antes de tiempo en `/app?nuevo`. Qué trae
+  y qué hacer el día que salga: [`docs/LO-NUEVO.md`](docs/LO-NUEVO.md); el plan, en [`docs/PLAN-1.0.md`](docs/PLAN-1.0.md). Con `WHIDER_NEXT=1`
   delante, las pruebas miran la app así.
-- Ajustes → Claude (`js/core/claude.js` y `claudePage` en `js/screens/settings.js`) solo se enseña desde WHIDER 2.0
-  (`W.Claude.available()`); `WHIDER_CONFIG.claude` la enseña (`true`) o la quita (`false`) en cualquier versión. En la
-  1.0 y en sus correcciones no aparece, aunque el conector de Claude funciona igual.
+- Ajustes → Claude (`js/core/claude.js` y `claudePage` en `js/screens/settings.js`) solo se enseña con lo nuevo
+  (`W.Claude.available()`); `WHIDER_CONFIG.claude` la enseña (`true`) o la quita (`false`) en cualquier versión. El conector
+  de Claude funciona igual sin ella.
 - Al publicar esta versión, la privacidad (`privacidad/`, `privacy/`) y la página de permiso (`conectar/`, el texto
   `revoke`) vuelven a nombrar Ajustes → Claude: cómo quedan está en un comentario junto a cada texto, y
   `tests/unit/versiones.test.js` falla hasta que estén.

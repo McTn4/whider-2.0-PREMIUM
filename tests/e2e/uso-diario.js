@@ -2,7 +2,7 @@
 // su fecha en rojo y lo hecho plegado), la importancia escrita y en color, colores de categoría, «En curso»
 // desde el menú y el editor, y el panel de Tareas del ordenador.
 const { chromium, devices } = require('playwright');
-const { APP, NEXT } = require('./_util');
+const { APP, CAMPO, NEXT } = require('./_util');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -38,16 +38,17 @@ async function abrir(b, opts, meta) {
   /* 1. Móvil · persona nueva: Inicio vacío, sin tutorial ni tareas ni categorías de ejemplo */
   {
     const { ctx, p, errs } = await abrir(b, { ...devices['Pixel 7'] });
-    const ini = await p.evaluate(() => ({
+    const ini = await p.evaluate((campo) => ({
       tutorial: !!document.querySelector('#screen-home .first-steps, #screen-home .fs-step'),
       tareas: Whider.State.tasks.length,
       categorias: Whider.State.lists.length,
-      campo: !!document.querySelector('#screen-home .composer input')
-    }));
+      campo: !!document.querySelector('#screen-home ' + campo)
+    }), CAMPO);
     ok(!ini.tutorial && ini.tareas === 0 && ini.categorias === 0 && ini.campo, 'persona nueva: Inicio con su campo, sin tutorial, tareas ni categorías de ejemplo', ini);
-    // «Cada día» junto al campo: la tarea nace como tarea de cada día
-    await p.click('#screen-home .cp-opt:has-text("Cada día")');
-    await p.fill('#screen-home .composer input', 'Leer 20 minutos');
+    // «Cada día» junto al campo: la tarea nace como tarea de cada día. Con lo nuevo, en la tabla de rutinas
+    if (NEXT) await p.click('#screen-home .rut-add');
+    else await p.click('#screen-home .cp-opt:has-text("Cada día")');
+    await p.fill(NEXT ? '#screen-home .rut-in' : '#screen-home ' + CAMPO, NEXT ? 'Leer 20 minutos cada día' : 'Leer 20 minutos');
     await p.keyboard.press('Enter');
     await sleep(500);
     await p.evaluate(() => {
@@ -55,9 +56,10 @@ async function abrir(b, opts, meta) {
       Whider.Router.refresh();
     });
     await sleep(500);
-    const orden = await p.evaluate(() => [...document.querySelectorAll('#screen-home .sec-t > span:first-child')].map((x) => x.textContent));
-    ok(orden.indexOf('Cada día') >= 0 && orden.indexOf('Cada día') < orden.indexOf('Por hacer'), 'arriba lo de cada día y después lo que hay que hacer', orden);
-    ok(await p.evaluate(() => Whider.State.tasks.some((t) => t.text === 'Leer 20 minutos' && t.repeat === 'daily')), '«Cada día» junto al campo crea una tarea de cada día');
+    const orden = await p.evaluate(() => [...document.querySelectorAll('#screen-home .sec-t > span:first-child, #screen-home .rut-h b')].map((x) => x.textContent));
+    const diarias = NEXT ? 'Rutinas' : 'Cada día';
+    ok(orden.indexOf(diarias) >= 0 && orden.indexOf(diarias) < orden.indexOf('Por hacer'), 'arriba lo de cada día y después lo que hay que hacer', orden);
+    ok(await p.evaluate(() => Whider.State.tasks.some((t) => t.text === 'Leer 20 minutos' && t.repeat === 'daily')), 'lo apuntado ahí es una tarea de cada día');
     ok(!errs.length, 'sin errores (persona nueva)', errs);
     await ctx.close();
   }
@@ -88,7 +90,7 @@ async function abrir(b, opts, meta) {
       todo: [...document.querySelectorAll('#screen-home .todo-sec .task-title')].map((x) => x.textContent),
       hechas: (document.querySelector('#screen-home .done-toggle') || {}).textContent || '',
       // (Con lo nuevo, en el recuento del día)
-      cuenta: (document.querySelector('#screen-home .dy .sr-only') || document.querySelector('#screen-home .lt-sub')).textContent
+      cuenta: (document.querySelector('#screen-home .dl') || document.querySelector('#screen-home .lt-sub')).textContent
     }));
     ok(
       JSON.stringify(hoy.todo) === JSON.stringify(['Empezada', 'Urgente de anteayer', 'Urgente de hoy', 'Importante de hoy', 'Destacada de hoy', 'De anteayer', 'Normal de hoy']),
@@ -96,8 +98,8 @@ async function abrir(b, opts, meta) {
       hoy.todo
     );
     ok(/1 hecha hoy/.test(hoy.hechas), 'lo hecho, plegado al final', hoy.hechas);
-    ok(/de \d+ hechas/.test(hoy.cuenta), 'el día, de un vistazo bajo el título', hoy.cuenta);
-    const prio = await p.evaluate(() => {
+    ok((NEXT ? /\d+ de \d+/ : /de \d+ hechas/).test(hoy.cuenta), 'el día, de un vistazo bajo el título', hoy.cuenta);
+    const prio = await p.evaluate((nuevo) => {
       const fila = (t) => [...document.querySelectorAll('#screen-home .task')].find((x) => x.querySelector('.task-title').textContent === t);
       const u = fila('Urgente de hoy'),
         i = fila('Importante de hoy'),
@@ -107,16 +109,18 @@ async function abrir(b, opts, meta) {
         texto: (u.querySelector('.m-prio') || {}).textContent || '',
         textoImp: (i.querySelector('.m-prio') || {}).textContent || '',
         colorTexto: getComputedStyle(u.querySelector('.m-prio')).color,
-        aros: [u, i, d].map((x) => getComputedStyle(x.querySelector('.check')).borderTopColor),
+        aros: [u, i, d].map((x) => getComputedStyle(x.querySelector('.check'), nuevo ? '::after' : null).borderTopColor),
         tarde: v.querySelector('.late') ? getComputedStyle(v.querySelector('.late')).color : null,
         punto: u.querySelector('.tint-dot') ? getComputedStyle(u.querySelector('.tint-dot')).backgroundColor : null,
         aria: u.querySelector('.check').getAttribute('aria-label')
       };
-    });
+    }, NEXT);
+    // Los tres colores de la importancia: en lo de siempre y con lo nuevo
+    const COLOR = NEXT ? ['rgb(255, 122, 112)', 'rgb(255, 171, 61)', 'rgb(240, 211, 84)'] : ['rgb(255, 105, 97)', 'rgb(255, 159, 10)', 'rgb(255, 214, 10)'];
     ok(prio.texto === 'Urgente' && prio.textoImp === 'Importante', 'la importancia se escribe: «Urgente», «Importante»', prio);
-    ok(prio.colorTexto === 'rgb(255, 105, 97)', 'y va en color: lo urgente en rojo', prio.colorTexto);
-    ok(JSON.stringify(prio.aros) === JSON.stringify(['rgb(255, 105, 97)', 'rgb(255, 159, 10)', 'rgb(255, 214, 10)']), 'el círculo: rojo urgente, naranja importante y amarillo destacada', prio.aros);
-    ok(prio.tarde === 'rgb(255, 105, 97)', 'lo vencido lleva su fecha en rojo', prio.tarde);
+    ok(prio.colorTexto === COLOR[0], 'y va en color: lo urgente en rojo', prio.colorTexto);
+    ok(JSON.stringify(prio.aros) === JSON.stringify(COLOR), 'la casilla: rojo urgente, naranja importante y amarillo destacada', prio.aros);
+    ok(prio.tarde === COLOR[0], 'lo vencido lleva su fecha en rojo', prio.tarde);
     ok(prio.punto === 'rgb(57, 135, 229)', 'la categoría «Viajes» lleva su punto azul', prio.punto);
     ok(/urgente/.test(prio.aria), 'el lector de pantalla oye la importancia', prio.aria);
     const doing = await p.evaluate(() => {
@@ -128,7 +132,7 @@ async function abrir(b, opts, meta) {
       const t = getComputedStyle(document.querySelector('#screen-home .sec-t'));
       return { tt: t.textTransform, fs: parseFloat(t.fontSize), fw: +t.fontWeight };
     });
-    ok(etiq.tt === 'none' && etiq.fs >= 18 && etiq.fw >= 700, 'los títulos de sección, grandes y en negrita (sin versalitas)', etiq);
+    ok(etiq.tt === 'none' && etiq.fs >= (NEXT ? 17 : 18) && etiq.fw >= (NEXT ? 600 : 700), 'los títulos de sección, grandes y en negrita (sin versalitas)', etiq);
     // Con muchas vencidas, Hoy enseña las más recientes y lleva al resto
     await p.evaluate(() => {
       const S = Whider.State,

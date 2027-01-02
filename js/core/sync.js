@@ -132,7 +132,7 @@ window.Whider = window.Whider || {};
   }
 
   /* ---------- Lo de esta cuenta ha desaparecido de la nube ---------- */
-  var gone = null, goneT = null; // lo que falta (app: tareas y ajustes · pages: el Cuaderno) y desde cuándo (at)
+  var gone = null, goneT = null; // lo que falta (app: tareas y ajustes · pages: el Cuaderno · aparte: W.Vault) y desde cuándo (at)
   /**
    * Estaba en la nube y ya no está. O la cuenta se está eliminando desde otro dispositivo (primero sus datos y enseguida
    * ella) o alguien los ha borrado a mano en Firebase. Hasta saberlo, desde aquí no se sube nada: los datos de una cuenta
@@ -150,7 +150,7 @@ window.Whider = window.Whider || {};
   function back(what) {
     if (!gone || !gone[what]) return;
     delete gone[what];
-    if (!gone.app && !gone.pages) endGone(false);
+    if (!gone.app && !gone.pages && !gone.aparte) endGone(false);
   }
   function endGone(lost) { gone = null; clearTimeout(goneT); W.Auth.resume(lost); }
   function askGone(g, n) {

@@ -8,18 +8,26 @@ window.Whider = window.Whider || {};
   'use strict';
   var U = W.U;
   var TABS = { home: 1, tasks: 1, calendar: 1, notes: 1, friends: 1 };
-  // Desde la 2.0, Personas es una sola pantalla, la de los chats, con los contactos y los equipos en su lista (js/screens/people.js)
+  // Con lo nuevo, Personas es una sola pantalla, la de los chats, con los contactos y los equipos en su lista (js/screens/people.js)
   function oneScreen() { return !!W.PeopleHub && W.PeopleHub.on(); }
-  function real(id) { return id === 'friends' && oneScreen() ? 'chats' : id; }
-  function isTab(id) { return TABS[id] === 1 || (id === 'chats' && oneScreen()); }
+  // Sin lo nuevo, las hermanas no están: se abre su sección
+  function real(id) { return id === 'friends' && oneScreen() ? 'chats' : TWIN[id] && !isNew() ? PARENT[id] : id; }
+  function isTab(id) { return TABS[id] === 1 || TWIN[id] === 1 || (id === 'chats' && oneScreen()); }
+  function isNew() { return !!W.Next && W.Next.on(); }
   // Pantallas que cuelgan de una sección (su pestaña queda marcada): los chats, de Personas
   var PARENT = { chats: 'friends' };
+  /* Las pantallas de cada sección, con sus títulos uno al lado del otro (con lo nuevo). La primera es la de la pestaña */
+  var FAMILY = { home: ['home', 'space', 'results'], tasks: ['tasks', 'routines'], notes: ['notes', 'drawings'] }, TWIN = {};
+  Object.keys(FAMILY).forEach(function (k) { FAMILY[k].slice(1).forEach(function (id) { PARENT[id] = k; TWIN[id] = 1; }); });
   /*
    * Rutas antiguas → pantalla. Los hábitos pasaron a ser tareas de cada día; Enfoque, Estadísticas, Informes,
    * Automatizaciones, Marcas, el Perfil y «Más» ya no existen: llevan a lo más parecido.
    */
   var ALIASES = { records: ['home'], achievements: ['home'], alerts: ['home'], agenda: ['calendar'], profile: ['home'], progress: ['home'],
     habits: ['tasks'], focus: ['home'], stats: ['home'], reports: ['home'], automations: ['tasks'], more: ['home'], people: ['friends'] };
+  // Con lo nuevo, los hábitos y las estadísticas vuelven a tener su pantalla
+  var NOW = { habits: 'routines', stats: 'results', reports: 'results', progress: 'results', records: 'results', achievements: 'results' };
+  function aliasOf(id) { return ALIASES[id] ? (isNew() && W.Screens[NOW[id]] ? NOW[id] : ALIASES[id][0]) : null; }
   var refreshQueued = false, lastTab = 'home';
 
   function screenFromHash() {
@@ -134,11 +142,17 @@ window.Whider = window.Whider || {};
     current: function () { return W.State.activeScreen; },
     /** La pantalla que se abre de verdad con ese nombre */
     real: real,
+    /** La sección (la pestaña) de una pantalla */
+    section: function (id) { return PARENT[id] || id; },
+    /** Las pantallas de la sección, para los títulos gemelos: [{ id, title }] */
+    family: function (id) {
+      return (FAMILY[PARENT[id] || id] || []).filter(function (x) { return !!W.Screens[x]; }).map(function (x) { return { id: x, title: W.Screens[x].twin || W.Screens[x].title }; });
+    },
 
     go: function (id, opts) {
       opts = opts || {};
       if (id === 'settings') { W.Settings.open(); return; }
-      if (ALIASES[id]) { id = ALIASES[id][0]; if (W.State.activeScreen === id && !opts.initial) { Router.refresh(); return; } }
+      if (ALIASES[id]) { id = aliasOf(id); if (W.State.activeScreen === id && !opts.initial) { Router.refresh(); return; } }
       if (!W.Screens[id]) id = 'home';
       var prev = W.State.activeScreen;
       // Al ir a Personas se ve la lista entera y, en el móvil, aunque hubiera una conversación a medias

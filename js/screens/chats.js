@@ -6,7 +6,7 @@
  * En cada mensaje: responder, reaccionar, copiar, crear tarea, editar y borrar (los tuyos).
  * El botón + comparte una tarea, una página del Cuaderno o un ánimo.
  *
- * Desde la 2.0 esta es la pantalla de Personas entera: la lista es la de js/screens/people.js, con los contactos y los equipos.
+ * Con lo nuevo, esta es la pantalla de Personas entera: la lista es la de js/screens/people.js, con los contactos y los equipos.
  */
 window.Whider = window.Whider || {};
 window.Whider.Screens = window.Whider.Screens || {};
@@ -18,7 +18,7 @@ window.Whider.Screens = window.Whider.Screens || {};
 
   function openId() { return S().ui.chat || null; }
   function desk() { return W.Layout.desktop; }
-  /** La lista de personas y equipos de la 2.0, si se enseña */
+  /** La lista de personas y equipos (js/screens/people.js), si se enseña */
   function hub() { return W.PeopleHub && W.PeopleHub.on() ? W.PeopleHub : null; }
   function fmtTime(ts) { var d = new Date(ts); return U.fmtTime(U.pad(d.getHours()) + ':' + U.pad(d.getMinutes())); }
   function when(m) { return m.t || m.at; }
@@ -389,7 +389,7 @@ window.Whider.Screens = window.Whider.Screens || {};
     if (desk()) { var ta = composerHost.querySelector('.ct-input'); if (ta) setTimeout(function () { ta.focus(); }, 30); }
   }
 
-  /** La lista de la 2.0 en el móvil. Al repintar solo cambian la cabecera y las filas: el buscador se queda como está */
+  /** La lista de personas en el móvil. Al repintar solo cambian la cabecera y las filas: el buscador se queda como está */
   function mobileHub(root, full) {
     var h = hub().head(), inner = root.querySelector('.inner'), y = S().ui.peopleY || 0;
     if (!full && listEl && inner && inner.contains(listEl) && !W.UI.arriving() && !inner.querySelector('.arriving')) {
@@ -416,10 +416,10 @@ window.Whider.Screens = window.Whider.Screens || {};
   /* ---------- Pantalla ---------- */
   W.Screens.chats = {
     get title() { return hub() ? W.t('Personas') : W.t('Chats'); },
-    // Lo que usa la lista de la 2.0: abrir una conversación, lo del menú de un chat y elegir una tarea para enviarla
+    // Lo que usa la lista de personas: abrir una conversación, lo del menú de un chat y elegir una tarea para enviarla
     open: openChat, act: chatDo, pickTask: pickTask,
     back: function () { if (!desk() && openId()) { openChat(null); return true; } return false; },
-    // (En el ordenador, desde la 2.0, al volver a pulsar «Personas» se cierra la conversación y queda «Añadir» al lado)
+    // (En el ordenador, con lo nuevo, al volver a pulsar «Personas» se cierra la conversación y queda «Añadir» al lado)
     reset: function () { if ((!desk() || hub()) && openId()) { openChat(null); return true; } return false; },
     render: function (root, full) {
       if (!unsub) unsub = C().subscribe(function (r, cid) {
@@ -429,7 +429,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       });
       if (!unsubPeople) unsubPeople = W.People.subscribe(function (r) {
         if (r === 'profiles') W.UI.afterPress(onProfiles);
-        // La lista de la 2.0 tiene también las solicitudes, los equipos y lo que les queda por hacer
+        // La lista de personas tiene también las solicitudes, los equipos y lo que les queda por hacer
         else if (hub() && S().activeScreen === 'chats' && /^(requests|team|tasks|blocked|error)$/.test(r)) W.UI.afterPress(onList);
       });
       if (hub() && hub().gate(root)) { listEl = convEl = null; C().setOpen(null); document.body.classList.remove('chat-open'); return; }

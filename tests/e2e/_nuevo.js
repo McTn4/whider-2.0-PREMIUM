@@ -1,4 +1,4 @@
-// Lo común a las pruebas de lo que estrena la 2.0 (hora, haciendo, recuento y personas-una-lista): la app sin cuenta, con lo
+// Lo común a las pruebas de lo nuevo de la 1.0 (hora, haciendo, recuento, personas-una-lista…): la app sin cuenta, con lo
 // nuevo a la vista (WHIDER_CONFIG.next) y siempre un viernes a las 10:20, se pasen a la hora que se pasen.
 const { chromium, devices } = require('playwright');
 const { APP, sleep } = require('./_util');

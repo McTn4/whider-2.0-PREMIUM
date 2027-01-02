@@ -318,7 +318,7 @@ html[data-theme="light"] input[type="date"], html[data-theme="light"] input[type
 .task-meta .m-doing { display: inline-flex; align-items: center; gap: 5px; color: var(--link); font-weight: 600; }
 .task-meta .m-doing::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: conic-gradient(currentColor 0 50%, transparent 0); box-shadow: inset 0 0 0 1.25px currentColor; }
 /* Categoría con su color (opcional) */
-/* Haciendo (desde la 2.0, js/ui/doing.js): la fila, la píldora de arriba y la ficha de la tarea en la que estás, con su contador */
+/* Haciendo (js/ui/doing.js): la fila, la píldora de arriba y la ficha de la tarea en la que estás, con su contador */
 .dg-dot { flex: none; display: block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: dg-pulse 2s ease-in-out infinite; }
 @keyframes dg-pulse { 50% { opacity: .3; } }
 .dg-time { font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
@@ -806,7 +806,6 @@ html[data-theme="light"][data-contrast="high"] { --t2: #1F2933; --t3: #2F3A44; -
   .ob-use:not(.on) .ob-use-check { visibility: hidden; }
   /* Barras, líneas y viñetas que solo son un fondo */
   .bar > i, .rt-bar > i, .wk-day .wk-bar i, .dc-bar, .ob-dots i.on, .bk-hr::before, .bk-drop, .pt-item.drop-before::before, .dg-dot, .ct-dot { background: CanvasText !important; }
-  .dy-track, .dy-seg.empty { stroke: GrayText; }
   .bk .bk-bullet::before { background: CanvasText !important; }
   .dc-col.now .dc-bar { background: Highlight !important; }
   .ob-dots i { outline: 1px solid CanvasText; }
@@ -835,13 +834,12 @@ html[data-theme="light"][data-contrast="high"] { --t2: #1F2933; --t3: #2F3A44; -
   .link-btn > :not(:last-child), .qa-tag > :not(:last-child) { margin-right: 5px; }
   .nav-lead > :not(:last-child), .cell-value > :not(:last-child), .pill > :not(:last-child), .chip > :not(:last-child),
   .pg-crumb > :not(:last-child), .pg-tool > :not(:last-child), .bk-body > :not(:last-child), .cal-title > :not(:last-child),
-  .task-meta > :not(:last-child), .qa-detected > :not(:last-child), .m-doing.live > :not(:last-child), .dg-pill > :not(:last-child), .dy-late > :not(:last-child) { margin-right: 6px; }
+  .task-meta > :not(:last-child), .qa-detected > :not(:last-child), .m-doing.live > :not(:last-child), .dg-pill > :not(:last-child) { margin-right: 6px; }
   .sec-h > :not(:last-child), .btn > :not(:last-child), .chips > :not(:last-child), .task-trail > :not(:last-child), .st-head > :not(:last-child),
   .pt-main > :not(:last-child), .pt-res > :not(:last-child), .cp-opts > :not(:last-child), .cal-tools > :not(:last-child),
   .ag-head > :not(:last-child), .code-row > :not(:last-child), .done-toggle > :not(:last-child),
-  .dy-left li > :not(:last-child), .clk-foot > :not(:last-child) { margin-right: 8px; }
+  .clk-foot > :not(:last-child) { margin-right: 8px; }
   .task-meta .m-doing.live { margin-right: 6px; }
-  .dy-top > :not(:last-child) { margin-right: 18px; }
   .clk > :not(:last-child) { margin-bottom: 12px; }
   .clk-n > :not(:last-child) { margin-bottom: 2px; }
   .sec-t > :not(:last-child), .sheet-foot > :not(:last-child), .alert-actions > :not(:last-child), .acct-foot > :not(:last-child),

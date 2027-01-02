@@ -28,7 +28,8 @@ window.Whider = window.Whider || {};
     applyTheme.last = key;
     html.setAttribute('data-theme', th);
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', th === 'light' ? '#F6F7F9' : '#121316');
+    var fresh = W.Next.on();
+    if (meta) meta.setAttribute('content', th === 'light' ? (fresh ? '#FBFBFB' : '#F6F7F9') : fresh ? '#0A0A0B' : '#121316');
     // La barra de título del ordenador y las barras del sistema en Android, a juego
     var D = window.WhiderDesktop, A = window.WhiderAndroid;
     try { if (D && D.setTheme) D.setTheme(th, sys); } catch (e) { /* sin puente */ }
@@ -50,22 +51,20 @@ window.Whider = window.Whider || {};
     html.setAttribute('data-wide', cfg.desk && cfg.desk.wide ? 'true' : 'false');
     // El tamaño de texto se aplica antes de pintar en el siguiente arranque
     // (y el tema: «sys» si sigue al del dispositivo)
-    try { localStorage.setItem('whider.ui', JSON.stringify({ t: cfg.textSize, th: th, sys: cfg.theme === 'system' })); } catch (e) { /* opcional */ }
+    try { localStorage.setItem('whider.ui', JSON.stringify({ t: cfg.textSize, th: th, sys: cfg.theme === 'system', m: !!cfg.reduceMotion })); } catch (e) { /* opcional */ }
     W.Profile.refreshAll();
   }
 
-  /** Pantalla de carga: se mantiene lo justo para ver cómo se traza la W */
+  /** Pantalla de carga: fuera en cuanto la app está lista, aunque la W esté a medio dibujar (acaba de dibujarse mientras se va) */
   var splashDone = false;
-  function hideSplash(now) {
+  function hideSplash() {
     var sp = document.getElementById('splash');
     if (!sp || splashDone) return;
-    var min = 0;   // sin esperas: en cuanto la app está lista
+    splashDone = true;
     setTimeout(function () {
-      if (splashDone) return;
-      splashDone = true;
       sp.classList.add('hide');
       setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 600);
-    }, Math.max(0, min - performance.now()));
+    }, 0);
   }
 
   /**
@@ -156,6 +155,7 @@ window.Whider = window.Whider || {};
   /** Nueva tarea según dónde estás: el día del calendario, la lista abierta… */
   function newTaskFromContext() {
     var id = S.activeScreen, preset = {}, v = S.ui.taskView;
+    if (id === 'routines') { W.RoutineTable.add(); return; }
     if (id === 'calendar') preset.date = S.ui.calSelected;
     if (id === 'tasks' && v) {
       if (v.type === 'list') preset.listId = v.id;
@@ -296,6 +296,7 @@ window.Whider = window.Whider || {};
     if (W.Sync.pendingSince) out.push(W.t('Los últimos cambios en tus tareas y ajustes'));
     if (pages) out.push(U.plural(pages, 'página del Cuaderno', 'páginas del Cuaderno'));
     if (files) out.push(U.plural(files, 'archivo adjunto', 'archivos adjuntos'));
+    if (W.Vault && W.Vault.pending()) out.push(W.t('Los últimos cambios en tus eventos, dibujos y avisos'));
     var msgs = W.Chat ? W.Chat.unsent().length : 0;
     if (msgs) out.push(U.plural(msgs, 'mensaje sin enviar', 'mensajes sin enviar'));
     if (W.People && W.People.blocksWaiting()) out.push(W.t('A quién has bloqueado o desbloqueado'));
@@ -307,7 +308,7 @@ window.Whider = window.Whider || {};
    */
   function uploadAll(again) {
     if (W.Notes && W.Notes.save) W.Notes.save();
-    var all = W.Sync.flush().then(function () { return W.PageSync ? W.PageSync.now() : null; }).then(function () { return W.Files ? W.Files.flush(20000) : null; })
+    var all = W.Sync.flush().then(function () { return W.PageSync ? W.PageSync.now() : null; }).then(function () { return W.Vault ? W.Vault.flush(15000) : null; }).then(function () { return W.Files ? W.Files.flush(20000) : null; })
       .then(function () { return W.People && W.People.blocksWaiting() ? W.People.loadBlocked() : null; }).then(function () { return again && W.Chat ? W.Chat.resend() : null; });
     return Promise.race([all, new Promise(function (r) { setTimeout(r, 25000); })]).catch(function () { /* queda pendiente */ });
   }
@@ -439,7 +440,7 @@ window.Whider = window.Whider || {};
   function init() {
     if (migrateFromFileOrigin()) return;
     // En otro idioma, los textos fijos de la página (barra inferior, nombres de cada pantalla…)
-    // Desde la 2.0, Personas es una sola pantalla: la de los chats
+    // Con lo nuevo, Personas es una sola pantalla: la de los chats
     if (W.PeopleHub.on()) U.$('#screen-chats').setAttribute('aria-label', 'Personas');
     if (W.I18n && W.I18n.lang !== 'es') W.I18n.dom(document.body);
     // La app de escritorio (menús, bandeja y avisos) y Android (canal de avisos, widget y mensajes), en el mismo idioma
@@ -461,6 +462,9 @@ window.Whider = window.Whider || {};
       if (reason === 'purge') setTimeout(function () { W.Sync.schedule(); }, 0);
       else if (reason !== 'sync') W.Sync.schedule();
     });
+
+    // Eventos, dibujos, rutinas… (js/core/vault.js)
+    W.Vault.subscribe(function () { W.Router.refresh(); });
 
     // Estado de la nube: tu foto dice si hay cambios sin subir y la barra superior se pone al día
     W.Sync.onStatus(function (s) {
@@ -504,7 +508,7 @@ window.Whider = window.Whider || {};
 
     document.getElementById('fab').addEventListener('click', function () { newTaskFromContext(); });
     var sp = document.getElementById('splash');
-    if (sp) sp.addEventListener('click', function () { hideSplash(true); });
+    if (sp) sp.addEventListener('click', hideSplash);
 
     // Una invitación en la dirección (#i=… o ?c=…): se guarda y se abre cuando la app esté lista
     if (W.Invite) W.Invite.fromLocation();

@@ -53,7 +53,7 @@ window.Whider.Screens = window.Whider.Screens || {};
       { value: 'block', label: W.t('Bloquear'), icon: 'hand', destructive: true }
     ], { title: name }).then(function (v) { contactDo(v, f, name); });
   }
-  /** Lo elegido en el menú de un contacto (aquí o en la lista de la 2.0) */
+  /** Lo elegido en el menú de un contacto (aquí o en la lista de js/screens/people.js) */
   function contactDo(v, f, name) {
     var work = (f.kind || 'friend') === 'work';
     if (v === 'report') { PE().reportSheet({ who: f.uid, name: name, where: 'contacto' }); return; }
@@ -283,6 +283,6 @@ window.Whider.Screens = window.Whider.Screens || {};
       if (Date.now() - (PE()._lastShown || 0) > 6000) { PE()._lastShown = Date.now(); setTimeout(function () { PE().poll(true); }, 60); }
     }
   };
-  // Lo que también usa la lista de personas de la 2.0 (js/screens/people.js)
+  // Lo que también usa la lista de js/screens/people.js
   W.PeopleParts = { gate: gate, teamSheet: teamSheet, newTeam: newTeam, contactDo: contactDo, personMenu: personMenu };
 })(window.Whider);

@@ -26,8 +26,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // van en español salvo que pidan otro con «locale» (lo del idioma de la primera vez se prueba en ingles.js)
 const { chromium } = require('playwright');
 const launch = chromium.launch.bind(chromium);
-/** WHIDER_NEXT=1: las mismas pruebas, con lo que estrena la versión 2.0 a la vista (js/core/next.js) */
+/** WHIDER_NEXT=1: las mismas pruebas, con lo nuevo de la 1.0 a la vista (js/core/next.js) */
 const NEXT = process.env.WHIDER_NEXT === '1';
+/** El campo de Inicio para apuntar: uno en lo de siempre y otro con lo nuevo */
+const CAMPO = NEXT ? '.al input' : '.composer input';
+/** El de una lista de Tareas en el ordenador */
+const CAMPO_LISTA = NEXT ? '.al input' : '.inline-add input';
 async function conLoNuevo(x, si = NEXT) {
   if (si)
     await x.addInitScript(() => {
@@ -140,6 +144,8 @@ module.exports = {
   AXE,
   DESK,
   NEXT,
+  CAMPO,
+  CAMPO_LISTA,
   CONFIG_ESCRITORIO,
   conLoNuevo,
   escribeHora,

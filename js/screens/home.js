@@ -7,7 +7,7 @@
  *    a igual importancia, primero lo vencido y después por hora. Lo que ya empezaste va delante.
  *  - Las hechas hoy, plegadas; después, la agenda de tus calendarios y los avisos.
  * En el ordenador, a la derecha: la agenda de hoy, los próximos días, quién te escribe y tus páginas.
- * Desde la 2.0, arriba del todo (en el ordenador, a la derecha, en lugar del mes), el recuento del día: js/ui/daycount.js.
+ * Con lo nuevo es «Hoy» (today), con las rutinas en su tabla (js/ui/routines.js) y cómo va el día arriba (js/ui/daycount.js).
  */
 window.Whider = window.Whider || {};
 window.Whider.Screens = window.Whider.Screens || {};
@@ -26,7 +26,7 @@ window.Whider.Screens = window.Whider.Screens || {};
   /** Por hacer (sin las de cada día): lo empezado delante; después por importancia, lo vencido y la hora */
   function todo(st) {
     var td = U.today(), now = W.Doing.now();
-    // Empezada; desde la 2.0, también la que has dejado en pausa hoy
+    // Empezada; con lo nuevo, también la que has dejado en pausa hoy
     var isOn = function (t) { return st.isDoing(t) || (W.Doing.on() && st.isPaused(t)); };
     // Cada clave se calcula una vez por tarea, no en cada comparación
     return st.tasks.filter(function (t) { return !t.done && !isRoutine(t) && (t.date === td || st.isOverdue(t) || isOn(t)); })
@@ -143,12 +143,12 @@ window.Whider.Screens = window.Whider.Screens || {};
     ]);
   }
 
-  /** Lo que viene en los próximos 7 días, día a día */
-  function upcoming(st) {
+  /** Lo que viene en los próximos 7 días, día a día. `skip`: las que no hace falta repetir */
+  function upcoming(st, skip) {
     var td = U.today(), days = [];
     for (var i = 1; i <= 7; i++) {
       var ds = U.addDays(td, i);
-      var list = st.tasks.filter(function (t) { return !t.done && t.date === ds; }).sort(function (a, b) { return (rank(st, a) - rank(st, b)) || st.compareDeadline(a, b); });
+      var list = st.tasks.filter(function (t) { return !t.done && t.date === ds && !(skip && skip(t)); }).sort(function (a, b) { return (rank(st, a) - rank(st, b)) || st.compareDeadline(a, b); });
       if (list.length) days.push({ ds: ds, list: list });
     }
     var body = days.length ? U.el('div.upc', days.map(function (d) {
@@ -208,8 +208,100 @@ window.Whider.Screens = window.Whider.Screens || {};
     ]);
   }
 
+  /** Lo vencido que no cabe en Inicio: con muchas, se quedan las más recientes y el resto se ve en Tareas. { list, hidden, late } */
+  function trim(st, list) {
+    var td = U.today(), late = list.filter(function (t) { return t.date && t.date < td && !st.isDoing(t); }), hidden = [];
+    if (late.length > MAX_LATE) {
+      var keep = late.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).slice(0, MAX_LATE);
+      hidden = late.filter(function (t) { return keep.indexOf(t) < 0; });
+      list = list.filter(function (t) { return hidden.indexOf(t) < 0; });
+    }
+    return { list: list, hidden: hidden, late: late };
+  }
+  function moreLate(st, x) {
+    return x.hidden.length ? U.el('div.sec-more', [U.el('button.link-btn', { text: W.t('Ver las {length} vencidas', { length: x.late.length }),
+      on: { click: function () { st.ui.taskView = { type: 'smart', id: 'today' }; W.Router.go('tasks'); } } })]) : null;
+  }
+  /** Las hechas hoy, plegadas. `track`: lo que lleva al seguimiento */
+  function doneSection(list, track) {
+    var host = U.el('div.sec.done-sec');
+    var draw = function () {
+      U.clear(host);
+      host.appendChild(U.el('button.done-toggle', { attrs: { type: 'button', 'aria-expanded': showDone ? 'true' : 'false' }, on: { click: function () { var back = W.UI.trail(); showDone = !showDone; draw(); back(); } } }, [
+        U.icon(showDone ? 'down' : 'chev', 'xs'),
+        U.el('span', { text: U.plural(list.length, 'hecha hoy', 'hechas hoy') })
+      ]));
+      if (!showDone) return;
+      host.appendChild(W.TaskCard.list(list, { ctx: 'today' }));
+      if (track) host.appendChild(track);
+    };
+    draw();
+    return host;
+  }
+  /** Los avisos, debajo de las tareas: el permiso de las notificaciones, instalarla o la copia. Nunca dos de instalar y copia a la vez */
+  function noticesOf(st) {
+    var out = [], perm = W.Notify.permission();
+    if ((perm === 'default' || perm === 'denied') && st.tasks.some(function (t) { return t.warn && !t.done; })) {
+      out.push(W.UI.section({ items: [W.UI.cell({
+        icon: 'bell', title: perm === 'denied' ? W.t('Notificaciones bloqueadas') : W.t('Activar notificaciones'),
+        sub: permissionText(perm), onTap: function () { W.Notify.request(); }
+      })] }));
+    }
+    var exact = perm === 'granted' ? exactCard(st) : null;
+    if (exact) out.push(exact);
+    // En el navegador del iPhone (o con el «Instalar» del navegador): cómo tenerla como app
+    var inst = W.Install ? W.Install.card() : null;
+    if (inst) out.push(inst);
+    // En el navegador sin cuenta: una semana sin copia de seguridad
+    var bk = !inst && W.Backup ? W.Backup.card() : null;
+    if (bk) out.push(bk);
+    return out;
+  }
+  function swipeHint() { return U.el('p.hint', { text: W.t('Desliza una tarea hacia la derecha para completarla o hacia la izquierda para eliminarla.') }); }
+
+  /* ---------- Hoy (con lo nuevo) ---------- */
+  /**
+   * Cómo va el día, la línea para apuntar, las rutinas en su tabla y lo que queda por hacer. En el ordenador, las rutinas y lo que
+   * viene van al lado. Lo que está en la tabla no se repite en «Por hacer», menos lo que se hace un día a la semana y se ha pasado.
+   */
+  function today(root) {
+    var st = S(), td = U.today(), desk = W.Layout.desktop, show = st.settings.homeSections || {}, R = W.Routines;
+    var head = W.UI.header({ title: W.t('Hoy'), twins: 'home' });
+    var table = show.daily !== false, inTable = function (t) { return table && R.is(t) && !(t.date && t.date < td); };
+    var main = [show.day !== false ? W.DayCount.line() : null, W.QuickAdd.line({ label: W.t('Nueva tarea para hoy'), preset: { date: td }, here: function (t) { return t.date === td; } })];
+    var side = [];
+
+    var news = movedNotice(st) || (W.WhatsNew ? W.WhatsNew.card() : null);
+    if (news) main.push(news);
+    if (table) (desk ? side : main).push(W.RoutineTable.section());
+
+    var all = todo(st).concat(routines(st).filter(function (t) { return !t.done; })).filter(function (t) { return !inTable(t); });
+    var x = trim(st, all), done = st.tasks.filter(function (t) { return t.done && !(table && R.is(t)) && (t.doneOn === td || t.date === td); })
+      .sort(function (a, b) { return (b.doneAt || 0) - (a.doneAt || 0); });
+    if (all.length) {
+      main.push(W.UI.section({ cls: 'todo-sec', title: W.t('Por hacer'),
+        side: U.el('small', [x.late.length ? U.el('span.late', { text: W.t('{n} con retraso', { n: x.late.length }) }) : null, String(all.length)]),
+        items: U.el('div', [W.TaskCard.list(x.list, { ctx: 'today', postpone: false }), moreLate(st, x)]) }));
+    } else if (!W.Sync.missing()) {
+      main.push(W.UI.section({ cls: 'todo-sec', title: W.t('Por hacer'), items: U.el('p.hint', { text: done.length ? W.t('Nada más por hacer hoy.') : W.t('Nada pendiente. Apunta arriba lo que quieras hacer.') }) }));
+    }
+    if (done.length && show.done !== false) main.push(doneSection(done, null));
+
+    var agenda = W.CalSubs ? W.CalSubs.homeSection() : null;
+    if (agenda) (desk ? side : main).push(agenda);
+    main = main.concat(noticesOf(st));
+    if (!desk && W.Tips.show('swipe') && all.length) main.push(swipeHint());
+
+    if (!desk) { W.UI.mount(root, head, main); return; }
+    if (show.upcoming !== false) side.push(upcoming(st, inTable));
+    var m = show.messages !== false ? messagesCard() : null;
+    if (m) side.push(m);
+    W.UI.mount(root, head, [U.el('div.desk-cols.today', [U.el('div.desk-main', main), U.el('aside.desk-side', side)])]);
+  }
+
   W.Screens.home = {
     title: W.t('Inicio'),
+    twin: W.t('Hoy'),
     topTasks: topTasks,
     todo: todo,
     routines: routines,
@@ -217,19 +309,26 @@ window.Whider.Screens = window.Whider.Screens || {};
     compose: function (opts) {
       opts = opts || {};
       var draft = draftOf(S());
+      if (W.Next.on()) {
+        // Con lo nuevo, lo de cada día es una rutina, y se escribe en su tabla
+        if (opts.daily) { W.RoutineTable.add(); return; }
+        var line = { text: '', manual: opts.prio ? { highlight: 'purple' } : {}, open: true };
+        S().ui.drafts['line:' + W.t('Nueva tarea para hoy')] = line;
+        W.Router.refresh();
+        requestAnimationFrame(function () { requestAnimationFrame(function () { var i = U.$('.screen.active .al input'); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } }); });
+        return;
+      }
       if (opts.prio) draft.prio = 'purple';
       if (opts.daily) draft.daily = true;
       W.Router.refresh();
       requestAnimationFrame(function () { var i = U.$('.screen.active .composer input'); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } });
     },
     render: function (root) {
+      if (W.Next.on()) { today(root); return; }
       var st = S(), s = st.stats(), td = U.today(), desk = W.Layout.desktop, show = st.settings.homeSections || {};
-      var count = W.Next.on() && show.day !== false ? W.DayCount.card() : null;
-      // El recuento ya dice cuántas llevas: junto a la fecha no hace falta
-      var progress = s.todayTotal && !count ? W.t('{done} de {total} hechas', { done: s.todayDone, total: s.todayTotal }) : '';
+      var progress = s.todayTotal ? W.t('{done} de {total} hechas', { done: s.todayDone, total: s.todayTotal }) : '';
       var head = W.UI.header({ title: W.t('Inicio'), sub: U.cap(U.fmtLong(td)) + (progress ? ' · ' + progress : '') });
-      var main = [composer(st)], side = [], notices = [];
-      if (count && !desk) main.unshift(count);
+      var main = [composer(st)], side = [];
 
       var moved = movedNotice(st);
       if (moved) main.push(moved);
@@ -246,20 +345,12 @@ window.Whider.Screens = window.Whider.Screens || {};
       }
 
       // Por hacer: hoy y lo vencido (si hay muchas vencidas, las más recientes y el resto en Tareas)
-      var list = todo(st).concat(apart ? [] : daily.filter(function (t) { return !t.done; })), late = list.filter(function (t) { return t.date && t.date < td && !st.isDoing(t); });
-      var hidden = [];
-      if (late.length > MAX_LATE) {
-        var keep = late.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).slice(0, MAX_LATE);
-        hidden = late.filter(function (t) { return keep.indexOf(t) < 0; });
-        list = list.filter(function (t) { return hidden.indexOf(t) < 0; });
-      }
+      var x = trim(st, todo(st).concat(apart ? [] : daily.filter(function (t) { return !t.done; }))), list = x.list;
       var doneToday = st.tasks.filter(function (t) { return t.done && !isRoutine(t) && (t.doneOn === td || t.date === td); })
         .sort(function (a, b) { return (b.doneAt || 0) - (a.doneAt || 0); });
       if (list.length) {
-        var moreLate = hidden.length ? U.el('div.sec-more', [U.el('button.link-btn', { text: W.t('Ver las {length} vencidas', { length: late.length }),
-          on: { click: function () { st.ui.taskView = { type: 'smart', id: 'today' }; W.Router.go('tasks'); } } })]) : null;
-        main.push(W.UI.section({ cls: 'todo-sec', title: W.t('Por hacer'), side: U.el('small', { text: String(list.length + hidden.length) }),
-          items: U.el('div', [W.TaskCard.list(list, { ctx: 'today', postpone: false }), moreLate]) }));
+        main.push(W.UI.section({ cls: 'todo-sec', title: W.t('Por hacer'), side: U.el('small', { text: String(list.length + x.hidden.length) }),
+          items: U.el('div', [W.TaskCard.list(list, { ctx: 'today', postpone: false }), moreLate(st, x)]) }));
       } else if ((!daily.length || !apart) && !W.Sync.missing()) {
         main.push(U.el('div.group', [W.UI.empty(doneToday.length ? 'check' : 'coffee',
           doneToday.length ? W.t('Todo hecho por hoy') : W.t('Nada por hacer hoy'),
@@ -267,53 +358,23 @@ window.Whider.Screens = window.Whider.Screens || {};
       } else if (daily.length && apart) main.push(U.el('p.hint', { text: W.t('Nada más por hacer hoy.') }));
 
       if (doneToday.length && show.done !== false) {
-        var host = U.el('div.sec.done-sec');
-        var drawDone = function () {
-          U.clear(host);
-          host.appendChild(U.el('button.done-toggle', { attrs: { type: 'button', 'aria-expanded': showDone ? 'true' : 'false' }, on: { click: function () { var back = W.UI.trail(); showDone = !showDone; drawDone(); back(); } } }, [
-            U.icon(showDone ? 'down' : 'chev', 'xs'),
-            U.el('span', { text: U.plural(doneToday.length, 'hecha hoy', 'hechas hoy') })
-          ]));
-          if (showDone) {
-            host.appendChild(W.TaskCard.list(doneToday, { ctx: 'today' }));
-            // Todo lo completado, día a día, con el gráfico (Tareas → Completadas)
-            host.appendChild(U.el('button.link-btn.done-track', { attrs: { type: 'button' }, on: { click: function () { W.Router.go('tasks'); W.Screens.tasks.open({ type: 'smart', id: 'done' }); } } },
-              [U.icon('chart', 'xs'), W.t('Ver el seguimiento de completadas')]));
-          }
-        };
-        drawDone();
-        main.push(host);
+        // Todo lo completado, día a día, con el gráfico (Tareas → Completadas)
+        main.push(doneSection(doneToday, U.el('button.link-btn.done-track', { attrs: { type: 'button' }, on: { click: function () { W.Router.go('tasks'); W.Screens.tasks.open({ type: 'smart', id: 'done' }); } } },
+          [U.icon('chart', 'xs'), W.t('Ver el seguimiento de completadas')])));
       }
 
       // Agenda de hoy: los eventos de tus calendarios suscritos (si tienes alguno y hay eventos hoy)
       var agenda = W.CalSubs ? W.CalSubs.homeSection() : null;
       if (agenda) (desk ? side : main).push(agenda);
 
-      // Avisos: debajo de las tareas
-      var perm = W.Notify.permission();
-      if ((perm === 'default' || perm === 'denied') && st.tasks.some(function (t) { return t.warn && !t.done; })) {
-        notices.push(W.UI.section({ items: [W.UI.cell({
-          icon: 'bell', title: perm === 'denied' ? W.t('Notificaciones bloqueadas') : W.t('Activar notificaciones'),
-          sub: permissionText(perm), onTap: function () { W.Notify.request(); }
-        })] }));
-      }
-      var exact = perm === 'granted' ? exactCard(st) : null;
-      if (exact) notices.push(exact);
-      // En el navegador del iPhone (o con el «Instalar» del navegador): cómo tenerla como app; nunca dos avisos a la vez
-      var inst = W.Install ? W.Install.card() : null;
-      if (inst) notices.push(inst);
-      // En el navegador sin cuenta: una semana sin copia de seguridad
-      var bk = !inst && W.Backup ? W.Backup.card() : null;
-      if (bk) notices.push(bk);
-      main = main.concat(notices);
+      main = main.concat(noticesOf(st));
 
       if (!desk && W.Tips.show('swipe') && (list.length || daily.length)) {
-        main.push(U.el('p.hint', { text: W.t('Desliza una tarea hacia la derecha para completarla o hacia la izquierda para eliminarla.') }));
+        main.push(swipeHint());
       }
 
       if (desk) {
-        if (count) side.unshift(count);
-        else if (show.cal !== false && !W.Next.on()) side.unshift(miniCal(st));
+        if (show.cal !== false) side.unshift(miniCal(st));
         if (show.upcoming !== false) side.push(upcoming(st));
         var m = show.messages !== false ? messagesCard() : null; if (m) side.push(m);
         var p = show.pages !== false ? pagesCard() : null; if (p) side.push(p);

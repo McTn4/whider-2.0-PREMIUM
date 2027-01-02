@@ -203,7 +203,7 @@ button.pp-member:active { background: var(--fill-2); }
 .ct-send .ic, .ct-plus .ic { width: 20px; height: 20px; }
 html[data-layout="mobile"] body.chat-open[data-screen="chats"] .dock { display: none; }
 
-/* ---------- Personas desde la 2.0: una sola lista con contactos y equipos (js/screens/people.js) ---------- */
+/* ---------- Personas: una sola lista con contactos y equipos (js/screens/people.js) ---------- */
 .ct-list-top h1 { margin: 0; font-size: 1.25rem; font-weight: 800; letter-spacing: -.02em; }
 .gn-add { min-height: 34px; padding: 0 14px 0 11px; gap: 5px; }
 .gn-add .ic { stroke-width: 2.4; }

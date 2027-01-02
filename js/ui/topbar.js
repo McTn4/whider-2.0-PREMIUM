@@ -75,7 +75,7 @@ window.Whider = window.Whider || {};
     var social = (W.Chat ? W.Chat.unreadCount() : 0) + (W.People ? W.People.pendingCount() : 0);
 
     var nav = U.el('nav.tb-nav', { attrs: { 'aria-label': W.t('Secciones') } }, NAV.filter(function (n) { return n.id !== 'friends' || peopleOn(st); }).map(function (n) {
-      var on = active === n.id || (n.id === 'friends' && active === 'chats');
+      var on = W.Router.section(active) === n.id;
       var n2 = n.id === 'home' ? overdue : n.id === 'friends' ? social : 0;
       var b = U.el('button.tb-item' + (on ? '.active' : ''), {
         attrs: { type: 'button', 'aria-current': on ? 'page' : null, title: n.label + ' · ' + n.key, 'data-go': n.id },

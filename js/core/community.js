@@ -32,7 +32,7 @@ window.Whider = window.Whider || {};
   var CHEERS = [W.t('¡Vamos, tú puedes!'), W.t('A por el día de hoy'), W.t('Te reto a completar 3 tareas hoy'), W.t('Gran semana, sigue así'), W.t('¡Buen trabajo en equipo!')];
 
   function uid() { return W.Auth && W.Auth.user ? W.Auth.user.uid : null; }
-  /** ¿Se está viendo Personas? (Desde la 2.0 es la misma pantalla que los chats) */
+  /** ¿Se está viendo Personas? (Con lo nuevo es la misma pantalla que los chats) */
   function looking() { var a = S().activeScreen; return a === 'friends' || (a === 'chats' && !!W.Next && W.Next.on()); }
   function ref() { var a = Array.prototype.slice.call(arguments); return F().doc.apply(null, [DB()].concat(a)); }
   function myName() { return (S().displayName() || (W.Auth.user && W.Auth.user.displayName) || W.t('Sin nombre')).slice(0, 40); }

@@ -26,6 +26,7 @@ export const GRUPOS = {
   // La app en el navegador con datos locales (python3 serve.py)
   app: [
     'recorrido',
+    'carga',
     'sin-premium',
     'sin-gamificacion',
     'copia-cuaderno',
@@ -44,6 +45,7 @@ export const GRUPOS = {
     'copias',
     'copiar',
     'dos-pestanas',
+    'aparte',
     'avisos-permiso',
     'android-puente',
     'corte-android',
@@ -62,6 +64,7 @@ export const GRUPOS = {
     'hora',
     'haciendo',
     'recuento',
+    'rutinas',
     'personas-una-lista',
     'teclado-iphone',
     'iphone-con-teclado',
@@ -97,6 +100,7 @@ export const GRUPOS = {
     'nube-limite',
     'tiempo-real',
     'cuaderno-dispositivos',
+    'aparte-nube',
     'entre-dispositivos',
     'cuaderno-coedicion',
     'muchos-datos',

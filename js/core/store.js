@@ -225,6 +225,20 @@ window.Whider = window.Whider || {};
     if (!min || t.done || !X.isRoutine(t) || (t.startedAt && State.doingNow() === t)) return min;
     return X.workedOn(t) === U.today() ? min : 0;
   }
+  /** Una completada menos ese día. El recuento se sincroniza por el más alto: sin esta hora, lo desmarcado volvería desde la nube */
+  function uncount(ds) {
+    if (!ds || !doneLog[ds]) return;
+    doneLog[ds] = Math.max(0, doneLog[ds] - 1);
+    (State.syncMeta.doneLogAt = State.syncMeta.doneLogAt || {})[ds] = Date.now();
+  }
+  /**
+   * El identificador de la siguiente de una tarea que se repite sale de la anterior y del día que le toca: si dos dispositivos
+   * completan la misma sin conexión, crean la misma siguiente, y al juntarse no quedan dos.
+   */
+  function nextId(t, ds) {
+    var id = 't_' + U.parse(ds).getTime().toString(36) + U.hash(t.id + '|' + ds);
+    return State.find(id) || State.syncMeta.deleted[id] ? U.uid() : id;
+  }
   /**
    * Suma a la tarea que se está haciendo lo que va de esta vez, en minutos (`at`: hasta cuándo, si se completó hace un rato desde
    * el widget). Va antes de quitarle `startedAt` o de completarla. En la 1.0 no se mide nada.
@@ -341,7 +355,7 @@ window.Whider = window.Whider || {};
       ['whider.focus.timer', 'whider.unsynced', 'whider.lastPage'].forEach(remove);
       if (W.Pages) W.Pages.clearLocal();
       // (los archivos tardan un poco más: hasta entonces la página no se carga otra vez, W.Offline)
-      State.cleared = W.Files ? W.Files.clearLocal() : null;
+      State.cleared = Promise.all([W.Files ? W.Files.clearLocal() : null, W.Vault ? W.Vault.clearLocal() : null]);
       State.forgetAside();
       profile = {};
       State.tasks = []; State.lists = cleanLists(null); State.settings = clone(DEFAULT_SETTINGS);
@@ -504,11 +518,7 @@ window.Whider = window.Whider || {};
     setDone: function (id, done, when) {
       var t = State.find(id);
       if (!t || t.done === !!done) return t;
-      if (!done && t.doneOn && doneLog[t.doneOn]) {
-        doneLog[t.doneOn] = Math.max(0, doneLog[t.doneOn] - 1);
-        // El recuento de cada día se sincroniza por el más alto: sin esta hora, lo desmarcado volvería desde la nube
-        (State.syncMeta.doneLogAt = State.syncMeta.doneLogAt || {})[t.doneOn] = Date.now();
-      }
+      if (!done) uncount(t.doneOn);
       var at = typeof when === 'number' && when > 0 && when <= Date.now() && Date.now() - when < 90 * 86400000 ? when : Date.now();
       if (done) { bankTime(t, at); t.startedAt = null; }
       t.done = !!done;
@@ -521,8 +531,8 @@ window.Whider = window.Whider || {};
         var nd = nextDate(t);
         if (nd) {
           var next = cleanTask(Object.assign({}, t, {
-            id: U.uid(), date: nd, dom: X.monthDay(t), done: false, doneOn: null, doneAt: null, warnedAt: null, remindedAt: null,
-            spawnedId: null, startedAt: null, focusMin: 0, createdAt: Date.now(), example: false,
+            id: nextId(t, nd), date: nd, dom: X.monthDay(t), done: false, doneOn: null, doneAt: null, warnedAt: null, remindedAt: null,
+            spawnedId: null, startedAt: null, focusMin: 0, createdAt: Date.now(), example: false, ft: null,
             subtasks: t.subtasks.map(function (s) { return { text: s.text, done: false }; })
           }));
           if (next) { State.tasks.push(next); t.spawnedId = next.id; }
@@ -533,6 +543,37 @@ window.Whider = window.Whider || {};
         t.spawnedId = null;
       }
       State.notify(t.done ? 'done' : 'undone');
+      return t;
+    },
+    /**
+     * Rutinas (js/core/routines.js): anota como hecha la de un día sin tocar la pendiente. Queda una copia de ese día, como si la
+     * hubieras marcado entonces. → la copia
+     */
+    addDone: function (id, ds) {
+      var t = State.find(id), td = U.today();
+      if (!t || !X.isDate(ds) || ds > td) return null;
+      var at = Date.now();
+      if (ds < td) { var d = U.parse(ds); d.setHours(0, t.time ? U.hmToMin(t.time) : 720, 0, 0); at = d.getTime(); }
+      var copy = cleanTask(Object.assign({}, t, {
+        id: U.uid(), date: ds, done: true, doneOn: ds, doneAt: at, warnedAt: null, remindedAt: null, spawnedId: t.id, startedAt: null,
+        focusMin: 0, createdAt: Date.now(), updatedAt: Date.now(), example: false, ft: null,
+        subtasks: t.subtasks.map(function (s) { return { text: s.text, done: true }; })
+      }));
+      if (!copy) return null;
+      State.tasks.push(copy);
+      doneLog[ds] = (doneLog[ds] || 0) + 1;
+      State.notify('done');
+      return copy;
+    },
+    /** Quita lo anotado un día en una rutina: solo esa copia. La anterior de la serie pasa a ir seguida de la siguiente. → la copia */
+    dropDone: function (id) {
+      var t = State.find(id);
+      if (!t || !t.done) return null;
+      State.tasks.forEach(function (x) { if (x.spawnedId === id) { x.spawnedId = t.spawnedId; stampFields(x, ['done']); x.updatedAt = Date.now(); } });
+      uncount(t.doneOn);
+      State.tasks = State.tasks.filter(function (x) { return x.id !== id; });
+      State.markDeleted(id);
+      State.notify('undone');
       return t;
     },
     /* ---------- Archivo: completadas hace tiempo, fuera de la lista ---------- */
@@ -590,7 +631,7 @@ window.Whider = window.Whider || {};
       State.notify(on ? 'started' : 'update');
       return t;
     },
-    /* ---------- Haciendo: el tiempo de la tarea en la que estás (desde la 2.0; se ve en js/ui/doing.js) ---------- */
+    /* ---------- Haciendo: el tiempo de la tarea en la que estás (se ve en js/ui/doing.js) ---------- */
     /*
      * No hay nada nuevo que guardar: `startedAt` es cuándo empezó la cuenta y `focusMin`, los minutos de las veces anteriores (con
      * decimales). Así los demás dispositivos la ven correr a la vez, y uno con la 1.0 la ve «En curso», como siempre. Solo cuenta
@@ -687,6 +728,7 @@ window.Whider = window.Whider || {};
       if (W.Sync && W.Sync.uid && W.Sync.uid()) State.meta.archiveErase = true;
       if (W.Pages) W.Pages.resetAll();
       if (W.Files) W.Files.resetAll();
+      if (W.Vault) W.Vault.resetAll();
       State.syncMeta.resetAt = Date.now();
       State.meta.celebrated = null;
       State.notify('reset');

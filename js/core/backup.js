@@ -8,7 +8,7 @@
  *    Sigue ahí aunque se desinstale la app. Antes de Android 10 no se puede guardar sin preguntar: ni se ofrece.
  *  - Navegador: no puede guardar archivos sin preguntar, así que si pasa una semana sin copia, un aviso en Hoy.
  * Con cuenta, la nube ya guarda todo: la copia automática viene apagada (se puede encender en Ajustes → Datos).
- * La copia es la misma que «Guardar una copia» (tareas, también las archivadas, Cuaderno, hábitos, sistemas y ajustes).
+ * La copia es la misma que «Guardar una copia» (tareas, también las archivadas, Cuaderno, eventos, dibujos, hábitos y ajustes).
  * Los archivos adjuntos no van dentro (la copia solo los nombra).
  *
  * Recuperar una copia (restore): lo que ya no está vuelve, aunque se hubiera borrado; si algo está en los dos sitios,
@@ -43,8 +43,20 @@ window.Whider = window.Whider || {};
     // Las completadas hace tiempo no están en la lista, sino en el archivo de este dispositivo
     var old = S().archived();
     if (old.length) snap.archive = old;
+    // Eventos, dibujos, avisos… (los dibujos hay que abrirlos antes: ready)
+    if (W.Vault) snap.aparte = W.Vault.data();
     snap.backup = { app: 'WHIDER', version: W.VERSION, at: Date.now() };
     return snap;
+  }
+
+  /**
+   * Hace algo con la copia entera: con los dibujos abiertos, si los hay. Sin ninguno que abrir se hace en el acto, dentro del
+   * mismo toque: el navegador del iPhone solo deja guardar o compartir así.
+   * @param {() => Promise<any>} fn
+   */
+  function whole(fn) {
+    if (!W.Vault || !W.Vault.cold()) return fn();
+    return W.Vault.warm().catch(function () { /* la copia sale sin ellos */ }).then(fn);
   }
 
   /** Un registro por días de la copia (puede venir tocada a mano): solo fechas y números */
@@ -71,10 +83,10 @@ window.Whider = window.Whider || {};
    * hay en la nube y en los demás dispositivos (si no, se volvería a borrar solo al sincronizar).
    * Devuelve cuánto ha vuelto: { tasks, lists, pages, other, changed, old } (old: la página con las versiones antiguas)
    * @param {any} d
-   * @returns {{ tasks: number, lists: number, pages: number, other: number, changed: number, old: any }}
+   * @returns {{ tasks: number, lists: number, pages: number, events: number, drawings: number, other: number, changed: number, old: any }}
    */
   function restore(d) {
-    var st = S(), X = W.Schema, now = Date.now(), out = { tasks: 0, lists: 0, pages: 0, other: 0, changed: 0, old: null };
+    var st = S(), X = W.Schema, now = Date.now(), out = { tasks: 0, lists: 0, pages: 0, events: 0, drawings: 0, other: 0, changed: 0, old: null };
     st.batch(function () {
       var here = {}, filed = {}, gone = st.syncMeta.deleted, used = {}, noted = {};
       st.tasks.forEach(function (t) { here[t.id] = t; });
@@ -139,6 +151,11 @@ window.Whider = window.Whider || {};
         // Copias de versiones con los apuntes de antes: pasan al Cuaderno
         out.pages += W.Pages.importNotes(noted);
       }
+      if (W.Vault) {
+        var aside = W.Vault.restore(d.aparte);
+        out.events = aside.eventos || 0; out.drawings = aside.dibujos || 0;
+        Object.keys(aside).forEach(function (k) { if (k !== 'eventos' && k !== 'dibujos') out.other += aside[k]; });
+      }
     });
     return out;
   }
@@ -173,6 +190,8 @@ window.Whider = window.Whider || {};
     var parts = [];
     if (r.tasks) parts.push(U.plural(r.tasks, 'tarea', 'tareas'));
     if (r.pages) parts.push(U.plural(r.pages, 'página', 'páginas'));
+    if (r.events) parts.push(U.plural(r.events, 'evento', 'eventos'));
+    if (r.drawings) parts.push(U.plural(r.drawings, 'dibujo', 'dibujos'));
     if (r.lists) parts.push(U.plural(r.lists, 'categoría', 'categorías'));
     var back = parts.length ? W.t('Copia recuperada: ha vuelto lo que faltaba ({what}).', { what: parts.join(', ') })
       : r.changed || r.other ? W.t('Copia recuperada: se ha puesto al día lo que tenías.') : W.t('No faltaba nada: ya tenías todo lo de la copia.');
@@ -188,6 +207,9 @@ window.Whider = window.Whider || {};
     var w = where(), o = get();
     if (!w) return Promise.resolve({ ok: false, reason: 'browser' });
     if (!force && (!enabled() || !hasData() || (o.at && Date.now() - o.at < DIA))) return Promise.resolve({ ok: false, reason: 'not-due' });
+    return whole(function () { return store(w); });
+  }
+  function store(w) {
     var name = 'whider-copia-auto-' + U.today() + '.json', json = JSON.stringify(data());
     var done = function (ok) {
       if (!ok) return { ok: false, reason: 'error' };
@@ -229,7 +251,7 @@ window.Whider = window.Whider || {};
   }
   /** Descargar la copia (lo que hacía «Guardar una copia») */
   function download() {
-    return U.saveFile('whider-copia-' + U.today(), JSON.stringify(data(), null, 1), 'json').then(function (r) {
+    return whole(function () { return U.saveFile('whider-copia-' + U.today(), JSON.stringify(data(), null, 1), 'json'); }).then(function (r) {
       // Si se cancela (en el ordenador y en el iPhone se puede), no hay copia que contar
       if (r && r.ok) markManual();
       return r;

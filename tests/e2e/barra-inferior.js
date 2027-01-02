@@ -2,7 +2,7 @@
 // pestaña tocada y Personas arriba, junto a tu foto
 const { chromium, devices } = require('playwright');
 const path = require('path');
-const { APP, OUT: CAPTURAS } = require('./_util');
+const { APP, NEXT, OUT: CAPTURAS } = require('./_util');
 const { PANTALLA } = require('./_personas'); // la de Personas: una en la 1.0 y otra con lo nuevo
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const OUT = process.argv[2] || path.join(CAPTURAS, 'barra-inferior'); require('fs').mkdirSync(OUT, { recursive: true });
@@ -24,7 +24,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
       const d = document.querySelector('.dock').getBoundingClientRect(), f = document.getElementById('fab').getBoundingClientRect();
       return { left: d.left, right: innerWidth - d.right, bottom: innerHeight - d.bottom, radius: parseFloat(getComputedStyle(document.querySelector('.dock')).borderTopLeftRadius), center: Math.abs(f.left + f.width / 2 - innerWidth / 2) };
     });
-    ok(geo.left >= 8 && geo.right >= 8 && geo.bottom >= 8 && geo.radius >= 24 && geo.center < 2, name + ': barra flotante y «+» centrado ' + JSON.stringify(geo));
+    if (NEXT) ok(!geo.left && !geo.right && !geo.bottom && !geo.radius && geo.center < 2, name + ': barra de lado a lado, pegada abajo, y «+» centrado ' + JSON.stringify(geo));
+    else ok(geo.left >= 8 && geo.right >= 8 && geo.bottom >= 8 && geo.radius >= 24 && geo.center < 2, name + ': barra flotante y «+» centrado ' + JSON.stringify(geo));
     // Personas: arriba, junto a tu foto
     ok(await p.evaluate(() => { const b = document.querySelector('#screen-home .people-btn'); return !!b && b.offsetWidth > 0; }), name + ': Personas está arriba, junto a tu foto');
     await p.tap('#screen-home .people-btn'); await sleep(350);
@@ -38,7 +39,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
     ok((await actives()) === '', name + ': dentro de Chats no se marca ninguna pestaña de abajo');
     // Pulsar y mantener: solo cambia la cápsula de la pestaña tocada
     const cdp = await ctx.newCDPSession(p);
-    const bg = () => p.evaluate(() => [...document.querySelectorAll('.dock .tab')].map(t => getComputedStyle(t).opacity + '|' + getComputedStyle(t.querySelector('.tab-ic')).backgroundColor));
+    const bg = () => p.evaluate(() => [...document.querySelectorAll('.dock .tab')].map(t => getComputedStyle(t).opacity + '|' + getComputedStyle(t).color + '|' + getComputedStyle(t.querySelector('.tab-ic')).backgroundColor));
     await p.evaluate(() => Whider.Router.go('home')); await sleep(300);
     const before = await bg();
     await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
@@ -50,7 +51,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); 
     await p.screenshot({ path: OUT + '/' + name.replace(/ /g, '_') + '.png', clip: { x: 0, y: Math.max(0, dock.y - 12), width: p.viewportSize().width, height: dock.height + 24 } });
     await cdp.send('CSS.forcePseudoState', { nodeId: node.nodeId, forcedPseudoClasses: [] }); await sleep(200);
     const changed = during.map((v, i) => v !== before[i] ? i : -1).filter(i => i >= 0);
-    ok(changed.length === 1 && changed[0] === 2, name + ': al pulsar Calendario solo se atenúa esa pestaña (cambian: ' + changed.join(',') + ')');
+    ok(changed.length === 1 && changed[0] === 2, name + ': al pulsar Calendario solo cambia esa pestaña (cambian: ' + changed.join(',') + ')');
     const fab = await p.evaluate(() => getComputedStyle(document.getElementById('fab')).boxShadow);
     ok(!/255, 255, 255/.test(fab), name + ': el botón + no tiene halo blanco');
     ok(!errs.length, name + ': sin errores ' + JSON.stringify(errs));

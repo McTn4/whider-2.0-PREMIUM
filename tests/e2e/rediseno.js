@@ -3,7 +3,7 @@
 // las de cada día que se quedan sin hacer pasan solas a hoy, el editor elige días de la semana y el aspecto nuevo
 // (Inter, la barra flotante del móvil con el «+» en el centro y la barra superior del ordenador).
 const { chromium, devices } = require('playwright');
-const { APP } = require('./_util');
+const { APP, CAMPO, NEXT } = require('./_util');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -85,52 +85,69 @@ async function abrir(b, opts, seed) {
   /* 2. Hoy: campo de arriba, importancia y «Cada día» */
   {
     const { ctx, p, errs } = await abrir(b, { ...devices['Pixel 7'] });
-    const fuente = await p.evaluate(() => ({ body: getComputedStyle(document.body).fontFamily, h1: getComputedStyle(document.querySelector('#screen-home .lt h1')).fontFamily, ok: document.fonts.check('16px Inter') }));
-    ok(/^"?Inter/.test(fuente.body) && /^"?Inter/.test(fuente.h1) && fuente.ok, 'todo en Inter (texto y títulos)', fuente);
+    const fuente = await p.evaluate(() => ({ body: getComputedStyle(document.body).fontFamily, h1: getComputedStyle(document.querySelector('#screen-home .lt h1, #screen-home .twins')).fontFamily, ok: document.fonts.check('16px Inter'), suya: document.fonts.check('16px "Funnel Sans"') && document.fonts.check('600 16px "Funnel Display"') }));
+    if (NEXT) ok(/^"?Funnel Sans/.test(fuente.body) && /^"?Funnel Display/.test(fuente.h1) && fuente.suya, 'con las letras de WHIDER: una para leer y otra para los títulos', fuente);
+    else ok(/^"?Inter/.test(fuente.body) && /^"?Inter/.test(fuente.h1) && fuente.ok, 'todo en Inter (texto y títulos)', fuente);
     const barra = await p.evaluate(() => ({ items: [...document.querySelector('.dock').children].map((t) => t.dataset.go || t.id).join(), pos: getComputedStyle(document.querySelector('.dock')).position }));
     ok(barra.items === 'home,tasks,fab,calendar,notes' && barra.pos === 'fixed', 'cuatro secciones y el «+» en el centro de la barra', barra);
     // Una normal, una urgente (con el menú) y una importante (escrita con !!)
-    await p.fill('#screen-home .composer input', 'Comprar pan');
-    await p.press('#screen-home .composer input', 'Enter');
+    await p.fill('#screen-home ' + CAMPO, 'Comprar pan');
+    await p.press('#screen-home ' + CAMPO, 'Enter');
     await sleep(300);
-    await p.click('#screen-home .cp-opt:has-text("Importancia")');
+    await p.click(NEXT ? '#screen-home .al .chip[data-kind="prio"]' : '#screen-home .cp-opt:has-text("Importancia")');
     await sleep(250);
     await p.click('.menu-item:has-text("Urgente")');
     await sleep(200);
-    await p.fill('#screen-home .composer input', 'Entregar el informe');
-    await p.press('#screen-home .composer input', 'Enter');
+    await p.fill('#screen-home ' + CAMPO, 'Entregar el informe');
+    await p.press('#screen-home ' + CAMPO, 'Enter');
     await sleep(300);
-    await p.fill('#screen-home .composer input', 'Llamar al banco !!');
-    await p.press('#screen-home .composer input', 'Enter');
+    await p.fill('#screen-home ' + CAMPO, 'Llamar al banco !!');
+    await p.press('#screen-home ' + CAMPO, 'Enter');
     await sleep(300);
     const orden = await p.$$eval('#screen-home .todo-sec .task-title', (n) => n.map((x) => x.textContent));
     ok(orden.join('|') === 'Entregar el informe|Llamar al banco|Comprar pan', 'Por hacer: de lo más importante a lo menos', orden);
-    const aro = await p.evaluate(() => {
+    const aro = await p.evaluate((nuevo) => {
       const c = document.querySelector('#screen-home .todo-sec .task .check');
-      return { cls: c.className, color: getComputedStyle(c).borderTopColor };
-    });
-    ok(/p-danger/.test(aro.cls) && /rgb\(255, 105, 97\)/.test(aro.color), 'lo urgente, con el círculo en rojo', aro);
+      return { cls: c.className, color: getComputedStyle(c, nuevo ? '::after' : null).borderTopColor };
+    }, NEXT);
+    ok(/p-danger/.test(aro.cls) && aro.color === (NEXT ? 'rgb(255, 122, 112)' : 'rgb(255, 105, 97)'), 'lo urgente, con la casilla en rojo', aro);
     ok(await p.evaluate(() => document.querySelector('#screen-home .todo-sec .m-prio').textContent === 'Urgente'), 'la importancia también va escrita');
-    ok(await p.evaluate(() => !document.querySelector('#screen-home .cp-opt.on')), 'tras añadir, la importancia vuelve a «normal»');
-    // «Cada día»
-    await p.click('#screen-home .cp-opt:has-text("Cada día")');
-    await p.fill('#screen-home .composer input', 'Leer 20 minutos');
-    await p.press('#screen-home .composer input', 'Enter');
-    await sleep(300);
-    const cada = await p.evaluate(() => ({
-      sec: [...document.querySelectorAll('#screen-home .daily-sec .task-title')].map((x) => x.textContent),
-      rep: (Whider.State.tasks.find((t) => t.text === 'Leer 20 minutos') || {}).repeat
-    }));
-    ok(cada.sec.join() === 'Leer 20 minutos' && cada.rep === 'daily', '«Cada día» crea una tarea que se repite y sale en su sección', cada);
-    // Completarla: tachada en su sitio y la siguiente, mañana
-    await p.click('#screen-home .daily-sec .task .check');
-    await sleep(700);
-    const hecha = await p.evaluate(() => ({
-      done: document.querySelector('#screen-home .daily-sec .task').classList.contains('is-done'),
-      cuenta: document.querySelector('#screen-home .daily-sec .sec-t small').textContent,
-      manana: Whider.State.tasks.filter((t) => t.text === 'Leer 20 minutos' && !t.done).map((t) => t.date)
-    }));
-    ok(hecha.done && hecha.cuenta === '1 de 1' && hecha.manana[0] === hecha.manana[0] && hecha.manana.length === 1, 'hecha hoy, tachada en «Cada día»; vuelve mañana', hecha);
+    ok(await p.evaluate(() => !document.querySelector('#screen-home .cp-opt.on, #screen-home .al .chip[data-kind="prio"].on')), 'tras añadir, la importancia vuelve a «normal»');
+    if (NEXT) {
+      // Lo de cada día, en la tabla de rutinas: se añade, se marca hoy y vuelve mañana (lo demás, en rutinas.js)
+      await p.click('#screen-home .rut-add');
+      await p.fill('#screen-home .rut-in', 'Leer 20 minutos cada día');
+      await p.press('#screen-home .rut-in', 'Enter');
+      await sleep(300);
+      await p.click('#screen-home .rut-row:has-text("Leer 20 minutos") .rut-day.today button');
+      await sleep(700);
+      const r = await p.evaluate(() => ({
+        cuenta: document.querySelector('#screen-home .rut-h small').textContent,
+        pendientes: Whider.State.tasks.filter((t) => t.text === 'Leer 20 minutos' && !t.done).map((t) => t.date),
+        manana: Whider.U.addDays(Whider.U.today(), 1)
+      }));
+      ok(r.cuenta === '1 de 1' && r.pendientes.join() === r.manana, 'lo de cada día, en su tabla: se marca hoy y vuelve mañana', r);
+    } else {
+      // «Cada día»
+      await p.click('#screen-home .cp-opt:has-text("Cada día")');
+      await p.fill('#screen-home ' + CAMPO, 'Leer 20 minutos');
+      await p.press('#screen-home ' + CAMPO, 'Enter');
+      await sleep(300);
+      const cada = await p.evaluate(() => ({
+        sec: [...document.querySelectorAll('#screen-home .daily-sec .task-title')].map((x) => x.textContent),
+        rep: (Whider.State.tasks.find((t) => t.text === 'Leer 20 minutos') || {}).repeat
+      }));
+      ok(cada.sec.join() === 'Leer 20 minutos' && cada.rep === 'daily', '«Cada día» crea una tarea que se repite y sale en su sección', cada);
+      // Completarla: tachada en su sitio y la siguiente, mañana
+      await p.click('#screen-home .daily-sec .task .check');
+      await sleep(700);
+      const hecha = await p.evaluate(() => ({
+        done: document.querySelector('#screen-home .daily-sec .task').classList.contains('is-done'),
+        cuenta: document.querySelector('#screen-home .daily-sec .sec-t small').textContent,
+        manana: Whider.State.tasks.filter((t) => t.text === 'Leer 20 minutos' && !t.done).map((t) => t.date)
+      }));
+      ok(hecha.done && hecha.cuenta === '1 de 1' && hecha.manana[0] === hecha.manana[0] && hecha.manana.length === 1, 'hecha hoy, tachada en «Cada día»; vuelve mañana', hecha);
+    }
     ok(!errs.length, 'sin errores (Hoy)', errs);
     await ctx.close();
   }
@@ -152,7 +169,7 @@ async function abrir(b, opts, seed) {
     const { ctx, p, errs } = await abrir(b, { ...devices['Pixel 7'] }, seed);
     const r = await p.evaluate(() => ({
       aviso: !!document.querySelector('#screen-home .notice'),
-      cada: [...document.querySelectorAll('#screen-home .daily-sec .task-title')].map((x) => x.textContent).sort(),
+      cada: [...document.querySelectorAll('#screen-home .daily-sec .task-title, #screen-home .rut-t')].map((x) => x.textContent).sort(),
       agua: Whider.State.tasks.find((t) => /Beber agua/.test(t.text)),
       meditar: Whider.State.tasks.find((t) => t.text === 'Meditar').date,
       archivados: Whider.State.habits.every((h) => h.archived)
@@ -167,7 +184,8 @@ async function abrir(b, opts, seed) {
     ok(await p.evaluate(() => !document.querySelector('#screen-home .notice') && !Whider.State.meta.habitsMoved), 'el aviso se cierra y no vuelve');
     // Editor: «Cada semana» con varios días
     const id = await p.evaluate(() => Whider.State.addTask({ text: 'Gimnasio', date: Whider.U.today(), repeat: 'weekly' }).id);
-    await p.evaluate((x) => Whider.Editor.open(x), id);
+    // (Con lo nuevo, una rutina abre su ficha, y desde ella el editor entero)
+    await p.evaluate((x) => Whider.Editor.open(x, null, true), id);
     await sleep(500);
     const dias7 = await p.$$eval('.sheet .day-opt', (n) => n.length);
     ok(dias7 === 7, 'con «Cada semana», el editor deja elegir los días', dias7);
@@ -207,7 +225,7 @@ async function abrir(b, opts, seed) {
       };
     });
     ok(tb.n === 5 && tb.activo === 'home', 'cinco secciones; Inicio activa', tb);
-    ok(tb.relleno === '#i-home-fill' && tb.fondo !== 'rgba(0, 0, 0, 0)', 'la sección activa, rellena y con su icono relleno', tb);
+    ok(tb.relleno === '#i-home-fill' && (NEXT || tb.fondo !== 'rgba(0, 0, 0, 0)'), 'la sección activa se distingue, y con su icono relleno', tb);
     ok(tb.orden === 'tb-brand,tb-nav,tb-tools' && tb.junto >= 12 && tb.junto <= 80 && tb.derecha <= 24 && tb.arriba === 0, 'arriba: el logotipo con las secciones a su lado y las herramientas a la derecha', tb);
     ok(tb.nueva && tb.foto && tb.dock === 'none', 'buscar, «Nueva tarea» y tu foto arriba; sin barra de abajo', tb);
     // Nada se pisa: a 1440 px se ve tu nombre; más estrecha, la barra se recoge por pasos (y tampoco se pisa)
@@ -220,7 +238,8 @@ async function abrir(b, opts, seed) {
     await p.setViewportSize({ width: 1000, height: 800 });
     await sleep(400);
     const estrecha = await medir();
-    ok(estrecha.hueco >= 16 && /tb-c\d/.test(estrecha.clases), 'a 1000 px la barra se recoge y no se pisa', estrecha);
+    // (Con lo nuevo cabe entera: las secciones van sin fondo y más juntas)
+    ok(estrecha.hueco >= 16 && (NEXT || /tb-c\d/.test(estrecha.clases)), 'a 1000 px la barra se recoge si hace falta y no se pisa', estrecha);
     await p.setViewportSize({ width: 1440, height: 900 });
     await sleep(400);
     ok((await medir()).hueco >= 16, 'al volver a 1440 px, todo en su sitio');

@@ -4,7 +4,7 @@
 // Mac). Y como una web solo puede avisar mientras está abierta (en un móvil, mientras está en pantalla), se dice donde se
 // decide: en la presentación, en Inicio y en Ajustes. La app de Android, que avisa siempre, no lo dice.
 const { chromium, devices } = require('playwright');
-const { APP } = require('./_util');
+const { APP, CAMPO } = require('./_util');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -35,7 +35,7 @@ const ok = (c, m, extra) => { console.log((c ? 'OK   ' : 'FAIL ') + m + (!c && e
     const errs = [];
     p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(APP);
-    await p.waitForSelector('.screen.active .composer input');
+    await p.waitForSelector('.screen.active ' + CAMPO);
     const ve = () => p.evaluate(() => ({
       preguntas: window.preguntas,
       inicio: (document.querySelector('#screen-home').innerText.match(/[^\n]*otificaciones[^\n]*/) || [''])[0],
@@ -85,7 +85,7 @@ const ok = (c, m, extra) => { console.log((c ? 'OK   ' : 'FAIL ') + m + (!c && e
     }, /** @type {[number, boolean]} */ ([tarda, calla]));
     const q = await c2.newPage();
     await q.goto(APP);
-    await q.waitForSelector('.screen.active .composer input');
+    await q.waitForSelector('.screen.active ' + CAMPO);
     await q.evaluate(() => { Whider.State.addTask({ text: 'Llamar', date: Whider.U.today(), warn: true }); Whider.Settings.open('alerts'); });
     await sleep(700);
     const fila = () => q.evaluate(() => { const c = [...document.querySelectorAll('.sheet-layer.open .cell, .st-page .cell')].find((x) => /^Notificaciones/.test(x.innerText)); return c ? c.innerText.replace(/\s+/g, ' ') : ''; });

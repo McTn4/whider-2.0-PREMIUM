@@ -435,29 +435,27 @@ test('portada: las dos páginas anuncian la misma versión que sitio/descargas.j
   );
 });
 
-test('Ajustes → Claude: solo desde WHIDER 2.0 (o si la configuración lo pide)', () => {
-  const W = cargar(['js/core/claude.js']);
+test('Ajustes → Claude: con lo nuevo (o si la configuración lo pide)', () => {
+  const W = cargar(['js/core/next.js', 'js/core/claude.js']);
   const win = /** @type {any} */ (W).__win;
-  /** ¿Se enseña con este número público (y WHIDER_CONFIG.claude, si se da)? */
+  /** ¿Se enseña en esta versión (y con WHIDER_CONFIG.claude, si se da)? */
   const con = (/** @type {string|undefined} */ v, /** @type {boolean|undefined} */ claude) => {
-    W.PUBLIC_VERSION = v;
+    W.VERSION = v;
     win.WHIDER_CONFIG = claude === undefined ? {} : { claude };
     return W.Claude.available();
   };
-  // WHIDER 1.0, con todas sus correcciones, o sin número público: no
-  for (const v of ['1.0', '1.0 beta 2', '', undefined]) assert.equal(con(v), false, String(v));
-  // Desde la 2.0, también sus versiones de prueba: sí
-  for (const v of ['2.0 beta 1', '2.0', '3.0', '10.0']) assert.equal(con(v), true, v);
+  for (const v of ['2.3.11', '2.3.19', '', undefined]) assert.equal(con(v), false, String(v));
+  for (const v of ['2.3.20', '2.4.0', '3.0.0']) assert.equal(con(v), true, v);
   // La configuración manda en cualquier versión
-  assert.equal(con('1.0', true), true);
-  assert.equal(con('2.0', false), false);
+  assert.equal(con('2.3.11', true), true);
+  assert.equal(con('2.3.20', false), false);
 });
 
 test('Ajustes → Claude: la privacidad y la página de permiso la nombran solo cuando la app la enseña', () => {
-  // Con la versión de ahora (package.json): en la 1.0 no está; al publicar la 2.0, estos textos vuelven a nombrarla
-  // (en un comentario junto a cada uno está cómo quedan)
-  const W = cargar(['js/core/claude.js']);
-  W.PUBLIC_VERSION = V.publicOf(PKG.version, PKG.publicVersions);
+  // Con la versión de ahora (package.json): al encender lo nuevo, estos textos vuelven a nombrarla (en un comentario junto a
+  // cada uno está cómo quedan)
+  const W = cargar(['js/core/next.js', 'js/core/claude.js']);
+  W.VERSION = PKG.version;
   const sale = W.Claude.available();
   const leer = (/** @type {string} */ f) => fs.readFileSync(path.join(RAIZ, f), 'utf8');
   const punto = (/** @type {string} */ f, /** @type {RegExp} */ re) => [f, (re.exec(leer(f)) || [''])[0]];

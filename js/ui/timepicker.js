@@ -1,5 +1,5 @@
 /**
- * WHIDER · Elegir la hora, con el mismo aspecto que el calendario con el que se elige el día (desde la 2.0, en lugar del
+ * WHIDER · Elegir la hora, con el mismo aspecto que el calendario con el que se elige el día (con lo nuevo, en lugar del
  * selector de cada navegador o de cada móvil, que era distinto en todos).
  *
  * El día entero a la vista, en cuatro filas de seis horas —madrugada, mañana, tarde y noche—, y debajo los minutos, de cinco en

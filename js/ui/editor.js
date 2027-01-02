@@ -54,9 +54,11 @@ window.Whider = window.Whider || {};
     remindLabel: remindLabel,
 
     /** open(id) para editar · open(null, { date, listId }) para crear */
-    open: function (taskId, preset) {
+    open: function (taskId, preset, whole) {
       var st = S(), src = taskId ? st.find(taskId) : null;
       if (taskId && !src) return null;
+      // Con lo nuevo, una rutina se abre en su ficha, con cómo vas (js/ui/routines.js); `whole`: aquí, con todo lo demás
+      if (src && !whole && W.Next.on() && W.Routines.is(src) && W.Routines.of(taskId)) return W.RoutineTable.open(taskId);
       var isNew = !src;
       var d = isNew ? {
         text: (preset && preset.text) || '', notes: (preset && preset.notes) || '', date: preset && preset.date !== undefined ? preset.date : U.today(), time: (preset && preset.time) || null,
@@ -66,7 +68,7 @@ window.Whider = window.Whider || {};
       if (d.listId && !st.getList(d.listId)) d.listId = null;
       var original = JSON.stringify(d);
       var calOpen = false, clockOpen = false;
-      // Desde la 2.0, la hora se elige con el selector de WHIDER (js/ui/timepicker.js), que se abre debajo como el calendario
+      // Con lo nuevo, la hora se elige con el selector de WHIDER (js/ui/timepicker.js), que se abre debajo como el calendario
       var next = W.Next.on();
 
       /* ----- Título y notas ----- */
@@ -194,7 +196,7 @@ window.Whider = window.Whider || {};
         U.el('span.cell-main', [U.el('span.cell-title', { text: W.t('En curso') }), U.el('span.cell-sub', { text: W.t('Ya la empezaste: en Inicio sale delante') })]), doingTog]);
       if (d.done) doingRow.style.display = 'none';
       /*
-       * Desde la 2.0, con su contador (js/ui/doing.js). En una tarea que ya existe se empieza o se pausa al momento, sin esperar a
+       * Con lo nuevo, con su contador (js/ui/doing.js). En una tarea que ya existe se empieza o se pausa al momento, sin esperar a
        * guardar los demás cambios; una nueva se pone en marcha al crearla.
        */
       var startNow = false, workRow = null;

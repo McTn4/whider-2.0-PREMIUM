@@ -4,7 +4,7 @@
 // queda sin subir se recuerda al cerrar la app; al salir no queda nada de la cuenta en el dispositivo; y otra pestaña
 // abierta no vuelve a guardar los datos de la cuenta que ha salido (si llegó a guardar algo, al abrir WHIDER se borra).
 const { chromium } = require('playwright');
-const { APP } = require('./_util');
+const { APP, CAMPO } = require('./_util');
 const { simular, entrar } = require('./_cuentas');
 
 const EMU = 'http://127.0.0.1:9099', FS = 'http://127.0.0.1:8085', PROJECT = 'demo-whider';
@@ -88,7 +88,7 @@ const como = (p) => p.evaluate(() => ({
   await M.locator('#screen-tasks input[type="search"]').fill('Algo privado');
   await espera(M, () => Whider.State.ui.query === 'Algo privado', null, 3000);
   await M.evaluate(() => { Whider.Router.go('home'); });
-  await M.locator('#screen-home .composer input').fill('Algo privado a medias');
+  await M.locator('#screen-home ' + CAMPO).fill('Algo privado a medias');
   await M.evaluate(() => {
     // Como si hubiera chats, contactos y un calendario suscrito ya descargados
     localStorage.setItem('whider.chats.v1', JSON.stringify({ chats: { c1: { id: 'c1' } }, msgs: { c1: [{ text: 'Privado' }] }, owner: Whider.Auth.user.uid }));
@@ -104,7 +104,7 @@ const como = (p) => p.evaluate(() => ({
 
   /* 3. Sin conexión: se avisa de lo que falta y nada se borra sin decirlo */
   await dentro(M, correo);
-  const enInicio = await M.locator('#screen-home .composer input').inputValue();
+  const enInicio = await M.locator('#screen-home ' + CAMPO).inputValue();
   await M.evaluate(() => { Whider.Router.go('tasks'); });
   const enBuscar = await M.locator('#screen-tasks input[type="search"]').inputValue();
   await M.evaluate(() => { Whider.Router.go('home'); });

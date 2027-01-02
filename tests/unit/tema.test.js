@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 const CSS = path.join(__dirname, '..', '..', 'css');
-const FILES = ['components.css', 'cuaderno.css', 'desktop.css', 'layout.css', 'screens.css', 'social.css'];
+const FILES = ['components.css', 'cuaderno.css', 'desktop.css', 'layout.css', 'screens.css', 'social.css', 'trazo.css'];
 // Se ven igual en los dos temas: la tarjeta del QR (blanca, para poder escanearla), el escáner y el visor de
 // archivos (sobre negro), los botones sobre fotos, la impresión, el informe (es papel), las portadas del Cuaderno y
 // los fondos de avatar (son como imágenes), el icono de la app y los botones de Google, Microsoft y Apple (con su versión clara)

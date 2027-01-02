@@ -4,7 +4,7 @@
 // que saca de un campo hace lo suyo a la primera y lo escrito se guarda, y el de un botón llega aunque el cambio llegue con él
 // pulsado. Con el dedo, lo mismo: mientras está puesto no se redibuja nada. Una ventana con algo escrito pregunta al cerrarla.
 const { chromium, devices } = require('playwright');
-const { APP, escribeHora } = require('./_util');
+const { APP, CAMPO, CAMPO_LISTA, escribeHora } = require('./_util');
 const { PANTALLA } = require('./_personas');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -81,7 +81,7 @@ function escritor(p, donde) {
 async function comunes(p, escribe, movil) {
   const ver = async (f, a) => { await p.evaluate(f, a); await sleep(movil ? 420 : 300); };
   await ver(() => window.ir('home'));
-  await escribe('Inicio, «Añadir una tarea…»', () => p.locator('#screen-home .composer input').click());
+  await escribe('Inicio, «Añadir una tarea…»', () => p.locator('#screen-home ' + CAMPO).click());
   await ver(() => { Whider.State.ui.taskView = null; window.ir('tasks'); });
   await escribe('Tareas, buscar', () => p.locator('#screen-tasks input[type=search]').first().click());
   await ver(() => { Whider.State.ui.query = ''; Whider.State.setDone(Whider.State.tasks[2].id, true); Whider.State.ui.taskView = { type: 'smart', id: 'done' }; Whider.Router.refresh(); });
@@ -120,7 +120,7 @@ async function comunes(p, escribe, movil) {
     await escribe('Calendario, día', hueco(660));
     await p.evaluate(() => { Whider.State.ui.taskView = { type: 'smart', id: 'all' }; window.ir('tasks'); });
     await sleep(300);
-    await escribe('Tareas, «Añadir una tarea…»', () => p.locator('#screen-tasks .inline-add input').click());
+    await escribe('Tareas, «Añadir una tarea…»', () => p.locator('#screen-tasks ' + CAMPO_LISTA).click());
     await p.evaluate(() => { window.ir('notes'); });
     await sleep(700);
     await escribe('Cuaderno, buscar', () => p.locator('#screen-notes .pt-search').click());
@@ -144,7 +144,7 @@ async function comunes(p, escribe, movil) {
   /* ---------- Salir de un campo con un clic ---------- */
   const hay = (p, t) => p.evaluate((x) => Whider.State.tasks.filter((y) => y.text === x).map((y) => ({ date: y.date, time: y.time })), t);
   const tareas = async () => {
-    const { ctx, p } = await abrir(b, PC), campo = p.locator('#screen-home .composer input');
+    const { ctx, p } = await abrir(b, PC), campo = p.locator('#screen-home ' + CAMPO);
     // Inicio: marcar otra tarea o irse no borra lo escrito
     await campo.click();
     await p.keyboard.type('Comprar tinta');

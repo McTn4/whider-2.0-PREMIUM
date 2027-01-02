@@ -4,7 +4,7 @@
 // abrir algo para escribir, el teclado está puesto y lo que se teclea llega a su sitio. En los demás móviles, todo sigue
 // igual. El iPhone simulado de Apple lo prueba de verdad en tests/mac/iphone.js.
 const { chromium, devices } = require('playwright');
-const { APP } = require('./_util');
+const { APP, CAMPO, CAMPO_LISTA, NEXT } = require('./_util');
 const { NORMA } = require('./_iphone');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -24,7 +24,7 @@ async function abrir(b, movil) {
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(APP);
-  await p.waitForSelector('.screen.active .composer input');
+  await p.waitForSelector('.screen.active ' + CAMPO);
   await p.evaluate(() => { Whider.Notify.check = function () {}; Whider.Notify.ask = function () { return Promise.resolve(false); }; });
   return { ctx, p, errs };
 }
@@ -64,15 +64,15 @@ const cierra = async (p) => {
   await p.keyboard.press('Enter');
   await escribe(p, 'y al añadirla con Intro se sigue con la siguiente', '.qa-input', 'Leer un rato');
   await cierra(p);
-  await p.tap('.screen.active .composer input');
+  await p.tap('.screen.active ' + CAMPO);
   await p.keyboard.type('Regar las plantas');
   await p.keyboard.press('Enter');
-  await escribe(p, 'en Inicio, al añadir con Intro se sigue con la siguiente', '.composer input', 'Pagar el alquiler');
-  await p.locator('.screen.active .composer button', { hasText: 'Importancia' }).first().tap();
+  await escribe(p, 'en Inicio, al añadir con Intro se sigue con la siguiente', CAMPO, 'Pagar el alquiler');
+  await p.locator(NEXT ? '.screen.active .al .chip[data-kind="prio"]' : '.screen.active .composer button:has-text("Importancia")').first().tap();
   await p.locator('.menu .menu-item').first().tap();
-  await escribe(p, 'al elegir la importancia se sigue escribiendo', '.composer input', ' de casa');
-  await p.tap('.screen.active .cp-send');
-  await escribe(p, 'y al añadir con la flecha, también', '.composer input', 'Llamar al dentista');
+  await escribe(p, 'al elegir la importancia se sigue escribiendo', CAMPO, ' de casa');
+  await p.tap(NEXT ? '.screen.active .al-send' : '.screen.active .cp-send');
+  await escribe(p, 'y al añadir con la flecha, también', CAMPO, 'Llamar al dentista');
   await cierra(p);
   await p.evaluate(() => Whider.Router.go('calendar'));
   const dia = '#screen-calendar input[aria-label^="Nueva tarea el"]';
@@ -183,11 +183,11 @@ const cierra = async (p) => {
   /* Un iPad tumbado tiene el diseño de ordenador: las listas llevan su campo dentro */
   const i = await abrir(b, 'iPad Pro 11 landscape');
   await i.p.evaluate(() => { Whider.Router.go('tasks'); Whider.Screens.tasks.open({ type: 'smart', id: 'all' }); });
-  await i.p.waitForSelector('.screen.active .inline-add input');
-  await i.p.tap('.screen.active .inline-add input');
+  await i.p.waitForSelector('.screen.active ' + CAMPO_LISTA);
+  await i.p.tap('.screen.active ' + CAMPO_LISTA);
   await i.p.keyboard.type('Ordenar el armario');
   await i.p.keyboard.press('Enter');
-  await escribe(i.p, 'en el iPad, en una lista, al añadir con Intro se sigue con la siguiente', '.inline-add input', 'Cambiar la bombilla');
+  await escribe(i.p, 'en el iPad, en una lista, al añadir con Intro se sigue con la siguiente', CAMPO_LISTA, 'Cambiar la bombilla');
   await cierra(i.p);
   await i.p.tap('.tb-search');
   await escribe(i.p, 'al abrir el buscador ya se puede escribir', '.palette input', 'nueva categoría');

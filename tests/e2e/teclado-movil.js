@@ -2,7 +2,7 @@
 // girado (quedan unos 125 px de alto). En el Cuaderno, al llegar abajo del todo, la barra de herramientas tapaba la
 // línea; con el móvil girado la tapaban la cabecera, los botones y la barra de abajo.
 const { chromium } = require('playwright');
-const { APP } = require('./_util');
+const { APP, CAMPO } = require('./_util');
 const { chatSinNube } = require('./_chat');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -42,7 +42,7 @@ const pagina = (p, n) => p.evaluate((n) => { const m = Whider.Pages.create({ tit
 
 /** Todo lo que se escribe en la app: abre cada sitio y pone el cursor */
 const SITIOS = {
-  'Inicio, «Añadir una tarea»': async (p) => { await p.click('#screen-home .composer input'); },
+  'Inicio, «Añadir una tarea»': async (p) => { await p.click('#screen-home ' + CAMPO); },
   'Nueva tarea (el «+»)': async (p) => { await p.click('#fab'); await sleep(500); },
   'Ficha de una tarea, título': async (p) => { await p.evaluate(() => Whider.Editor.open(Whider.State.tasks[0].id)); await sleep(500); await p.click('.sheet.editor textarea.title'); },
   'Ficha de una tarea, notas': async (p) => { await p.evaluate(() => Whider.Editor.open(Whider.State.tasks[0].id)); await sleep(500); await p.click('.sheet.editor textarea.note'); },

@@ -135,7 +135,7 @@ cambiaron, apuntes) y cada página editada 1-2 más. Una persona típica: 50-150
   trozo de 600 KB, y ≈ 0,026 $/GB al mes frente a ≈ 0,18 $/GB en Firestore. Necesita el plan Blaze; pasos en
   [CONFIGURAR-CUENTAS.md](CONFIGURAR-CUENTAS.md).
 
-## Lo que se puede ahorrar en la 2.0
+## Lo que se puede ahorrar más adelante
 
 Por orden de lo que ahorra con un año de uso (casi todo lo que se descarga es la copia entera de las tareas cada vez que cambia una):
 

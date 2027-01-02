@@ -1,5 +1,5 @@
 /**
- * WHIDER · Haciendo: la tarea en la que estás ahora, con el tiempo que le llevas dedicado (desde la 2.0).
+ * WHIDER · Haciendo: la tarea en la que estás ahora, con el tiempo que le llevas dedicado (con lo nuevo de la 1.0: js/core/next.js).
  *
  *  - Se empieza con ▶ en su fila (o desde su menú o su ficha) y se ve en tres sitios: la propia fila, con «Haciendo» y el contador;
  *    una píldora arriba, en todas las secciones; y su ficha. Pausar guarda lo que llevabas; al seguir, continúa desde ahí.

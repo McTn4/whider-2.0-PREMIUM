@@ -1,6 +1,6 @@
 // Recorrer todas las pantallas en ordenador y móvil, sin errores, con capturas (opcional: carpeta en el argumento)
 const { chromium } = require('playwright');
-const { APP } = require('./_util');
+const { APP, NEXT } = require('./_util');
 const PERSONAS = require('./_personas');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const URL = APP,
@@ -49,10 +49,11 @@ async function setup(b, viewport, mobile) {
     const { p, errs } = await setup(b, { width: 1440, height: 900 });
     await sleep(400);
     const hoy = await p.evaluate(() => ({
-      cada: [...document.querySelectorAll('#screen-home .daily-sec .task-title')].map((x) => x.textContent),
+      // (Con lo nuevo, en la tabla de rutinas)
+      cada: [...document.querySelectorAll('#screen-home .daily-sec .task-title, #screen-home .rut-t')].map((x) => x.textContent),
       todo: [...document.querySelectorAll('#screen-home .todo-sec .task-title')].map((x) => x.textContent)
     }));
-    ok('Inicio: «Cada día» con la diaria', hoy.cada.join() === 'Leer 20 minutos', hoy.cada);
+    ok('Inicio: lo de cada día, aparte', hoy.cada.join() === 'Leer 20 minutos', hoy.cada);
     ok('Inicio: «Por hacer» por importancia (urgente, importante, destacada, normal)', hoy.todo[0] === 'Preparar la propuesta' && hoy.todo[1] === 'Llamar a Ana' && hoy.todo[2] === 'Comprar pan', hoy.todo);
     ok('barra superior: Inicio, Tareas, Calendario, Cuaderno y Personas', await p.evaluate(() => [...document.querySelectorAll('#topbar .tb-nav .tb-label')].map((x) => x.textContent).join()) === 'Inicio,Tareas,Calendario,Cuaderno,Personas');
     ok('a la derecha: buscar, «Nueva tarea» y tu foto (con la inicial) con tu nombre; sin engranaje', await p.evaluate(() => {
@@ -64,7 +65,7 @@ async function setup(b, viewport, mobile) {
     const pop = await p.evaluate(() => { const m = document.querySelector('.menu.acct-pop'); return m ? { w: m.offsetWidth, text: m.textContent, sw: m.querySelectorAll('.switch').length } : null; });
     ok('tu nombre abre un panel amplio con los ajustes, la ayuda e interruptores', !!pop && pop.w >= 540 && /Apariencia/.test(pop.text) && /Novedades/.test(pop.text) && pop.sw >= 2, pop && { w: pop.w, sw: pop.sw });
     const on = await p.evaluate(() => { const i = [...document.querySelectorAll('.acct-pop .switch input')].find((x) => x.checked); return i ? getComputedStyle(i.nextElementSibling).backgroundColor : ''; });
-    ok('interruptores encendidos en blanco (no en verde)', on === 'rgb(255, 255, 255)', on);
+    ok('interruptores encendidos en blanco (no en verde)', on === (NEXT ? 'rgb(245, 245, 246)' : 'rgb(255, 255, 255)'), on);
     await p.keyboard.press('Escape');
     await sleep(300);
     ok('Escape cierra el panel', await p.evaluate(() => !document.querySelector('.menu.acct-pop')));
@@ -83,7 +84,7 @@ async function setup(b, viewport, mobile) {
     }
     // Rutas de lo que ya no existe: llevan a lo más parecido
     for (const [r, to] of [
-      ['habits', 'tasks'],
+      ['habits', NEXT ? 'routines' : 'tasks'],
       ['focus', 'home'],
       ['stats', 'home'],
       ['progress', 'home'],
@@ -106,7 +107,7 @@ async function setup(b, viewport, mobile) {
     await sleep(400);
     ok('barra flotante: Inicio, Tareas, «+», Calendario y Cuaderno', (await p.evaluate(() => [...document.querySelector('.dock').children].map((x) => (x.id === 'fab' ? '+' : x.querySelector('.tab-label').textContent)).join(','))) === 'Inicio,Tareas,+,Calendario,Cuaderno');
     ok('Personas, arriba junto a tu foto', await p.evaluate(() => !!document.querySelector('#screen-home .nav-trail .people-btn + .me-btn')));
-    ok('Inicio móvil: «Cada día» y «Por hacer»', await p.evaluate(() => !!document.querySelector('#screen-home .daily-sec') && document.querySelectorAll('#screen-home .todo-sec .task').length === 5));
+    ok('Inicio móvil: lo de cada día y «Por hacer»', await p.evaluate(() => !!document.querySelector('#screen-home .daily-sec, #screen-home .rut-row') && document.querySelectorAll('#screen-home .todo-sec .task').length === 5));
     if (OUT) await p.screenshot({ path: OUT + '/m-home.png' });
     await p.click('.dock .tab[data-go="notes"]');
     await sleep(450);

@@ -356,6 +356,16 @@ window.Whider = window.Whider || {};
       return (p || 't') + '_' + Date.now().toString(36) + (uidSeq < 36 ? '0' : '') + uidSeq.toString(36) + randomChars(6);
     },
     randomChars: randomChars,
+    /** Un texto corto que sale siempre igual del mismo texto (14 letras y números): para identificadores que dos dispositivos deben crear iguales */
+    hash: function (s) {
+      var a = 0x811c9dc5, b = 0x1505, i, c;
+      for (i = 0; i < s.length; i++) {
+        c = s.charCodeAt(i);
+        a = Math.imul(a ^ c, 0x01000193) >>> 0;
+        b = (Math.imul(b, 33) + c) >>> 0;
+      }
+      return ('000000' + a.toString(36)).slice(-7) + ('000000' + b.toString(36)).slice(-7);
+    },
     clamp: function (v, a, b) { return Math.max(a, Math.min(b, v)); },
     debounce: function (fn, ms) {
       var t; return /** @this {any} */ function () { var a = arguments, s = this; clearTimeout(t); t = setTimeout(function () { fn.apply(s, a); }, ms); };
