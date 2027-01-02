@@ -1345,6 +1345,61 @@ final class Instalar: XCTestCase {
     nota("Safari abierto de nuevo \(vuelta) veces")
   }
 
+  /// Entrar con Google desde Safari muchas veces seguidas, con el Mac libre y con el Mac lento. Cada vez se abre Safari de nuevo
+  /// (detrás queda la pestaña de antes, también con WHIDER), y la página cierra la sesión sola nada más entrar
+  func test0Vuelta() throws { vueltas("?como=vuelta") }
+  func test0VueltaSin() throws { vueltas("?como=vuelta&sin=trabajador") }
+  func vueltas(_ con: String) {
+    let hasta = Date().addingTimeInterval(20 * 60)
+    var vuelta = 0
+    while Date() < hasta {
+      let parte = [0, 0.6][vuelta % 2]
+      vuelta += 1
+      safari.terminate()
+      safari.launch()
+      safari.open(URL(string: direccion("CUENTAS") + con)!)
+      sinConsejo(vuelta == 1 ? 20 : 2)
+      guard let boton = ve(safari, botonGoogle, 60) else {
+        nota("\(vuelta): no se ve «\(botonGoogle)» · \(viva()) · se ve: \(seVe(safari))")
+        continue
+      }
+      let ocupados = ocupa(parte)
+      apunta("caso \(vuelta), \(parte == 0 ? "Mac libre" : "Mac al \(Int(100 - parte * 100)) %")")
+      pulsa(boton)
+      if let fila = laCuenta(safari, 40) {
+        pulsa(fila)
+        apunta("cuenta elegida")
+        let limite = Date().addingTimeInterval(110)
+        var otraVez = Date().addingTimeInterval(20)
+        while Date() < limite && !entrado() {
+          usleep(500_000)
+          guard Date() > otraVez else { continue }
+          otraVez = Date().addingTimeInterval(25)
+          if let otra = laCuenta(safari, 2) {
+            apunta("la lista sigue abierta: se toca otra vez")
+            pulsa(otra)
+          }
+        }
+        if !entrado() { nota("\(vuelta): no se entra · \(viva()) · se ve: \(seVe(safari))") }
+      } else {
+        nota("\(vuelta): no sale la cuenta · \(viva()) · se ve: \(seVe(safari))")
+      }
+      ocupados.forEach { $0.cancel() }
+      usleep(3_000_000)
+    }
+    apunta("caso -")
+    nota("Se ha intentado entrar \(vuelta) veces")
+  }
+  /// ¿Ha dicho la página que ya está dentro, desde el último «caso»?
+  func entrado() -> Bool {
+    let t = (try? String(contentsOfFile: carpeta + "/toques.log", encoding: .utf8)) ?? ""
+    let lineas = t.split(separator: "\n")
+    guard let caso = lineas.lastIndex(where: { $0.contains(" caso ") }) else { return false }
+    // (lo que no pudo salir de la página de antes llega ahora, con su hora)
+    let desde = lineas[caso].prefix(9)
+    return lineas[caso...].contains { $0.contains(", dentro") && $0.prefix(9) > desde }
+  }
+
   /// En Safari: la ventana de Google es otra pestaña, y al terminar se vuelve a WHIDER con la sesión puesta
   func test7EntrarSafari() throws {
     safari.launch()

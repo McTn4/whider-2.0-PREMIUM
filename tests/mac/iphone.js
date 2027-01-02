@@ -120,7 +120,7 @@ function xcode(accion, destino, solo) {
       // Con «-quiet» no dice por qué falla una prueba
       solo ? '-only-testing:Instalar/Instalar/' + solo : '-quiet'
     ],
-    900 * Math.min(LENTO, 2)
+    (/^test0/.test(solo) ? 1500 : 900) * Math.min(LENTO, 2)
   );
   const mal = r.texto
     .split('\n')
@@ -480,6 +480,17 @@ function experimento(cual, que, titulo) {
   for (const t of trozos(casos.sueltos).slice(0, 5)) visto('Los que no son un clic', t, 'warning', true);
 }
 
+/** Otro, también solo si se pide: entrar con la cuenta muchas veces seguidas. Cada vez, lo que se tarda; y enteras, las lentas */
+function entradas(cual, que) {
+  if (!(process.env.PRUEBAS || '').split(/[\s,]+/).includes(cual)) return;
+  const antes = toques.lee(TOQUES).length,
+    yaPedido = toques.lee(PEDIDO).length;
+  prueba(cual, que);
+  const casos = toques.entradas(toques.lee(TOQUES).slice(antes) + '\n' + toques.lee(PEDIDO).slice(yaPedido));
+  for (const t of trozos(casos.cuenta)) visto('Entrar muchas veces', t, 'notice', true);
+  for (const t of trozos(casos.lentas).slice(0, 8)) visto('Las que tardan en entrar', t, 'warning', true);
+}
+
 /** Una copia de la web con las cuentas de los emuladores de Firebase y otro nombre, para que su icono no se confunda */
 const EMULADOR = 'http://127.0.0.1:9099';
 function conCuentas(nombre, url, mas) {
@@ -509,7 +520,8 @@ function conCuentas(nombre, url, mas) {
   );
   cambia('manifest.json', (t) => t.replace(/"(name|short_name)": "WHIDER"/g, `"$1": "${nombre}"`));
   // Lo del emulador va siempre directo a él, como /__/auth/ en la publicada
-  cambia('sw.js', (t) => t.replace('(__|api)', '(__|api|emulator)'));
+  const mide = /test0Vuelta/.test(process.env.PRUEBAS || '') ? toques.trabajador : '';
+  cambia('sw.js', (t) => t.replace('(__|api)', '(__|api|emulator)') + mide);
   return copia;
 }
 
@@ -593,6 +605,9 @@ async function entra() {
     'se toca «Continuar con Google» muchas veces, con Safari recién abierto',
     'El primer toque para entrar'
   );
+  // Y otro: una vez, al volver de Google en Safari, la red de la página se quedó parada más de un minuto («Sin conexión»)
+  entradas('test0Vuelta', 'se entra con Google muchas veces seguidas desde Safari');
+  entradas('test0VueltaSin', 'se entra con Google muchas veces seguidas desde Safari, sin el service worker');
   // Primero desde el icono: la sesión de Safari se queda abierta, y para instalarla hace falta ver la pantalla de entrar. (Si a la
   // página no le llega ni el dedo, el toque se lo ha quedado el simulador, como con «Omitir»)
   prueba(

@@ -23,7 +23,9 @@ const PUERTO = 8653;
  * ?sin=previa, sus enlaces y sus fotos no tienen la vista previa que Safari enseña al mantenerlos pulsados (con ?sin=arrastre
  * tampoco se pueden arrastrar; con ?sin=seleccion, ni elegir su texto; y con ?sin=todo, ninguna de las tres cosas); con
  * ?con=largo, el clic de una pulsación larga en un enlace lo hace la página; con ?con=foto, el perfil de la app tiene una foto; con
- * ?con=directo, en sus enlaces y botones Safari no espera un segundo toque, el de ampliar
+ * ?con=directo, en sus enlaces y botones Safari no espera un segundo toque, el de ampliar; y con ?como=vuelta, para entrar
+ * muchas veces seguidas: nada más entrar cierra la sesión, cada línea dice de qué página es y se apunta lo que tarda la red
+ * (con ?sin=trabajador, la app no pone su service worker)
  */
 function apunta(puerto, conversa) {
   const con = new URLSearchParams(location.search),
@@ -51,6 +53,7 @@ function apunta(puerto, conversa) {
     );
   if (sin === 'sonido') window.AudioContext = window.webkitAudioContext = undefined;
   if (sin === 'historial') History.prototype.pushState = () => {};
+  if (sin === 'trabajador') ServiceWorkerContainer.prototype.register = () => Promise.reject(new Error('sin él'));
   const estilos = {
     previa: '',
     arrastre: '-webkit-user-drag: none',
@@ -117,29 +120,43 @@ function apunta(puerto, conversa) {
     hora = (ms) => new Date(ms).toISOString().slice(14, 23),
     ahora = () => hora(Date.now());
   let lineas = [],
+    fuera = [],
     espera = 0,
     cargando = true;
+  // Con ?como=vuelta puede haber otra pestaña de WHIDER detrás: de qué página es cada línea. Y si la red se para, lo que no ha
+  // salido de una lo manda la siguiente que se abra
+  const vuelta = como === 'vuelta',
+    yo = vuelta ? '[' + Math.random().toString(36).slice(2, 5) + '] ' : '',
+    guarda = () => vuelta && localStorage.setItem('toques.' + yo, fuera.concat(lineas).join('\n'));
+  if (vuelta)
+    for (const k of Object.keys(localStorage).filter((x) => x.startsWith('toques.'))) {
+      lineas.push(...localStorage.getItem(k).split('\n').filter(Boolean));
+      localStorage.removeItem(k);
+    }
   const envia = (body, signal) =>
     fetch('http://localhost:' + puerto, { method: 'POST', mode: 'no-cors', body, keepalive: true, signal });
   // Con el Mac muy cargado, un envío puede no llegar: lo que llevaba va con el siguiente
   const manda = (ms) => {
     if (espera) return;
     espera = setTimeout(() => {
-      const van = lineas,
-        corta = new AbortController(),
+      const corta = new AbortController(),
         reloj = setTimeout(() => corta.abort(), 3000);
+      fuera = lineas;
       lineas = [];
-      envia(van.join('\n') + '\n', corta.signal)
-        .catch(() => (lineas = van.concat(lineas)))
+      envia(fuera.join('\n') + '\n', corta.signal)
+        .catch(() => (lineas = fuera.concat(lineas)))
         .then(() => {
           clearTimeout(reloj);
           espera = 0;
+          fuera = [];
+          guarda();
           if (lineas.length) manda(200);
         });
     }, ms);
   };
   const di = (x) => {
-    lineas.push(ahora() + ' ' + x);
+    lineas.push(ahora() + ' ' + yo + x);
+    guarda();
     manda(200);
   };
   di(
@@ -347,6 +364,8 @@ function apunta(puerto, conversa) {
   // La página, parada: nada de lo que se toque llega hasta que sigue (si no se ve, es normal)
   let antes = performance.now(),
     acceso = '',
+    aviso = '',
+    sale = false,
     sondas = null;
   setInterval(() => {
     const x = performance.now();
@@ -378,9 +397,66 @@ function apunta(puerto, conversa) {
         (vuelve ? ', volviendo de ' + vuelve : '');
     if (y !== acceso) di('acceso: ' + (acceso = y));
     if (vuelve && !sondas) for (const ms of (sondas = [4000, 20000])) setTimeout(() => Auth.user || sondea(), ms);
+    if (!vuelta) return;
+    const dice = (document.querySelector('.auth-error.show') || {}).textContent || '';
+    if (dice !== aviso) di('aviso: ' + (aviso = dice));
+    if (!Auth.user || sale) return;
+    sale = true;
+    setTimeout(() => {
+      di('cierra la sesión');
+      Auth.logout()
+        .catch(() => {})
+        .then(() => (sale = false));
+    }, 1500);
   }, 100);
   // Que sigue viva, cada segundo: si Xcode no ve nada en ella, así se sabe si es que se ha parado
   setInterval(() => envia('').catch(() => {}), 1000);
+  if (!vuelta) return;
+  const { serviceWorker } = navigator;
+  if (serviceWorker) {
+    const { controller } = serviceWorker;
+    di('service worker: ' + (controller ? 'ya manda (' + controller.state + ')' : 'no manda'));
+    serviceWorker.addEventListener('controllerchange', () => di('service worker: ahora manda'));
+  }
+  // Lo que tarda la red por tres caminos: lo que se manda al cerrar, un archivo de la web (lo sirve el service worker) y otra web
+  const red = (que, pide) => {
+    const t = performance.now(),
+      reloj = setTimeout(() => di('red ' + que + ': lleva 5 segundos sin contestar'), 5000);
+    pide()
+      .then(
+        () => 'contesta',
+        (e) => 'falla (' + e.name + ')'
+      )
+      .then((x) => {
+        const ms = Math.round(performance.now() - t);
+        clearTimeout(reloj);
+        if (ms > 1500) di('red ' + que + ': ' + x + ' en ' + ms + ' ms');
+      });
+  };
+  let n = 0;
+  setInterval(() => {
+    n++;
+    red('directa', () => envia(''));
+    red('de la web', () => fetch('./icons/icon.svg?' + n));
+    red('de fuera', () => fetch('http://localhost:' + puerto, { mode: 'no-cors' }));
+  }, 2000);
+}
+
+/** Va al final del service worker, en test0Vuelta: cuándo arranca y qué le piden */
+function trabaja(puerto) {
+  const di = (x) =>
+    fetch('http://localhost:' + puerto, {
+      method: 'POST',
+      mode: 'no-cors',
+      body: new Date().toISOString().slice(14, 23) + ' service worker: ' + x + '\n'
+    }).catch(() => {});
+  di('arranca');
+  addEventListener('install', () => di('se instala'));
+  addEventListener('activate', () => di('se activa'));
+  addEventListener('fetch', (e) => {
+    const { port, pathname, search } = new URL(/** @type {any} */ (e).request.url);
+    if (port !== String(puerto)) di('le piden ' + (pathname + search).slice(0, 44));
+  });
 }
 
 /** La página de control del teclado. Dos botones ponen el cursor en un campo: uno durante el toque y otro justo después */
@@ -559,6 +635,7 @@ module.exports = {
   cambios,
   quieta,
   codigo: '\n(' + apunta + ')(' + PUERTO + ', ' + chatSinNube + ');\n',
+  trabajador: '\n(' + trabaja + ')(' + PUERTO + ');\n',
   /** Empieza a apuntar en ese archivo, en otro proceso (el de la prueba se queda esperando a Xcode) */
   escucha: (archivo) => spawn(process.execPath, [__filename, String(PUERTO), archivo], { stdio: 'ignore' }),
   lee: (archivo) => (fs.existsSync(archivo) ? fs.readFileSync(archivo, 'utf8') : ''),
@@ -654,6 +731,40 @@ module.exports = {
       );
     });
     return { cuenta, sueltos };
+  },
+  /**
+   * Las veces que se ha entrado con la cuenta, cada una tras su línea «caso …»: lo que tarda desde que se elige la cuenta hasta que
+   * la página está dentro, y lo que más ha tardado la red; y aparte, enteras, las que tardan más de diez segundos o no entran
+   */
+  entradas: (registro) => {
+    const casos = /** @type {string[][]} */ ([]),
+      lentas = /** @type {string[]} */ ([]);
+    for (const l of module.exports.porHoras(registro)) {
+      if (/ caso /.test(l)) casos.push([]);
+      if (casos.length) casos[casos.length - 1].push(l);
+    }
+    const cuenta = casos
+      .filter((t) => !/ caso -$/.test(t[0]))
+      .map((t) => {
+        const elige = t.find((l) => / cuenta elegida/.test(l)),
+          entra = t.find((l) => / acceso: .*, dentro/.test(l)),
+          s = elige && entra ? (cuando(entra) - cuando(elige) + 3600) % 3600 : NaN,
+          red = t.map(
+            (l) => Number((l.match(/ red .* en (\d+) ms$/) || [])[1]) || (/ red .*lleva 5/.test(l) ? 5000 : 0)
+          );
+        // (si entra mientras Xcode apunta que la ha elegido, sale una hora menos unas milésimas)
+        if (!(s < 10 || s > 3590))
+          lentas.push(...t.filter((l) => !/ (pide GET|contesta \d+ a|le piden) .*icon\.svg/.test(l)), '');
+        return (
+          t[0].replace(/^.* caso /, '') +
+          ': ' +
+          (s >= 0 ? 'entra en ' + (s > 3590 ? 0 : s).toFixed(1) + ' s' : elige ? 'NO ENTRA' : 'no se elige la cuenta') +
+          ' · la red, hasta ' +
+          Math.max(0, ...red) +
+          ' ms'
+        );
+      });
+    return { cuenta, lentas };
   },
   /** ¿Se ha tocado algo de la página y no le ha llegado ni el dedo? Entonces el toque se lo ha quedado el simulador */
   sinDedo: (registro, que) => {
