@@ -122,7 +122,26 @@ async function seguidos(b) {
   ok(!p.errs.length, 'sin errores', p.errs);
 }
 
-/* 3. Móvil · un aviso que llega antes de tocar nada suena con el primer toque, aunque no sea en un botón */
+/* 3. Móvil · si va tan apurado que el clic tarda en llegar después de levantar el dedo, se le espera */
+async function clicTarde(b) {
+  const p = await conDedo(b);
+  await p.evaluate((s) => {
+    const n = document.querySelector(s),
+      r = n.getBoundingClientRect(),
+      t = new Touch({ identifier: 1, target: n, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 });
+    n.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [t], changedTouches: [t] }));
+    n.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [t] }));
+  }, TAREAS);
+  await sleep(700);
+  let s = await mira(p);
+  ok(!s.creado.length, 'con el dedo levantado y el clic en camino, no se prepara', s);
+  await p.evaluate((x) => document.querySelector(x).click(), TAREAS);
+  s = await listo(p);
+  ok(s.creado.length === 1 && s.creado[0].pantalla === 'screen-tasks', 'cuando llega, sí, y el botón ya ha respondido', s);
+  ok(!p.errs.length, 'sin errores', p.errs);
+}
+
+/* 4. Móvil · un aviso que llega antes de tocar nada suena con el primer toque, aunque no sea en un botón */
 async function antesDeTocar(b) {
   const p = await conDedo(b);
   await p.evaluate(() => Whider.Audio.chime());
@@ -135,7 +154,7 @@ async function antesDeTocar(b) {
   ok(!p.errs.length, 'sin errores', p.errs);
 }
 
-/* 4. Móvil · con los sonidos apagados no se prepara nada; con los de los botones apagados sí, que un aviso puede llegar luego solo */
+/* 5. Móvil · con los sonidos apagados no se prepara nada; con los de los botones apagados sí, que un aviso puede llegar luego solo */
 async function apagados(b) {
   const p = await conDedo(b, { ajustes: { sound: false } });
   await p.toca(TAREAS);
@@ -155,7 +174,7 @@ async function apagados(b) {
   ok(!p.errs.length, 'sin errores', p.errs);
 }
 
-/* 5. Ordenador · con el ratón y con el teclado */
+/* 6. Ordenador · con el ratón y con el teclado */
 async function ordenador(b) {
   const p = await abrir(b, { next: false, antes: deMentira, dato: LENTO, tareas: { a: { text: 'Informe', date: '2027-01-15' } } });
   const c = await p.locator('.screen.active .task-row .check, .screen.active .check').first().boundingBox();
@@ -179,7 +198,7 @@ async function ordenador(b) {
   ok(!q.errs.length, 'sin errores', q.errs);
 }
 
-/* 6. Con el sonido del navegador: tras el primer toque queda en marcha, y un aviso que llega solo puede sonar */
+/* 7. Con el sonido del navegador: tras el primer toque queda en marcha, y un aviso que llega solo puede sonar */
 async function deVerdad(b) {
   const p = await conDedo(b, {
     antes: () => {
@@ -203,4 +222,4 @@ async function deVerdad(b) {
   ok(!p.errs.length, 'sin errores', p.errs);
 }
 
-pasa([primero, seguidos, antesDeTocar, apagados, ordenador, deVerdad]);
+pasa([primero, seguidos, clicTarde, antesDeTocar, apagados, ordenador, deVerdad]);

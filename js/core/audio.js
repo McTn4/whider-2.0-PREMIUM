@@ -44,8 +44,9 @@ window.Whider = window.Whider || {};
   ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) {
     window.addEventListener(ev, function () { unlocked = true; }, { capture: true, passive: true });
   });
+  // Al levantar el dedo se despierta, pero no se prepara: el clic puede estar aún en camino
   ['click', 'touchend', 'keydown'].forEach(function (ev) {
-    window.addEventListener(ev, function () { if (ctx) wake(); else prepare(); }, { capture: true, passive: true });
+    window.addEventListener(ev, function () { if (ctx) wake(); else if (ev !== 'touchend') prepare(); }, { capture: true, passive: true });
   });
 
   /** Nota con envolvente suave (y, si se indica, deslizamiento de frecuencia) */
