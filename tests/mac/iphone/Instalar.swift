@@ -470,6 +470,26 @@ final class Instalar: XCTestCase {
     nota("Safari abierto de nuevo \(vuelta) veces")
     guarda("0-espera", safari)
   }
+  /// Y uno más: Safari, en un iPhone recién creado, tapa la página con un consejo suyo. ¿Cuándo sale, y qué le llega a la página del
+  /// toque que lo quita? En una que no es de WHIDER, y cada vez en otro iPhone: el consejo solo sale una vez
+  func test0Consejo() throws {
+    safari.launch()
+    safari.open(URL(string: direccion("QUIETA") + "?sin=nada")!)
+    guard let x = ve(safari, "Un botón", 90) else { guarda("falta", safari); return XCTFail("no se abre la página") }
+    let consejo = safari.buttons["xmark.circle.fill"].firstMatch
+    let desde = Date()
+    let sale = consejo.waitForExistence(timeout: 120)
+    nota("el consejo de Safari: " + (sale ? "sale a los \(Int(Date().timeIntervalSince(desde))) segundos" : "no sale en dos minutos"))
+    pausa(1)
+    for toque in ["primero", "segundo", "tercero"] {
+      let antes = comoEsta()
+      apunta("caso \(consejo.exists ? "con" : "sin") el consejo en la pantalla, el \(toque)")
+      pulsa(x)
+      usleep(3_000_000)
+      if !desdeElCaso().contains(" click ") { perdido(antes, "consejo-" + toque, "el " + toque) }
+      apunta("caso -")
+    }
+  }
   /// Cómo estaba la pantalla justo antes de un toque
   struct Antes {
     let foto: XCUIScreenshot

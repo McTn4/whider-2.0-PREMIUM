@@ -400,6 +400,30 @@ async function instala() {
   ]) {
     experimento(cual, que, titulo);
   }
+  // Y este, cada vez en un iPhone recién creado: copias de este, que no ha abierto nada todavía
+  experimento(
+    'test0Consejo',
+    'se toca la página con el consejo de Safari en la pantalla',
+    'Con el consejo de Safari',
+    (una) => {
+      const este = process.env.IPHONE;
+      simctl('shutdown', este);
+      for (const n of [1, 2, 3, 4]) {
+        const otro = simctl('clone', este, 'WHIDER ' + n)
+          .split('\n')
+          .pop()
+          .trim();
+        simctl('boot', otro);
+        simctl('bootstatus', otro, '-b');
+        process.env.IPHONE = otro;
+        una();
+        simctl('shutdown', otro);
+      }
+      process.env.IPHONE = este;
+      simctl('boot', este);
+      simctl('bootstatus', este, '-b');
+    }
+  );
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque', (registro) =>
     toques.sinDedo(registro, 'En el toque')
   );
@@ -489,10 +513,10 @@ async function instala() {
 }
 
 /** Un experimento con los toques, solo si se pide: de cada caso, cuántos son un clic; y lo que les pasa a los que no */
-function experimento(cual, que, titulo) {
+function experimento(cual, que, titulo, hazla = (una) => una()) {
   if (!(process.env.PRUEBAS || '').split(/[\s,]+/).includes(cual)) return;
   const antes = toques.lee(TOQUES).length;
-  prueba(cual, que);
+  hazla(() => prueba(cual, que));
   const casos = toques.porCasos(toques.lee(TOQUES).slice(antes));
   for (const t of trozos(casos.cuenta)) visto(titulo, t, 'notice', true);
   for (const t of trozos(casos.sueltos).slice(0, 5)) visto('Los que no son un clic', t, 'warning', true);
