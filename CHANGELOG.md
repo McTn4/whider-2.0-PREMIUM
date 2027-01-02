@@ -28,8 +28,30 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
   cuándo y cuándo lo usó por última vez, y lo desconectas al momento (o quitas solo una conexión si tienes varias, por
   ejemplo Claude y Claude Code). Necesita una cuenta de WHIDER.
 
+### Para desarrolladores
+
+- Lo nuevo de la 2.0 está en la app, apagado (`W.Next.on()`, en `js/core/next.js`), y se ve antes de tiempo en `/app?v=2`.
+  Qué trae, cómo se guarda y qué hacer el día que salga: [`docs/VERSION-2.0.md`](docs/VERSION-2.0.md). Con `WHIDER_NEXT=1`
+  delante, las pruebas miran la app así.
+- Ajustes → Claude (`js/core/claude.js` y `claudePage` en `js/screens/settings.js`) solo se enseña desde WHIDER 2.0
+  (`W.Claude.available()`); `WHIDER_CONFIG.claude` la enseña (`true`) o la quita (`false`) en cualquier versión. En la
+  1.0 y en sus correcciones no aparece, aunque el conector de Claude funciona igual.
+- Al publicar esta versión, la privacidad (`privacidad/`, `privacy/`) y la página de permiso (`conectar/`, el texto
+  `revoke`) vuelven a nombrar Ajustes → Claude: cómo quedan está en un comentario junto a cada texto, y
+  `tests/unit/versiones.test.js` falla hasta que estén.
+- El servidor apunta cada conexión en `users/{uid}/conexiones/claude` (`servidor/conexion.js`) y antes de cada uso
+  comprueba que sigue ahí; eliminar la cuenta borra también ese documento. Pruebas: `tests/e2e/claude-ajustes.js`
+  (grupo `nube`, también que en la 1.0 no aparece) y las unitarias `claude-oauth` y `claude-mcp`.
+
+## [2.3.11] · 2027-01-02
+
+Correcciones de WHIDER 1.0: en el iPhone, entrar con tu cuenta ya no se queda a medias y los toques no se pierden. En los
+chats, los mensajes que llegan al entrar se ven enseguida.
+
 ### Correcciones
 
+- **Al entrar con tu cuenta en el iPhone o el iPad**, a veces WHIDER se quedaba sin conexión aunque la hubiera, y no se entraba o
+  tardaba más de un minuto. Pasaba con otra pestaña de WHIDER abierta en Safari, y también desde el icono.
 - **Un mensaje que llegaba justo al abrir un chat**, o al volver la conexión, podía no verse hasta entrar otra vez en él.
 - **La presentación** («Tu perfil») podía salir encima de la tarea que estabas escribiendo: al entrar en otro dispositivo sin
   haberla hecho, cuando la conexión va lenta. Ahora espera a la próxima vez que abras WHIDER, o a que abras una invitación.
@@ -40,8 +62,6 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
   preparaba el sonido justo al poner el dedo; ahora lo hace después.
 - **En el iPhone y el iPad, un toque lento** podía no hacer nada en los botones de la web, como «Abrir WHIDER» o los de una
   invitación, y en una foto que se toca, como la del perfil, sacaba el menú de Safari. Ahora responden siempre.
-- **Al entrar con tu cuenta en el iPhone o el iPad**, a veces WHIDER se quedaba sin conexión aunque la hubiera, y no se entraba o
-  tardaba más de un minuto. Pasaba con otra pestaña de WHIDER abierta en Safari, y también desde el icono.
 
 ### Para desarrolladores
 
@@ -54,22 +74,10 @@ siempre la última. Antes, la 2.2.2 se publicó como «WHIDER 1.0» y de la 2.2.
 - El service worker lo pone y lo quita `W.Offline` (`js/core/offline.js`): en el iPhone y el iPad, solo con la cuenta dentro. Mientras
   se entraba, el iPhone podía dormirlo con la página que lo llevaba (otra pestaña, o la de `entrar/`), y todo lo que piden las demás
   pasa por él. Pruebas: `iphone-sin-conexion` y, en el iPhone simulado, `test0Vuelta` y `test0VueltaIcono`.
-- Lo nuevo de la 2.0 está en la app, apagado (`W.Next.on()`, en `js/core/next.js`), y se ve antes de tiempo en `/app?v=2`.
-  Qué trae, cómo se guarda y qué hacer el día que salga: [`docs/VERSION-2.0.md`](docs/VERSION-2.0.md). Con `WHIDER_NEXT=1`
-  delante, las pruebas miran la app así.
 - Los servidores de las pruebas (`serve.py` y `tools/servir-web.py`) admiten 512 conexiones en espera, no 5: al abrir muchas
   páginas a la vez, alguna tardaba más de 12 segundos en cargar y su prueba fallaba en GitHub.
 - `W.Live.watch` da en `docs`, el segundo argumento, los documentos nuevos o cambiados de una consulta. `snap.docChanges()`
   se dejaba los que Firestore había dado antes «de la memoria». Pruebas: `escuchas` (unitaria) y `tiempo-real`.
-- Ajustes → Claude (`js/core/claude.js` y `claudePage` en `js/screens/settings.js`) solo se enseña desde WHIDER 2.0
-  (`W.Claude.available()`); `WHIDER_CONFIG.claude` la enseña (`true`) o la quita (`false`) en cualquier versión. En la
-  1.0 y en sus correcciones no aparece, aunque el conector de Claude funciona igual.
-- Al publicar esta versión, la privacidad (`privacidad/`, `privacy/`) y la página de permiso (`conectar/`, el texto
-  `revoke`) vuelven a nombrar Ajustes → Claude: cómo quedan está en un comentario junto a cada texto, y
-  `tests/unit/versiones.test.js` falla hasta que estén.
-- El servidor apunta cada conexión en `users/{uid}/conexiones/claude` (`servidor/conexion.js`) y antes de cada uso
-  comprueba que sigue ahí; eliminar la cuenta borra también ese documento. Pruebas: `tests/e2e/claude-ajustes.js`
-  (grupo `nube`, también que en la 1.0 no aparece) y las unitarias `claude-oauth` y `claude-mcp`.
 
 ## [2.3.10] · 2026-12-31
 

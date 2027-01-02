@@ -1,9 +1,28 @@
 // Generado por tools/version.js desde package.json y CHANGELOG.md: no lo edites a mano.
 // Para cambiar la versión: node tools/version.js 1.2.3 (y su entrada en CHANGELOG.md).
 window.Whider = window.Whider || {};
-window.Whider.VERSION = "2.3.10";
+window.Whider.VERSION = "2.3.11";
 window.Whider.PUBLIC_VERSION = "1.0";
 window.Whider.RELEASES = [
+ {
+  "v": "2.3.11",
+  "p": "1.0",
+  "date": "2027-01-02",
+  "summary": "Correcciones de WHIDER 1.0: en el iPhone, entrar con tu cuenta ya no se queda a medias y los toques no se pierden. En los chats, los mensajes que llegan al entrar se ven enseguida.",
+  "groups": [
+   {
+    "t": "Correcciones",
+    "items": [
+     "**Al entrar con tu cuenta en el iPhone o el iPad**, a veces WHIDER se quedaba sin conexión aunque la hubiera, y no se entraba o tardaba más de un minuto. Pasaba con otra pestaña de WHIDER abierta en Safari, y también desde el icono.",
+     "**Un mensaje que llegaba justo al abrir un chat**, o al volver la conexión, podía no verse hasta entrar otra vez en él.",
+     "**La presentación** («Tu perfil») podía salir encima de la tarea que estabas escribiendo: al entrar en otro dispositivo sin haberla hecho, cuando la conexión va lenta. Ahora espera a la próxima vez que abras WHIDER, o a que abras una invitación.",
+     "**En el iPhone y el iPad, un toque podía no hacer nada** si en ese instante llegaba un cambio: de otro de tus dispositivos, un mensaje, una foto o un aviso. Y en cualquier móvil, al deslizar una tarea para completarla, el gesto se cortaba. Ahora lo que llega espera a que levantes el dedo.",
+     "**El primer toque después de abrir WHIDER** podía llegar tarde, o no hacer nada, en un iPhone lento o muy ocupado. La app preparaba el sonido justo al poner el dedo; ahora lo hace después.",
+     "**En el iPhone y el iPad, un toque lento** podía no hacer nada en los botones de la web, como «Abrir WHIDER» o los de una invitación, y en una foto que se toca, como la del perfil, sacaba el menú de Safari. Ahora responden siempre."
+    ]
+   }
+  ]
+ },
  {
   "v": "2.3.10",
   "p": "1.0",
@@ -216,25 +235,6 @@ window.Whider.RELEASES = [
      "**El Cuaderno y las páginas de equipo** limpian todo lo que llega de otras personas, de una copia o de la nube antes de guardarlo y de enseñarlo.",
      "**Archivos adjuntos en el ordenador**: WHIDER reconoce más tipos de archivo que pueden instalar o ejecutar algo y no los abre directamente.",
      "**La app de Android que se descarga de la web** ya no deja leer sus datos desde un ordenador conectado por cable."
-    ]
-   }
-  ]
- },
- {
-  "v": "2.3.3",
-  "p": "1.0",
-  "date": "2026-12-15",
-  "summary": "WHIDER 1.0: la versión con la que WHIDER llega a Google Play. Entrar es más rápido y solo se ofrece lo que funciona, y la app va más ágil con muchas tareas.",
-  "groups": [
-   {
-    "t": "Correcciones",
-    "items": [
-     "**Solo los métodos de acceso que funcionan**: la pantalla para entrar comprueba qué cuentas están listas y enseña solo esas. Antes, «Continuar con Apple» se podía pulsar aunque Apple aún no estuviera listo y terminaba en «Este método de acceso no está activado en Firebase». Si un método deja de estar disponible, el mensaje lo dice claro y te invita a entrar con otro.",
-     "**Entrar es más rápido**: la ventana o el navegador para entrar se abren al momento, sin esperar a que cargue el sistema de cuentas, que se prepara mientras eliges. La página para entrar desde la app de Android y desde el ordenador pesa casi cinco veces menos.",
-     "**Si el navegador bloquea la ventana para entrar**, lo explica y basta con volver a pulsar el botón.",
-     "**La web empieza siempre en la portada**: whider-red.vercel.app enseña qué es WHIDER y cómo descargarlo, también si ya la habías usado (antes saltaba directamente a la app). La app está a un toque, en «Abrir WHIDER».",
-     "**Los avisos de versión nueva** del ordenador y de Android (instalada desde GitHub) usan el número con el que se publica cada versión, el mismo que ves en la app y en la web.",
-     "**Más ágil con muchas tareas**: Inicio, el Calendario y el Cuaderno se pintan antes al cambiar de pantalla y marcar una tarea cuesta menos. En el móvil, la portada carga imágenes a su medida."
     ]
    }
   ]
