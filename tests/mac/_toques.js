@@ -9,6 +9,7 @@
 'use strict';
 const http = require('http');
 const fs = require('fs');
+const path = require('path');
 const { spawn } = require('child_process');
 const { chatSinNube } = require('../e2e/_chat');
 
@@ -638,8 +639,15 @@ module.exports = {
   quieta,
   codigo: '\n(' + apunta + ')(' + PUERTO + ', ' + chatSinNube + ');\n',
   trabajador: '\n(' + trabaja + ')(' + PUERTO + ');\n',
-  /** Empieza a apuntar en ese archivo, en otro proceso (el de la prueba se queda esperando a Xcode) */
-  escucha: (archivo) => spawn(process.execPath, [__filename, String(PUERTO), archivo], { stdio: 'ignore' }),
+  /**
+   * Empieza a apuntar en ese archivo, en otro proceso (el de la prueba se queda esperando a Xcode). El archivo está desde el
+   * principio: lo que Xcode apunta antes de que la página mande algo también cuenta
+   */
+  escucha: (archivo) => {
+    fs.mkdirSync(path.dirname(archivo), { recursive: true });
+    fs.appendFileSync(archivo, '');
+    return spawn(process.execPath, [__filename, String(PUERTO), archivo], { stdio: 'ignore' });
+  },
   lee: (archivo) => (fs.existsSync(archivo) ? fs.readFileSync(archivo, 'utf8') : ''),
   /**
    * ¿Ha salido un menú y ha seguido ahí, con el cursor dentro, mientras Xcode lo buscaba? A veces el simulador no le cuenta a
@@ -800,6 +808,17 @@ module.exports = {
         );
       });
     return { cuenta, lentas };
+  },
+  /**
+   * ¿Tenía Safari la primera página que abre este iPhone y ha estado más de 45 segundos sin empezar a leerla? Recién creado y con el
+   * Mac muy cargado, le pasa: la pantalla sigue en blanco y no pide ni sus estilos, que van al principio. Solo la primera: no hay
+   * nada guardado de antes, ni un service worker que la pueda retener
+   */
+  sinLeer: (pedido) => {
+    const lineas = module.exports.porHoras(pedido).filter((l) => / (pide GET|contesta \d+ a) /.test(l)),
+      llega = lineas.findIndex((l) => / contesta 200 a \/app(\.html)?(\?|$)/.test(l)),
+      sigue = lineas.slice(llega + 1).find((l) => / pide GET /.test(l));
+    return llega >= 0 && (!sigue || (cuando(sigue) - cuando(lineas[llega]) + 3600) % 3600 > 45);
   },
   /** ¿Se ha tocado algo de la página y no le ha llegado ni el dedo? Entonces el toque se lo ha quedado el simulador */
   sinDedo: (registro, que) => {

@@ -41,8 +41,9 @@ async function dispositivo(b, tipo, init) {
   if (init) await ctx.addInitScript(init);
   return { ctx, p: await pestana(ctx) };
 }
-async function pestana(ctx) {
+async function pestana(ctx, init) {
   const p = await ctx.newPage();
+  if (init) await p.addInitScript(init);
   p.setDefaultTimeout(12000);
   p.veces = 0;
   p.on('domcontentloaded', () => { p.veces++; });
@@ -54,6 +55,9 @@ const pide = (p) => espera(p, () => window.Whider && Whider.AuthScreen && Whider
 /** ¿Hay service worker? { puesto: está registrado, pasa: la página pasa por él } */
 const trabajador = (p) => p.evaluate(async () => ({ puesto: !!(await navigator.serviceWorker.getRegistration()), pasa: !!navigator.serviceWorker.controller }));
 const ninguno = async (p) => { const t = await trabajador(p); return !t.puesto && !t.pasa; };
+/** Espera a que se pida la cuenta, ya sin él y con la página cargada otra vez */
+const quitado = (p) => espera(p, async () => window.Whider && Whider.AuthScreen && Whider.AuthScreen.isOpen() &&
+  !navigator.serviceWorker.controller && !(await navigator.serviceWorker.getRegistration()), null, 20000);
 /** Espera a que la página pase por él */
 const puesto = (p, ms) => espera(p, async () => !!navigator.serviceWorker.controller && !!(await navigator.serviceWorker.getRegistration()).active, null, ms);
 /** El de una versión anterior, que se ponía siempre: se pone y se abre WHIDER otra vez, ya por él */
@@ -96,8 +100,7 @@ async function dentro(p, email, name) {
   await p.evaluate(() => Whider.AccountMenu.open());
   await p.locator('.acct-out').click();
   await p.locator('.alert .btn.danger-fill').click();
-  ok(await espera(p, async () => window.Whider && Whider.AuthScreen && Whider.AuthScreen.isOpen() && !navigator.serviceWorker.controller && !(await navigator.serviceWorker.getRegistration()), null, 20000),
-    'al cerrar la sesión se quita', await trabajador(p));
+  ok(await quitado(p), 'al cerrar la sesión se quita', await trabajador(p));
   await sleep(1500);
   ok(p.veces === 1 && (await ninguno(p)), 'y la página se ha cargado otra vez, una sola', p.veces);
   const queda = await p.evaluate(() => ({ dueno: Whider.State.meta.owner, tareas: Whider.State.tasks.length, guardado: Object.keys(localStorage).filter((k) => /Regar|ana\.pestana/.test(localStorage.getItem(k) || '')) }));
@@ -106,8 +109,7 @@ async function dentro(p, email, name) {
   /* 2. El de una versión anterior, con WHIDER abierta también en otra pestaña */
   ok(await anterior(p), '(una versión anterior lo había puesto)');
   const otra = await pestana(ctx);
-  ok(await espera(otra, async () => window.Whider && Whider.AuthScreen && Whider.AuthScreen.isOpen() && !navigator.serviceWorker.controller && !(await navigator.serviceWorker.getRegistration()), null, 20000),
-    'el de una versión anterior se quita al abrir WHIDER, aunque esté abierta en otra pestaña', await trabajador(otra));
+  ok(await quitado(otra), 'el de una versión anterior se quita al abrir WHIDER, aunque esté abierta en otra pestaña', await trabajador(otra));
   await sleep(1500);
   ok(otra.veces === 2 && (await ninguno(otra)), 'con una sola carga más', otra.veces);
   await otra.reload();
@@ -115,6 +117,16 @@ async function dentro(p, email, name) {
   await sleep(1200);
   ok(otra.veces === 3 && (await ninguno(otra)), 'y la siguiente vez, ninguna', otra.veces);
   await otra.close();
+  // En un iPhone lento la página puede tardar en pintarse, y en una pestaña de detrás no lo hace hasta que se va a ella
+  await p.reload();
+  await pide(p);
+  ok(await anterior(p), '(de nuevo el de una versión anterior)');
+  const lenta = await pestana(ctx, () => {
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 1500);
+  });
+  ok((await quitado(lenta)) && lenta.veces === 2, 'también se quita, con una sola carga más, si la página tarda en pintarse', [await trabajador(lenta), lenta.veces]);
+  await lenta.close();
 
   /* 3. Sin conexión no se toca: sin él, WHIDER no se podría abrir */
   await p.reload();

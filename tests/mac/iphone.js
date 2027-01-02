@@ -203,9 +203,9 @@ const trozos = (lineas) =>
  * Una de las pruebas. De las que usan el teclado se cuenta qué le ha llegado a la página; si falla, además, lo último que
  * había en pantalla. aMedias(registro) dice si se ha quedado sin hacer por el simulador: entonces se repite una vez, como
  * cuando Xcode no encuentra el iPhone y no llega a empezar, no consigue abrir Safari, el iPhone no le contesta qué hay en
- * pantalla (o qué apps hay abiertas), no llega a hacer un toque en el tiempo que se da, o no ve un menú que está abierto; o
- * cuando a la página no le llega ni el dedo del toque en «Omitir» (con el dedo y sin clic, es un fallo; lo mismo mira aMedias en
- * «Continuar con Google»). Se dice siempre
+ * pantalla (o qué apps hay abiertas), no llega a hacer un toque en el tiempo que se da, o no ve un menú que está abierto; cuando
+ * Safari, recién creado el iPhone, tiene la primera página y no empieza a leerla; o cuando a la página no le llega ni el dedo del
+ * toque en «Omitir» (con el dedo y sin clic, es un fallo; lo mismo mira aMedias en «Continuar con Google»). Se dice siempre
  */
 const SIMULADOR =
   /Unable to find a device|Timed out while (evaluating UI query|synthesizing event)|Failed to (launch com\.apple\.mobilesafari|get list of active applications: .*Timeout)/;
@@ -215,7 +215,11 @@ function prueba(cual, que, aMedias = (_registro) => false) {
     yaPedido = toques.lee(PEDIDO).length,
     registro = () => toques.lee(TOQUES).slice(antes);
   let r = xcode('test-without-building', 'id=' + process.env.IPHONE, cual);
-  const suyo = () => toques.menuSinVer(registro()) || toques.sinDedo(registro(), 'Omitir') || aMedias(registro());
+  const suyo = () =>
+    toques.menuSinVer(registro()) ||
+    toques.sinDedo(registro(), 'Omitir') ||
+    (!yaPedido && toques.sinLeer(toques.lee(PEDIDO))) ||
+    aMedias(registro());
   if (!r.bien && (SIMULADOR.test(r.por) || suyo())) {
     visto('Se repite ' + cual, r.por, 'warning', true);
     orden('sleep', ['10']);

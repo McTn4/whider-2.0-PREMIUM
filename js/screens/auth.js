@@ -7,7 +7,9 @@ window.Whider = window.Whider || {};
 (function (W) {
   'use strict';
   var U = W.U, A = function () { return W.Auth; };
-  var root = null, mode = 'providers', busy = false, view = 'form', uncover = null;
+  // shown: abierta. La clase «open» llega con el fotograma siguiente, y una página que va lenta o está en una pestaña de detrás
+  // puede tardar mucho en pintarlo
+  var root = null, shown = false, mode = 'providers', busy = false, view = 'form', uncover = null;
   // La sesión se cerró sola (caducó) y los datos de la cuenta siguen en este dispositivo
   var again = false;
 
@@ -231,11 +233,12 @@ window.Whider = window.Whider || {};
   }
 
   var Screen = {
-    isOpen: function () { return !!root && root.classList.contains('open'); },
+    isOpen: function () { return shown; },
     open: function (opts) {
       opts = opts || {};
       root = document.getElementById('authRoot');
       if (!root) return;
+      shown = true;
       mode = opts.mode === 'email' ? 'email' : 'providers';
       again = !!opts.again;
       view = opts.view || 'form';
@@ -245,17 +248,18 @@ window.Whider = window.Whider || {};
       if (A()) { A().preload(); A().prepareBrowser(); }
       render();
       if (!uncover) uncover = W.UI.cover(root, { under: true });
-      requestAnimationFrame(function () { root.classList.add('open'); });
+      requestAnimationFrame(function () { if (shown) root.classList.add('open'); });
     },
     /** Con los botones a la vista y sin que nadie esté entrando: la página se puede cargar otra vez (W.Offline) */
     isIdle: function () { return Screen.isOpen() && view === 'form' && mode === 'providers' && !busy && !W.Sheet.isOpen(); },
     showVerify: function () { view = 'verify'; if (!Screen.isOpen()) Screen.open({ view: 'verify' }); else render(); },
     close: function () {
       if (!root) return;
+      shown = false;
       root.classList.remove('open');
       document.body.classList.remove('no-tabs');
       if (uncover) { uncover(); uncover = null; }
-      setTimeout(function () { if (!root.classList.contains('open')) { U.clear(root); root.style.display = 'none'; } }, 450);
+      setTimeout(function () { if (!shown) { U.clear(root); root.style.display = 'none'; } }, 450);
     },
     /** Atrás de Android: del acceso con correo se vuelve a los botones; a la app no se puede volver sin cuenta */
     back: function () {
