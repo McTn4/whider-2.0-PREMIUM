@@ -21,8 +21,8 @@ const PUERTO = 8653;
  * ?como=cambios, unas tareas y, en cada toque, un cambio que llega de otro dispositivo y un aviso; con ?como=quieta, los clics se
  * cuentan y no hacen nada, para poder tocar lo mismo muchas veces; con ?con=sonido, la página prepara el sonido al poner el dedo; con
  * ?sin=previa, sus enlaces y sus fotos no tienen la vista previa que Safari enseña al mantenerlos pulsados (con ?sin=arrastre
- * tampoco se pueden arrastrar, y con ?sin=seleccion, ni elegir su texto); con ?con=largo, el clic de una pulsación larga en un
- * enlace lo hace la página
+ * tampoco se pueden arrastrar; con ?sin=seleccion, ni elegir su texto; y con ?sin=todo, ninguna de las tres cosas); con
+ * ?con=largo, el clic de una pulsación larga en un enlace lo hace la página; con ?con=foto, el perfil de la app tiene una foto
  */
 function apunta(puerto, conversa) {
   const con = new URLSearchParams(location.search),
@@ -38,17 +38,28 @@ function apunta(puerto, conversa) {
       'whider.meta.v1',
       JSON.stringify({ onboarded: true, createdAt: Date.now(), firstSteps: { hidden: true } })
     );
+  if (con.get('con') === 'foto')
+    localStorage.setItem(
+      'whider.profile.v1',
+      JSON.stringify({
+        name: 'Ana',
+        avatar: 'photo',
+        photo:
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAH0lEQVR42mOoWHCHKohh1KBRg0YNGjVo1KBRgwbeIACjX2U9BCDfEgAAAABJRU5ErkJggg=='
+      })
+    );
   if (sin === 'sonido') window.AudioContext = window.webkitAudioContext = undefined;
   if (sin === 'historial') History.prototype.pushState = () => {};
   const estilos = {
     previa: '',
     arrastre: '-webkit-user-drag: none',
-    seleccion: '-webkit-user-select: none; user-select: none'
+    seleccion: '-webkit-user-select: none; user-select: none',
+    todo: '-webkit-user-select: none; user-select: none; -webkit-user-drag: none'
   };
   if (sin && sin in estilos)
     document.head.insertAdjacentHTML(
       'beforeend',
-      `<style>a, img { -webkit-touch-callout: none; ${estilos[sin]} }</style>`
+      `<style>a, img, button { -webkit-touch-callout: none; ${estilos[sin]} }</style>`
     );
   if (con.get('con') === 'largo') {
     let t = 0,

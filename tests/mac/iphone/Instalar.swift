@@ -403,15 +403,15 @@ final class Instalar: XCTestCase {
   /// Lo mismo que test0Primero, en un enlace
   func test0PrimerEnlace() throws { primeros(enlaces, [0.6, 0.75, 0, 0.85]) }
   /// Si el dedo tarda en levantarse de un enlace, Safari le quita el toque a la página a los 160 ms y a los 400 o 500 enseña su vista
-  /// previa; y si no la tiene, a partir de 500 no hace nada. ¿Cómo responde siempre, igual que un botón? Con toques cada vez más
-  /// largos y el Mac libre
+  /// previa. Sin ella, elige su texto (a partir de 500 ms, y la vez siguiente desde los 200) o lo arrastra (a partir de 650), y
+  /// tampoco hay clic. ¿Responde siempre sin las tres cosas? Con toques cada vez más largos y el Mac libre
   func test0Enlace() throws {
     let casos = [
-      ("QUIETA", "Un enlace", "&sin=seleccion", "un enlace sin vista previa ni selección"),
-      ("PORTADA", "Abrir WHIDER", "&sin=seleccion", "la portada sin vista previa ni selección"),
-      ("QUIETA", "Un enlace", "&sin=previa&con=largo", "un enlace sin vista previa y con su clic"),
-      ("PORTADA", "Abrir WHIDER", "&sin=previa&con=largo", "la portada sin vista previa y con su clic"),
-      ("QUIETA", "Un botón", "", "un botón"),
+      ("PORTADA", "Abrir WHIDER", "&sin=todo", "la portada sin las tres cosas"),
+      ("QUIETA", "Un botón", "&sin=todo", "un botón sin las tres cosas"),
+      ("WEB", "Tu cuenta y tus ajustes", "&con=foto", "la foto del perfil"),
+      ("WEB", "Tu cuenta y tus ajustes", "&con=foto&sin=previa", "la foto del perfil sin su menú"),
+      ("QUIETA", "Un enlace", "&sin=todo", "un enlace sin las tres cosas"),
     ]
     let hasta = Date().addingTimeInterval(7 * 60)
     var vuelta = 0
@@ -425,7 +425,7 @@ final class Instalar: XCTestCase {
       pausa(2)
       let f = x.frame
       let sitio = safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY))
-      for cuanto in [0.0, 0.2, 0.3, 0.4, 0.5, 0.65, 0.9, 0.2, 0.3, 0.4, 0.5, 0.65, 0.9] {
+      for cuanto in [0.0, 0.2, 0.3, 0.4, 0.5, 0.65, 0.9, 1.3, 0.2, 0.3, 0.4, 0.5, 0.65, 0.9, 1.3] {
         apunta("caso \(pagina), \(cuanto == 0 ? "un toque" : "\(Int((cuanto * 1000).rounded())) ms")")
         if cuanto == 0 { sitio.tap() } else { sitio.press(forDuration: cuanto) }
         usleep(1_100_000)
