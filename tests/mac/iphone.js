@@ -368,12 +368,22 @@ async function instala() {
       );
     for (const t of trozos(cada)) visto('Toques en la portada', t, 'notice', true);
   }
-  // Y otro: qué toques se pierden con Safari recién abierto y el Mac lento, en otra web y en WHIDER, con sonido y sin él
-  if (/test0Primero/.test(process.env.PRUEBAS || '')) {
+  // Y otros: qué toques se pierden con Safari recién abierto y el Mac lento, en otra web y en WHIDER, con sonido y sin él; y qué
+  // toques se pierden en un enlace, con la vista previa de Safari y sin ella
+  for (const [cual, que, titulo] of [
+    [
+      'test0Primero',
+      'se hacen los toques con Safari recién abierto, con el Mac libre y con el Mac lento',
+      'Toques con Safari recién abierto'
+    ],
+    ['test0Enlace', 'se hacen en un enlace toques cada vez más largos', 'Toques en un enlace'],
+    ['test0PrimerEnlace', 'se toca un enlace con Safari recién abierto y el Mac lento', 'El primer toque en un enlace']
+  ]) {
+    if (!(process.env.PRUEBAS || '').split(/[\s,]+/).includes(cual)) continue;
     const antes = toques.lee(TOQUES).length;
-    prueba('test0Primero', 'se hacen los toques con Safari recién abierto, con el Mac libre y con el Mac lento');
+    prueba(cual, que);
     const { cuenta, sueltos } = toques.porCasos(toques.lee(TOQUES).slice(antes));
-    for (const t of trozos(cuenta)) visto('Toques con Safari recién abierto', t, 'notice', true);
+    for (const t of trozos(cuenta)) visto(titulo, t, 'notice', true);
     for (const t of trozos(sueltos).slice(0, 5)) visto('Los que no son un clic', t, 'warning', true);
   }
   prueba('test0Teclado', 'el teclado del iPhone sale al poner el cursor durante el toque');

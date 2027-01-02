@@ -19,7 +19,8 @@ const PUERTO = 8653;
  * se le pone un campo al final de la pantalla y un botón que lleva a él, como al responder en un chat (que necesita una cuenta);
  * con ?como=mensajes, un chat con sus mensajes; con ?como=campos, una página del Cuaderno con los campos de letra más pequeña; con
  * ?como=cambios, unas tareas y, en cada toque, un cambio que llega de otro dispositivo y un aviso; con ?como=quieta, los clics se
- * cuentan y no hacen nada, para poder tocar lo mismo muchas veces; con ?con=sonido, la página prepara el sonido al poner el dedo
+ * cuentan y no hacen nada, para poder tocar lo mismo muchas veces; con ?con=sonido, la página prepara el sonido al poner el dedo; con
+ * ?sin=previa, sus enlaces no tienen la vista previa que Safari enseña al mantenerlos pulsados
  */
 function apunta(puerto, conversa) {
   const con = new URLSearchParams(location.search),
@@ -37,6 +38,8 @@ function apunta(puerto, conversa) {
     );
   if (sin === 'sonido') window.AudioContext = window.webkitAudioContext = undefined;
   if (sin === 'historial') History.prototype.pushState = () => {};
+  if (sin === 'previa')
+    document.head.insertAdjacentHTML('beforeend', '<style>a { -webkit-touch-callout: none }</style>');
   // Cuándo se prepara el sonido, lo que se para la página al hacerlo y si queda en marcha (fuera de un gesto, Safari no lo deja)
   const Sonido = window.AudioContext;
   if (Sonido)
@@ -569,6 +572,7 @@ module.exports = {
       };
     const cuenta = [...casos].map(([caso, todos]) => {
       const sin = todos.filter((t) => !hay(t, / click/)),
+        anulados = todos.filter((t) => hay(t, / touchcancel/) && hay(t, / click/)).length,
         n = (que) => sin.filter((t) => hay(t, que)).length,
         ms = todos.map((t) => pasan(t, / touchstart/, / touch(end|cancel)/)).filter((x) => x >= 0),
         tras = todos.map((t) => pasan(t, / touchend/, / click/)).filter((x) => x >= 0),
@@ -582,6 +586,7 @@ module.exports = {
           ? ` · anulados ${n(/ touchcancel/)} · con menú ${n(/ contextmenu/)} · sin dedo ${sin.filter((t) => !hay(t, / touchstart/)).length}` +
             ` · con ratón ${n(/ mousemove/)}`
           : '') +
+        (anulados ? ` · anulados pero con clic ${anulados}` : '') +
         (ms.length ? ` · el dedo, de ${Math.min(...ms)} a ${Math.max(...ms)} ms` : '') +
         (tras.length ? ` · y el clic, de ${Math.min(...tras)} a ${Math.max(...tras)} ms después` : '') +
         (para.length

@@ -388,15 +388,53 @@ final class Instalar: XCTestCase {
   /// se abre de nuevo cada vez y se dan dos toques seguidos, con el Mac libre o frenado a propósito: en la app, en la app sin sonido,
   /// en una página que no es de WHIDER y en esa misma preparando el sonido al poner el dedo. Con ?como=quieta, los clics no hacen nada
   func test0Primero() throws {
-    let hasta = Date().addingTimeInterval(11 * 60)
-    var vuelta = 0
-    while Date() < hasta && vuelta < 64 {
-      let (cual, que, mas, pagina) = [
+    primeros(
+      [
         ("WEB", "Tu cuenta y tus ajustes", "", "la app"), ("QUIETA", "Un botón", "", "otra web"),
         ("WEB", "Tu cuenta y tus ajustes", "&sin=sonido", "la app sin sonido"),
         ("QUIETA", "Un botón", "&con=sonido", "otra web que prepara el sonido al tocarla"),
-      ][vuelta % 4]
-      let parte = [0.85, 0, 0.85, 0.9][vuelta / 4 % 4]
+      ], [0.85, 0, 0.85, 0.9])
+  }
+  /// Un enlace, en la portada y en otra web, con su vista previa (la que Safari enseña al mantenerlo pulsado) y sin ella
+  let enlaces = [
+    ("PORTADA", "Abrir WHIDER", "", "la portada"), ("PORTADA", "Abrir WHIDER", "&sin=previa", "la portada sin vista previa"),
+    ("QUIETA", "Un enlace", "", "otra web"), ("QUIETA", "Un enlace", "&sin=previa", "otra web sin vista previa"),
+  ]
+  /// Lo mismo que test0Primero, en un enlace
+  func test0PrimerEnlace() throws { primeros(enlaces, [0.6, 0.75, 0, 0.85]) }
+  /// Si el dedo tarda en levantarse de un enlace, Safari empieza a enseñar su vista previa y le quita el toque a la página. ¿Hay
+  /// alguna duración con la que el toque no haga nada? El mismo enlace, con toques cada vez más largos y el Mac libre
+  func test0Enlace() throws {
+    let hasta = Date().addingTimeInterval(10 * 60)
+    var vuelta = 0
+    safari.launch()
+    while Date() < hasta {
+      let (cual, que, mas, pagina) = enlaces[vuelta % enlaces.count]
+      vuelta += 1
+      safari.open(URL(string: direccion(cual) + "?como=quieta" + mas)!)
+      if vuelta == 1 { sinConsejo(20) }
+      guard let x = ve(safari, que, 60) else { nota("\(pagina): no se ve «\(que)»"); guarda("falta", safari); continue }
+      pausa(2)
+      let f = x.frame
+      let sitio = safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY))
+      for cuanto in [0.0, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.27, 0.3] {
+        for _ in 0..<3 {
+          apunta("caso \(pagina), \(cuanto == 0 ? "un toque" : "\(Int((cuanto * 1000).rounded())) ms")")
+          if cuanto == 0 { sitio.tap() } else { sitio.press(forDuration: cuanto) }
+          usleep(1_100_000)
+        }
+      }
+    }
+    pausa(2)
+    nota("páginas abiertas: \(vuelta)")
+    guarda("0-enlace", safari)
+  }
+  func primeros(_ casos: [(String, String, String, String)], _ partes: [Double]) {
+    let hasta = Date().addingTimeInterval(11 * 60)
+    var vuelta = 0
+    while Date() < hasta && vuelta < 64 {
+      let (cual, que, mas, pagina) = casos[vuelta % casos.count]
+      let parte = partes[vuelta / casos.count % partes.count]
       vuelta += 1
       safari.terminate()
       safari.launch()
