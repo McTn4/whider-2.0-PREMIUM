@@ -20,8 +20,9 @@ const PUERTO = 8653;
  * con ?como=mensajes, un chat con sus mensajes; con ?como=campos, una página del Cuaderno con los campos de letra más pequeña; con
  * ?como=cambios, unas tareas y, en cada toque, un cambio que llega de otro dispositivo y un aviso; con ?como=quieta, los clics se
  * cuentan y no hacen nada, para poder tocar lo mismo muchas veces; con ?con=sonido, la página prepara el sonido al poner el dedo; con
- * ?sin=previa, sus enlaces y sus fotos no tienen la vista previa que Safari enseña al mantenerlos pulsados (y con ?sin=arrastre
- * tampoco se pueden arrastrar)
+ * ?sin=previa, sus enlaces y sus fotos no tienen la vista previa que Safari enseña al mantenerlos pulsados (con ?sin=arrastre
+ * tampoco se pueden arrastrar, y con ?sin=seleccion, ni elegir su texto); con ?con=largo, el clic de una pulsación larga en un
+ * enlace lo hace la página
  */
 function apunta(puerto, conversa) {
   const con = new URLSearchParams(location.search),
@@ -39,11 +40,41 @@ function apunta(puerto, conversa) {
     );
   if (sin === 'sonido') window.AudioContext = window.webkitAudioContext = undefined;
   if (sin === 'historial') History.prototype.pushState = () => {};
-  if (sin === 'previa' || sin === 'arrastre')
+  const estilos = {
+    previa: '',
+    arrastre: '-webkit-user-drag: none',
+    seleccion: '-webkit-user-select: none; user-select: none'
+  };
+  if (sin && sin in estilos)
     document.head.insertAdjacentHTML(
       'beforeend',
-      `<style>a, img { -webkit-touch-callout: none${sin === 'arrastre' ? '; -webkit-user-drag: none' : ''} }</style>`
+      `<style>a, img { -webkit-touch-callout: none; ${estilos[sin]} }</style>`
     );
+  if (con.get('con') === 'largo') {
+    let t = 0,
+      x = 0,
+      y = 0;
+    addEventListener(
+      'touchstart',
+      (e) => {
+        t = e.touches.length === 1 ? e.timeStamp : 0;
+        x = e.touches[0].clientX;
+        y = e.touches[0].clientY;
+      },
+      { passive: true }
+    );
+    addEventListener(
+      'touchend',
+      (e) => {
+        const a = t && e.timeStamp - t > 420 && e.target.closest('a'),
+          d = e.changedTouches[0];
+        if (!a || Math.abs(d.clientX - x) > 10 || Math.abs(d.clientY - y) > 10) return;
+        e.preventDefault();
+        a.click();
+      },
+      { passive: false }
+    );
+  }
   // Cuándo se prepara el sonido, lo que se para la página al hacerlo y si queda en marcha (fuera de un gesto, Safari no lo deja)
   const Sonido = window.AudioContext;
   if (Sonido)
@@ -128,7 +159,7 @@ function apunta(puerto, conversa) {
   // ha echado atrás. Aquí no se manda nada: Safari esperaría a ese temporizador para hacer el clic
   oye('mousemove mousedown', (e, t) => lineas.push(ahora() + ' ' + t + cual(e.target)));
   // Los clics no hacen nada en la página, pero a la ventana le llegan: a ella atienden el sonido y lo que espera al dedo
-  if (como === 'quieta')
+  if (como === 'quieta') {
     document.addEventListener(
       'click',
       (e) => {
@@ -137,6 +168,12 @@ function apunta(puerto, conversa) {
       },
       true
     );
+    // Una pulsación larga puede acabar eligiendo el texto de lo que se toca
+    document.addEventListener('selectionchange', () => {
+      const s = String(getSelection()).trim();
+      if (s) di('elegido el texto «' + s.slice(0, 24) + '»');
+    });
+  }
   /**
    * Un toque que no acaba en clic: qué hay ahora debajo del dedo y qué ha cambiado en la página desde que se puso. Safari no
    * hace el clic si lo que se toca ya no está al levantarlo, o si al tocar aparece algo nuevo

@@ -402,47 +402,37 @@ final class Instalar: XCTestCase {
   ]
   /// Lo mismo que test0Primero, en un enlace
   func test0PrimerEnlace() throws { primeros(enlaces, [0.6, 0.75, 0, 0.85]) }
-  /// Si el dedo tarda en levantarse de un enlace, o de la foto que hay en un botón, Safari empieza a enseñar su vista previa y le
-  /// quita el toque a la página. ¿Hay alguna duración con la que no haga nada? Con toques cada vez más largos y el Mac libre
+  /// Si el dedo tarda en levantarse de un enlace, Safari le quita el toque a la página a los 160 ms y a los 400 o 500 enseña su vista
+  /// previa; y si no la tiene, a partir de 500 no hace nada. ¿Cómo responde siempre, igual que un botón? Con toques cada vez más
+  /// largos y el Mac libre
   func test0Enlace() throws {
     let casos = [
-      ("QUIETA", "Un enlace", "", "un enlace"), ("QUIETA", "Un enlace", "&sin=previa", "un enlace sin vista previa"),
-      ("QUIETA", "Un enlace", "&sin=arrastre", "un enlace sin vista previa ni arrastre"),
-      ("QUIETA", "Una foto", "", "un botón con foto"), ("QUIETA", "Una foto", "&sin=previa", "un botón con foto sin vista previa"),
+      ("QUIETA", "Un enlace", "&sin=seleccion", "un enlace sin vista previa ni selección"),
+      ("PORTADA", "Abrir WHIDER", "&sin=seleccion", "la portada sin vista previa ni selección"),
+      ("QUIETA", "Un enlace", "&sin=previa&con=largo", "un enlace sin vista previa y con su clic"),
+      ("PORTADA", "Abrir WHIDER", "&sin=previa&con=largo", "la portada sin vista previa y con su clic"),
       ("QUIETA", "Un botón", "", "un botón"),
-      ("PORTADA", "Abrir WHIDER", "", "la portada"), ("PORTADA", "Abrir WHIDER", "&sin=previa", "la portada sin vista previa"),
     ]
-    let hasta = Date().addingTimeInterval(10 * 60)
+    let hasta = Date().addingTimeInterval(7 * 60)
     var vuelta = 0
     safari.launch()
     while Date() < hasta {
       let (cual, que, mas, pagina) = casos[vuelta % casos.count]
       vuelta += 1
-      let url = URL(string: direccion(cual) + "?como=quieta" + mas)!
-      safari.open(url)
+      safari.open(URL(string: direccion(cual) + "?como=quieta" + mas)!)
       if vuelta == 1 { sinConsejo(20) }
       guard let x = ve(safari, que, 60) else { nota("\(pagina): no se ve «\(que)»"); guarda("falta", safari); continue }
       pausa(2)
       let f = x.frame
-      let esquina = safari.coordinate(withNormalizedOffset: .zero)
-      let sitio = esquina.withOffset(CGVector(dx: f.midX, dy: f.midY))
-      for cuanto in [0.0, 0.16, 0.2, 0.25, 0.3, 0.16, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.65, 0.9] {
+      let sitio = safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY))
+      for cuanto in [0.0, 0.2, 0.3, 0.4, 0.5, 0.65, 0.9, 0.2, 0.3, 0.4, 0.5, 0.65, 0.9] {
         apunta("caso \(pagina), \(cuanto == 0 ? "un toque" : "\(Int((cuanto * 1000).rounded())) ms")")
         if cuanto == 0 { sitio.tap() } else { sitio.press(forDuration: cuanto) }
         usleep(1_100_000)
-        if cuanto < 0.35 { continue }
-        // Puede haber quedado abierta la vista previa, encima de la página: se cierra tocando fuera y se abre la página otra vez
-        apunta("caso -")
-        esquina.withOffset(CGVector(dx: 4, dy: 500)).tap()
-        usleep(900_000)
-        safari.open(url)
-        _ = ve(safari, que, 20)
-        usleep(900_000)
       }
+      if vuelta <= casos.count { guarda("0-enlace-\(vuelta)", safari) }
     }
-    pausa(2)
     nota("páginas abiertas: \(vuelta)")
-    guarda("0-enlace", safari)
   }
   func primeros(_ casos: [(String, String, String, String)], _ partes: [Double]) {
     let hasta = Date().addingTimeInterval(11 * 60)
