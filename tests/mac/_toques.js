@@ -542,8 +542,9 @@ module.exports = {
       .split('\n')
       .filter((l) => / toque sin clic /.test(l) && Number((l.match(/ (\d+) ms · debajo/) || [])[1]) < 500),
   /**
-   * Los toques de un experimento, cada uno tras su línea «caso …»: cuántos hay de cada caso, qué ha sido de ellos y cuánto ha
-   * estado puesto el dedo; y aparte, enteros, los que no han acabado en un clic
+   * Los toques de un experimento, cada uno tras su línea «caso …»: cuántos hay de cada caso, qué ha sido de ellos, cuánto ha estado
+   * puesto el dedo y, si con alguno se prepara el sonido, cuánto se para la página y si suena; y aparte, enteros, los que no han
+   * acabado en un clic
    */
   porCasos: (registro) => {
     const casos = new Map(),
@@ -566,7 +567,9 @@ module.exports = {
     const cuenta = [...casos].map(([caso, todos]) => {
       const sin = todos.filter((t) => !hay(t, / click/)),
         n = (que) => sin.filter((t) => hay(t, que)).length,
-        ms = todos.map(dura).filter((x) => x >= 0);
+        ms = todos.map(dura).filter((x) => x >= 0),
+        sonido = todos.filter((t) => hay(t, / sonido preparado/)),
+        para = sonido.map((t) => Number(t.find((l) => / sonido preparado/.test(l)).match(/ (\d+) ms/)[1]));
       for (const t of sin) sueltos.push(...t, '');
       return (
         `${caso}: ${todos.length - sin.length} de ${todos.length} son un clic` +
@@ -574,7 +577,11 @@ module.exports = {
           ? ` · anulados ${n(/ touchcancel/)} · con menú ${n(/ contextmenu/)} · sin dedo ${sin.filter((t) => !hay(t, / touchstart/)).length}` +
             ` · con ratón ${n(/ mousemove/)}`
           : '') +
-        (ms.length ? ` · el dedo, de ${Math.min(...ms)} a ${Math.max(...ms)} ms` : '')
+        (ms.length ? ` · el dedo, de ${Math.min(...ms)} a ${Math.max(...ms)} ms` : '') +
+        (para.length
+          ? ` · al preparar el sonido se para de ${Math.min(...para)} a ${Math.max(...para)} ms` +
+            `, y suena en ${sonido.filter((t) => hay(t, / sonido .*running/)).length} de ${sonido.length}`
+          : '')
       );
     });
     return { cuenta, sueltos };
